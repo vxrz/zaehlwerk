@@ -43,5 +43,6 @@ counts cannot be summed from finer cells.
 
 ## Consequences
 Building Zählwerk needs both repositories side by side, locally, in
-cloud sessions and in CI, and CI needs the `LAUFZETTEL_TOKEN` secret.
+cloud sessions and in CI, and CI needs the `LAUFZETTEL_TOKEN` secret. Pull requests from forks get no secret, so
+their CI cannot check out Laufzettel.
 Z06 decides which grouping sets to write; storage is ready for them.

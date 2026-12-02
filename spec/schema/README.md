@@ -8,8 +8,9 @@ Decisions behind the choices here: `docs/decisions/0003-storage-and-laufzettel-d
 
 Differences from Laufzettel: the default prefix is `zw_`, and a host
 must give Zählwerk and Laufzettel different prefixes. Migrations are
-named `NNNN_name.sql` and record themselves in `{{prefix}}meta` as
-`migration/<name>`.
+named `NNNN_zw_name.sql` (the `zw_` infix keeps their `meta` rows apart
+from Laufzettel's) and record themselves in `{{prefix}}meta` as
+`migration/<name>`, for example `migration/0001_zw_init`.
 
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
 `BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
@@ -37,3 +38,7 @@ props, or `''`.
 `rollup_day.grouping` is `''` for full-grain rows, or the names of the
 dimensions a row groups by, so exact distinct visitors can be stored per
 breakdown. `visitors` is nullable (profiles without a visitor hash).
+
+The `pg` driver returns `BIGINT` columns (`ts`, `bucket`, `events`,
+`visitors`, `at`, `id`, ...) as strings. Readers of the Postgres store
+(the query layer and the jobs) must convert them to numbers.

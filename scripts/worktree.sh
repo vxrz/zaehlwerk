@@ -25,5 +25,12 @@ esac
 
 # For resume, git creates the local branch from the remote one if needed.
 git -C "$main_root" worktree add --quiet "$dir" "$branch"
+# ts/ links to a sibling Laufzettel checkout (ADR 0003); make it visible
+# from the worktree directory too.
+lz="$(dirname "$main_root")/laufzettel"
+wt_lz="$(dirname "$main_root")/$(basename "$main_root")-wt/laufzettel"
+if [ -d "$lz" ] && [ ! -e "$wt_lz" ]; then
+  ln -s ../laufzettel "$wt_lz"
+fi
 echo "Worktree ready: $dir (branch $branch)"
 echo "Remove it after merge: git worktree remove $dir"

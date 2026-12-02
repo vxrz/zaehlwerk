@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pgAsync, sqliteSync, splitStatements } from 'laufzettel/store';
 import type { AsyncExecutor, SyncExecutor } from 'laufzettel/store';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { ingest } from '../ingest/index.js';
 import type { EventRow } from '../ingest/index.js';
 import { loadProfiles } from '../profiles.js';
@@ -31,6 +31,10 @@ interface Handle {
   open(prefix?: string): Store;
   all(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
   run(sql: string): Promise<void>;
+  /** Names of the tables this handle's prefix family created. */
+  tables(): Promise<string[]>;
+  /** Drops those tables. */
+  cleanup(): Promise<void>;
 }
 
 /** Turns a synchronous throw into a rejection. */
@@ -54,6 +58,15 @@ function sqliteBackend(): Backend {
           attempt(() => {
             ex.run(sql);
           }),
+        tables: () =>
+          attempt(() =>
+            ex
+              .all<{ name: string }>(
+                `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+              )
+              .map((r) => r.name),
+          ),
+        cleanup: () => Promise.resolve(),
       };
     },
   };
@@ -62,6 +75,10 @@ function sqliteBackend(): Backend {
 const pgUrl = process.env.ZW_TEST_PG_URL;
 const pool =
   pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
+const handles: Handle[] = [];
+afterEach(async () => {
+  for (const h of handles.splice(0)) await h.cleanup();
+});
 afterAll(async () => {
   await pool?.end();
 });
@@ -73,14 +90,30 @@ function postgresBackend(): Backend {
       if (pool === undefined) throw new Error('ZW_TEST_PG_URL is not set');
       const ex: AsyncExecutor = pgAsync(pool);
       const prefix = `t${randomBytes(6).toString('hex')}_`;
-      return {
+      const root = prefix.slice(0, 10);
+      const handle: Handle = {
         prefix,
         open: (p) => postgresStore(ex, { prefix: p ?? prefix }),
         all: (sql) => ex.all(sql),
         run: async (sql) => {
           await ex.run(sql);
         },
+        tables: async () => {
+          const rows = await ex.all<{ table_name: string }>(
+            `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, ${String(root.length)}) = '${root}'`,
+          );
+          return rows.map((r) => r.table_name);
+        },
+        cleanup: async () => {
+          const rows = await ex.all<{ table_name: string }>(
+            `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, ${String(root.length)}) = '${root}'`,
+          );
+          for (const r of rows)
+            await ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
+        },
       };
+      handles.push(handle);
+      return handle;
     },
   };
 }
@@ -107,7 +140,7 @@ describe('migration files', () => {
     '%s: split into statements without stray semicolons',
     (dialect) => {
       const [m] = loadMigrations(dialect);
-      expect(m?.name).toBe('0001_init');
+      expect(m?.name).toBe('0001_zw_init');
       const text = m?.sql ?? '';
       const stmts = splitStatements(text);
       expect(stmts.length).toBeGreaterThan(5);
@@ -126,14 +159,16 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
   describe.skipIf(skip)('suite', () => {
     it('migrate creates all tables and records the migration', async () => {
       const h = backend.fresh();
-      expect(await h.open().migrate()).toEqual(['0001_init']);
+      expect(await h.open().migrate()).toEqual(['0001_zw_init']);
       for (const t of TABLES) {
         await expect(
           h.all(`SELECT COUNT(*) AS n FROM ${h.prefix}${t}`),
         ).resolves.toHaveLength(1);
       }
       const meta = await h.all(`SELECT name, value FROM ${h.prefix}meta`);
-      expect(meta).toEqual([{ name: 'migration/0001_init', value: 'applied' }]);
+      expect(meta).toEqual([
+        { name: 'migration/0001_zw_init', value: 'applied' },
+      ]);
     });
 
     it('a second migrate applies nothing', async () => {
@@ -189,6 +224,22 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(b).not.toEqual(a);
     });
 
+    it('returns a salt row that already exists for the day', async () => {
+      const h = backend.fresh();
+      const store = h.open();
+      await store.migrate();
+      const hex = 'ab'.repeat(32);
+      const literal =
+        backend.dialect === 'sqlite' ? `X'${hex}'` : `decode('${hex}', 'hex')`;
+      await h.run(
+        `INSERT INTO ${h.prefix}salt (day, salt, created_at) VALUES ('2026-12-01', ${literal}, 1)`,
+      );
+      const salt = await store.salts.saltFor('2026-12-01');
+      expect(Buffer.from(salt).toString('hex')).toBe(hex);
+    });
+
+    // On SQLite the two calls do not interleave (the driver is
+    // synchronous), so the insert race is only exercised on Postgres.
     it('two stores on the same database agree on the salt', async () => {
       const h = backend.fresh();
       const one = h.open();
@@ -247,35 +298,62 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(Number(first?.id)).toBeLessThan(Number(second?.id));
     });
 
-    it('works end to end with ingest and the store salt source', async () => {
+    it('works end to end and stores no identifying value', async () => {
       const h = backend.fresh();
       const store = h.open();
       await store.migrate();
-      const profile = loadProfiles()['public-site'];
-      const ctx = {
-        profile,
+      const profiles = loadProfiles();
+      const secrets = [
+        '203.0.113.7',
+        'ZwTest/1.0',
+        'user-4711-secret',
+        '/private/page',
+        'token=abc123',
+        '/processes/98765',
+      ];
+      const ctx = (id: 'public-site' | 'internal-betrvg') => ({
+        profile: profiles[id],
         app: 'steward',
         props: {},
         salts: store.salts,
-      };
+      });
       const input = {
         kind: 'view' as const,
         route: '/processes/:id',
         ip: '203.0.113.7',
         userAgent: 'Mozilla/5.0 (X11; Linux x86_64) ZwTest/1.0',
+        userId: 'user-4711-secret',
+        referrer: 'https://ref.example.net/private/page?token=abc123',
         at: AT,
       };
-      const r1 = await ingest(input, ctx);
-      const r2 = await ingest(input, ctx);
+      const r1 = await ingest(input, ctx('public-site'));
+      const r2 = await ingest(input, ctx('public-site'));
+      const r3 = await ingest(input, ctx('internal-betrvg'));
       expect(r1).not.toBeNull();
-      if (r1 === null || r2 === null) return;
+      if (r1 === null || r2 === null || r3 === null) return;
       expect(r1.visitor).not.toBeNull();
       expect(r1.visitor).toBe(r2.visitor);
-      await store.insertEvent(r1);
-      const rows = await h.all(`SELECT visitor, name FROM ${h.prefix}events`);
-      expect(rows).toEqual([{ visitor: r1.visitor, name: r1.name }]);
-      const text = JSON.stringify(rows);
-      expect(text).not.toContain('203.0.113.7');
+      for (const r of [r1, r3]) await store.insertEvent(r);
+
+      const rows = await h.all(
+        `SELECT visitor, name FROM ${h.prefix}events ORDER BY id`,
+      );
+      expect(rows[0]).toEqual({ visitor: r1.visitor, name: r1.name });
+
+      // scan every column of every row of every table
+      const tables = await h.tables();
+      expect(tables.length).toBeGreaterThanOrEqual(TABLES.length);
+      let scanned = 0;
+      for (const t of tables) {
+        for (const r of await h.all(`SELECT * FROM ${t}`)) {
+          scanned++;
+          const text = JSON.stringify(r, (_k, v: unknown) =>
+            typeof v === 'bigint' ? v.toString() : v,
+          );
+          for (const secret of secrets) expect(text).not.toContain(secret);
+        }
+      }
+      expect(scanned).toBeGreaterThan(3);
     });
   });
 });

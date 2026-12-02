@@ -11,6 +11,18 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,6 +32,7 @@ jobs:
           repository: vxrz/laufzettel
           token: ${{ secrets.LAUFZETTEL_TOKEN }}
           path: laufzettel
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -27,4 +40,6 @@ jobs:
           cache-dependency-path: zaehlwerk/ts/package-lock.json
       - name: Run the check command
         working-directory: zaehlwerk
+        env:
+          ZW_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: make check
