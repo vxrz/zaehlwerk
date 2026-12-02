@@ -19,20 +19,41 @@ export async function ingest(
   ctx: IngestContext,
 ): Promise<EventRow | null> {
   const { profile } = ctx;
+  const at: unknown = input.at;
+  if (typeof at !== 'number' || !Number.isSafeInteger(at)) {
+    throw new TypeError('ingest: at must be an integer millisecond timestamp');
+  }
+  const userId = nonEmpty(input.userId);
+  const ip = nonEmpty(input.ip);
+  const userAgent = typeof input.userAgent === 'string' ? input.userAgent : '';
+
   let name: string;
   let props: EventRow['props'] = null;
   if (input.kind === 'view') {
-    if (input.route === null || input.route === '') return null;
-    name = input.route;
+    const route: unknown = input.route;
+    if (route !== null && typeof route !== 'string') {
+      throw new TypeError('ingest: route must be a string or null');
+    }
+    if (route === null || route === '') return null;
+    name = route;
   } else {
-    if (input.name === '') return null;
-    name = input.name;
-    props = filterProps(input.props, ctx.props[name]);
+    const n: unknown = input.name;
+    if (typeof n !== 'string' || n === '') {
+      throw new TypeError('ingest: event name must be a non-empty string');
+    }
+    name = n;
+    const allowed: unknown = Object.hasOwn(ctx.props, name)
+      ? ctx.props[name]
+      : undefined;
+    props = filterProps(
+      input.props,
+      Array.isArray(allowed) ? (allowed as string[]) : undefined,
+    );
   }
 
   const visitor = await visitorHash(
     profile.visitor.identity,
-    { userId: input.userId, ip: input.ip, userAgent: input.userAgent },
+    { userId, ip, userAgent },
     ctx.app,
     input.at,
     ctx.salts,
@@ -40,8 +61,8 @@ export async function ingest(
 
   const countryOn = profile.country.allowed && ctx.country?.enabled === true;
   const country =
-    countryOn && input.ip !== undefined
-      ? normalizeCountry(ctx.country?.lookup(input.ip))
+    countryOn && ip !== undefined
+      ? normalizeCountry(ctx.country?.lookup(ip))
       : null;
 
   return {
@@ -56,12 +77,16 @@ export async function ingest(
         ? referrerHost(input.referrer)
         : null,
     country,
-    device: classifyDevice(input.userAgent),
+    device: classifyDevice(userAgent),
   };
 }
 
-function normalizeCountry(code: string | null | undefined): string | null {
-  return code === null || code === undefined || code === ''
-    ? null
-    : code.toUpperCase();
+function nonEmpty(v: unknown): string | undefined {
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+
+function normalizeCountry(code: unknown): string | null {
+  if (typeof code !== 'string') return null;
+  const upper = code.toUpperCase();
+  return /^[A-Z]{2}$/.test(upper) ? upper : null;
 }

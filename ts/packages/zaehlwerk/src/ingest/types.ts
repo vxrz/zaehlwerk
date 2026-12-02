@@ -4,8 +4,6 @@ export interface ViewInput {
   kind: 'view';
   /** Route template (`/processes/:id`), or null when no route matched. */
   route: string | null;
-  /** Raw path; accepted for the caller's convenience, never used or stored. */
-  path?: string;
   method?: string;
   status?: number;
   referrer?: string;

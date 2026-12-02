@@ -165,11 +165,10 @@ describe.each(PROFILE_IDS)('ingest under %s', (id) => {
     expect(unknownName?.props).toBeNull();
   });
 
-  it('does not record unmatched routes or empty names, and views have no props', async () => {
+  it('does not record unmatched routes, and views have no props', async () => {
     expect(
-      await ingest(view({ route: null, path: '/nope', status: 404 }), ctx(id)),
+      await ingest(view({ route: null, status: 404 }), ctx(id)),
     ).toBeNull();
-    expect(await ingest(track({ name: '' }), ctx(id))).toBeNull();
     expect((await ingest(view(), ctx(id)))?.props).toBeNull();
   });
 
@@ -186,7 +185,6 @@ describe.each(PROFILE_IDS)('ingest under %s', (id) => {
     const rows = [
       await ingest(
         view({
-          path: '/processes/4711?tab=runs-z9',
           route: '/processes/:id',
           referrer: 'https://ref.z03-host.example/wiki/private-page?x=1',
           ip: '203.0.113.77',
@@ -306,5 +304,143 @@ describe('classifyDevice', () => {
     ['Mozilla/5.0 (Tablet; rv:40.0) Gecko/40.0 Firefox/40.0', 'tablet'],
   ])('%s -> %s', (ua, expected) => {
     expect(classifyDevice(ua)).toBe(expected);
+  });
+});
+
+describe('hardening', () => {
+  it.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty'])(
+    'event name %s has no inherited allow-list',
+    async (name) => {
+      const row = await ingest(
+        track({ name, props: { trigger: 'a' } }),
+        ctx('product'),
+      );
+      expect(row).toMatchObject({ name, props: null });
+    },
+  );
+
+  it.each([NaN, Infinity, -Infinity, 1.5])('rejects at = %s', async (at) => {
+    await expect(ingest(view({ at }), ctx('product'))).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it('truncates exactly at hour and day boundaries', async () => {
+    const h1 = await ingest(
+      view({ at: Date.UTC(2026, 11, 1, 9, 59, 59, 999) }),
+      ctx('product'),
+    );
+    const h2 = await ingest(
+      view({ at: Date.UTC(2026, 11, 1, 10, 0, 0, 0) }),
+      ctx('product'),
+    );
+    expect(h1?.ts).toBe(Date.UTC(2026, 11, 1, 9));
+    expect(h2?.ts).toBe(Date.UTC(2026, 11, 1, 10));
+    const d1 = await ingest(
+      view({ at: Date.UTC(2026, 11, 1, 23, 59, 59, 999) }),
+      ctx('internal-betrvg'),
+    );
+    const d2 = await ingest(
+      view({ at: Date.UTC(2026, 11, 2, 0, 0, 0, 0) }),
+      ctx('internal-betrvg'),
+    );
+    expect(d1?.ts).toBe(Date.UTC(2026, 11, 1));
+    expect(d2?.ts).toBe(Date.UTC(2026, 11, 2));
+  });
+
+  it('uses the salt day at the exact boundary', async () => {
+    const days: string[] = [];
+    const salts: SaltSource = {
+      saltFor: (day) => {
+        days.push(day);
+        return new Uint8Array(32);
+      },
+    };
+    const c = ctx('product', { salts });
+    await ingest(
+      view({ userId: 'u', at: Date.UTC(2026, 11, 1, 23, 59, 59, 999) }),
+      c,
+    );
+    await ingest(
+      view({ userId: 'u', at: Date.UTC(2026, 11, 2, 0, 0, 0, 0) }),
+      c,
+    );
+    expect(days).toEqual(['2026-12-01', '2026-12-02']);
+  });
+
+  it.each([new Uint8Array(0), new Uint8Array(16), new Uint8Array(33)])(
+    'rejects a salt of %s bytes',
+    async (salt) => {
+      const c = ctx('product', { salts: { saltFor: () => salt } });
+      await expect(ingest(view({ userId: 'u' }), c)).rejects.toThrow(
+        /32 bytes/,
+      );
+    },
+  );
+
+  it('rejects bad route and name types from JavaScript callers', async () => {
+    const badView = { kind: 'view', route: 5, at: AT } as unknown as ViewInput;
+    await expect(ingest(badView, ctx('product'))).rejects.toThrow(TypeError);
+    const badName = { kind: 'event', name: 7, at: AT } as unknown as TrackInput;
+    await expect(ingest(badName, ctx('product'))).rejects.toThrow(TypeError);
+    await expect(ingest(track({ name: '' }), ctx('product'))).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it('treats an empty userId as absent', async () => {
+    const salt = new Uint8Array(32).fill(1);
+    const row = await ingest(
+      view({ userId: '', ip: '198.51.100.9', userAgent: UA }),
+      ctx('product'),
+    );
+    expect(row?.visitor).toBe(
+      expectedHash(salt, 'steward', `a:198.51.100.9\u0000${UA}`),
+    );
+    const a = await ingest(
+      view({ userId: '', ip: '198.51.100.1' }),
+      ctx('product'),
+    );
+    const b = await ingest(
+      view({ userId: '', ip: '198.51.100.2' }),
+      ctx('product'),
+    );
+    expect(a?.visitor).not.toBe(b?.visitor);
+    const none = await ingest(view({ userId: '', ip: '' }), ctx('product'));
+    expect(none?.visitor).toBeNull();
+  });
+
+  it('treats a non-string userAgent as empty', async () => {
+    const salt = new Uint8Array(32).fill(1);
+    const input = view({
+      ip: '198.51.100.9',
+      userAgent: 5 as unknown as string,
+    });
+    const row = await ingest(input, ctx('public-site'));
+    expect(row?.visitor).toBe(
+      expectedHash(salt, 'steward', 'a:198.51.100.9\u0000'),
+    );
+  });
+
+  it.each([
+    ['de', 'DE'],
+    ['DE', 'DE'],
+    ['', null],
+    ['DEU', null],
+    ['1a', null],
+    ['<script>', null],
+    [null, null],
+  ])('country lookup result %j -> %j', async (result, expected) => {
+    const c = ctx('product', {
+      country: { enabled: true, lookup: () => result },
+    });
+    expect((await ingest(view({ ip: '198.51.100.9' }), c))?.country).toBe(
+      expected,
+    );
+  });
+
+  it('keeps the visitor hash on the row under internal-betrvg', async () => {
+    const row = await ingest(view({ userId: 'u-1' }), ctx('internal-betrvg'));
+    expect(row?.visitor).toMatch(/^[0-9a-f]{32}$/);
   });
 });

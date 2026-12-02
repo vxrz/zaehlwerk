@@ -24,7 +24,12 @@ export async function visitorHash(
 ): Promise<string | null> {
   const bytes = identityBytes(order, identity);
   if (bytes === null) return null;
-  const salt = await salts.saltFor(utcDay(at));
+  const salt: unknown = await salts.saltFor(utcDay(at));
+  if (!(salt instanceof Uint8Array) || salt.length !== 32) {
+    throw new TypeError(
+      'ingest: salt must be a Uint8Array of exactly 32 bytes',
+    );
+  }
   const digest = createHash('sha256')
     .update(salt)
     .update(app, 'utf8')
