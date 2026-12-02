@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs `make check` before a push that adds commits not yet on main.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+remote="$1"
+root="$(git rev-parse --show-toplevel)"
+main="$(sed -n 's/^MAIN_BRANCH=//p' "$root/.agent-config" 2>/dev/null | tail -n 1 | tr -d '[:space:]')"
+main="${main:-main}"
+zero="0000000000000000000000000000000000000000"
+
+needs_check=""
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" != "$zero" ] || continue
+  # Claim branches and other pushes of commits already on main skip the check.
+  if git merge-base --is-ancestor "$local_sha" "refs/remotes/$remote/$main" 2>/dev/null; then
+    continue
+  fi
+  needs_check=1
+done
+
+if [ -n "$needs_check" ]; then
+  cd "$root"
+  make check
+fi

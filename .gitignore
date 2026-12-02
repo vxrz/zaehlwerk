@@ -1,0 +1,16 @@
+# Personal agent config
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build output and dependencies (extend for your stack)
+dist/
+build/
+node_modules/
+__pycache__/
+.venv/
+target/

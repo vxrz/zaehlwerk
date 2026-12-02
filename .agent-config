@@ -1,0 +1,10 @@
+# Read by scripts/task.sh. Environment variables of the same name win.
+
+# Where tasks live: github | gitlab | files
+TASK_SOURCE=github
+
+# Branch that task branches start from and merge into.
+MAIN_BRANCH=main
+
+# Remote for claims and pushes. Ignored when it does not exist.
+REMOTE=origin
