@@ -1,0 +1,50 @@
+import { createHash } from 'node:crypto';
+import type { IdentitySource } from '../profiles.js';
+import type { SaltSource } from './types.js';
+import { utcDay } from './time.js';
+
+export interface Identity {
+  userId?: string;
+  ip?: string;
+  userAgent?: string;
+}
+
+/**
+ * Daily visitor hash, byte layout per spec "Visitor hash":
+ * sha256(salt ‖ app ‖ 0x00 ‖ identity)[0..16] as 32 lowercase hex chars,
+ * identity being `u:<user id>` or `a:<ip>` ‖ 0x00 ‖ `<user agent>`.
+ * Returns null when no allowed identity source is available.
+ */
+export async function visitorHash(
+  order: readonly IdentitySource[],
+  identity: Identity,
+  app: string,
+  at: number,
+  salts: SaltSource,
+): Promise<string | null> {
+  const bytes = identityBytes(order, identity);
+  if (bytes === null) return null;
+  const salt = await salts.saltFor(utcDay(at));
+  const digest = createHash('sha256')
+    .update(salt)
+    .update(app, 'utf8')
+    .update(Uint8Array.of(0))
+    .update(bytes)
+    .digest();
+  return digest.subarray(0, 16).toString('hex');
+}
+
+function identityBytes(
+  order: readonly IdentitySource[],
+  id: Identity,
+): Buffer | null {
+  for (const source of order) {
+    if (source === 'user_id' && id.userId !== undefined) {
+      return Buffer.from(`u:${id.userId}`, 'utf8');
+    }
+    if (source === 'ip_ua' && id.ip !== undefined) {
+      return Buffer.from(`a:${id.ip}\u0000${id.userAgent ?? ''}`, 'utf8');
+    }
+  }
+  return null;
+}
