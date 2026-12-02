@@ -196,7 +196,10 @@ Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Lauf
 
 **Open questions**
 
-- [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams?
+- [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
+- [ ] Where does `internal-betrvg` hold the day's visitor hashes until day close, so distinct users can be counted (raw events, a separate per-day set, or memory only)? Memory only matches "none stored" most literally but overcounts after a restart or with several processes, which weakens k.
+- [ ] Which k rule applies to a cell that spans several days, where distinct visitors are not known (visitor-days, the largest daily count, or every day on its own)?
+- [ ] The profiles keep the UTM source, but the event model has no field for it.
 - [ ] Browser script in M1 for single-page apps such as Steward, or server-side only until M3?
 - [ ] Name and home of the shared adapter package (`@werk/sql` is a placeholder).
 - [ ] Should `product` allow same-day funnels, using the daily hash across steps?

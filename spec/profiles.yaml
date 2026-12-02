@@ -1,0 +1,99 @@
+# Zählwerk privacy profiles, as data.
+#
+# Source: spec/SPEC.md, "Privacy profiles and legal framing". Every SDK
+# loads this file (or a copy generated from it) and enforces it in
+# ingestion, jobs and the query layer. Never hard-code these values in
+# an SDK. A change here is a spec change: update SPEC.md and the
+# scenarios in the same pull request.
+#
+# Field reference
+#   for               Who the profile is meant for (documentation only).
+#   device_storage    What may be stored on the user's device. Always none.
+#   visitor.identity  What the daily hash is computed from, in order of
+#                     preference: user_id (the host's user id, when it
+#                     passes one), ip_ua (IP address and user agent).
+#   visitor.hash_kept How long the daily-salted hash may be kept:
+#                     with_raw_events (as long as the raw event row) or
+#                     until_day_close (deleted at day close at the latest).
+#                     The identity itself is never stored in any profile.
+#   referrer_host     Whether the referrer host (never its path) is kept.
+#   utm_source        Whether the utm_source query parameter is kept.
+#   country           allowed: may the host enable the lookup at all;
+#                     default: is it on when the host says nothing.
+#   time_resolution   Stored timestamps are truncated to this, and no
+#                     answer uses a smaller time bucket: hour | day.
+#   raw_retention     How long rows in zw_events live: a number of days,
+#                     or day_close (purged by zw.day-close).
+#   rollups           Which rollup tables exist and their default lifetime
+#                     in months; the host may configure the lifetime.
+#   k                 Smallest group of distinct visitors shown. default
+#                     is used when the host says nothing; the host may
+#                     set any value >= min.
+#   per_person_views  Whether any reader may see data for one person.
+#                     False in every profile; kept for generated documents.
+#   access_log        enabled: on when the host says nothing; required:
+#                     the host cannot turn it off; exportable: the
+#                     access-log export is offered (works council review).
+
+version: 1
+
+profiles:
+  public-site:
+    for: Public websites
+    device_storage: none
+    visitor:
+      identity: [ip_ua]
+      hash_kept: with_raw_events
+    referrer_host: true
+    utm_source: true
+    country: { allowed: true, default: false }
+    time_resolution: hour
+    raw_retention: 30
+    rollups:
+      hour: { enabled: true, retention_months: 13 }
+      day: { enabled: true, retention_months: 25 }
+    k: { default: 1, min: 1 }
+    per_person_views: false
+    access_log: { enabled: false, required: false, exportable: false }
+
+  product:
+    for: Customer-facing apps
+    device_storage: none
+    visitor:
+      identity: [user_id, ip_ua]
+      hash_kept: with_raw_events
+    referrer_host: true
+    utm_source: true
+    country: { allowed: true, default: false }
+    time_resolution: hour
+    raw_retention: 30
+    rollups:
+      hour: { enabled: true, retention_months: 13 }
+      day: { enabled: true, retention_months: 25 }
+    k: { default: 5, min: 1 }
+    per_person_views: false
+    access_log: { enabled: true, required: true, exportable: false }
+
+  internal-betrvg:
+    for: Tools used by employees
+    device_storage: none
+    visitor:
+      # The spec says "none stored; distinct users counted per day, then
+      # discarded". Counting distinct users needs the day's hashes until
+      # the day is closed; where they are held is an open question in
+      # SPEC.md. They never outlive the day's salt.
+      identity: [user_id, ip_ua]
+      hash_kept: until_day_close
+    referrer_host: false
+    utm_source: false
+    country: { allowed: false, default: false }
+    time_resolution: day
+    raw_retention: day_close
+    rollups:
+      hour: { enabled: false, retention_months: 0 }
+      day: { enabled: true, retention_months: 25 }
+    # Never lower than 5. A host may raise it, for example to 10 for a
+    # small team when its works agreement asks for that.
+    k: { default: 5, min: 5 }
+    per_person_views: false
+    access_log: { enabled: true, required: true, exportable: true }

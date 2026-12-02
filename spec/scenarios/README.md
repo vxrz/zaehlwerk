@@ -1,0 +1,168 @@
+# Conformance scenarios
+
+Every SDK runs every file in this folder and must produce the expected
+rows and answers. A scenario feeds fixed requests and `track()` calls in
+at fixed times, runs jobs, asks questions, and checks what is stored and
+what comes back. Privacy scenarios also scan every table for values that
+must not be there. `scenario.schema.json` is the formal definition;
+this file explains it.
+
+## Files
+
+- One scenario per file, named `<id>-<slug>.yaml`, for example
+  `Z02-route-template.yaml`. The id matches the table in `SPEC.md`,
+  "Conformance and Steward acceptance".
+- When the expected results differ between profiles, write one file per
+  profile and add the profile to the name: `Z05-k-anonymity.public-site.yaml`.
+- YAML restricted to what JSON can express: no anchors, aliases, tags or
+  multi-document files, so a runner may convert it to JSON first.
+- Quote every time, date, path and route (`"2026-12-01T09:15:00Z"`,
+  `"/processes/:id"`). YAML 1.1 parsers turn unquoted times into date
+  objects, and `?` or `:` inside `{ }` breaks some parsers.
+
+## Top level
+
+| Key | Meaning |
+| --- | --- |
+| `id` | Scenario id, for example `Z05` |
+| `title` | One line |
+| `profiles` | Profile ids from `profiles.yaml`. The scenario runs once per profile on an empty database, and every expectation must hold for each |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`) |
+| `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
+| `steps` | What happens, in order |
+
+## Time
+
+All times are ISO-8601 UTC strings (`2026-12-01T09:15:00Z`). A step's
+`at` sets the clock before the step runs; steps without `at` keep the
+clock. The clock never goes backwards. The runner converts stored
+integer milliseconds to ISO strings before comparing.
+
+## Steps
+
+Each step has exactly one action key.
+
+**`view`**: a request reaches the middleware.
+
+```yaml
+- at: "2026-12-01T09:15:00Z"
+  view: { path: "/processes/4711?tab=runs", route: "/processes/:id" }
+  user_id: u-anna-3c1f          # optional; also ip, user_agent, referrer
+```
+
+`path` is the raw path and query as the server saw it; `route` is the
+route template the router matched, written with `:name` parameters
+whatever the framework's own syntax is (`{id}`, `<id>`), or `null` when
+no route matched. Optional: `method` (default `GET`), `status` (default
+`200`), `referrer` (the full `Referer` header).
+
+**`track`**: the host calls `track(name, props)` while handling a request
+from the given identity.
+
+```yaml
+- track: { name: process.run_started, props: { trigger: schedule } }
+  user_id: u-anna-3c1f
+```
+
+**Identity fields** on `view` and `track`: `ip`, `user_agent`, `user_id`.
+`ip` and `user_agent` fall back to `defaults`. Instead of `user_id`, a
+step may give `as_users: { prefix: z05-u, count: 20 }`: the step then
+runs once per user, with `user_id` set to the prefix and a two-digit
+number (`z05-u01` to `z05-u20`) and `ip` set to `198.51.100.<number>`.
+
+**`run`**: run a job to completion: `rollup`, `day-close` or `retention`.
+`rollup` processes every closed hour that has not been rolled up; the
+others act on the clock's current time as the spec describes.
+
+**`query`**: ask the query layer a question as `actor`.
+
+```yaml
+- query:
+    actor: admin-1
+    question:
+      metrics: [events, visitors]
+      dimensions: [route]
+      period: { from: "2026-12-01", to: "2026-12-01" }
+  expect: { answer: { ... } }   # or { error: not_allowed_by_profile }
+```
+
+A question has `metrics` (`events`, `visitors`, `visitor_days`), up to
+two `dimensions`, optional `filters` (dimension to list of values), a
+`period` with inclusive `from` and `to` dates, and an optional
+`granularity` (`hour` or `day`). Without `granularity` the answer has
+one row per combination of dimension values over the whole period.
+
+**`expect`** (as a step of its own): compare stored tables.
+
+```yaml
+- expect:
+    tables:
+      zw_events:
+        - { kind: view, name: "/processes/:id" }
+      zw_rollup_hour: []
+```
+
+**`scan`**: look for forbidden values anywhere in the database.
+
+```yaml
+- scan:
+    forbid: [203.0.113.7, u-anna-3c1f, "/processes/4711"]
+```
+
+## Comparing tables
+
+- Table names are logical (`zw_events`); the runner applies the host's
+  table prefix.
+- The listed rows must equal the table's rows as a multiset, but only
+  on the columns the scenario lists. Other columns are ignored. An empty
+  list means the table is empty. Tables not mentioned are not checked.
+- `null` means the column must be null. JSON columns (`props`) are
+  compared as values, not as text.
+- Opaque values such as visitor hashes are written as placeholders
+  starting with `~`, for example `~v1`. A placeholder matches any
+  non-null value; within one step, rows with the same placeholder must
+  hold the same value and rows with different placeholders different
+  values.
+
+## Comparing answers
+
+An answer is compared as JSON with these keys:
+
+```yaml
+answer:
+  profile: internal-betrvg
+  k: 5
+  rows:
+    - { route: "/processes", events: 20, visitors: 20 }
+    - { route: "/audit", events: null, visitors: null }
+  suppressed:
+    - { cell: { route: "/audit" }, reason: below_k }
+```
+
+- `rows` are compared as a multiset. Each row holds its dimension values,
+  `bucket` (start of the time bucket, ISO) when there is a granularity,
+  and the requested metrics. A suppressed cell has `null` for every
+  metric.
+- `suppressed` lists every suppressed cell with its dimension values and
+  a reason: `below_k` (fewer than k distinct visitors) or
+  `complementary` (hidden so that a `below_k` cell cannot be computed
+  from the total).
+- Keys the scenario does not list are not compared, so an SDK may add
+  fields such as timings.
+- A refusal is `{ error: <code> }`; the runner compares only the code.
+
+## Scanning
+
+The scan reads every column of every row in every table of the
+database, including tables that are not Zählwerk's own (migrations,
+job state), and fails if any value contains a forbidden string
+(case-insensitive). JSON and binary columns are scanned as text. Pick
+forbidden strings that cannot occur by accident, such as full paths,
+documentation IP addresses (`192.0.2.0/24`, `198.51.100.0/24`,
+`203.0.113.0/24`) and user ids with a random suffix.
+
+## Versioning
+
+The format is versioned by `scenario.schema.json`. Later tasks extend
+it (for example crash injection for Z08) by adding optional keys, so
+existing scenarios stay valid.

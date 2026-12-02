@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vxrz/zaehlwerk/spec/scenarios/scenario.schema.json",
+  "title": "Zählwerk conformance scenario",
+  "description": "See spec/scenarios/README.md for the meaning of each key.",
+  "type": "object",
+  "required": ["id", "title", "profiles", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^Z[0-9]{2,}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/profile" }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app": { "type": "string", "minLength": 1 },
+        "k": { "type": "integer", "minimum": 1 },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ip": { "type": "string" },
+        "user_agent": { "type": "string" }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "profile": { "enum": ["public-site", "product", "internal-betrvg"] },
+    "time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z$"
+    },
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "dimension": {
+      "type": "string",
+      "description": "name, route, referrer_host, country, device, or prop.<key> for an allow-listed prop",
+      "pattern": "^(name|route|referrer_host|country|device|prop\\.[A-Za-z0-9_.-]+)$"
+    },
+    "identity": {
+      "properties": {
+        "ip": { "type": "string" },
+        "user_agent": { "type": "string" },
+        "user_id": { "type": "string" },
+        "as_users": {
+          "type": "object",
+          "required": ["prefix", "count"],
+          "additionalProperties": false,
+          "properties": {
+            "prefix": { "type": "string", "minLength": 1 },
+            "count": { "type": "integer", "minimum": 1, "maximum": 99 }
+          }
+        }
+      },
+      "not": { "required": ["user_id", "as_users"] }
+    },
+    "step": {
+      "type": "object",
+      "properties": { "at": { "$ref": "#/$defs/time" } },
+      "oneOf": [
+        { "$ref": "#/$defs/viewStep" },
+        { "$ref": "#/$defs/trackStep" },
+        { "$ref": "#/$defs/runStep" },
+        { "$ref": "#/$defs/queryStep" },
+        { "$ref": "#/$defs/expectStep" },
+        { "$ref": "#/$defs/scanStep" }
+      ]
+    },
+    "viewStep": {
+      "type": "object",
+      "required": ["view"],
+      "$ref": "#/$defs/identity",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": true,
+        "view": {
+          "type": "object",
+          "required": ["path", "route"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "pattern": "^/" },
+            "route": { "type": ["string", "null"], "pattern": "^/" },
+            "method": { "type": "string" },
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "referrer": { "type": "string" }
+          }
+        }
+      }
+    },
+    "trackStep": {
+      "type": "object",
+      "required": ["track"],
+      "$ref": "#/$defs/identity",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": true,
+        "track": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "props": { "type": "object" }
+          }
+        }
+      }
+    },
+    "runStep": {
+      "type": "object",
+      "required": ["run"],
+      "additionalProperties": false,
+      "properties": {
+        "at": true,
+        "run": { "enum": ["rollup", "day-close", "retention"] }
+      }
+    },
+    "queryStep": {
+      "type": "object",
+      "required": ["query", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "at": true,
+        "query": {
+          "type": "object",
+          "required": ["actor", "question"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "type": "string", "minLength": 1 },
+            "question": { "$ref": "#/$defs/question" }
+          }
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["answer"],
+              "additionalProperties": false,
+              "properties": { "answer": { "$ref": "#/$defs/answer" } }
+            },
+            {
+              "type": "object",
+              "required": ["error"],
+              "additionalProperties": false,
+              "properties": { "error": { "enum": ["not_allowed_by_profile", "invalid_question"] } }
+            }
+          ]
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": ["metrics", "period"],
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["events", "visitors", "visitor_days"] }
+        },
+        "dimensions": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/dimension" }
+        },
+        "filters": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/dimension" },
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "period": {
+          "type": "object",
+          "required": ["from", "to"],
+          "additionalProperties": false,
+          "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } }
+        },
+        "granularity": { "enum": ["hour", "day"] }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "profile": { "$ref": "#/$defs/profile" },
+        "k": { "type": "integer", "minimum": 1 },
+        "rows": { "type": "array", "items": { "type": "object" } },
+        "suppressed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cell", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "cell": { "type": "object" },
+              "reason": { "enum": ["below_k", "complementary"] }
+            }
+          }
+        }
+      }
+    },
+    "expectStep": {
+      "type": "object",
+      "required": ["expect"],
+      "additionalProperties": false,
+      "properties": {
+        "at": true,
+        "expect": {
+          "type": "object",
+          "required": ["tables"],
+          "additionalProperties": false,
+          "properties": {
+            "tables": {
+              "type": "object",
+              "propertyNames": { "pattern": "^zw_[a-z_]+$" },
+              "additionalProperties": { "type": "array", "items": { "type": "object" } }
+            }
+          }
+        }
+      }
+    },
+    "scanStep": {
+      "type": "object",
+      "required": ["scan"],
+      "additionalProperties": false,
+      "properties": {
+        "at": true,
+        "scan": {
+          "type": "object",
+          "required": ["forbid"],
+          "additionalProperties": false,
+          "properties": {
+            "forbid": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 3 } }
+          }
+        }
+      }
+    }
+  }
+}

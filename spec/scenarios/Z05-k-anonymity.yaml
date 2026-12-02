@@ -1,0 +1,41 @@
+id: Z05
+title: A group below k is suppressed, and so is the next smallest group
+profiles: [product, internal-betrvg]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # One view per user, so events equal distinct visitors in every group:
+  # /processes 20, /monitors 12, /settings 8, /audit 3.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z05-p, count: 20 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/monitors", route: "/monitors" }
+    as_users: { prefix: z05-m, count: 12 }
+  - at: "2026-12-01T11:00:00Z"
+    view: { path: "/settings", route: "/settings" }
+    as_users: { prefix: z05-s, count: 8 }
+  - at: "2026-12-01T12:00:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z05-a, count: 3 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z05-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { route: "/processes", events: 20, visitors: 20 }
+          - { route: "/monitors", events: 12, visitors: 12 }
+          - { route: "/settings", events: null, visitors: null }
+          - { route: "/audit", events: null, visitors: null }
+        suppressed:
+          - { cell: { route: "/audit" }, reason: below_k }
+          - { cell: { route: "/settings" }, reason: complementary }

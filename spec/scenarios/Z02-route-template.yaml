@@ -1,0 +1,21 @@
+id: Z02
+title: A request is stored with its route template, never the raw path
+profiles: [public-site, product, internal-betrvg]
+config: { app: steward }
+defaults:
+  ip: 203.0.113.7
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T09:15:00Z"
+    view: { path: "/processes/4711?tab=runs", route: "/processes/:id" }
+    user_id: u-anna-3c1f
+  - at: "2026-12-01T09:16:00Z"
+    view: { path: "/processes/4711/runs/8823", route: "/processes/:id/runs/:runId" }
+    user_id: u-anna-3c1f
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id" }
+          - { kind: view, name: "/processes/:id/runs/:runId" }
+  - scan:
+      forbid: [/processes/4711, /runs/8823, tab=runs]
