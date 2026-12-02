@@ -80,10 +80,9 @@ profiles:
     for: Tools used by employees
     device_storage: none
     visitor:
-      # The spec says "none stored; distinct users counted per day, then
-      # discarded". Counting distinct users needs the day's hashes until
-      # the day is closed; where they are held is an open question in
-      # SPEC.md. They never outlive the day's salt.
+      # The day's hashes stay in the database on the raw events, so
+      # distinct users are counted exactly across restarts and processes.
+      # Day close deletes them with the raw events and the salt.
       identity: [user_id, ip_ua]
       hash_kept: until_day_close
     referrer_host: false
