@@ -6,7 +6,7 @@ Tables `zw_events`, `zw_salt`, `zw_rollup_hour`, `zw_rollup_day`, `zw_access_log
 
 ## Acceptance criteria
 - [ ] Migrations in `spec/schema/{sqlite,postgres}/` with a table prefix placeholder
-- [ ] Uses Laufzettel's store executors (sync and async) through a package dependency or a local link until the shared adapter is extracted
+- [ ] Uses Laufzettel's store executors (sync and async), imported from `laufzettel/store`; extracting a shared `@werk/sql` package comes later
 - [ ] Tests on SQLite in memory; Postgres when `ZW_TEST_PG_URL` is set
 
 ## Out of scope

@@ -123,7 +123,7 @@ Each SDK is a middleware, a `track()` function, the query API and the mounted da
 
 ```ts
 import { zaehlwerk } from 'zaehlwerk/fastify';
-import { sqliteSync } from '@werk/sql'; // shared with Laufzettel; name open
+import { sqliteSync } from 'laufzettel/store'; // shared with Laufzettel; a separate @werk/sql package comes later
 
 await app.register(zaehlwerk, {
   profile: 'internal-betrvg',
@@ -201,6 +201,6 @@ Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Lauf
 - [ ] Which k rule applies to a cell that spans several days, where distinct visitors are not known (visitor-days, the largest daily count, or every day on its own)?
 - [ ] The profiles keep the UTM source, but the event model has no field for it.
 - [ ] Browser script in M1 for single-page apps such as Steward, or server-side only until M3?
-- [ ] Name and home of the shared adapter package (`@werk/sql` is a placeholder).
+- [ ] Name and home of the shared adapter package (`@werk/sql` is a placeholder). M1 imports it from `laufzettel/store`; the extraction comes later, once a second language needs it.
 - [ ] Should `product` allow same-day funnels, using the daily hash across steps?
 - [ ] Dashboard charts: uPlot (small) or ECharts (also native in NiceGUI and Streamlit)?
