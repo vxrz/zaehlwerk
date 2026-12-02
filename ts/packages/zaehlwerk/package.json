@@ -24,5 +24,8 @@
     "fastify": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }

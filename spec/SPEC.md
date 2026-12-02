@@ -27,7 +27,7 @@ An event is a named, timestamped fact about how the product was used, recorded o
 
 **Event kinds**
 
-- `view`: a page or screen was served or shown. Recorded by the middleware with the **route template** (`/processes/:id`, never `/processes/4711`), or by the optional browser script on a client-side route change.
+- `view`: a page or screen was served or shown. Recorded by the middleware with the **route template** (`/processes/:id`, never `/processes/4711`), or by the optional browser script on a client-side route change. Templates use `:name` parameters whatever the framework's own syntax is. A request that matched no route is not recorded.
 - `event`: a named product action, recorded with `track(name, props)`, for example `process.run_started` with `{ trigger: 'schedule' }`.
 - `exposure` (after v0): a variant shown in an experiment.
 
@@ -42,7 +42,7 @@ An event is a named, timestamped fact about how the product was used, recorded o
 | `country` | text | ISO code from a local database lookup; off by default |
 | `device` | text | `desktop`, `mobile` or `tablet`; no browser versions |
 
-**Visitor hash.** `visitor = sha256(daily_salt ‖ app ‖ identity)`, truncated to 16 bytes. The identity is the IP address and user agent, or the host's user id where the profile allows it. The salt is random, lives only for the current UTC day and is deleted at day close, so the same person cannot be linked across days, not even by the operator.
+**Visitor hash.** `visitor = sha256(daily_salt ‖ app ‖ identity)`, truncated to 16 bytes. The identity is the IP address and user agent, or the host's user id where the profile allows it. Byte layout, so every SDK computes the same value: the 32 salt bytes, then UTF-8 `app`, a zero byte, and the identity as UTF-8 `u:<user id>` or `a:<ip>` + zero byte + `<user agent>`; the first 16 bytes of the digest are stored as 32 lowercase hex characters. The salt is random, lives only for the current UTC day and is deleted at day close, so the same person cannot be linked across days, not even by the operator.
 
 ## Privacy profiles and legal framing
 
