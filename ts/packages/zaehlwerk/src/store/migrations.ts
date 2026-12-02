@@ -9,7 +9,10 @@ export type Dialect = 'sqlite' | 'postgres';
  * build task.
  */
 export function loadMigrations(dialect: Dialect): Migration[] {
-  const dir = new URL(`../../../../../spec/schema/${dialect}/`, import.meta.url);
+  const dir = new URL(
+    `../../../../../spec/schema/${dialect}/`,
+    import.meta.url,
+  );
   return readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .sort()

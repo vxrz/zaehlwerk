@@ -54,10 +54,7 @@ function sqls(prefix: string) {
 }
 
 /** Store over a synchronous SQLite executor (`sqliteSync`). */
-export function sqliteStore(
-  db: SyncExecutor,
-  opts: StoreOptions = {},
-): Store {
+export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
   const prefix = validatePrefix(opts.prefix ?? 'zw_');
   const q = sqls(prefix);
   const migrations = loadMigrations('sqlite');

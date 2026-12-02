@@ -13,10 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: zaehlwerk
+      - uses: actions/checkout@v4
+        with:
+          repository: vxrz/laufzettel
+          token: ${{ secrets.LAUFZETTEL_TOKEN }}
+          path: laufzettel
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: ts/package-lock.json
+          cache-dependency-path: zaehlwerk/ts/package-lock.json
       - name: Run the check command
+        working-directory: zaehlwerk
         run: make check
