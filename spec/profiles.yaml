@@ -70,6 +70,8 @@ profiles:
     rollups:
       hour: { enabled: true, retention_months: 13 }
       day: { enabled: true, retention_months: 25 }
+    # The spec sets a floor only for internal-betrvg; here 5 is a default
+    # that a host may lower, down to public-site's 1.
     k: { default: 5, min: 1 }
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }

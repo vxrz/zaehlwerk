@@ -99,7 +99,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 **Rules applied to every answer**
 
 - Dimensions and granularity the profile does not allow are refused with `not_allowed_by_profile`; nothing is silently widened.
-- **k-anonymity:** a cell with fewer than k distinct visitors is shown as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
+- **k-anonymity:** a cell with fewer than k distinct visitors is suppressed: the answer gives no value for it and lists it as suppressed, and displays show it as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
 - Time buckets never go below the profile's resolution.
 - Each answer carries the profile name and the list of suppressed cells, so a consumer can say why a number is missing.
 

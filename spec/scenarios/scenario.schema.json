@@ -72,7 +72,10 @@
           }
         }
       },
-      "not": { "required": ["user_id", "as_users"] }
+      "allOf": [
+        { "not": { "required": ["user_id", "as_users"] } },
+        { "not": { "required": ["ip", "as_users"] } }
+      ]
     },
     "step": {
       "type": "object",
@@ -200,6 +203,7 @@
     },
     "answer": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "profile": { "$ref": "#/$defs/profile" },
         "k": { "type": "integer", "minimum": 1 },

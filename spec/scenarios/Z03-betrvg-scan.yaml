@@ -18,7 +18,7 @@ steps:
     view: { path: "/settings/sso", route: "/settings/sso" }
     user_id: u-carl-e04b
     ip: 203.0.113.8
-  # No route matched: whatever an SDK records, the raw path must not appear.
+  # No route matched: nothing is recorded, and the raw path appears nowhere.
   - at: "2026-12-01T13:48:00Z"
     view: { path: "/z03-unmatched/u-carl-e04b", route: null, status: 404 }
     user_id: u-carl-e04b
@@ -48,6 +48,10 @@ steps:
         - z03-ref-q
   - expect:
       tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id", props: null }
+          - { kind: view, name: "/settings/sso", props: null }
+          - { kind: event, name: process.run_started, props: { trigger: manual } }
         zw_rollup_hour: []
   - at: "2026-12-02T00:05:00Z"
     run: day-close
@@ -67,4 +71,6 @@ steps:
         - z03-ref-q
   - expect:
       tables:
+        zw_events: []
+        zw_salt: []
         zw_rollup_hour: []

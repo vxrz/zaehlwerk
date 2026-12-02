@@ -53,7 +53,7 @@ Each step has exactly one action key.
 `path` is the raw path and query as the server saw it; `route` is the
 route template the router matched, written with `:name` parameters
 whatever the framework's own syntax is (`{id}`, `<id>`), or `null` when
-no route matched. Optional: `method` (default `GET`), `status` (default
+no route matched; such a request is not recorded at all. Optional: `method` (default `GET`), `status` (default
 `200`), `referrer` (the full `Referer` header).
 
 **`track`**: the host calls `track(name, props)` while handling a request
@@ -68,7 +68,10 @@ from the given identity.
 `ip` and `user_agent` fall back to `defaults`. Instead of `user_id`, a
 step may give `as_users: { prefix: z05-u, count: 20 }`: the step then
 runs once per user, with `user_id` set to the prefix and a two-digit
-number (`z05-u01` to `z05-u20`) and `ip` set to `198.51.100.<number>`.
+number (`z05-u01` to `z05-u20`) and `ip` set to `198.51.100.<number>`
+without leading zeros (`198.51.100.1`). Such a step sets neither
+`user_id` nor `ip` itself. Addresses repeat between steps, so give
+every step its own prefix.
 
 **`run`**: run a job to completion: `rollup`, `day-close` or `retention`.
 `rollup` processes every closed hour that has not been rolled up; the
@@ -92,6 +95,13 @@ two `dimensions`, optional `filters` (dimension to list of values), a
 `granularity` (`hour` or `day`). Without `granularity` the answer has
 one row per combination of dimension values over the whole period.
 
+Dimensions: `name` (the name of any event, including views), `route`
+(the name of `view` events only), `referrer_host`, `country`, `device`,
+and `prop.<key>` for a key on the props allow-list, such as
+`prop.trigger`. A question the format allows but the profile does not
+is refused with `not_allowed_by_profile`; a malformed one (an unknown
+metric, three dimensions) with `invalid_question`.
+
 **`expect`** (as a step of its own): compare stored tables.
 
 ```yaml
@@ -113,9 +123,10 @@ one row per combination of dimension values over the whole period.
 
 - Table names are logical (`zw_events`); the runner applies the host's
   table prefix.
-- The listed rows must equal the table's rows as a multiset, but only
-  on the columns the scenario lists. Other columns are ignored. An empty
-  list means the table is empty. Tables not mentioned are not checked.
+- The table must hold exactly as many rows as are listed, and each
+  listed row must match its own stored row (a one-to-one matching) on
+  the columns that row lists. Other columns are ignored. An empty list
+  means the table is empty. Tables not mentioned are not checked.
 - `null` means the column must be null. JSON columns (`props`) are
   compared as values, not as text.
 - Opaque values such as visitor hashes are written as placeholders
@@ -147,8 +158,8 @@ answer:
   a reason: `below_k` (fewer than k distinct visitors) or
   `complementary` (hidden so that a `below_k` cell cannot be computed
   from the total).
-- Keys the scenario does not list are not compared, so an SDK may add
-  fields such as timings.
+- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`)
+  are not compared, and an SDK may add fields such as timings.
 - A refusal is `{ error: <code> }`; the runner compares only the code.
 
 ## Scanning
