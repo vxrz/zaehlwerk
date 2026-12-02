@@ -52,7 +52,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 | --- | --- | --- | --- |
 | For | Public websites | Customer-facing apps | Tools used by employees |
 | Cookies, local storage | None | None | None |
-| Visitor identity | Daily hash of IP and user agent | Daily hash of user id, or of IP and user agent | None stored; distinct users counted per day, then discarded |
+| Visitor identity | Daily hash of IP and user agent | Daily hash of user id, or of IP and user agent | Daily hash of user id, or of IP and user agent, deleted at day close; only the day's distinct count is kept |
 | Referrer host, UTM source | Yes | Yes | No |
 | Country | Optional | Optional | No |
 | Time resolution | Hour | Hour | Day |
@@ -197,7 +197,7 @@ Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Lauf
 **Open questions**
 
 - [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
-- [ ] Where does `internal-betrvg` hold the day's visitor hashes until day close, so distinct users can be counted (raw events, a separate per-day set, or memory only)? Memory only matches "none stored" most literally but overcounts after a restart or with several processes, which weakens k.
+- [x] Where does `internal-betrvg` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
 - [ ] Which k rule applies to a cell that spans several days, where distinct visitors are not known (visitor-days, the largest daily count, or every day on its own)?
 - [ ] The profiles keep the UTM source, but the event model has no field for it.
 - [ ] Browser script in M1 for single-page apps such as Steward, or server-side only until M3?

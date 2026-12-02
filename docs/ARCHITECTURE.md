@@ -19,7 +19,7 @@ all read through that layer.
 | Ingestion | `ts/packages/zaehlwerk/src/ingest/` | Normalise, hash, filter, truncate |
 | Query layer | `ts/packages/zaehlwerk/src/query/` | Profile enforcement, k-anonymity, access log |
 | Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as Laufzettel workflows |
-| Fastify plugin | `ts/packages/fastify/` | Hook, `track()`, HTTP API, dashboard mount |
+| Fastify plugin | `ts/packages/zaehlwerk/src/fastify/` (export `zaehlwerk/fastify`) | Hook, `track()`, HTTP API, dashboard mount |
 | Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` web component |
 
 ## Data flow
