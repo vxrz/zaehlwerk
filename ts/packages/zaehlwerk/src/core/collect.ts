@@ -2,6 +2,8 @@ import type { CollectorConfig } from './config.js';
 
 /** Default largest beacon body in bytes. */
 export const COLLECT_BODY_LIMIT = 1024;
+/** The largest `collector.bodyLimit` allowed; adapters accept bodies this big. */
+export const COLLECT_MAX_BODY_LIMIT = 65_536;
 /** Default beacons per client address and minute, per process. */
 export const COLLECT_RATE_LIMIT = 60;
 const WINDOW_MS = 60_000;

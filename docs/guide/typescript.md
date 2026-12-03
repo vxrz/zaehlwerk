@@ -95,8 +95,8 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   setting throws `ZaehlwerkConfigError` with `code: 'invalid_config'`
   and `setting`, for example `retention.rawDays`. `bots: 'separate'` is
   refused until it exists.
-- **Server views.** Adapters (Fastify exists, the others follow) call `zw.record()` for
-  every finished request:
+- **Server views.** Adapters (Fastify exists, the others follow) call
+  `zw.record()` for every finished request:
 
   ```ts
   const result = await zw.record({
@@ -558,11 +558,15 @@ own (decision 0005):
   `/zw`): `GET <basePath>/api/v1/meta`, `/stats`, `/access-log`, and
   `POST <basePath>/collect` when the collector is on. `authorize` and
   `identify` receive the Fastify request. The mounted routes read their
-  body as raw bytes up to 8 kB, in their own scope, so a beacon sent as
+  body as raw bytes up to 64 KiB (the largest `collector.bodyLimit`; the
+  collector's own limit decides), in their own scope, so a beacon sent as
   `text/plain` or `application/json` is judged by the collector, and your
   own routes keep Fastify's parsers. They are never recorded as views.
   Do not register your own routes under `basePath`; a `/*` catch-all
-  elsewhere is fine, the longer route wins.
+  elsewhere is fine, the longer route wins. With `basePath: '/'` the
+  mount is `/*` itself and clashes with a host catch-all such as a
+  single-page app shell: keep a `basePath` of its own there. A `Host`
+  header that is not a valid host is answered `400 bad_request`.
 - **Views.** After each response, `zw.record()` gets the method, the
   route template (`routeOptions.url`: `/runs/:id(^\\d+)` becomes
   `/runs/:id`), the status, the `Content-Type` and the request. The core
@@ -590,8 +594,9 @@ it is built.
 
 **Other adapters** (planned; decisions 0004 and 0005): Express, Hono,
 Next.js (route handler and a client `<Pageview />`), plain Node and
-fetch-style runtimes follow the pattern of the Fastify adapter. Each takes the route template from its router, so
-`/api/processes/:id` is recorded and the id never is. The core serves the
+fetch-style runtimes follow the pattern of the Fastify adapter. Each
+takes the route template from its router, so `/api/processes/:id` is
+recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
 page-view collector (`POST <basePath>/collect`). Rights come from
 `authorize(request, action)` with the actions `view`, `admin` and

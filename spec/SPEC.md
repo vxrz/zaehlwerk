@@ -194,7 +194,7 @@ Everything else has a default: migrations run on start, jobs run in-process, and
 **Fastify.** `await app.register(zaehlwerk, { zw })` from `zaehlwerk/fastify` (Fastify 5, an optional peer dependency that the package never loads for importers of `zaehlwerk` alone). It behaves like a `fastify-plugin` plugin, so hooks and the decorator apply to the whole app wherever it is registered; routes registered before it are covered too. It:
 
 - decorates the app as `app.zw` (typed through module augmentation);
-- mounts `zw.handler` on `<basePath>` and `<basePath>/*` (GET, POST, OPTIONS, PUT, PATCH, DELETE; `HEAD` follows `GET`), passing the Fastify request as `ctx.request` (so `authorize` and `identify` receive it) and the socket's address as `ctx.remoteAddress`. These routes read their body as raw bytes limited to 8 kB, in their own scope, so Fastify's JSON parser never rejects a beacon before the collector's own checks and limit (413, 415 and 400 come from the core); the host's routes keep their parsers. They are never recorded as views;
+- mounts `zw.handler` on `<basePath>` and `<basePath>/*` (GET, POST, OPTIONS, PUT, PATCH, DELETE; `HEAD` follows `GET`), passing the Fastify request as `ctx.request` (so `authorize` and `identify` receive it) and the socket's address as `ctx.remoteAddress`. These routes read their body as raw bytes limited to 64 KiB (the largest allowed `collector.bodyLimit`), in their own scope, so Fastify's JSON parser never rejects a beacon before the collector's own checks and limit (413, 415 and 400 come from the core); the host's routes keep their parsers. They are never recorded as views;
 - wraps each request in `withRequest` (`onRequest`), so `zw.track()` in a handler finds its visitor;
 - in `onResponse`, calls `zw.record` with `method`, `routeOptions.url` as the route, the status, the response's `Content-Type`, the request's headers and socket address and the Fastify request. It does not wait for the result; a rejection goes to `zw.warn({ code: 'record_failed' })`, so analytics never fail or delay the host's response. A request with no matched route (404) has `route: null`.
 
@@ -253,7 +253,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `identify` | none | `(request) => userId`; refused at startup under `public-site`, which uses no user ids |
 | `country` | off | A local lookup function, where the profile allows country |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
-| `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }`; under `internal-betrvg` only with `routes` |
+| `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60); under `internal-betrvg` only with `routes` |
 | `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` (planned, #35) |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |

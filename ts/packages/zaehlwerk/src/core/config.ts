@@ -3,6 +3,7 @@ import type { RetentionOverrides, ZwWarning } from '../jobs/index.js';
 import { PROFILE_IDS, loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
+import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 
 /** Request headers as a `Headers` object or a Node-style record. */
 export type HeadersLike =
@@ -296,6 +297,11 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
       );
     out[key] = n;
   }
+  if (out.bodyLimit !== undefined && out.bodyLimit > COLLECT_MAX_BODY_LIMIT)
+    throw new ZaehlwerkConfigError(
+      'collector.bodyLimit',
+      `must be at most ${String(COLLECT_MAX_BODY_LIMIT)}`,
+    );
   return out;
 }
 

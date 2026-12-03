@@ -8,6 +8,7 @@ import type {
   FastifyRequest,
   HookHandlerDoneFunction,
 } from 'fastify';
+import { COLLECT_MAX_BODY_LIMIT } from '../core/collect.js';
 import type { Zaehlwerk } from '../core/index.js';
 
 declare module 'fastify' {
@@ -22,8 +23,11 @@ export interface ZaehlwerkPluginOptions {
   zw: Zaehlwerk;
 }
 
-/** Largest body the mounted routes accept; the collector's own limit is smaller. */
-const BODY_LIMIT = 8 * 1024;
+/**
+ * Largest body the mounted routes accept: the largest `collector.bodyLimit`
+ * allowed, so the collector's own limit (default 1 kB) always decides.
+ */
+const BODY_LIMIT = COLLECT_MAX_BODY_LIMIT;
 const MOUNT = 'zaehlwerk';
 
 /**
@@ -76,7 +80,9 @@ function webRequest(req: FastifyRequest): Request {
     method: req.method,
     headers,
     body:
-      body instanceof Uint8Array && req.method !== 'GET'
+      body instanceof Uint8Array &&
+      req.method !== 'GET' &&
+      req.method !== 'HEAD'
         ? Buffer.from(body)
         : null,
   });
@@ -172,7 +178,17 @@ async function plugin(
         },
       );
     const handle = async (req: FastifyRequest, reply: FastifyReply) => {
-      const res = await zw.handler(webRequest(req), {
+      let request: Request;
+      try {
+        request = webRequest(req);
+      } catch {
+        // A Host header or URL a web Request cannot hold.
+        return reply
+          .status(400)
+          .header('cache-control', 'no-store')
+          .send({ error: 'bad_request' });
+      }
+      const res = await zw.handler(request, {
         request: req,
         remoteAddress: req.socket.remoteAddress,
       });

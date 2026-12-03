@@ -341,6 +341,41 @@ describe.each(backends)('zaehlwerk/fastify on %s', (_label, backend, skip) => {
         ]);
       });
 
+      it('lets a larger collector.bodyLimit decide, not Fastify', async () => {
+        const { zw } = make({
+          collector: { routes: ['/a'], bodyLimit: 16_384 },
+        });
+        const app = await build(zw);
+        const post = (payload: string) =>
+          app.inject({
+            method: 'POST',
+            url: '/zw/collect',
+            payload,
+            headers: { 'content-type': 'text/plain', 'user-agent': UA },
+            remoteAddress: '198.51.100.7',
+          });
+        // 10 kB reaches the collector (an invalid beacon, not a 413).
+        const padded = JSON.stringify({
+          route: '/a',
+          referrer: 'x'.repeat(10_000),
+        });
+        expect((await post(padded)).statusCode).toBe(204);
+        const over = await post('x'.repeat(20_000));
+        expect(over.statusCode).toBe(413);
+        expect(over.json()).toEqual({ error: 'payload_too_large' });
+      });
+
+      it('answers 400 for a Host header a web Request cannot hold', async () => {
+        const { zw } = make();
+        const app = await build(zw);
+        const res = await app.inject({
+          url: '/zw/api/v1/meta',
+          headers: { host: 'bad host' },
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json()).toEqual({ error: 'bad_request' });
+      });
+
       it("leaves the host's own JSON parsing alone", async () => {
         const { zw } = make();
         const app = await build(zw, (a) => {
