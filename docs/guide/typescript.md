@@ -672,8 +672,17 @@ settings.
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
 build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
-client, the period model and the URL-fragment view state (#49); the element
-only shows the profile name so far. The screens follow (#50 and later).
+client, the period model and the URL-fragment view state (#49). The element
+now draws the frame (#50): the header with the profile badge, day-close
+status, overdue banner and explanation dialog; the period menu, custom range
+and compare toggle; the sections as a tablist (a `select` below 600 px of the
+component's own width), limited to what meta and the person's rights allow;
+and the states for loading, error with retry, no rights and a new install.
+It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+`heading`, `sections`, `period`, `funnel` and `sync-url`, is styled through
+`--zw-*` custom properties and the parts `header`, `profile`, `status`,
+`filters`, `sections`, `card`, `banner` and `dialog`. The section bodies are
+placeholders; the screens follow (#51 to #53).
 
 Later (after M1): an MCP server, CSV export and generated compliance
 documents. See the [spec](../../spec/SPEC.md), "Consumers".
