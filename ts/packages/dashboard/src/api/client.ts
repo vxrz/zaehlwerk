@@ -87,22 +87,66 @@ export class ApiClient {
     return this.#get<AccessLogPage>('access-log', p.toString());
   }
 
-  async #get<T>(endpoint: string, query = ''): Promise<T> {
+  /**
+   * One page of the access log as CSV (`format=csv`; only where the profile
+   * exports it), as the server wrote it, with the id for the next page from
+   * the `x-zaehlwerk-next` header. Not cached.
+   */
+  async accessLogCsv(
+    params: AccessLogParams = {},
+  ): Promise<{ csv: string; next: string | null }> {
+    const p = new URLSearchParams({ format: 'csv' });
+    if (params.limit !== undefined) p.set('limit', String(params.limit));
+    if (params.before !== undefined) p.set('before', params.before);
+    const response = await this.#request(
+      'access-log',
+      p.toString(),
+      'text/csv',
+    );
+    if (!response.ok) {
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        // No JSON body: the status says enough.
+      }
+      throw errorFromResponse(response.status, body);
+    }
+    let csv: string;
+    try {
+      csv = await response.text();
+    } catch (e) {
+      throw new ApiError('server', response.status, 'Unreadable answer', {
+        cause: e,
+      });
+    }
+    const next = response.headers.get('x-zaehlwerk-next');
+    return { csv, next: next === null || next === '' ? null : next };
+  }
+
+  async #request(
+    endpoint: string,
+    query: string,
+    accept: string,
+  ): Promise<Response> {
     const url = `${this.#base}/${endpoint}${query === '' ? '' : `?${query}`}`;
     const doFetch: FetchLike =
       this.#fetch?.() ?? ((input, init) => globalThis.fetch(input, init));
-    let response: Response;
     try {
-      response = await doFetch(url, {
+      return await doFetch(url, {
         method: 'GET',
         credentials: 'same-origin',
-        headers: { accept: 'application/json' },
+        headers: { accept },
       });
     } catch (e) {
       throw new ApiError('network', 0, 'The API could not be reached', {
         cause: e,
       });
     }
+  }
+
+  async #get<T>(endpoint: string, query = ''): Promise<T> {
+    const response = await this.#request(endpoint, query, 'application/json');
     let body: unknown;
     try {
       body = await response.json();
