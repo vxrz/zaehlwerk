@@ -10,6 +10,8 @@ import type { Answer, Question, Refusal } from '../query/types.js';
 import { postgresStore, sqliteStore } from '../store/index.js';
 import type { Store } from '../store/index.js';
 import { ZaehlwerkConfigError, resolveConfig } from './config.js';
+import { createHandler } from './http.js';
+import type { HandlerContext } from './http.js';
 import type {
   RecordInput,
   RequestContext,
@@ -52,8 +54,12 @@ export interface Zaehlwerk {
   withRequest<T>(request: RequestContext, fn: () => T): T;
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
   runJobs(now?: number): Promise<RunReport>;
-  /** The web-standard handler for API, collector and dashboard (#7). */
-  handler(request: Request): Promise<Response>;
+  /**
+   * The web-standard handler for the HTTP API (collector and dashboard
+   * follow in #30 and #8). Adapters pass the framework's own request and,
+   * where they know it, the actor in `ctx`.
+   */
+  handler(request: Request, ctx?: HandlerContext): Promise<Response>;
   /** Stops the job runner; the host's database stays open. */
   close(): Promise<void>;
 }
@@ -172,6 +178,15 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     runner.nudge();
   }
 
+  const handler = createHandler({
+    cfg,
+    query,
+    store,
+    status: () => runner.status(),
+    begin,
+    isClosed: () => closed,
+  });
+
   return {
     ready,
     async record(input) {
@@ -222,10 +237,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       await ready;
       return runner.runJobs(now);
     },
-    handler() {
-      // The HTTP API, collector and dashboard arrive with #7, #30 and #8.
-      return Promise.resolve(new Response('Not Found', { status: 404 }));
-    },
+    handler,
     async close() {
       closed = true;
       await ready.catch(() => undefined);

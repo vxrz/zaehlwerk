@@ -1,0 +1,325 @@
+import type { JobStatus } from '../jobs/index.js';
+import type { Query } from '../query/index.js';
+import type { Answer, Question, Refusal } from '../query/types.js';
+import type { Store } from '../store/index.js';
+import type { Action, ResolvedConfig } from './config.js';
+
+/** What an adapter hands the handler besides the web `Request`. */
+export interface HandlerContext {
+  /** The framework's own request; `authorize` and `identify` get it. */
+  request?: unknown;
+  /** The actor for the access log; default `identify(...)`, else `'anonymous'`. */
+  actor?: string;
+}
+
+export interface HttpDeps {
+  cfg: ResolvedConfig;
+  query: Query;
+  store: Store;
+  status(): Promise<JobStatus>;
+  /** Waits until ready and nudges the job runner; throws once closed. */
+  begin(): Promise<void>;
+  isClosed(): boolean;
+  /** Clock, ms UTC. */
+  now?: () => number;
+}
+
+const ENDPOINTS = ['meta', 'stats', 'access-log'] as const;
+type Endpoint = (typeof ENDPOINTS)[number];
+
+const DAY_MS = 86_400_000;
+const DEFAULT_LIMIT = 100;
+const MAX_LIMIT = 1000;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const STATS_PARAMS = [
+  'metrics',
+  'dimension',
+  'granularity',
+  'period',
+  'from',
+  'to',
+];
+const CSV_COLUMNS = ['at', 'actor', 'action', 'question'] as const;
+
+/** A malformed request: answered with 400 `invalid_question`. */
+class BadRequest extends Error {}
+
+function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...headers,
+    },
+  });
+}
+
+const forbidden = () => json({ error: 'forbidden' }, 403);
+const notAllowed = (message: string) =>
+  json({ error: 'not_allowed_by_profile', message }, 403);
+const invalid = (message: string) =>
+  json({ error: 'invalid_question', message }, 400);
+
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+function realDay(d: string): number {
+  const t = Date.parse(`${d}T00:00:00Z`);
+  if (!DATE.test(d) || Number.isNaN(t) || isoDay(t) !== d)
+    throw new BadRequest(`${d} is not a date, expected YYYY-MM-DD`);
+  return t;
+}
+
+/** Each parameter at most once, none unknown (`filter.*` aside). */
+function single(params: URLSearchParams, allowed: string[]) {
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.includes(key) && !key.startsWith('filter.'))
+      throw new BadRequest(`unknown parameter ${key}`);
+    if (seen.has(key) && key !== 'dimension' && key !== 'metrics')
+      throw new BadRequest(`${key} is given more than once`);
+    seen.add(key);
+  }
+}
+
+function list(params: URLSearchParams, key: string): string[] {
+  const out = params
+    .getAll(key)
+    .flatMap((v) => v.split(',').map((s) => s.trim()));
+  if (out.includes('')) throw new BadRequest(`${key} has an empty value`);
+  return out;
+}
+
+function period(
+  params: URLSearchParams,
+  now: number,
+  cap: number,
+): Question['period'] {
+  const p = params.get('period');
+  const from = params.get('from');
+  const to = params.get('to');
+  if ((p === null) === (from === null && to === null))
+    throw new BadRequest('give either period, or from and to');
+  let result: Question['period'];
+  if (p !== null) {
+    const last = /^(\d{1,6})d$/.exec(p);
+    const range = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(p);
+    if (last !== null) {
+      const n = Number(last[1]);
+      if (n < 1) throw new BadRequest('period must cover at least one day');
+      const today = Math.floor(now / DAY_MS) * DAY_MS;
+      result = { from: isoDay(today - n * DAY_MS), to: isoDay(today - DAY_MS) };
+    } else if (range !== null) {
+      result = { from: range[1] ?? '', to: range[2] ?? '' };
+    } else {
+      throw new BadRequest('period must be <N>d or <from>..<to>');
+    }
+  } else {
+    if (from === null || to === null)
+      throw new BadRequest('from and to go together');
+    result = { from, to };
+  }
+  const span = (realDay(result.to) - realDay(result.from)) / DAY_MS + 1;
+  if (span > cap)
+    throw new BadRequest(
+      `the period covers ${String(span)} days; the longest allowed is ${String(cap)} (maxPeriodDays)`,
+    );
+  return result;
+}
+
+function toQuestion(
+  params: URLSearchParams,
+  now: number,
+  cap: number,
+): Question {
+  single(params, STATS_PARAMS);
+  const metrics = list(params, 'metrics');
+  if (metrics.length === 0) throw new BadRequest('metrics is required');
+  const q: Question = {
+    metrics: metrics as Question['metrics'],
+    period: period(params, now, cap),
+  };
+  const dimensions = list(params, 'dimension');
+  if (dimensions.length > 0) q.dimensions = dimensions;
+  const granularity = params.get('granularity');
+  if (granularity !== null) q.granularity = granularity as 'day' | 'hour';
+  const filters: Record<string, string[]> = {};
+  for (const [key, value] of params) {
+    if (!key.startsWith('filter.')) continue;
+    const dimension = key.slice('filter.'.length);
+    if (dimension === '' || value === '')
+      throw new BadRequest(`${key} needs a dimension and a value`);
+    if (dimension in filters)
+      throw new BadRequest(`${key} is given more than once`);
+    filters[dimension] = [value];
+  }
+  if (Object.keys(filters).length > 0) q.filters = filters;
+  return q;
+}
+
+/** RFC 4180 cell; a leading `= + - @ TAB CR` is defused against formulas. */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+function numberParam(
+  params: URLSearchParams,
+  key: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const v = params.get(key);
+  if (v === null) return undefined;
+  const n = Number(v);
+  if (!/^\d{1,15}$/.test(v) || n < min || n > max)
+    throw new BadRequest(
+      `${key} must be an integer from ${String(min)} to ${String(max)}`,
+    );
+  return n;
+}
+
+/** The web-standard handler for the HTTP API (spec "Query layer and API"). */
+export function createHandler(deps: HttpDeps) {
+  const { cfg, query, store } = deps;
+  const { profile } = cfg;
+  const now = deps.now ?? Date.now;
+  const prefix = cfg.basePath === '/' ? '' : cfg.basePath;
+  const paths = new Map<string, Endpoint>(
+    ENDPOINTS.map((e) => [`${prefix}/api/v1/${e}`, e]),
+  );
+
+  const can = async (req: unknown, action: Action) => {
+    const verdict: unknown = await cfg.authorize(req, action);
+    return verdict === true;
+  };
+
+  async function actorOf(req: unknown, ctx: HandlerContext) {
+    if (typeof ctx.actor === 'string' && ctx.actor !== '') return ctx.actor;
+    const id = await cfg.identify?.(req);
+    return typeof id === 'string' && id !== '' ? id : 'anonymous';
+  }
+
+  async function meta(req: unknown) {
+    const rights = {
+      view: true,
+      admin: await can(req, 'admin'),
+      audit: await can(req, 'audit'),
+    };
+    const status = await deps.status();
+    const dimensions = ['name', 'route', 'device'];
+    if (profile.referrer_host) dimensions.push('referrer_host');
+    if (profile.country.allowed && cfg.country !== undefined)
+      dimensions.push('country');
+    const keys = new Set(Object.values(cfg.props).flat());
+    for (const key of [...keys].sort()) dimensions.push(`prop.${key}`);
+    const hour =
+      profile.time_resolution === 'hour' && profile.rollups.hour.enabled;
+    const routes = cfg.collector === false ? undefined : cfg.collector.routes;
+    return json({
+      profile: cfg.profileId,
+      app: cfg.app,
+      metrics: ['events', 'visitors', 'visitor_days'],
+      dimensions,
+      granularities: hour ? ['day', 'hour'] : ['day'],
+      k: query.k,
+      max_period_days: cfg.maxPeriodDays,
+      retention: {
+        raw_days: cfg.retention.rawDays ?? profile.raw_retention,
+        rollup_hour_months: hour
+          ? (cfg.retention.rollupHourMonths ??
+            profile.rollups.hour.retention_months)
+          : null,
+        rollup_day_months:
+          cfg.retention.rollupDayMonths ?? profile.rollups.day.retention_months,
+      },
+      last_day_close: status.last_day_close,
+      day_close_overdue: status.day_close_overdue,
+      rights,
+      access_log: cfg.accessLog,
+      access_log_exportable: cfg.accessLog && profile.access_log.exportable,
+      routes: Array.isArray(routes) ? routes : [],
+      events: [...new Set([...Object.keys(cfg.props), ...cfg.events])].sort(),
+    });
+  }
+
+  async function stats(req: unknown, url: URL, ctx: HandlerContext) {
+    const question = toQuestion(url.searchParams, now(), cfg.maxPeriodDays);
+    const actor = await actorOf(req, ctx);
+    const answer: Answer | Refusal = await query.ask(actor, question);
+    if (!('error' in answer)) return json(answer);
+    const body = { error: answer.error, message: answer.detail };
+    return json(body, answer.error === 'invalid_question' ? 400 : 403);
+  }
+
+  async function accessLog(req: unknown, url: URL, ctx: HandlerContext) {
+    const params = url.searchParams;
+    single(params, ['limit', 'before', 'format']);
+    const format = params.get('format') ?? 'json';
+    if (format !== 'json' && format !== 'csv')
+      throw new BadRequest('format must be json or csv');
+    const limit = numberParam(params, 'limit', 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
+    const before = numberParam(params, 'before', 1, Number.MAX_SAFE_INTEGER);
+    if (!cfg.accessLog) return notAllowed('the access log is off');
+    if (format === 'csv' && !profile.access_log.exportable)
+      return notAllowed('the profile does not offer the access-log export');
+    await query.logRead(await actorOf(req, ctx), { format, limit, before });
+    const rows = await store.readAccess(cfg.app, limit + 1, before);
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    const next =
+      rows.length > limit && last !== undefined ? String(last.id) : null;
+    const entries = page.map((r) => ({
+      at: new Date(r.at).toISOString(),
+      actor: r.actor,
+      action: r.action,
+      question: r.question,
+    }));
+    if (format === 'json') return json({ entries, next });
+    const lines = [
+      CSV_COLUMNS.join(','),
+      ...entries.map((e) => CSV_COLUMNS.map((c) => csvCell(e[c])).join(',')),
+    ];
+    return new Response(lines.join('\r\n') + '\r\n', {
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition':
+          'attachment; filename="zaehlwerk-access-log.csv"',
+        'cache-control': 'no-store',
+        ...(next === null ? {} : { 'x-zaehlwerk-next': next }),
+      },
+    });
+  }
+
+  return async function handler(
+    request: Request,
+    ctx: HandlerContext = {},
+  ): Promise<Response> {
+    try {
+      const endpoint = paths.get(new URL(request.url).pathname);
+      if (endpoint === undefined) return json({ error: 'not_found' }, 404);
+      if (request.method !== 'GET')
+        return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
+      if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
+      const req = ctx.request ?? request;
+      const allowed =
+        endpoint === 'access-log'
+          ? (await can(req, 'audit')) || (await can(req, 'admin'))
+          : await can(req, 'view');
+      if (!allowed) return forbidden();
+      await deps.begin();
+      const url = new URL(request.url);
+      if (endpoint === 'meta') return await meta(req);
+      if (endpoint === 'stats') return await stats(req, url, ctx);
+      return await accessLog(req, url, ctx);
+    } catch (e) {
+      if (e instanceof BadRequest) return invalid(e.message);
+      if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
+      return json({ error: 'internal' }, 500);
+    }
+  };
+}
