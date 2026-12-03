@@ -1,5 +1,13 @@
 export const VERSION = '0.0.0';
 
+export { toExecutor } from './db/index.js';
+export type {
+  AsyncExecutor,
+  CustomExecutor,
+  Param,
+  RunResult,
+  SyncExecutor,
+} from './db/index.js';
 export * from './ingest/index.js';
 export * from './query/index.js';
 export * from './store/index.js';
