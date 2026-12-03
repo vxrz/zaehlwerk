@@ -181,7 +181,7 @@ breakdown. With two dimensions, every row and every column is a line too.
 This repeats until no line has exactly one hidden cell.
 
 "Smallest" means fewest visitors, then fewest events, then lowest values
-in byte order, so every SDK picks the same cell.
+(compared as UTF-8 bytes, member by member), so every SDK picks the same cell.
 
 **Worked example** (scenario Z05, k = 5, one day, one view per user):
 

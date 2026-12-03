@@ -1,4 +1,5 @@
 import type { Profile } from '../profiles.js';
+import { compareBytes } from './suppress.js';
 import type { Granularity, Metric, Question, RefusalCode } from './types.js';
 
 const METRICS: readonly Metric[] = ['events', 'visitors', 'visitor_days'];
@@ -184,7 +185,7 @@ export function plan(q: Question, rules: PlanRules): Plan {
     dimensions,
     granularity,
     days: dayList,
-    members: [...members].sort(),
+    members: [...members].sort(compareBytes),
     scope,
     filters,
   };
