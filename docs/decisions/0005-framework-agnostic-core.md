@@ -47,8 +47,11 @@ Fastify backend, or Steward. Two problems follow:
     through ingestion like any other request.
 - **Which requests count as views.** Server adapters record a request as a
   view only when it answers a page, by default an HTML response. API calls
-  of a separate-frontend app are therefore not page views. `views: 'all'`
-  or a predicate changes this.
+  of a separate-frontend app are therefore not page views. `views: 'all'`,
+  `'none'` or a predicate changes this. A catch-all route (`*`) is never
+  recorded. A backend that serves one app shell for every path, like
+  Steward's (Fastify with a React Router single-page app), uses
+  `views: 'none'` plus the beacon.
 - **Separate frontend and backend** (a Next.js frontend with a Fastify
   backend):
   - Zählwerk runs in the backend, next to the database.
