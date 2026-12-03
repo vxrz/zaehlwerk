@@ -32,7 +32,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
-| Jobs: rollup, day close, retention | Planned (Z06, needs Laufzettel L06) | `src/jobs/` (does not exist yet) |
+| Jobs: rollup, day close, retention | Planned (Z06); in-process, Laufzettel optional | `src/jobs/` (does not exist yet) |
 | Fastify plugin and HTTP API | Planned (Z07); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
 | MCP server, compliance documents, browser script | Planned, after M1 | `spec/SPEC.md` |

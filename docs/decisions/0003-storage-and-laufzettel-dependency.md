@@ -2,6 +2,7 @@
 
 - Date: 2026-12-02
 - Issue: #4
+- Superseded in part by [0004](0004-laufzettel-optional.md): Laufzettel becomes optional. The schema conventions here still hold.
 
 ## Context
 Z04 must store events through Laufzettel's executors

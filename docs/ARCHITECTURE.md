@@ -17,22 +17,27 @@ all read through that layer.
 | Scenarios | `spec/scenarios/` | Conformance cases Z01-Z09 |
 | Schema | `spec/schema/` | Migrations per dialect |
 | Ingestion | `ts/packages/zaehlwerk/src/ingest/` | Normalise, hash, filter, truncate |
-| Store | `ts/packages/zaehlwerk/src/store/` | Migrations, event inserts, daily salt, over Laufzettel's executors |
+| Store | `ts/packages/zaehlwerk/src/store/` | Executor interface and built-in drivers, migrator, event inserts, daily salt |
 | Query layer | `ts/packages/zaehlwerk/src/query/` | Profile enforcement, k-anonymity, access log |
-| Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as Laufzettel workflows |
-| Fastify plugin | `ts/packages/zaehlwerk/src/fastify/` (export `zaehlwerk/fastify`) | Hook, `track()`, HTTP API, dashboard mount |
+| Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as idempotent functions; in-process scheduler |
+| Core | `ts/packages/zaehlwerk/src/` (`createZaehlwerk`) | Configuration, `track()`, web-standard handler for API, collector and dashboard |
+| Adapters | `zaehlwerk/fastify`, `/express`, `/hono`, `/next`, `/node`, `/web`, `/browser`, `/laufzettel` | Thin: request mapping, route template, authorization |
 | Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` web component |
 
+Jobs, core and most adapters are planned (decisions 0004 and 0005).
+
 ## Data flow
-Request → Fastify `onResponse` hook (or `track()`) → ingestion (route
-template, allow-listed props, daily visitor hash, truncated time) →
+Request through a framework adapter, a browser beacon to the collector,
+or `track()` → ingestion (route template, allow-listed props, daily
+visitor hash, truncated time) →
 `zw_events` → hourly and daily rollup jobs → `zw_rollup_*` → query layer
 (profile rules, k-anonymity, access log) → API, dashboard, MCP.
 
 ## Boundaries
 - Nothing reads `zw_*` tables except the query layer and the jobs.
 - IP address and user agent never leave the ingestion function.
-- Depends on Laufzettel for jobs and executors (`laufzettel/store`, linked from a sibling checkout until it is published, see decision 0003); no other runtime services.
+- No required runtime dependencies or services (decision 0004). Today the store still imports `laufzettel/store` (decision 0003); the own executor layer removes that. Laufzettel stays available as an optional integration.
+- Adapters hold no behaviour; every privacy rule lives in the core (decision 0005).
 
 ## Known issues
 - Distinct visitors are exact per day only (by design: daily salt).
