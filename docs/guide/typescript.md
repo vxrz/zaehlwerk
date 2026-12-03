@@ -359,7 +359,9 @@ the optional exact-match filters `actor` and `outcome` next to `limit`,
 `before` and `format`; its CSV columns are `at,actor,action,outcome,question`.
 `kind` is listed among the meta `dimensions`. Days closed before `kind`
 became a grouping of its own have no `kind` cells, so a question that
-groups by `kind` alone answers them as empty.
+groups by `kind` alone answers them as empty (and, asked by
+hour, reports their hours as suppressed). Sums over a period that
+starts before the upgrade therefore count only the newer days.
 
 If writing the log or the hook throws, the error propagates and the
 question is not answered. Pass `accessLog: false` to skip the table where
