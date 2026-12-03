@@ -1,5 +1,4 @@
 export { loadMigrations, type Dialect } from './migrations.js';
-export type { HourRollupRow, JobStorage } from './jobs-storage.js';
 export {
   postgresStore,
   sqliteStore,

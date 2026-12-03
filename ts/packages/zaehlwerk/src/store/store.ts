@@ -33,7 +33,11 @@ export interface Store {
     toMs: number,
   ): Promise<RollupHourRow[]>;
   insertAccess(row: AccessRow): Promise<void>;
-  /** Narrow database access for the jobs (`rollup`, `retention`). */
+  /**
+   * @internal Narrow database access for the jobs. Only `rollup` and
+   * `retention` may call it: its deletes skip the watermark and day-close
+   * safety gates those functions enforce.
+   */
   jobs: JobStorage;
 }
 

@@ -322,6 +322,21 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         expect(Number(rows[0]?.events)).toBe(3);
       });
 
+      it('drops a late event for an hour already rolled up', async () => {
+        const db = await fresh();
+        const h9 = T('2026-12-01T09:00:00Z');
+        await add(db, h9, 3);
+        await rollup(db.store, opts());
+        const before = await hourRows(db);
+        await add(db, h9 + 60_000, 2);
+        // an hour inside the empty tail the watermark moved over
+        await add(db, T('2026-12-01T10:30:00Z'), 1);
+        await rollup(db.store, opts(NOW + 3 * HOUR));
+        expect(await hourRows(db)).toEqual(before);
+        await rollup(db.store, opts(NOW + 4 * HOUR));
+        expect(await hourRows(db)).toEqual(before);
+      });
+
       it('catches up on several hours after downtime', async () => {
         const db = await fresh();
         await add(db, T('2026-12-01T01:00:00Z'), 1);

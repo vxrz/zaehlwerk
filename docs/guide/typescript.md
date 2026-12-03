@@ -328,7 +328,7 @@ const d = await retention(store, {
   `internal-betrvg` there are no hourly rollups and it returns
   `skipped: true`.
 - `retention` deletes hourly and daily rollups past `rollups.*.retention_months`
-  (calendar months, UTC) and raw events past `raw_retention` days. It
+  (calendar months, UTC, clamped to the last day of the month: 31 Mar minus 1 month is 28 Feb) and raw events past `raw_retention` days. It
   keeps raw events of hours not rolled up yet and of days that day close
   has not closed (`job/day_close/last` in `zw_meta`, written by the day-close
   job). Until day close exists, no raw events are deleted. `raw_retention:
@@ -336,6 +336,7 @@ const d = await retention(store, {
   allows throws.
 - Day close, the in-process scheduler with job leases, and `createZaehlwerk`
   config for jobs are planned (see below).
+- An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - Both take an optional `app` to act on one app only, with its own
   watermark.
 

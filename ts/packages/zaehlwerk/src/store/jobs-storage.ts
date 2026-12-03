@@ -108,6 +108,8 @@ function sqls(prefix: string) {
     getMeta: `SELECT value FROM ${prefix}meta WHERE name = ?`,
     first: (app?: string) =>
       `SELECT MIN(ts) AS ts FROM ${prefix}events WHERE ts >= ?${appClause(app)}`,
+    // Without `app` the query filters on `ts` alone and cannot use the
+    // `(app, ts)` index.
     aggregate: (app?: string) =>
       `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ?${appClause(app)} GROUP BY app, kind, name, props, referrer_host, country, device`,
     upsertHour: `INSERT INTO ${prefix}rollup_hour (bucket, app, ${DIMS}, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, bucket, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events`,

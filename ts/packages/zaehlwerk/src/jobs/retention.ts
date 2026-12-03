@@ -47,7 +47,10 @@ function months(v: number | undefined, max: number, name: string): number {
   return v;
 }
 
-/** `ms` minus whole calendar months in UTC; the day is clamped to the month. */
+/**
+ * `ms` minus whole calendar months in UTC. The day is clamped to the last
+ * day of the target month: 31 Mar minus 1 month is 28 Feb.
+ */
 export function subtractMonths(ms: number, n: number): number {
   const d = new Date(ms);
   const total = d.getUTCFullYear() * 12 + d.getUTCMonth() - n;
