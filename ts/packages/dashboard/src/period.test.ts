@@ -49,6 +49,31 @@ describe('resolve', () => {
   });
 });
 
+describe('last-month edge cases', () => {
+  it('covers 29 days in a leap-year February, with its previous range', () => {
+    const now = at('2028-03-10');
+    expect(resolve({ preset: 'last-month' }, now)).toEqual({
+      from: '2028-02-01',
+      to: '2028-02-29',
+    });
+    expect(previous({ preset: 'last-month' }, now)).toEqual({
+      range: { from: '2028-01-01', to: '2028-01-29' },
+      month: '2028-01',
+    });
+  });
+  it('is December of the year before on 1 January', () => {
+    const now = at('2027-01-01');
+    expect(resolve({ preset: 'last-month' }, now)).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
+    expect(previous({ preset: 'last-month' }, now)).toEqual({
+      range: { from: '2026-11-01', to: '2026-11-30' },
+      month: '2026-11',
+    });
+  });
+});
+
 describe('previous', () => {
   const now = at('2026-12-03');
   it('has the same length and ends the day before', () => {
@@ -115,6 +140,43 @@ describe('comparisonFor', () => {
     );
     expect(ok.on).toBe(true);
     expect(off.on).toBe(false);
+  });
+});
+
+describe('retention cut-off at month ends', () => {
+  // 31 Dec 2026 minus 25 months clamps to 30 Nov 2024 (the server's rule),
+  // where setUTCMonth would overflow to 1 Dec 2024.
+  const now = at('2026-12-31');
+  it('keeps 30 Nov 2024 and refuses 29 Nov', () => {
+    const ok = checkCustom({ from: '2024-11-30', to: '2024-12-05' }, META, now);
+    const off = checkCustom(
+      { from: '2024-11-29', to: '2024-12-05' },
+      META,
+      now,
+    );
+    expect(ok).toBeUndefined();
+    expect(off).toBe('beyond what is kept');
+  });
+  it('compares against the same cut-off', () => {
+    // previous of 2024-12-10..2024-12-20 (11 days) starts 2024-11-29
+    expect(
+      comparisonFor({ from: '2024-12-10', to: '2024-12-20' }, META, now).on,
+    ).toBe(false);
+    // previous of 2024-12-10..2024-12-19 (10 days) starts 2024-11-30
+    expect(
+      comparisonFor({ from: '2024-12-10', to: '2024-12-19' }, META, now).on,
+    ).toBe(true);
+  });
+  it('clamps on 29 Feb', () => {
+    // 29 Feb 2028 minus 12 months is 28 Feb 2027 (not 1 Mar).
+    const leap = { retention: { rollup_day_months: 12 }, max_period_days: 366 };
+    const n = at('2028-02-29');
+    expect(
+      checkCustom({ from: '2027-02-28', to: '2027-03-05' }, leap, n),
+    ).toBeUndefined();
+    expect(checkCustom({ from: '2027-02-27', to: '2027-03-05' }, leap, n)).toBe(
+      'beyond what is kept',
+    );
   });
 });
 

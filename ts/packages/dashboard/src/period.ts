@@ -37,6 +37,26 @@ const monthStart = (t: number) => {
   const d = new Date(t);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
+/**
+ * `t` minus whole calendar months, the day clamped to the last day of the
+ * target month (31 Mar minus 1 month is 28 Feb). Same rule as
+ * `subtractMonths` in `ts/packages/zaehlwerk/src/jobs/retention.ts`, which
+ * decides what the server keeps; copied because the bundle cannot import
+ * from the core.
+ */
+function subtractMonths(t: number, n: number): number {
+  const d = new Date(t);
+  const total = d.getUTCFullYear() * 12 + d.getUTCMonth() - n;
+  const year = Math.floor(total / 12);
+  const month = total - year * 12;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(d.getUTCDate(), last));
+}
+
+/** The first day the day rollups still hold, as `YYYY-MM-DD`. */
+const retentionCutoff = (now: number, months: number) =>
+  iso(subtractMonths(startOfDay(now), months));
+
 const addMonths = (t: number, n: number) => {
   const d = new Date(t);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1);
@@ -116,9 +136,7 @@ export function comparisonFor(
   if (isEmpty(resolve(spec, now))) return { on: false, reason: 'no-days' };
   const comparison = previous(spec, now);
   const months = meta.retention.rollup_day_months;
-  const cutoff = new Date(startOfDay(now));
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
-  if (comparison.range.from < iso(cutoff.getTime()))
+  if (comparison.range.from < retentionCutoff(now, months))
     return { on: false, reason: 'retention' };
   return { on: true, comparison };
 }
@@ -138,8 +156,7 @@ export function checkCustom(
   if (range.to >= iso(startOfDay(now))) return 'today is not closed yet';
   if (days(range) > meta.max_period_days)
     return `longer than ${String(meta.max_period_days)} days`;
-  const cutoff = new Date(startOfDay(now));
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - meta.retention.rollup_day_months);
-  if (range.from < iso(cutoff.getTime())) return 'beyond what is kept';
+  if (range.from < retentionCutoff(now, meta.retention.rollup_day_months))
+    return 'beyond what is kept';
   return undefined;
 }
