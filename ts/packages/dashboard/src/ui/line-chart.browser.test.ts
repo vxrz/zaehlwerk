@@ -44,6 +44,7 @@ const PREVIOUS = [
 ];
 
 const root = (el: Element) => el.shadowRoot as ShadowRoot;
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 const q = <E extends Element>(el: Element, sel: string) =>
   root(el).querySelector<E>(sel);
 const text = (el: Element, sel: string) =>
@@ -487,9 +488,10 @@ describe('sparkline', () => {
       label: 'Views',
       value: v(12),
     });
-    const s = document.createElement('zw-sparkline') as ZwSparkline;
-    s.values = [v(1), v(2), below, v(4)];
-    tile.append(s);
+    const s = mount<ZwSparkline>('zw-sparkline', {
+      values: [v(1), v(2), below, v(4)],
+    });
+    tile.append(s); // moves it from the body into the tile's slot
     await tile.updateComplete;
     await s.updateComplete;
     const slot = q<HTMLSlotElement>(tile, 'slot') as HTMLSlotElement;

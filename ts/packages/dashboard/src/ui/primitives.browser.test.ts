@@ -362,7 +362,14 @@ describe('strict content security policy', () => {
     };
     document.addEventListener('securitypolicyviolation', onViolation);
     try {
-      const els = [
+      const els: (
+        | ZwBarTable
+        | ZwCard
+        | ZwLineChart
+        | ZwSegmentedBar
+        | ZwSparkline
+        | ZwStatTile
+      )[] = [
         mount<ZwCard>('zw-card', { heading: 'Card', state: 'refetching' }),
         mount<ZwStatTile>('zw-stat-tile', {
           label: 'Views',
