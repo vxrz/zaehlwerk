@@ -32,7 +32,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
-| Jobs: rollup, day close, retention | Available as functions the host calls (Z06, #27); scheduler planned (#28); in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
+| Jobs: rollup, day close, retention | Available as functions and as a job runner with a timer, leases and overdue catch-up (Z06, #27, Z13, #28); `createZaehlwerk` will create it (#29); in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`, HTTP API, framework adapters, page-view beacon | Planned (Z07, #29–#34); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
@@ -76,9 +76,10 @@ cannot see more than the profile allows. The store's raw read methods and
 the tables themselves are not limited, so the dashboard, API and MCP
 server are built on the query layer, and host code should be too.
 
-**Privacy guarantees that depend on the jobs running.** Until the
-scheduler exists (#28), the host must call `dayClose()` after midnight
-UTC; until it runs, raw events with their daily visitor
+**Privacy guarantees that depend on the jobs running.** The job runner
+runs `dayClose()` after midnight UTC and when a request finds it overdue
+(with `jobs: 'manual'` the host calls `runJobs()` at least daily);
+until day close has run, raw events with their daily visitor
 hashes and the daily salts stay in the database. While they are there, a
 person with database access can follow one visitor's events within a day
 and, knowing a user id or IP address and user agent, recompute their

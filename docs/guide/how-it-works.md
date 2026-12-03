@@ -59,14 +59,14 @@ visitor = first 16 bytes of sha256(salt ‖ app ‖ 0x00 ‖ identity), as 32 he
 identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
 ```
 
-- The salt is 32 random bytes, one per UTC day, so the same person gets a
-  different hash on each day. The design goal is that nobody, not even
+- The salt is 32 random bytes, one per UTC day, so the same person gets
+  a different hash on each day. The design goal is that nobody, not even
   the operator, can link those hashes across days: that holds once the
   day-close job deletes each day's salt. **Until `dayClose()` has run
-  for a day, its salt is kept** (the host calls it until the scheduler
-  exists, #28), so anyone with database access who knows a user id, or
-  an IP address and user agent, can recompute that person's hash for
-  that day.
+  for a day, its salt is kept** (the job runner calls it after midnight
+  UTC, and `createZaehlwerk` (#29) will create the runner), so anyone
+  with database access who knows a user id, or an IP address and user
+  agent, can recompute that person's hash for that day.
 - The profile says which identity is used, in order of preference.
   `public-site` uses IP and user agent only. `product` and
   `internal-betrvg` use the host's user id when one is passed and fall
@@ -106,13 +106,15 @@ that per-person evaluation is technically impossible: no user id is
 stored, nothing under five users is shown, answers are per day, and
 visitor hashes and salts are deleted at day close.
 
-> **Only once day close runs.** `dayClose()` deletes hashes, raw events
-> and salts, but nothing schedules it yet (#28): the host must call it
-> after midnight UTC. Until it has run for a day, `zw_events` keeps each
-> event's visitor hash with its route and device, so one visitor's
-> actions within that day can be read from the table by anyone with
-> database access, and the salt allows recomputing hashes (see
-> [Known limits](#known-limits)).
+> **Only once day close runs.** `dayClose()` deletes hashes, raw
+> events and salts. The job runner calls it after midnight UTC, or
+> when a request finds it overdue; you create the runner yourself
+> until `createZaehlwerk` (#29) does, and with `jobs: 'manual'` you
+> must call `runJobs()`. Until it has run for a day, `zw_events` keeps
+> each event's visitor hash with its route and device, so one
+> visitor's actions within that day can be read from the table by
+> anyone with database access, and the salt allows recomputing hashes
+> (see [Known limits](#known-limits)).
 
 The retention times in the table are the profile defaults. `retention()`
 applies them (Z06); it deletes raw events only once day close
@@ -134,7 +136,8 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
 `zw_events` and `zw_salt` grow without bound unless the host calls
-`dayClose()` and `retention()`; nothing schedules them yet (#28).
+`dayClose()` and `retention()`; the job runner does this, and
+`createZaehlwerk` (#29) will create it.
 
 Hosts that also run Laufzettel must give the two libraries different
 prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
@@ -143,8 +146,8 @@ prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md
 
 Raw events are short-lived. What stays are aggregates, written by
 idempotent jobs: the hourly rollup, day close and retention exist
-(Z06, #27) as functions the host calls; the scheduler is planned (#28).
-They will run in-process by default, from the host's
+(Z06, #27) as functions, and the job runner (Z13, #28) schedules them.
+They run in-process by default, from the host's
 own cron, or as Laufzettel workflows (decision 0004):
 
 1. `zw.rollup` every hour: counts events per closed hour.
@@ -301,15 +304,17 @@ answer. Refused questions are recorded too.
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.
 - **Hashes and salts are deleted only when day close runs (privacy).**
-  Until the scheduler exists (#28), the host must call `dayClose()`.
-  Until it has run for a day, `zw_events` keeps that day's events with
-  their daily visitor hash, and `zw_salt` keeps its salt. Anyone with
-  database access can follow one visitor's events within such a day,
-  and recompute a known person's hash for it. The profile promises (hash
-  deleted at day close, no linking across days, raw retention) hold for
-  every day `dayClose()` has closed.
-- **Nothing connects the parts yet.** `rollup()`, `dayClose()` and
-  `retention()` do their work when the host calls them, but nothing
-  schedules them (#28) and `createZaehlwerk` does not exist yet (#29).
+  The job runner calls `dayClose()`; until `createZaehlwerk` (#29)
+  creates it, you create it yourself. Until day close has run for a day,
+  `zw_events` keeps that day's events with their daily visitor hash, and
+  `zw_salt` keeps its salt. Anyone with database access can follow one
+  visitor's events within such a day, and recompute a known person's
+  hash for it. The profile promises (hash deleted at day close, no
+  linking across days, raw retention) hold for every day `dayClose()`
+  has closed.
+- **Nothing connects the parts yet.** `createJobRunner` schedules
+  `rollup()`, `dayClose()` and `retention()`, but ingestion and questions
+  do not call its `nudge()` yet, and `createZaehlwerk` does not exist
+  (#29).
 - `utm_source` is not stored; the access log has no retention job; the
   works-council exports and generated documents are not built.

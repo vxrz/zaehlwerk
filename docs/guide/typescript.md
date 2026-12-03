@@ -13,7 +13,7 @@
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
-| Jobs: `rollup`, `dayClose`, `retention` (Z06, #27) | Available; called by the host until the scheduler (#28) |
+| Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` (#29) will create the runner |
 | Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
 | Dashboard web component (Z08) | **Planned** |
 
@@ -298,11 +298,12 @@ compared in [How it works](how-it-works.md#the-three-profiles).
 
 ## Jobs
 
-Three jobs are available as plain functions. None starts a scheduler or
-takes a lease: call them yourself, for example `rollup` once an hour and
-`dayClose` and `retention` shortly after midnight UTC. All are idempotent
-and catch up on everything that is due, and running them in two
-processes at once is safe.
+Three jobs are available as plain functions. On their own they start no
+timer and take no lease: call them yourself, for example `rollup` once an
+hour and `dayClose` and `retention` shortly after midnight UTC, or let
+`createJobRunner` (below) do it. All are idempotent and catch up on
+everything that is due, and running them in two processes at once is
+safe.
 
 ```ts
 import { dayClose, loadProfiles, rollup, retention } from 'zaehlwerk';
@@ -348,11 +349,61 @@ const d = await retention(store, {
   recomputes a closed day. An event that arrives later for a closed day
   is not counted; the next run deletes it (or its hash) and the salt it
   recreated.
-- The in-process scheduler with job leases, and `createZaehlwerk` config
-  for jobs are planned (see below).
+- `createZaehlwerk` config for jobs is planned (see below).
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.
+
+### Job runner
+
+`createJobRunner` runs the three jobs in order, each under its own lease
+in `zw_meta` (`lease/rollup`, `lease/day_close`, `lease/retention`, 10
+minutes, taken over when expired), so several processes never run the
+same job at once and a long rollup does not hold up day close.
+`createZaehlwerk` (#29) will create it from the `jobs` option; until then
+build it yourself.
+
+```ts
+import { createJobRunner } from 'zaehlwerk';
+
+const runner = createJobRunner({
+  store,
+  profile,
+  props,                          // the allow-list, for day close
+  jobs: 'auto',                   // default; or 'manual'
+  onWarning: (w) => log.warn(w.code, w.message), // default: console.warn
+});
+
+runner.start();                   // 'auto': catch up now, then wake after
+                                  // every closed hour and after midnight
+// 'manual': start() does nothing; call this from your own cron:
+const report = await runner.runJobs();
+// { rollup: { ran: true, report }, dayClose: { ran: false, reason: 'leased' }, ... }
+
+await runner.close();             // stops the timer, waits for a run
+```
+
+- `'auto'` sets one unref'd timer for the next full hour plus 5 minutes
+  and runs once on `start()` to catch up. A run never starts while
+  another is in flight in the same runner; a wake-up during a run makes
+  it run once more right after.
+- A lease lasts 10 minutes and is not renewed. A run that takes longer
+  may meet a second process running the same job; that is safe, because
+  the jobs are idempotent and day close claims each day.
+- A job that throws releases its lease, the jobs after it still run, and
+  `runJobs()` rejects with the first error. Runs the runner starts itself
+  never reject; they call `onWarning` with `code: 'job_failed'`.
+- **Catch-up whatever `jobs` says.** Ingestion and questions call
+  `runner.nudge()` (wired by #29). At most once a minute it reads
+  `job/day_close/last`; when a UTC day ended more than two hours ago and
+  is not closed, it calls `onWarning` (`day_close_overdue`, once per
+  overdue day) and starts `runJobs()` in the background without delaying
+  the request. `await runner.idle()` waits for such background work.
+- `await runner.status()` returns `{ last_day_close, day_close_overdue }`
+  for the meta endpoint (#7).
+- A database where no day was closed yet counts as overdue only once it
+  holds an event of a day that should be closed by now, so a fresh
+  install does not warn.
 
 ## Planned
 
@@ -393,17 +444,18 @@ routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
 
-**Jobs** (scheduling planned, #28): `zw.rollup` (hourly), `zw.day-close`
-(after midnight UTC) and `zw.retention` (daily), as idempotent
-functions; `rollup()`, `dayClose()` and `retention()` exist today (see "Jobs" above). By default they run
-in-process. They can also run from the host's cron (`jobs: 'manual'`) or
-as Laufzettel workflows (`zaehlwerk/laufzettel`). Whatever the
-setting, a request that finds day close more than two hours overdue
-starts it in the background and calls `onWarning`. They fill
-`zw_rollup_hour` and `zw_rollup_day`, delete the day's salt and the raw
-events as the profile says, and delete old rollups. Until the scheduler
-exists, salts, visitor hashes and raw events stay until the host calls
-`dayClose()`.
+**Jobs** (the runner exists, `createZaehlwerk` wiring planned, #29):
+`zw.rollup` (hourly), `zw.day-close` (after midnight UTC) and
+`zw.retention` (daily), as idempotent functions; `rollup()`,
+`dayClose()`, `retention()` and `createJobRunner()` exist today (see
+"Jobs" above). By default they run in-process. They can also run from
+the host's cron (`jobs: 'manual'`) or as Laufzettel workflows
+(`zaehlwerk/laufzettel`). Whatever the setting, a request that finds day
+close more than two hours overdue starts it in the background and calls
+`onWarning`. They fill `zw_rollup_hour` and `zw_rollup_day`, delete the
+day's salt and the raw events as the profile says, and delete old
+rollups. Salts, visitor hashes and raw events stay until day close has
+run for their day.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty
