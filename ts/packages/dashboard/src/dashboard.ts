@@ -59,6 +59,7 @@ export class ZaehlwerkDashboard extends LitElement {
   declare view: ViewState;
   declare load: Load;
 
+  #push = false;
   #client: ApiClient | undefined;
   #clientKey = '';
 
@@ -89,7 +90,9 @@ export class ZaehlwerkDashboard extends LitElement {
     return this.view;
   }
 
+  /** A change the person made: with `sync-url` it adds a history entry. */
   setView(next: Partial<ViewState>): void {
+    this.#push = true;
     this.view = { ...this.view, ...next };
   }
 
@@ -129,12 +132,16 @@ export class ZaehlwerkDashboard extends LitElement {
   }
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has('period') || changed.has('syncUrl')) {
+    if (!this.hasUpdated || changed.has('syncUrl')) {
       const base = this.#initialView();
       this.view =
         this.syncUrl && window.location.hash !== ''
           ? parseFragment(window.location.hash, base)
           : base;
+    } else if (changed.has('period')) {
+      // Only the period; the section and filters stay.
+      const { period } = this.#initialView();
+      this.view = { ...this.view, period };
     }
   }
 
@@ -143,9 +150,14 @@ export class ZaehlwerkDashboard extends LitElement {
     if (changed.has('view')) {
       if (this.syncUrl) {
         const fragment = formatFragment(this.view);
-        if (window.location.hash !== fragment)
-          window.history.pushState(null, '', fragment);
+        if (window.location.hash !== fragment) {
+          // Only the person's own changes add a history entry; loading and
+          // changes that came from the URL replace the current one.
+          if (this.#push) window.history.pushState(null, '', fragment);
+          else window.history.replaceState(null, '', fragment);
+        }
       }
+      this.#push = false;
       const { section, filters, period, compare } = this.view;
       this.#emit('zw-view', { section, filters, period, compare });
     }

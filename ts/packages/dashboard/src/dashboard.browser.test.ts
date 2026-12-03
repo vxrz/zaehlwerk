@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import './index.js';
 import type { ZaehlwerkDashboard } from './dashboard.js';
 import { ApiError } from './api/errors.js';
@@ -22,7 +22,9 @@ async function mount(
 
 async function settled(el: ZaehlwerkDashboard) {
   await el.updateComplete;
-  await new Promise((r) => setTimeout(r, 20));
+  await vi.waitFor(() => {
+    expect(el.load.status).not.toBe('loading');
+  });
   await el.updateComplete;
 }
 
@@ -103,8 +105,66 @@ describe('<zaehlwerk-dashboard>', () => {
     expect(window.location.hash).toContain('compare=off');
     expect(views.at(-1)).toMatchObject({ section: 'pages', compare: false });
     window.history.back();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(el.currentView.compare).toBe(true);
+    await vi.waitFor(() => {
+      expect(el.currentView.compare).toBe(true);
+    });
+  });
+
+  describe('history', () => {
+    async function mountSynced(hash: string) {
+      window.history.replaceState(
+        null,
+        '',
+        hash === '' ? window.location.pathname : hash,
+      );
+      const el = document.createElement('zaehlwerk-dashboard');
+      el.setAttribute('sync-url', '');
+      el.fetch = fakeFetch(() => jsonResponse(META));
+      document.body.append(el);
+      mounted.push(el);
+      await settled(el);
+      return el;
+    }
+
+    it.each([
+      ['', '#section=overview&period=30d'],
+      ['#period=7d', '#section=overview&period=7d'],
+    ])('adds no history entry on load from %j', async (start, canonical) => {
+      const before = window.history.length;
+      await mountSynced(start);
+      expect(window.history.length).toBe(before);
+      expect(window.location.hash).toBe(canonical);
+    });
+
+    it('goes back in one step after one change', async () => {
+      const el = await mountSynced('');
+      const start = window.location.hash;
+      el.setView({ section: 'pages' });
+      await settled(el);
+      expect(window.location.hash).not.toBe(start);
+      window.history.back();
+      await vi.waitFor(() => {
+        expect(window.location.hash).toBe(start);
+        expect(el.currentView.section).toBe('overview');
+      });
+    });
+  });
+
+  it('keeps the section and filters when only the period attribute changes', async () => {
+    window.history.replaceState(null, '', '#section=pages&filter.route=%2Fa');
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.setAttribute('sync-url', '');
+    el.fetch = fakeFetch(() => jsonResponse(META));
+    document.body.append(el);
+    mounted.push(el);
+    await settled(el);
+    el.setAttribute('period', '90d');
+    await settled(el);
+    expect(el.currentView).toMatchObject({
+      section: 'pages',
+      period: { preset: '90d' },
+      filters: { route: '/a' },
+    });
   });
 
   it('leaves the URL alone without sync-url', async () => {
