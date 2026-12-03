@@ -191,11 +191,11 @@ A page must be counted either by the server or by the beacon, not both, or it co
 
 **Collector.** `POST <basePath>/collect` takes `{ route, referrer }` from the beacon. Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
 
-- `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content.
+- `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content. These checks cannot catch every identifier (a user name as a segment, such as `/u/jdoe`, looks like a template), so `collector.routes` is recommended for every profile.
 - `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
 - `routes.exclude` applies to beacon views as to server views.
 - `referrer` is reduced to its host, and only where the profile keeps referrers; under `internal-betrvg` it is dropped unread.
-- Body limit (1 kB), a rate limit per client IP within each process, same-origin by `Origin` and `Sec-Fetch-Site` unless a CORS allow-list is set, and bot filtering as configured.
+- Body limit (1 kB), a rate limit per client IP within each process (behind a reverse proxy without `trustProxy`, all clients share the proxy's IP and therefore one limit), same-origin by `Origin` and `Sec-Fetch-Site` unless a CORS allow-list is set, and bot filtering as configured.
 
 **Identity is the same on every path.** Server views, `track()` and the collector compute the visitor the same way: IP address and user agent from the request (through `trustProxy`), and the user id from `identify(request)` where the profile allows one. A person therefore counts once per day whether a view came from the server or the beacon. `track()` inside a request handled by an adapter uses that request (the adapters keep it in an `AsyncLocalStorage`); `track(name, props, { request })` passes it explicitly; without a request the event has no visitor and counts toward `events` only.
 
@@ -282,7 +282,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 
 Z10 to Z13 are planned with the issues that build them (#30, #31, #29 and #28).
 
-**Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`:
+**Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 
 - Which modules are used: views by route template, grouped by module.
 - How runs start: `process.run_started` by trigger (manual, schedule, webhook, MCP).

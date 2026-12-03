@@ -54,7 +54,7 @@ Solid boxes exist in code today. Dashed boxes are planned.
 
 ```mermaid
 flowchart LR
-    req["HTTP request<br/>or track call"] --> hook["Fastify hook<br/>(planned, Z07)"]
+    req["HTTP request, beacon<br/>or track call"] --> hook["Framework adapter<br/>or collector<br/>(planned, #29–#34)"]
     hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     req --> ing
     ing -->|"store.insertEvent"| ev[("zw_events")]
