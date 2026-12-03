@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { HeadersLike, RecordInput, ResolvedConfig } from './config.js';
 
 /** Reads one header from a `Headers` object or a Node-style record. */
@@ -17,10 +18,18 @@ export function header(
   return Array.isArray(v) ? v.join(', ') : v;
 }
 
-/** Strips an IPv4-mapped IPv6 prefix and IPv6 brackets. */
+/**
+ * One address as the hash sees it: lower case, without brackets, port or
+ * IPv4-mapped prefix; `''` for anything that is not an IP address.
+ */
 function normalizeIp(ip: string): string {
-  const s = ip.trim().replace(/^\[(.*)\]$/, '$1');
-  return s.startsWith('::ffff:') && s.includes('.') ? s.slice(7) : s;
+  let s = ip.trim().toLowerCase();
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(s);
+  if (bracketed !== null) s = bracketed[1] ?? '';
+  const v4port = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(s);
+  if (v4port !== null) s = v4port[1] ?? '';
+  if (s.startsWith('::ffff:') && isIP(s.slice(7)) === 4) s = s.slice(7);
+  return isIP(s) === 0 ? '' : s;
 }
 
 /**
@@ -34,10 +43,9 @@ export function clientIp(
   remoteAddress: string | undefined,
   trust: ResolvedConfig['trustProxy'],
 ): string | undefined {
-  const remote =
-    remoteAddress === undefined || remoteAddress === ''
-      ? undefined
-      : normalizeIp(remoteAddress);
+  const normalized =
+    remoteAddress === undefined ? '' : normalizeIp(remoteAddress);
+  const remote = normalized === '' ? undefined : normalized;
   if (trust === false || forwardedFor === undefined || remote === undefined)
     return remote;
   const chain = [
@@ -47,8 +55,12 @@ export function clientIp(
       .filter((s) => s !== ''),
     remote,
   ];
+  // Fewer addresses than hops: the request did not come through the
+  // proxies, so the header is the client's own claim.
   if (typeof trust === 'number')
-    return chain[Math.max(0, chain.length - 1 - trust)];
+    return chain.length - 1 - trust < 0
+      ? remote
+      : chain[chain.length - 1 - trust];
   const proxies = new Set(trust.map(normalizeIp));
   for (let i = chain.length - 1; i >= 0; i--) {
     const addr = chain[i] as string;
@@ -113,7 +125,7 @@ export function isExcluded(
 
 // Crawlers, link previews, monitors, headless browsers and HTTP libraries.
 const BOT =
-  /bot\b|bot\/|crawl|spider|slurp|scrape|archiver|facebookexternalhit|embedly|preview|headless|lighthouse|pingdom|uptime|monitor|python-requests|python-urllib|aiohttp|httpx|go-http-client|okhttp|java\/|curl\/|wget\/|libwww|axios\/|node-fetch|undici|postman/i;
+  /\bbot\b|bot\/|crawl|spider|slurp|scrape|archiver|facebookexternalhit|embedly|preview|headless|lighthouse|pingdom|uptime|monitor|python-requests|python-urllib|aiohttp|httpx|go-http-client|okhttp|java\/|curl\/|wget\/|libwww|axios\/|node-fetch|undici|postman/i;
 
 /** Known bots and crawlers, by user agent. */
 export function isBot(userAgent: string | undefined): boolean {

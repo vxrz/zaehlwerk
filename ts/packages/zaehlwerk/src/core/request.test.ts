@@ -40,8 +40,20 @@ describe('clientIp', () => {
   it('counts hops from the end of the chain', () => {
     expect(clientIp(xff, '10.0.0.1', 1)).toBe('10.0.0.2');
     expect(clientIp(xff, '10.0.0.1', 2)).toBe('203.0.113.7');
-    expect(clientIp(xff, '10.0.0.1', 9)).toBe('203.0.113.7');
+    // More hops than addresses: the header is the client's own claim.
+    expect(clientIp(xff, '10.0.0.1', 9)).toBe('10.0.0.1');
+    expect(clientIp('203.0.113.66', '198.51.100.9', 2)).toBe('198.51.100.9');
     expect(clientIp(undefined, '10.0.0.1', 2)).toBe('10.0.0.1');
+  });
+  it('normalises address forms and drops what is not an address', () => {
+    expect(clientIp(undefined, '::FFFF:198.51.100.4', false)).toBe(
+      '198.51.100.4',
+    );
+    expect(clientIp(undefined, '2001:DB8::1', false)).toBe('2001:db8::1');
+    expect(clientIp('[2001:db8::2]:443', '10.0.0.1', 1)).toBe('2001:db8::2');
+    expect(clientIp('203.0.113.7:51234', '10.0.0.1', 1)).toBe('203.0.113.7');
+    expect(clientIp('unknown', '10.0.0.1', 1)).toBe('10.0.0.1');
+    expect(clientIp(undefined, 'not-an-ip', false)).toBeUndefined();
   });
   it('skips listed proxies from the end', () => {
     expect(clientIp(xff, '10.0.0.1', ['10.0.0.1', '10.0.0.2'])).toBe(
@@ -124,6 +136,11 @@ describe('isExcluded and isBot', () => {
     expect(
       isBot(
         'Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0',
+      ),
+    ).toBe(false);
+    expect(
+      isBot(
+        'Mozilla/5.0 (Linux; Android 13; CUBOT X30) AppleWebKit/537.36 Mobile Safari/537.36',
       ),
     ).toBe(false);
     expect(isBot(undefined)).toBe(false);

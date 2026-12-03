@@ -129,6 +129,12 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
   overdue day close in the background.
 - `zw.close()` stops the job runner; the database stays open.
+- `record` and `track` reject when they fail (for example a failed
+  migration or a throwing `identify`); catch around them so an analytics
+  failure never fails your request. Adapters will do this for you.
+- A database given as `{ sync }` or as a SQLite driver uses the SQLite
+  schema; `{ async }` or a `pg` driver uses the PostgreSQL schema. A
+  synchronous PostgreSQL executor is not supported yet.
 
 ## Store and migrate
 

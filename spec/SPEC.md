@@ -209,6 +209,8 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler` (the web-standard handler, #7) and `close()`, which stops the job runner and leaves the host's database open.
 
+`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. A database given as `{ sync }` or as a SQLite driver uses the SQLite schema, and `{ async }` or a `pg` driver the PostgreSQL schema; a synchronous PostgreSQL executor is not supported yet.
+
 `record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
@@ -230,7 +232,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `country` | off | A local lookup function, where the profile allows country |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
 | `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }`; under `internal-betrvg` only with `routes` |
-| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
+| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` (planned, #35) |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |
 | `onWarning` | `console.warn` | Receives `{ code, message }` for an overdue day close (`day_close_overdue`), an ignored `X-Forwarded-For` (`forwarded_for_ignored`) and a failed background job (`job_failed`) |
@@ -292,7 +294,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 
-Z10 to Z13 are planned with the issues that build them (#30, #31, #29 and #28).
+Z10 and Z11 are planned with the issues that build them (#30 and #31).
 
 **Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 

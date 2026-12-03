@@ -325,6 +325,9 @@ describe('createZaehlwerk startup', () => {
   // second instance on the same database.
   const dir = new URL('../../../../../spec/scenarios/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.startsWith('Z12-'));
+  it('finds the Z12 scenario files', () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
   interface Step {
     configure: Record<string, unknown>;
     expect: { error?: string; setting?: string; started?: true };
