@@ -4,7 +4,8 @@ import './index.js';
 import type { ZaehlwerkDashboard } from './dashboard.js';
 import type { Meta } from './api/types.js';
 import { expectNoAxeViolations } from './test/axe.js';
-import { META, fakeFetch, jsonResponse } from './test/fakes.js';
+import { fakeApi } from './test/api-fake.js';
+import { fakeFetch, jsonResponse } from './test/fakes.js';
 
 const NOW = Date.parse('2026-12-03T10:00:00Z');
 const mounted: Element[] = [];
@@ -18,7 +19,7 @@ async function mount(
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   el.style.width = width;
   el.now = () => NOW;
-  el.fetch = fakeFetch(() => jsonResponse({ ...META, ...over }));
+  el.fetch = fakeApi({ meta: over });
   document.body.append(el);
   mounted.push(el);
   await vi.waitFor(() => {
@@ -428,11 +429,14 @@ describe('theme', () => {
       'status',
       'filters',
       'sections',
-      'card',
       'banner',
       'dialog',
     ])
       expect(q(el, `[part~=${part}]`), part).not.toBeNull();
+    // The cards are inside the screen; it forwards their part.
+    const screen = q(el, 'zw-overview');
+    expect(screen?.getAttribute('exportparts')).toBe('card');
+    expect(screen?.shadowRoot?.querySelector('[part~=card]')).not.toBeNull();
   });
 });
 
@@ -466,6 +470,25 @@ describe('accessibility', () => {
   });
 });
 
+/** Every match of `selector` in the element's shadow tree and the trees under it. */
+function deepAll<E extends Element = Element>(
+  root: Element,
+  selector: string,
+): E[] {
+  const out: E[] = [];
+  const visit = (node: ParentNode) => {
+    out.push(...node.querySelectorAll<E>(selector));
+    for (const child of node.querySelectorAll('*'))
+      if (child.shadowRoot) visit(child.shadowRoot);
+  };
+  if (root.shadowRoot) visit(root.shadowRoot);
+  return out;
+}
+
+const drawn = (el: Element) =>
+  deepAll(el, 'zw-line-chart').filter((c) => c.shadowRoot?.querySelector('svg'))
+    .length;
+
 describe('strict content security policy', () => {
   it('raises no securitypolicyviolation under the policy the core serves', async () => {
     const meta = document.createElement('meta');
@@ -483,8 +506,38 @@ describe('strict content security policy', () => {
       q<HTMLButtonElement>(el, '#period-button')?.click();
       await el.updateComplete;
       q<HTMLButtonElement>(el, '[part=profile]')?.click();
+      // Overview, with data, then Pages and a route detail with its chart.
+      await vi.waitFor(() => {
+        expect(
+          deepAll(el, 'zw-bar-table').some(
+            (t) => (t as { rows?: unknown[] }).rows?.length,
+          ),
+        ).toBe(true);
+      });
+      expect(drawn(el)).toBeGreaterThan(0);
       q<HTMLButtonElement>(el, '[role=tab]:nth-child(2)')?.click();
+      await vi.waitFor(() => {
+        expect(q(el, 'zw-pages')).not.toBeNull();
+      });
+      await vi.waitFor(() => {
+        expect(
+          deepAll(q(el, 'zw-pages') as Element, 'button.rowlink').length,
+        ).toBeGreaterThan(0);
+      });
+      deepAll<HTMLButtonElement>(
+        q(el, 'zw-pages') as Element,
+        'button.rowlink',
+      )[0]?.click();
+      await vi.waitFor(() => {
+        expect(el.currentView.filters).toEqual({ route: '/processes' });
+        expect(drawn(el)).toBeGreaterThan(0);
+      });
+      deepAll<HTMLButtonElement>(el, '#add-filter')[0]?.click();
       await el.updateComplete;
+      // No inline style and no data: URL anywhere, in any shadow tree.
+      expect(deepAll(el, '[style]')).toEqual([]);
+      expect(deepAll(el, '[src^="data:"], [href^="data:"]')).toEqual([]);
+      expect(deepAll(el, 'style')).toEqual([]);
       // Styles reach the shadow root through adoptedStyleSheets.
       expect(getComputedStyle(el).getPropertyValue('--zw-surface').trim()).toBe(
         '#242424',
