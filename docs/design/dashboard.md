@@ -259,6 +259,17 @@ are formatted for the locale; the examples use English. Symbols:
 - **Countries:** a ranked bar table, shown only where the profile allows
   country and the host enabled it. There is no map: a map draws attention
   to area, not count.
+- **Counts and totals:** each card asks two questions, the breakdown
+  and the same question without the dimension, and the bar table's total
+  is the second answer. No share or sum is computed from visible rows, so
+  the devices bar and table show counts only, no percentages and no
+  change column. Sources count views (a referrer is stored only on
+  views); devices and countries count events of every kind.
+- **Direct or unknown** is the `referrer_host` value `''`. Events that are
+  not views have no referrer, so they count there too.
+- **Devices bar:** it is also left out when a row is none of the three
+  devices (for example no device at all), because the three would then
+  not be the whole.
 
 ### Unused
 
@@ -284,6 +295,16 @@ This answers Steward's question "which features are never used".
 - **Zero versus hidden:** a name is listed only when it has no events at
   all, hidden or not. A name with a hidden count was used, so it is not
   listed.
+- **Questions:** one breakdown by `route` and one by `name`, only for the
+  lists meta has. "Known since" dates are not shown: nothing is stored
+  for the names, so there is no date to show.
+- **Period:** the screen looks back 90 days while the period is still the
+  host's default one (the `period` attribute, 30 days unless set). Once
+  the person picks another period, it follows the filter row. The title
+  always names the days it used.
+- **No routes:** when meta lists no routes (the collector's `routes` is a
+  function, or the collector is off), the Pages list says pages cannot be
+  listed and the Events list still works.
 
 ### Access log
 
@@ -305,10 +326,16 @@ This answers Steward's question "which features are never used".
 - **Question:** each question is written out in plain words from its
   shape. The raw JSON is in a disclosure on the row.
 - **Outcome:** an icon and a word, never colour alone.
-- **CSV export** of the filtered log, only where the profile marks the log
+- **Filters:** the API takes no filter (`limit`, `before` and `format`
+  only), so actor and outcome narrow the entries loaded so far, and the
+  screen says so. The outcome column and filter appear once the API
+  reports an outcome.
+- **CSV export** of the whole log, only where the profile marks the log
   exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
   a tab or a carriage return get a leading `'`, so spreadsheet programs
-  do not run them as formulas.
+  do not run them as formulas. The server writes the CSV and that guard;
+  the screen follows the pages until `next` ends and downloads one file
+  through the host's `fetch`.
 
 ## States
 
