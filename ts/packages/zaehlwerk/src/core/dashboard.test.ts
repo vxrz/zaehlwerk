@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ZaehlwerkConfig } from './config.js';
-import { escapeHtml, pageHtml, themeCss } from './dashboard.js';
+import {
+  createDashboard,
+  escapeHtml,
+  pageHtml,
+  themeCss,
+} from './dashboard.js';
+import { resolveConfig } from './config.js';
 import { createZaehlwerk } from './zaehlwerk.js';
 import type { Zaehlwerk } from './zaehlwerk.js';
 
@@ -198,5 +204,20 @@ describe('dashboard theme', () => {
     const zw = make({ dashboard: { theme: {} } });
     expect((await zw.handler(get('/zw/theme.css'))).status).toBe(404);
     expect(themeCss({})).toBe('zaehlwerk-dashboard {\n\n}\n');
+  });
+});
+
+describe('dashboard without a built bundle', () => {
+  it('answers dashboard.js with 500 dashboard_missing and still serves the page', async () => {
+    const cfg = resolveConfig({
+      profile: 'product',
+      database: new DatabaseSync(':memory:'),
+    });
+    const missing = new URL('./no-such-bundle.js', import.meta.url);
+    const dashboard = createDashboard(cfg, missing);
+    const res = dashboard.serve('script', get('/zw/dashboard.js'));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'dashboard_missing' });
+    expect(dashboard.serve('page', get('/zw/')).status).toBe(200);
   });
 });

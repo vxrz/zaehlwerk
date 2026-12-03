@@ -177,6 +177,11 @@ describe('resolveConfig', () => {
     ],
     [
       'product',
+      { dashboard: { theme: { '--zw-accent': 'red /* x' } } },
+      'dashboard.theme.--zw-accent',
+    ],
+    [
+      'product',
       { dashboard: { theme: { '--zw-font': '"Inter"' } } },
       'dashboard.theme.--zw-font',
     ],

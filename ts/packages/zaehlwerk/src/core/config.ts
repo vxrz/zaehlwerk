@@ -159,7 +159,7 @@ type Raw = Record<string, unknown>;
 /** `dashboard.theme`: `--zw-*` names and values that cannot leave a declaration. */
 const THEME_KEY = /^--zw-[a-z0-9-]+$/;
 // eslint-disable-next-line no-control-regex
-const THEME_VALUE = /^[^;{}<>\\"'\u0000-\u001f]{1,200}$/;
+const THEME_VALUE = /^(?!.*\/\*)[^;{}<>\\"'\u0000-\u001f]{1,200}$/;
 
 const isObject = (v: unknown): v is Raw =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -486,7 +486,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
         if (typeof value !== 'string' || !THEME_VALUE.test(value))
           throw new ZaehlwerkConfigError(
             `dashboard.theme.${key}`,
-            'must be a CSS value of at most 200 characters without ; { } < > \\ quotes or control characters',
+            'must be a CSS value of at most 200 characters without ; { } < > \\ /* quotes or control characters',
           );
       }
     }

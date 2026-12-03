@@ -21,15 +21,26 @@ const BUNDLE = new URL(
   import.meta.url,
 );
 
-let bundle: Asset | undefined;
+const bundles = new Map<string, Asset>();
 
-/** The bundle, read once per process (on the first request for it). */
-function script(): Asset {
-  bundle ??= asset(
-    readFileSync(BUNDLE, 'utf8'),
-    'text/javascript; charset=utf-8',
-  );
-  return bundle;
+/**
+ * The bundle, read once per process (on the first request for it), or
+ * `undefined` when the package was not built (a source checkout).
+ */
+function script(file: URL): Asset | undefined {
+  let found = bundles.get(file.href);
+  if (found === undefined) {
+    let body: string;
+    try {
+      body = readFileSync(file, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw e;
+    }
+    found = asset(body, 'text/javascript; charset=utf-8');
+    bundles.set(file.href, found);
+  }
+  return found;
 }
 
 function asset(body: string, type: string): Asset {
@@ -124,7 +135,7 @@ function serveAsset(request: Request, file: Asset): Response {
  * The dashboard's paths for this configuration, and how to answer them.
  * The handler applies the method and `close()` rules before `serve`.
  */
-export function createDashboard(cfg: ResolvedConfig) {
+export function createDashboard(cfg: ResolvedConfig, bundle: URL = BUNDLE) {
   const prefix = cfg.basePath === '/' ? '' : cfg.basePath;
   const theme =
     cfg.dashboard.theme !== undefined &&
@@ -151,8 +162,17 @@ export function createDashboard(cfg: ResolvedConfig) {
             'content-security-policy': CSP,
           },
         });
-      case 'script':
-        return serveAsset(request, script());
+      case 'script': {
+        const file = script(bundle);
+        if (file !== undefined) return serveAsset(request, file);
+        return new Response(JSON.stringify({ error: 'dashboard_missing' }), {
+          status: 500,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+          },
+        });
+      }
       case 'theme':
         // Only in `paths` when a theme is configured.
         return serveAsset(request, theme as Asset);

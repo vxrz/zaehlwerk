@@ -570,9 +570,11 @@ createZaehlwerk({
 The page has no inline script or style and uses relative URLs, so it
 works under a strict content security policy (it sends its own) and
 behind a proxy that mounts `basePath` elsewhere. The script is sent with
-an `ETag` and revalidated on each load (`304` when unchanged). Theme
-values cannot contain `;`, `{`, `}`, `<`, `>`, `\`, quotes or control
-characters; startup stops with `invalid_config` otherwise. To embed the
+an `ETag` and revalidated on each load (`304` when unchanged); in a
+source checkout it exists only after `npm run build -w zaehlwerk`
+(else `500 dashboard_missing`). Theme
+values cannot contain `;`, `{`, `}`, `<`, `>`, `\`, `/*`, quotes or
+control characters; startup stops with `invalid_config` otherwise. To embed the
 dashboard in a page of your own instead, load the same script and set
 `api` to `<basePath>/api/v1`.
 
