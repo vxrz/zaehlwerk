@@ -2,7 +2,7 @@
 
 > **Status.** The TypeScript SDK is in progress (milestone M1). Ingestion,
 > storage and the query layer exist. The jobs that fill the rollup
-> tables, the Fastify plugin and the dashboard do **not** exist yet, so
+> tables and the dashboard do **not** exist yet, so
 > from a request to a dashboard cannot be done today. This page shows the
 > parts you can call now and marks the rest **planned**. See the
 > [status table](../../README.md#status).
@@ -16,7 +16,7 @@
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
-| Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
+| Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
 | Dashboard web component (Z08) | **Planned** |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -95,7 +95,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   setting throws `ZaehlwerkConfigError` with `code: 'invalid_config'`
   and `setting`, for example `retention.rawDays`. `bots: 'separate'` is
   refused until it exists.
-- **Server views.** Adapters (planned, #31–#34) call `zw.record()` for
+- **Server views.** Adapters (Fastify exists, the others follow) call `zw.record()` for
   every finished request:
 
   ```ts
@@ -535,24 +535,62 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+## Fastify
+
+```ts
+import Fastify from 'fastify';
+import { createZaehlwerk } from 'zaehlwerk';
+import { zaehlwerk } from 'zaehlwerk/fastify';
+
+const zw = createZaehlwerk({ /* profile, database, authorize, ... */ });
+const app = Fastify();
+await app.register(zaehlwerk, { zw });
+```
+
+Fastify 5 is an optional peer dependency; the adapter imports only its
+types, so importing `zaehlwerk` never loads Fastify. The plugin applies
+to the whole app (it behaves like a `fastify-plugin` plugin), whatever
+the order of registration. It does four things and holds no rules of its
+own (decision 0005):
+
+- **`app.zw`** is the core (typed).
+- **Mount.** The core's handler answers under `basePath` (default
+  `/zw`): `GET <basePath>/api/v1/meta`, `/stats`, `/access-log`, and
+  `POST <basePath>/collect` when the collector is on. `authorize` and
+  `identify` receive the Fastify request. The mounted routes read their
+  body as raw bytes up to 8 kB, in their own scope, so a beacon sent as
+  `text/plain` or `application/json` is judged by the collector, and your
+  own routes keep Fastify's parsers. They are never recorded as views.
+  Do not register your own routes under `basePath`; a `/*` catch-all
+  elsewhere is fine, the longer route wins.
+- **Views.** After each response, `zw.record()` gets the method, the
+  route template (`routeOptions.url`: `/runs/:id(^\\d+)` becomes
+  `/runs/:id`), the status, the `Content-Type` and the request. The core
+  decides: only a `GET` answered 2xx with HTML (default `views: 'html'`;
+  also `'all'`, `'none'` or a predicate), not a prefetch (`Sec-Purpose` or
+  `Purpose: prefetch`), with a route that is not only a catch-all and not
+  excluded. A 404, a `HEAD`, an API call returning JSON or a request
+  with a prefetch header records nothing, and a raw URL is never stored
+  (scenario Z11). Recording is not awaited: a failure goes to
+  `onWarning` as `record_failed` and never fails or delays the response.
+- **`track()`** inside a handler finds the visitor of the request
+  (`await app.zw.track('process.run_started', { trigger: 'manual' })`).
+
+**A single-page app behind Fastify** (Steward: a React Router shell
+answered for every path) sets `views: 'none'`, so the shell is not
+counted, and renders the beacon for each route (`zaehlwerk/browser`):
+the collector is a mounted route, so it needs no extra wiring. List the
+app's routes in `collector.routes`.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
 the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
-**Adapters** (planned; decisions 0004 and 0005):
-
-```ts
-// PLANNED, not implemented
-import { zaehlwerk } from 'zaehlwerk/fastify';
-
-await app.register(zaehlwerk, { zw }); // zw from createZaehlwerk()
-```
-
-Adapters for Express, Hono, Next.js (route handler and a client
-`<Pageview />`), plain Node and fetch-style runtimes follow the same
-pattern. Each takes the route template from its router, so
+**Other adapters** (planned; decisions 0004 and 0005): Express, Hono,
+Next.js (route handler and a client `<Pageview />`), plain Node and
+fetch-style runtimes follow the pattern of the Fastify adapter. Each takes the route template from its router, so
 `/api/processes/:id` is recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
 page-view collector (`POST <basePath>/collect`). Rights come from
