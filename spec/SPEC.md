@@ -172,12 +172,13 @@ Everything else has a default: migrations run on start, jobs run in-process, the
 | `zaehlwerk/express` | Middleware and router | `req.baseUrl` + `req.route.path` |
 | `zaehlwerk/hono` | Middleware and route | `c.req.routePath` |
 | `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | The App Router's dynamic segments |
+| `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps on React Router | The matched route's path pattern |
 | `zaehlwerk/node` | Plain `http` handler | Given by the host |
 | `zaehlwerk/web` | Any fetch-style runtime (Bun, Deno, Remix, SvelteKit, Astro) | Given by the host |
 | `zaehlwerk/browser` | Cookieless beacon for client-side route changes | Given by the integration or a `data-route` attribute |
 | `zaehlwerk/laufzettel` | Runs the jobs as Laufzettel workflows | – |
 
-Server adapters record a request as a `view` only when it answers a page (by default an HTML response), so the API calls of a single-page app are not page views; `views: 'all'` or a predicate changes that.
+Server adapters record a request as a `view` only when it answers a page (by default an HTML response), so the API calls of a single-page app are not page views; `views: 'all'`, `'none'` or a predicate changes that. A catch-all route (`*`, `/*`) is never recorded, because its template says nothing about the page. A backend that only serves a single-page app's shell for every path, as Steward's does, sets `views: 'none'` and records page views with the beacon.
 
 **Separate frontend and backend.** For example, a Next.js frontend with a Fastify backend: Zählwerk runs in the backend next to the database, and the backend's API routes go through the Fastify adapter. The frontend renders `<Pageview />` from `zaehlwerk/next`, and Next rewrites `/zw/*` to the backend, so the collector, API and dashboard are same-origin and need no CORS. The dashboard is the backend's `/zw/`, or is embedded in a frontend admin page as `<zaehlwerk-dashboard api="/zw/api/v1">`. The beacon sends only `{ route, referrer }` and stores nothing on the device; the collector takes IP address and user agent from the beacon request and the user id from `identify(request)`, so ingestion is the same as for server-side views.
 
@@ -194,7 +195,7 @@ Server adapters record a request as a `view` only when it answers a page (by def
 | `retention` | profile defaults | Raw events and rollups; never longer than the profile allows |
 | `props` | none | Allow-listed prop keys per event name |
 | `routes` | all | `exclude` patterns, for example health checks |
-| `views` | `'html'` | Which requests count as page views: `'html'`, `'all'` or a predicate |
+| `views` | `'html'` | Which requests count as page views: `'html'`, `'all'`, `'none'` (beacon only) or a predicate |
 | `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart |
 | `identify` | none | `(request) => userId`, where the profile uses user ids |
 | `country` | off | A local lookup function, where the profile allows country |

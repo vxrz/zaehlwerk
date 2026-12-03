@@ -33,6 +33,7 @@ Fastify backend, or Steward. Two problems follow:
   | `zaehlwerk/express` | Middleware and router | `req.baseUrl + req.route.path` |
   | `zaehlwerk/hono` | Middleware and route | `c.req.routePath` |
   | `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | The App Router's dynamic segments |
+  | `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps | The matched route's path pattern |
   | `zaehlwerk/node` | Plain `http` handler | Given by the host |
   | `zaehlwerk/web` | Any fetch-style runtime: Bun, Deno, Remix, SvelteKit, Astro | Given by the host |
 
