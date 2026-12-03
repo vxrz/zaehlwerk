@@ -26,7 +26,7 @@ export const LEASE_RETENTION = 'lease/retention';
 
 /** What `onWarning` receives. */
 export interface ZwWarning {
-  code: 'day_close_overdue' | 'job_failed';
+  code: 'day_close_overdue' | 'job_failed' | 'forwarded_for_ignored';
   message: string;
   /** `day_close_overdue`: the last closed day, or null if none. */
   last_day_close?: string | null;

@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import type { ProfileId } from '../profiles.js';
+import {
+  CONFIG_SETTINGS,
+  ZaehlwerkConfigError,
+  resolveConfig,
+} from './config.js';
+
+const database = new DatabaseSync(':memory:');
+const fn = () => null;
+
+function refused(config: Record<string, unknown>): string {
+  try {
+    resolveConfig(config);
+  } catch (e) {
+    if (e instanceof ZaehlwerkConfigError) {
+      expect(e.code).toBe('invalid_config');
+      expect(e.message).toContain(e.setting);
+      return e.setting;
+    }
+    throw e;
+  }
+  throw new Error('expected the configuration to be refused');
+}
+
+describe('resolveConfig', () => {
+  it('applies the defaults from the spec', () => {
+    const c = resolveConfig({ profile: 'product', database });
+    expect(c).toMatchObject({
+      profileId: 'product',
+      app: 'default',
+      tablePrefix: 'zw_',
+      basePath: '/zw',
+      k: 5,
+      retention: {},
+      props: {},
+      events: [],
+      modules: { depth: 1 },
+      exclude: [],
+      views: 'html',
+      trustProxy: false,
+      collector: false,
+      jobs: 'auto',
+      accessLog: true,
+      dashboard: {},
+    });
+    expect(c.authorize({}, 'view')).toBe(false);
+    expect(resolveConfig({ profile: 'public-site', database }).accessLog).toBe(
+      false,
+    );
+    expect(
+      resolveConfig({ profile: 'product', database, basePath: '/admin/zw/' })
+        .basePath,
+    ).toBe('/admin/zw');
+  });
+
+  it('accepts what the profile allows', () => {
+    const c = resolveConfig({
+      profile: 'internal-betrvg',
+      database,
+      k: 10,
+      retention: { rollupDayMonths: 12 },
+      collector: { routes: ['/processes'], rateLimit: 30 },
+      identify: fn,
+      trustProxy: ['10.0.0.1'],
+      routes: { exclude: ['/health*', /^\/internal\//] },
+      views: 'none',
+      jobs: 'manual',
+      props: { 'process.run_started': ['trigger'] },
+      events: ['report.exported'],
+      modules: { depth: 2 },
+      dashboard: { locale: 'de' },
+    });
+    expect(c.collector).toEqual({ routes: ['/processes'], rateLimit: 30 });
+    expect(c.k).toBe(10);
+  });
+
+  const cases: [ProfileId, Record<string, unknown>, string][] = [
+    ['internal-betrvg', { k: 4 }, 'k'],
+    ['product', { k: 0 }, 'k'],
+    ['product', { k: 2.5 }, 'k'],
+    [
+      'internal-betrvg',
+      { retention: { rollupDayMonths: 26 } },
+      'retention.rollupDayMonths',
+    ],
+    [
+      'product',
+      { retention: { rollupHourMonths: 14 } },
+      'retention.rollupHourMonths',
+    ],
+    ['product', { retention: { rawDays: 31 } }, 'retention.rawDays'],
+    ['internal-betrvg', { retention: { rawDays: 1 } }, 'retention.rawDays'],
+    ['product', { retention: { forever: true } }, 'retention.forever'],
+    ['internal-betrvg', { country: fn }, 'country'],
+    ['product', { country: 'DE' }, 'country'],
+    ['internal-betrvg', { accessLog: false }, 'accessLog'],
+    ['product', { accessLog: false }, 'accessLog'],
+    ['public-site', { identify: fn }, 'identify'],
+    ['product', { identify: 'user' }, 'identify'],
+    ['internal-betrvg', { collector: true }, 'collector'],
+    [
+      'internal-betrvg',
+      { collector: { origins: ['https://a.example'] } },
+      'collector',
+    ],
+    ['product', { collector: { routes: '/x' } }, 'collector.routes'],
+    ['product', { collector: { rateLimit: 0 } }, 'collector.rateLimit'],
+    ['product', { collector: { cors: true } }, 'collector.cors'],
+    ['product', { collector: 'yes' }, 'collector'],
+    ['product', { trustProxy: true }, 'trustProxy'],
+    ['product', { trustProxy: 0 }, 'trustProxy'],
+    ['product', { trustProxy: [''] }, 'trustProxy'],
+    ['product', { views: 'pages' }, 'views'],
+    ['product', { bots: 'separate' }, 'bots'],
+    ['product', { bots: 'count' }, 'bots'],
+    ['product', { jobs: 'cron' }, 'jobs'],
+    ['product', { app: '' }, 'app'],
+    ['product', { tablePrefix: 'Zw-' }, 'tablePrefix'],
+    ['product', { basePath: 'zw' }, 'basePath'],
+    ['product', { basePath: '/a?b' }, 'basePath'],
+    ['product', { props: { run: 'trigger' } }, 'props.run'],
+    ['product', { props: [] }, 'props'],
+    ['product', { events: [1] }, 'events'],
+    ['product', { modules: { depth: 0 } }, 'modules.depth'],
+    ['product', { routes: { exclude: [3] } }, 'routes.exclude'],
+    ['product', { routes: { include: [] } }, 'routes.include'],
+    ['product', { authorize: true }, 'authorize'],
+    ['product', { onAccess: 'log' }, 'onAccess'],
+    ['product', { onWarning: 'log' }, 'onWarning'],
+    ['product', { dashboard: { locale: 'fr' } }, 'dashboard.locale'],
+    ['product', { dashboard: { colour: 'red' } }, 'dashboard.colour'],
+    ['product', { trackEverything: true }, 'trackEverything'],
+  ];
+  it.each(cases)('under %s refuses %j naming %s', (profile, extra, setting) => {
+    expect(refused({ profile, database, ...extra })).toBe(setting);
+  });
+
+  it('refuses a missing or unknown profile and a missing database', () => {
+    expect(refused({ database })).toBe('profile');
+    expect(refused({ profile: 'everything', database })).toBe('profile');
+    expect(refused({ profile: 'product' })).toBe('database');
+    expect(() => resolveConfig(null)).toThrow(ZaehlwerkConfigError);
+  });
+
+  it('lists exactly the settings of the spec configuration table', () => {
+    const spec = readFileSync(
+      new URL('../../../../../spec/SPEC.md', import.meta.url),
+      'utf8',
+    );
+    const table = spec.slice(spec.indexOf('| Setting | Default | Notes |'));
+    const rows = table.slice(0, table.indexOf('\n\n')).split('\n').slice(2);
+    const names = rows.flatMap((row) =>
+      [...(row.split('|')[1] ?? '').matchAll(/`([A-Za-z]+)`/g)].map(
+        (m) => m[1],
+      ),
+    );
+    expect(names).toEqual([...CONFIG_SETTINGS]);
+  });
+});

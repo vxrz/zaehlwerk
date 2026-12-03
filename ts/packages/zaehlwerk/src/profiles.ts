@@ -23,6 +23,7 @@ export interface Profile {
   k: { default: number; min: number };
   per_person_views: boolean;
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
+  collector: { routes_required: boolean };
 }
 
 export const PROFILE_IDS: readonly ProfileId[] = [
@@ -87,6 +88,7 @@ function profile(v: unknown, id: string): Profile {
   const rollups = obj(o.rollups, `${p}.rollups`);
   const k = obj(o.k, `${p}.k`);
   const log = obj(o.access_log, `${p}.access_log`);
+  const collector = obj(o.collector, `${p}.collector`);
   const rawRetention = o.raw_retention;
   return {
     for: str(o.for, `${p}.for`),
@@ -130,6 +132,12 @@ function profile(v: unknown, id: string): Profile {
       enabled: bool(log.enabled, `${p}.access_log.enabled`),
       required: bool(log.required, `${p}.access_log.required`),
       exportable: bool(log.exportable, `${p}.access_log.exportable`),
+    },
+    collector: {
+      routes_required: bool(
+        collector.routes_required,
+        `${p}.collector.routes_required`,
+      ),
     },
   };
 }
