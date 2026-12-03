@@ -137,7 +137,7 @@ user agent, no user id, no path, time cut to the day.
 ```ts
 {
   ts: 1796256000000, app: 'steward', kind: 'view', name: '/processes/:id',
-  props: null, visitor: 'bf8ff69dfbf0f1600495b4af61967a70',
+  props: null, visitor: 'bf8ff69dfbf0f1600495b4af61967a70', // differs: random salt
   referrer_host: null, country: null, device: 'desktop',
 }
 ```
@@ -157,7 +157,7 @@ the day-close job that would write them is planned (Z06). The row shape
 is described in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 ```ts
-import { createQuery } from 'zaehlwerk';
+import { createQuery, type Question } from 'zaehlwerk';
 
 const day = '2026-12-01';
 const counts = { '/processes': 20, '/monitors': 12, '/settings': 8, '/audit': 3 };
@@ -230,14 +230,19 @@ A question the profile does not allow, or a malformed one, is not
 answered. It is returned, not thrown:
 
 ```ts
-const refused = await query.ask('admin-1', {
+await query.ask('admin-1', {
   metrics: ['events'],
   period: { from: day, to: day },
   granularity: 'hour',            // internal-betrvg answers per day only
 });
 // { error: 'not_allowed_by_profile', detail: 'the profile answers per day at most' }
 
-await query.ask('admin-1', { metrics: ['nope'], period: { from: day, to: day } });
+// Questions from HTTP or other untyped sources are checked at run time;
+// the cast stands in for such input here.
+await query.ask('admin-1', {
+  metrics: ['nope'],
+  period: { from: day, to: day },
+} as unknown as Question);
 // { error: 'invalid_question', detail: 'unknown metric "nope"' }
 ```
 
@@ -253,7 +258,8 @@ Every question, including refused ones, is written to `zw_access_log`
 hook also gets the outcome:
 
 ```ts
-onAccess: (entry) => { /* write to your audit trail */ }
+// In createQuery's config:
+onAccess: (entry) => { /* write entry to your own audit trail */ }
 // entry = {
 //   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
 //   question: { metrics: [...], ... },       // the shape, not the answer

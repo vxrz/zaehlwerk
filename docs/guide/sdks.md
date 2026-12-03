@@ -21,26 +21,20 @@ directories (`python/`, `go/`, `rust/`) do not exist yet.
 Three things are shared, and an SDK defines no behaviour outside them.
 
 ```mermaid
-flowchart TB
-    spec["spec/SPEC.md<br/>behaviour: what is stored, what is answered"]
-    prof["spec/profiles.yaml<br/>privacy rules as data"]
-    sc["spec/scenarios/<br/>conformance scenarios"]
-    schema["spec/schema/<br/>SQL migrations per dialect"]
-    spec --> prof
-    spec --> sc
-    spec --> schema
-    prof --> ts["TypeScript SDK"]
-    prof --> py["Python SDK (planned)"]
-    prof --> go["Go SDK (planned)"]
-    prof --> rs["Rust SDK (planned)"]
-    schema --> ts
-    schema --> py
-    schema --> go
-    schema --> rs
-    sc -.->|"must pass"| ts
-    sc -.->|"must pass"| py
-    sc -.->|"must pass"| go
-    sc -.->|"must pass"| rs
+flowchart LR
+    subgraph shared["Shared, in spec/"]
+        spec["SPEC.md<br/>behaviour"]
+        prof["profiles.yaml<br/>privacy rules as data"]
+        schema["schema/<br/>SQL per dialect"]
+        sc["scenarios/<br/>conformance cases"]
+    end
+    subgraph sdks["SDKs"]
+        ts["TypeScript<br/>(in progress)"]
+        py["Python (planned)"]
+        go["Go (planned)"]
+        rs["Rust (planned)"]
+    end
+    shared -->|"implement and must pass"| sdks
 ```
 
 1. **The spec is the source of truth** ([`spec/SPEC.md`](../../spec/SPEC.md)).
@@ -71,7 +65,7 @@ and job tables, for values that must not be there (IP addresses, user
 agents, user ids, raw URLs). A failing privacy scenario is a blocking
 finding.
 
-| Id | What it checks | Written |
+| Scenario | What it checks | Written |
 |---|---|---|
 | Z01 | Same events through each SDK give identical rollups and answers | No |
 | Z02 | A request to `/processes/4711` is stored as `/processes/:id` | Yes |
@@ -87,7 +81,8 @@ The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/RE
 and defined by `scenario.schema.json`.
 
 **What runs today.** Three scenario files exist (Z02, Z03, Z05). The
-harness that runs scenario files against an SDK is part of Z09 and is not
+harness that runs scenario files against an SDK is part of task Z09 (a
+milestone task, numbered separately from the scenarios) and is not
 built; the TypeScript tests currently cover the same behaviour with unit
 tests (for example the Z05 case in `ts/packages/zaehlwerk/src/query/`).
 Until the harness exists, "passes the scenarios" is not yet an

@@ -22,8 +22,8 @@ flowchart TB
         inp --> drop["dropped: ip, user agent, user id,<br/>raw path, other props"]
     end
     keep --> ev[("zw_events")]
-    ev -->|"hourly job"| rh[("zw_rollup_hour")]
-    ev -->|"day close"| rd[("zw_rollup_day<br/>events and distinct visitors")]
+    ev -.->|"hourly job (planned, Z06)"| rh[("zw_rollup_hour")]
+    ev -.->|"day close (planned, Z06)"| rd[("zw_rollup_day<br/>events and distinct visitors")]
     rd --> q["Query layer"]
     rh --> q
     q -->|"every question"| al[("zw_access_log")]
@@ -59,9 +59,13 @@ visitor = first 16 bytes of sha256(salt ‖ app ‖ 0x00 ‖ identity), as 32 he
 identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
 ```
 
-- The salt is 32 random bytes, one per UTC day. Because it changes every
-  day, the same person gets a different hash on each day and cannot be
-  linked across days, not even by the operator.
+- The salt is 32 random bytes, one per UTC day, so the same person gets a
+  different hash on each day. The design goal is that nobody, not even
+  the operator, can link those hashes across days: that holds once the
+  day-close job deletes each day's salt (planned, task Z06). **Today the
+  salts are kept**, so anyone with database access who knows a user id,
+  or an IP address and user agent, can recompute that person's hash for
+  every day.
 - The profile says which identity is used, in order of preference.
   `public-site` uses IP and user agent only. `product` and
   `internal-betrvg` use the host's user id when one is passed and fall
@@ -96,9 +100,18 @@ file and never hard-codes them.
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
-`internal-betrvg` profile is built so that a works agreement can say that
-per-person evaluation is technically impossible: no user id is stored,
-nothing under five users is shown, and answers are per day.
+`internal-betrvg` profile is designed so that a works agreement can say
+that per-person evaluation is technically impossible: no user id is
+stored, nothing under five users is shown, answers are per day, and
+visitor hashes and salts are deleted at day close.
+
+> **Not yet true today.** Deleting hashes, raw events and salts at day
+> close is the job of task Z06, which is not built. Until then
+> `zw_events` keeps each event's visitor hash with its route and device,
+> so one visitor's actions within a day can be read from the table by
+> anyone with database access, and the salts allow recomputing hashes
+> (see [Known limits](#known-limits)). Do not rely on this profile for a
+> works agreement before day close exists.
 
 The retention times in the table are the profile defaults. The jobs that
 apply them are planned (Z06).
@@ -111,12 +124,15 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 | Table | Holds | Written by |
 |---|---|---|
-| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | Ingestion and `store.insertEvent` (today) |
+| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` (today) |
 | `zw_salt` | One salt per UTC day | The store, on first use of a day (today) |
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | Rollup job (planned, Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | Day-close job (planned, Z06) |
 | `zw_access_log` | Who asked which question, and when | The query layer (today) |
 | `zw_meta` | Applied migrations | Migrations (today) |
+
+`zw_events` and `zw_salt` grow without bound today: the retention and
+day-close jobs that delete from them are planned (task Z06).
 
 Hosts that also run Laufzettel must give the two libraries different
 prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
@@ -279,6 +295,13 @@ answer. Refused questions are recorded too.
 - **Closed hours of a day that has not closed yet are reported as
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.
+- **Hashes and salts are not deleted yet (privacy).** Until day close
+  exists (task Z06), `zw_events` keeps every event with its daily visitor
+  hash, and `zw_salt` keeps every day's salt. Anyone with database access
+  can follow one visitor's events within a day, and recompute a known
+  person's hash for any day. The profile promises (hash deleted at day
+  close, no linking across days, raw retention) hold only once the job
+  exists.
 - **Nothing connects the parts yet.** Until the jobs exist (Z06), nothing
   writes the rollup tables, nothing deletes raw events, hashes or salts,
   and the query layer answers only if rollup rows were inserted by

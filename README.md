@@ -1,17 +1,20 @@
 # Zählwerk
 
 Privacy-first usage analytics as a library. Events stay in your
-application's own database, administrators get a built-in dashboard, and
-a privacy profile decides what is collected and what can be seen,
-including a profile designed for works-council agreements in Germany.
+application's own database, a privacy profile decides what is collected
+and what can be seen, including a profile designed for works-council
+agreements in Germany, and administrators will get a built-in dashboard
+(planned). What exists today is listed under [Status](#status).
 
 - **Embedded.** Events go into the host application's SQLite or
   PostgreSQL database. No separate service.
-- **Server-side.** The middleware sees the route template, not the URL.
-  No cookies, no browser script, nothing stored on the user's device.
+- **Server-side.** Events are recorded on the server by route template,
+  not URL: today through the `ingest` function, later through framework
+  middleware (planned). No cookies, no browser script, nothing stored on
+  the user's device.
 - **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
   are data (`spec/profiles.yaml`), enforced in ingestion and in one query
-  layer that every reader goes through.
+  layer that every consumer goes through.
 - **Same numbers everywhere.** One spec and shared conformance scenarios
   keep every SDK's behaviour alike. TypeScript comes first (Steward is
   the acceptance case), then Python, Go and Rust.
@@ -25,7 +28,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Component | Status | Where |
 |---|---|---|
 | Spec, three profiles as data | Done | `spec/SPEC.md`, `spec/profiles.yaml` |
-| Conformance scenarios | 3 of 9 written (Z02, Z03, Z05); no runner yet (Z09) | `spec/scenarios/` |
+| Conformance scenarios | 3 of 9 scenario files written (scenarios Z02, Z03, Z05); no runner yet (task Z09) | `spec/scenarios/` |
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, access log) | In review (Z05, PR #16) | `ts/packages/zaehlwerk/src/query/` |
@@ -41,7 +44,9 @@ a dashboard has nothing to show.** The table says what runs today.
 | Go | Planned (M3) |
 | Rust | Planned (M3) |
 
-Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).
+The Z numbers in this table are milestone tasks. Conformance scenarios
+are numbered separately (scenario Z05 is the k-anonymity case, task Z05
+the query layer). Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).
 
 ## How the data flows
 
@@ -52,7 +57,7 @@ flowchart LR
     req["HTTP request<br/>or track call"] --> hook["Fastify hook<br/>(planned, Z07)"]
     hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     req --> ing
-    ing --> ev[("zw_events")]
+    ing -->|"store.insertEvent"| ev[("zw_events")]
     ev --> jobs["Rollup, day close, retention<br/>(planned, Z06)"]
     jobs -.-> ro[("zw_rollup_hour<br/>zw_rollup_day")]
     ro --> q["Query layer<br/>profile rules, k-anonymity,<br/>access log"]
@@ -66,8 +71,17 @@ flowchart LR
 ```
 
 IP address, user agent, user id and raw path are read once inside
-ingestion and never stored. Every reader asks the query layer, so no
-consumer can see more than the profile allows.
+ingestion and never stored. A consumer that asks through the query layer
+cannot see more than the profile allows. The store's raw read methods and
+the tables themselves are not limited, so the dashboard, API and MCP
+server are built on the query layer, and host code should be too.
+
+**Privacy guarantees that depend on planned jobs.** Until the day-close
+and retention jobs exist (task Z06), raw events with their daily visitor
+hashes and the daily salts stay in the database. While they are there, a
+person with database access can follow one visitor's events within a day
+and, knowing a user id or IP address and user agent, recompute their
+hashes. See [Known limits](docs/guide/how-it-works.md#known-limits).
 
 ## Documentation
 
