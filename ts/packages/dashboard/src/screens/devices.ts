@@ -7,8 +7,8 @@ import type { CardState } from '../ui/card.js';
 import type { Segment } from '../ui/segmented-bar.js';
 import {
   Screen53,
-  VIEWS,
-  breakdownOf,
+  askBreakdown,
+  tooManyNote,
   breakdownState,
   type Breakdown,
 } from './common53.js';
@@ -54,20 +54,15 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     return key === undefined ? value : this.tr(key);
   }
 
-  protected async fetchData(
-    client: ApiClient,
-    _meta: unknown,
-    range: DayRange,
-  ) {
-    const period = { from: range.from, to: range.to };
-    const metrics = ['events', 'visitor_days'] as ('events' | 'visitor_days')[];
-    const [answer, total] = await client.statsAll([
-      { metrics, dimensions: ['device'], filters: VIEWS, period },
-      { metrics, filters: VIEWS, period },
-    ]);
-    if (answer === undefined || total === undefined)
-      throw new Error('no answer');
-    return breakdownOf(answer, total, 'device', metrics, (v) => this.#label(v));
+  protected fetchData(client: ApiClient, _meta: unknown, range: DayRange) {
+    return askBreakdown(
+      client,
+      'device',
+      ['events', 'visitor_days'],
+      this.filters,
+      range,
+      (v) => this.#label(v),
+    );
   }
 
   protected override cardState(data: Breakdown): CardState {
@@ -85,6 +80,7 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
   }
 
   protected renderData(data: Breakdown): TemplateResult {
+    if (data.tooMany === true) return tooManyNote(this.locale);
     // A row that is none of the three (for example no device at all) is part
     // of the whole, so a bar of the three would claim shares that are not.
     const wholeIsThree = data.rows.every((r) => ORDER.includes(r.key));

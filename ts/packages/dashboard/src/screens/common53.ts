@@ -1,9 +1,10 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { ApiClient } from '../api/client.js';
 import { ApiError } from '../api/errors.js';
-import type { Meta, StatsAnswer } from '../api/types.js';
+import { MAX_GROUPED, memberCount } from '../api/members.js';
+import type { Meta, Metric, StatsAnswer } from '../api/types.js';
 import type { DayRange } from '../period.js';
-import type { Locale } from '../i18n.js';
+import { t, type Locale } from '../i18n.js';
 import { UiElement, baseStyles } from '../ui/base.js';
 import type { Num } from '../ui/base.js';
 import type { BarRow } from '../ui/bar-table.js';
@@ -113,12 +114,15 @@ export abstract class Screen53<D> extends UiElement {
     client: { attribute: false },
     meta: { attribute: false },
     range: { attribute: false },
+    filters: { attribute: false },
     load: { state: true },
   };
   static override styles = [baseStyles];
   declare client: ApiClient | undefined;
   declare meta: Meta | undefined;
   declare range: DayRange | undefined;
+  /** The filter row's one-value filters; `kind` is never taken from them. */
+  declare filters: Record<string, string>;
   declare load: Load<D>;
 
   #key = '';
@@ -127,6 +131,7 @@ export abstract class Screen53<D> extends UiElement {
   constructor() {
     super();
     this.load = { status: 'loading' };
+    this.filters = {};
   }
 
   protected abstract heading(): string;
@@ -143,12 +148,17 @@ export abstract class Screen53<D> extends UiElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (!changed.has('client') && !changed.has('range') && !changed.has('meta'))
+    if (
+      !changed.has('client') &&
+      !changed.has('range') &&
+      !changed.has('meta') &&
+      !changed.has('filters')
+    )
       return;
     const { client, meta, range } = this;
     if (client === undefined || meta === undefined || range === undefined)
       return;
-    const key = `${range.from}..${range.to}`;
+    const key = `${range.from}..${range.to}|${JSON.stringify(this.filters)}`;
     if (changed.has('client') || changed.has('meta') || key !== this.#key) {
       this.#key = key;
       void this.#run(client, meta, range);
@@ -212,6 +222,8 @@ export abstract class Screen53<D> extends UiElement {
 }
 
 export interface Breakdown {
+  /** The question would group by more than the core allows; not asked. */
+  tooMany?: boolean;
   rows: BarRow[];
   /** The total, from its own question; `undefined` when it has no cell. */
   total: Num | undefined;
@@ -244,6 +256,46 @@ export function breakdownOf(
 
 /** `empty-period`, `all-hidden` or `ready` for a breakdown's main column. */
 export function breakdownState(b: Breakdown, main: string): CardState {
+  if (b.tooMany === true) return 'ready';
   if (b.rows.length === 0) return 'empty-period';
   return b.rows.every((r) => r.values[main]?.hidden) ? 'all-hidden' : 'ready';
+}
+
+/** The filter row's filters without `kind`: the screens set `kind` themselves. */
+export function userFilters(filters: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(filters).filter(([dim]) => dim !== 'kind'),
+  );
+}
+
+/**
+ * A views-only breakdown by `dim` and its total, under the user's filters.
+ * A question with more grouped members than the core allows is not sent.
+ */
+export async function askBreakdown(
+  client: ApiClient,
+  dim: string,
+  metrics: Metric[],
+  userFilter: Record<string, string>,
+  range: DayRange,
+  label: (value: string) => string,
+): Promise<Breakdown> {
+  const user = userFilters(userFilter);
+  // `route` already means kind = view; the core refuses the two together.
+  const filters = 'route' in user ? user : { ...user, kind: 'view' };
+  const period = { from: range.from, to: range.to };
+  const breakdown = { metrics, dimensions: [dim], filters, period };
+  if (memberCount(breakdown) > MAX_GROUPED)
+    return { tooMany: true, rows: [], total: undefined };
+  const [answer, total] = await client.statsAll([
+    breakdown,
+    { metrics, filters, period },
+  ]);
+  if (answer === undefined || total === undefined) throw new Error('no answer');
+  return breakdownOf(answer, total, dim, metrics, label);
+}
+
+/** The note a card shows instead of numbers when there are too many filters. */
+export function tooManyNote(locale: Locale) {
+  return html`<p class="muted">${t(locale, 'too_many_filters')}</p>`;
 }

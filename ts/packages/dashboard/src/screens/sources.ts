@@ -4,8 +4,8 @@ import type { DayRange } from '../period.js';
 import type { CardState } from '../ui/card.js';
 import {
   Screen53,
-  VIEWS,
-  breakdownOf,
+  askBreakdown,
+  tooManyNote,
   breakdownState,
   type Breakdown,
 } from './common53.js';
@@ -24,25 +24,14 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
     return this.tr('sources');
   }
 
-  protected async fetchData(
-    client: ApiClient,
-    _meta: unknown,
-    range: DayRange,
-  ) {
-    const period = { from: range.from, to: range.to };
-    const [answer, total] = await client.statsAll([
-      {
-        metrics: ['events'],
-        dimensions: ['referrer_host'],
-        filters: VIEWS,
-        period,
-      },
-      { metrics: ['events'], filters: VIEWS, period },
-    ]);
-    if (answer === undefined || total === undefined)
-      throw new Error('no answer');
-    return breakdownOf(answer, total, 'referrer_host', ['events'], (v) =>
-      v === DIRECT ? this.tr('direct_or_unknown') : v,
+  protected fetchData(client: ApiClient, _meta: unknown, range: DayRange) {
+    return askBreakdown(
+      client,
+      'referrer_host',
+      ['events'],
+      this.filters,
+      range,
+      (v) => (v === DIRECT ? this.tr('direct_or_unknown') : v),
     );
   }
 
@@ -51,6 +40,7 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
   }
 
   protected renderData(data: Breakdown): TemplateResult {
+    if (data.tooMany === true) return tooManyNote(this.locale);
     return html`<zw-bar-table
       .locale=${this.locale}
       .k=${this.k}

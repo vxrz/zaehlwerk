@@ -146,6 +146,73 @@ describe('Sources', () => {
     ]);
   });
 
+  it('does not send a question with too many filters, and says so', async () => {
+    const f = fakeApi53({ stats: () => answer([]) });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    // referrer_host + kind + device + country + name = 5 members.
+    el.setView({
+      section: 'sources',
+      filters: { device: 'mobile', country: 'DE', name: 'x' },
+    });
+    await ready(el);
+    expect(bodyText(el)).toContain('cannot combine that many filters');
+    expect(f.calls.filter((c) => c.includes('/stats'))).toEqual([]);
+    await expectNoAxeViolations(el);
+  });
+
+  it('keeps the user filters, drops a user kind filter, and always asks kind=view', async () => {
+    const f = fakeApi53({
+      stats: () => answer([{ referrer_host: '', events: 9 }]),
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({
+      section: 'sources',
+      filters: { device: 'mobile', kind: 'event' },
+    });
+    await vi.waitFor(() => {
+      expect(f.calls.filter((c) => c.includes('/stats'))).toHaveLength(2);
+    });
+    for (const c of f.calls.filter((c) => c.includes('/stats')))
+      expect(c).toContain('filter.device=mobile&filter.kind=view&');
+    expect(f.calls.join()).not.toContain('kind=event');
+  });
+
+  it('leaves kind out when a route filter is set, since route means views', async () => {
+    const f = fakeApi53({
+      stats: () => answer([{ referrer_host: '', events: 9 }]),
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({ section: 'sources', filters: { route: '/a' } });
+    await vi.waitFor(() => {
+      expect(f.calls.filter((c) => c.includes('/stats'))).toHaveLength(2);
+    });
+    for (const c of f.calls.filter((c) => c.includes('/stats'))) {
+      expect(c).toContain('filter.route=%2Fa');
+      expect(c).not.toContain('kind');
+    }
+  });
+
   it('shows all-hidden and empty states, never zero', async () => {
     const hidden = await mount(
       {

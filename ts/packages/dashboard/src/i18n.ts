@@ -122,6 +122,8 @@ const en = {
   name_col: 'Name',
   details: 'Details',
   // Sources, devices, countries, unused, access log (#53)
+  too_many_filters:
+    'This view cannot combine that many filters. Remove one to see the numbers.',
   direct_or_unknown: 'Direct or unknown',
   unknown: 'Unknown',
   source_col: 'Source',
@@ -312,6 +314,8 @@ const de: Record<keyof typeof en, Message> = {
   name_col: 'Name',
   details: 'Details',
   // Sources, devices, countries, unused, access log (#53)
+  too_many_filters:
+    'Diese Ansicht kann nicht so viele Filter verbinden. Entfernen Sie einen, um die Zahlen zu sehen.',
   direct_or_unknown: 'Direkt oder unbekannt',
   unknown: 'Unbekannt',
   source_col: 'Herkunft',

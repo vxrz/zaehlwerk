@@ -677,6 +677,7 @@ export class ZaehlwerkDashboard extends LitElement {
           .client=${this.client}
           .meta=${meta}
           .range=${this.#range()}
+          .filters=${this.view.filters}
           .locale=${this.#loc}
           .k=${meta.k}
           @zw-explain=${this.#onExplain53}
@@ -689,6 +690,7 @@ export class ZaehlwerkDashboard extends LitElement {
           .client=${this.client}
           .meta=${meta}
           .range=${this.#range()}
+          .filters=${this.view.filters}
           .locale=${this.#loc}
           .k=${meta.k}
           @zw-explain=${this.#onExplain53}
@@ -701,6 +703,7 @@ export class ZaehlwerkDashboard extends LitElement {
           .client=${this.client}
           .meta=${meta}
           .range=${this.#range()}
+          .filters=${this.view.filters}
           .locale=${this.#loc}
           .k=${meta.k}
           @zw-explain=${this.#onExplain53}
