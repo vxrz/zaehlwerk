@@ -17,6 +17,7 @@
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
+| React Router `<Pageview />`, `zaehlwerk/react-router` (#32) | Available; see [React Router](#react-router) |
 | Dashboard web component (Z08) | **Planned** |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -585,6 +586,66 @@ answered for every path) sets `views: 'none'`, so the shell is not
 counted, and renders the beacon for each route (`zaehlwerk/browser`):
 the collector is a mounted route, so it needs no extra wiring. List the
 app's routes in `collector.routes`.
+
+## React Router
+
+`<Pageview />` from `zaehlwerk/react-router` sends one page view per
+navigation of a single-page app. React (18 or later) and React Router
+(7 or 8, the `react-router` package) are optional peer dependencies of
+this entry point only; `zaehlwerk` and `zaehlwerk/browser` load neither.
+
+```tsx
+import { createBrowserRouter, Outlet } from 'react-router';
+import { Pageview } from 'zaehlwerk/react-router';
+
+// A component, not an element: `routes` is read when it renders, after
+// the array exists (an element here would read it too early).
+function Root() {
+  return (
+    <>
+      <Pageview routes={routes} />
+      <Outlet />
+    </>
+  );
+}
+
+const routes = [
+  {
+    path: '/',
+    Component: Root,
+    children: [
+      { index: true, element: <Home /> },
+      { path: 'processes/:id', element: <Process /> },
+      { path: 'docs/*', element: <Docs /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+];
+const router = createBrowserRouter(routes, { basename: '/steward' });
+```
+
+Pass the **same route array** as `routes`. `useMatches()` returns no
+route paths, and a template must not be rebuilt from the URL, so the
+component matches the location against your definitions and joins the
+`path` values of the matched branch: `/processes/:id`, `/docs/*`. With a
+declarative router (`<BrowserRouter>`), pass
+`routes={createRoutesFromElements(<Route ... />)}` (build it once, outside
+the render), or give a fixed template per page with `route="/settings"`.
+Never build `route` from the URL (`location.pathname`): it would send
+raw ids, which the collector then drops as invalid or unknown. React
+Router 6 (`react-router-dom` 6) is not supported.
+
+- A route that is only a splat (`*`) and a location that matches no route
+  send nothing; `docs/*` is sent as `/docs/*`.
+- `basename` is not part of the template and needs no setting.
+- One beacon per navigation to a different path: a query or hash change, a
+  re-render and StrictMode's second effect do not send again.
+- `endpoint` names the collector when `basePath` is not `/zw`;
+  `respectGpc` is passed to `pageview()`.
+- An optional segment loses its `?` (`/:lang?/about` is sent as
+  `/:lang/about`, as the Fastify adapter records it); list that form.
+- List the templates in `collector.routes`, and set `views: 'none'` when
+  the server answers the shell for every path (see Fastify above).
 
 ## Planned
 
