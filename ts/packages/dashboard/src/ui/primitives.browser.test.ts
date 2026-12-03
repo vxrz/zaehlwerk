@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../test/axe.js';
 import type {
@@ -136,21 +137,43 @@ describe('bar table', () => {
     expect(cells[1]?.textContent).toContain('hidden'); // /c visitors
   });
 
-  it('scales bars to the largest visible value and marks partial rows', async () => {
+  const widths = (el: Element) =>
+    [...root(el).querySelectorAll('.bar > svg')].map((b) =>
+      b.getAttribute('width'),
+    );
+  const visibleRows = rows.filter((r) => !r.values.views.hidden);
+
+  it('scales bars to the largest visible value when no row is hidden', async () => {
     const el = await table();
-    const bars = [...root(el).querySelectorAll('.bar rect')];
-    expect(bars.map((b) => b.getAttribute('width'))).toEqual([
-      '100%',
-      '50%',
-      '25%',
-    ]);
+    el.rows = visibleRows;
+    await el.updateComplete;
+    expect(widths(el)).toEqual(['100%', '50%', '25%']);
     const partial = root(el).querySelectorAll('.partial');
     expect(partial).toHaveLength(1);
     expect(partial[0]?.textContent).toContain('some days hidden');
+    expect(root(el).querySelector('.foot')).toBeNull();
+  });
+
+  it('scales bars to the API total when a row is hidden', async () => {
+    const el = await table();
+    el.total = v(1000);
+    await el.updateComplete;
+    expect(widths(el)).toEqual(['20%', '10%', '5%']);
+  });
+
+  it('draws no bars when a row is hidden and there is no usable total', async () => {
+    const el = await table();
+    expect(widths(el)).toEqual([]);
+    expect(root(el).querySelectorAll('.stub.hatch')).toHaveLength(1);
+    expect(text(el, 'tbody')).toContain('200');
+    el.total = below;
+    await el.updateComplete;
+    expect(widths(el)).toEqual([]);
   });
 
   it('shows the total from the API and a note that it includes hidden rows', async () => {
     const el = await table();
+    expect(root(el).querySelector('.foot')).toBeNull(); // no total, no note
     el.total = v(999);
     await el.updateComplete;
     expect(text(el, 'tfoot')).toBe('Total 999');
@@ -163,8 +186,7 @@ describe('bar table', () => {
       getComputedStyle(root(wide).querySelector('.extra') as Element).display,
     ).not.toBe('none');
     expect(
-      getComputedStyle(root(wide).querySelector('.expander') as Element)
-        .display,
+      getComputedStyle(root(wide).querySelector('td.exp') as Element).display,
     ).toBe('none');
     cleanup();
     const el = await table('400px');
@@ -198,16 +220,19 @@ describe('segmented bar', () => {
     return el;
   };
 
-  it('draws proportional segments with 2 px gaps', async () => {
+  it('draws proportional segments separated by a 2 px stroke', async () => {
     const el = await bar([
       { label: 'Desktop', value: v(75) },
       { label: 'Phone', value: v(25) },
     ]);
     const rects = [...root(el).querySelectorAll('rect')];
-    const w = rects.map((r) => Number(r.getAttribute('width')));
-    const x = rects.map((r) => Number(r.getAttribute('x')));
-    expect(w[0]).toBeCloseTo(3 * (w[1] as number), 5);
-    expect(x[1]).toBeCloseTo((x[0] as number) + (w[0] as number) + 2, 5);
+    const w = rects.map((r) => r.getBoundingClientRect().width);
+    expect(w[0]).toBeCloseTo(3 * (w[1] as number), 1);
+    // The gap is a real 2 px surface stroke, not a stretched viewBox.
+    for (const r of rects) {
+      expect(getComputedStyle(r).strokeWidth).toBe('2px');
+    }
+    expect(root(el).querySelector('svg')?.hasAttribute('viewBox')).toBe(false);
     expect(text(el, 'ul')).toBe('Desktop: 75 Phone: 25');
     await expectNoAxeViolations(el);
   });
@@ -368,6 +393,7 @@ describe('strict content security policy', () => {
           previous: below,
         }),
         mount<ZwBarTable>('zw-bar-table', {
+          total: v(100),
           labelHeading: 'Page',
           columns: [{ key: 'a', label: 'A' }],
           rows: [
@@ -406,6 +432,176 @@ describe('strict content security policy', () => {
     } finally {
       document.removeEventListener('securitypolicyviolation', onViolation);
       meta.remove();
+    }
+  });
+});
+
+describe('stat tile edge cases', () => {
+  it('shows a neutral placeholder and no change until a value is set', async () => {
+    const el = mount<ZwStatTile>('zw-stat-tile', {
+      label: 'Views',
+      previous: v(5),
+    });
+    await el.updateComplete;
+    expect(text(el, '.value')).toBe('–');
+    expect(text(el, '.value')).not.toMatch(/0/);
+    expect(root(el).querySelector('.change')).toBeNull();
+    await expectNoAxeViolations(el);
+    el.value = v(7);
+    await el.updateComplete;
+    expect(text(el, '.value')).toBe('7');
+  });
+
+  it('shows no arrow for a change that rounds to 0 %', async () => {
+    const el = mount<ZwStatTile>('zw-stat-tile', {
+      label: 'Views',
+      value: v(10002),
+      previous: v(10000),
+    });
+    await el.updateComplete;
+    expect(text(el, '.change')).toBe('0% vs previous period');
+    expect(root(el).querySelector('.change [aria-hidden]')?.textContent).toBe(
+      '',
+    );
+  });
+});
+
+describe('keyboard', () => {
+  const columns = [
+    { key: 'views', label: 'Views' },
+    { key: 'visitors', label: 'Visitors' },
+  ];
+  const rows = [
+    { key: 'a', label: '/a', values: { views: v(50), visitors: v(5) } },
+    { key: 'b', label: '/b', values: { views: v(200), visitors: v(9) } },
+    { key: 'h', label: '/h', values: { views: below, visitors: below } },
+  ];
+  const table = async (props: Partial<ZwBarTable>, width = '700px') => {
+    const el = mount<ZwBarTable>(
+      'zw-bar-table',
+      { caption: 'Pages', labelHeading: 'Page', columns, rows, ...props },
+      width,
+    );
+    await el.updateComplete;
+    return el;
+  };
+  const active = (el: Element) =>
+    root(el).activeElement?.getAttribute('aria-label') ?? null;
+  const sortHeader = (el: Element, label: string) =>
+    root(el).querySelector<HTMLButtonElement>(
+      `th button[aria-label="Sort by ${label}"]`,
+    ) as HTMLButtonElement;
+
+  it.each(['{Enter}', ' '])('sorts a header with the key %j', async (k) => {
+    const el = await table({});
+    const th = () =>
+      root(el).querySelector('th[aria-sort]:not([aria-sort=none])');
+    expect(th()?.textContent).toContain('Views');
+    sortHeader(el, 'Page').focus();
+    await userEvent.keyboard(k);
+    await el.updateComplete;
+    expect(th()?.textContent).toContain('Page');
+    expect(th()?.getAttribute('aria-sort')).toBe('ascending');
+    await userEvent.keyboard(k);
+    await el.updateComplete;
+    expect(th()?.getAttribute('aria-sort')).toBe('descending');
+    expect(rowLabels(el)).toEqual(['/h', '/b', '/a']);
+  });
+
+  it.each(['{Enter}', ' '])(
+    'expands a narrow row with the key %j',
+    async (k) => {
+      const el = await table({}, '400px');
+      const btn = root(el).querySelector<HTMLButtonElement>('.expander');
+      btn?.focus();
+      await userEvent.keyboard(k);
+      await el.updateComplete;
+      expect(btn?.getAttribute('aria-expanded')).toBe('true');
+      const detail = root(el).getElementById(
+        btn?.getAttribute('aria-controls') ?? '',
+      );
+      expect(detail?.classList.contains('detail')).toBe(true);
+      expect(getComputedStyle(detail as Element).display).toBe('table-row');
+      await userEvent.keyboard(k);
+      await el.updateComplete;
+      expect(btn?.getAttribute('aria-expanded')).toBe('false');
+    },
+  );
+
+  it('tabs through the sort buttons wide, and through expanders narrow', async () => {
+    const wide = await table({});
+    sortHeader(wide, 'Page').focus();
+    const seen = [active(wide)];
+    for (let i = 0; i < 2; i++) {
+      await userEvent.tab();
+      seen.push(active(wide));
+    }
+    expect(seen).toEqual(['Sort by Page', 'Sort by Views', 'Sort by Visitors']);
+    await userEvent.tab(); // no hidden expander is a tab stop
+    expect(active(wide)).toBe('Why are numbers hidden?');
+    cleanup();
+
+    const el = await table({}, '400px');
+    sortHeader(el, 'Page').focus();
+    const order = [active(el)];
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab();
+      order.push(active(el));
+    }
+    expect(order).toEqual([
+      'Sort by Page',
+      'Sort by Views',
+      'Show details for /b',
+      'Show details for /a',
+      'Why are numbers hidden?',
+      'Show details for /h',
+      null,
+    ]);
+  });
+
+  it('names the table and the label column when none is given', async () => {
+    const el = await table({ caption: '', labelHeading: '' });
+    expect(text(el, 'caption')).toBe('Table');
+    expect(sortHeader(el, 'Name')).not.toBeNull();
+    await expectNoAxeViolations(el);
+  });
+});
+
+describe('card focus and timer', () => {
+  it('moves focus to the heading when the focused button goes away', async () => {
+    const el = mount<ZwCard>('zw-card', {
+      heading: 'Views per day',
+      state: 'error',
+    });
+    await el.updateComplete;
+    const btn = root(el).querySelector<HTMLButtonElement>('button');
+    btn?.focus();
+    expect(root(el).activeElement).toBe(btn);
+    el.state = 'refetching';
+    await el.updateComplete;
+    expect(root(el).activeElement).toBe(root(el).querySelector('h3'));
+    // Focus elsewhere is left alone.
+    (document.activeElement as HTMLElement | null)?.blur();
+    el.state = 'ready';
+    await el.updateComplete;
+    expect(root(el).activeElement).toBeNull();
+  });
+
+  it('clears the Updating timer on disconnect and restarts it on connect', async () => {
+    vi.useFakeTimers();
+    try {
+      const el = mount<ZwCard>('zw-card', { state: 'refetching' });
+      await el.updateComplete;
+      el.remove();
+      vi.advanceTimersByTime(2000);
+      expect(el.showUpdating).toBe(false);
+      document.body.append(el);
+      await el.updateComplete;
+      vi.advanceTimersByTime(1000);
+      await el.updateComplete;
+      expect(el.showUpdating).toBe(true);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
