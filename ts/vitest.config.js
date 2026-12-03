@@ -16,6 +16,16 @@ export default defineConfig({
       {
         test: {
           name: 'browser',
+          // Pre-bundle what the components import, so Vite does not find it
+          // mid-run and reload the page on a cold cache.
+          optimizeDeps: {
+            include: [
+              'lit',
+              'lit/directives/repeat.js',
+              'lit/directives/guard.js',
+              'axe-core',
+            ],
+          },
           include: ['packages/**/*.browser.test.ts'],
           exclude: ['**/node_modules/**', '**/dist/**'],
           browser: {
