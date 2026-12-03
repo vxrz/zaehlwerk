@@ -101,10 +101,31 @@ describe('<Pageview /> with a data router', () => {
       '/processes/:id',
       '/processes/:id/runs/:runId',
     ]);
-    // Nothing of the URL is in any beacon.
-    expect(beacon.mock.calls.map((c) => c[1] as string).join()).not.toMatch(
-      /4711|9"/,
-    );
+    // Each body is exactly the template: nothing of the URL.
+    expect(beacon.mock.calls.map((c) => c[1] as string)).toEqual([
+      '{"route":"/"}',
+      '{"route":"/processes"}',
+      '{"route":"/processes/:id"}',
+      '{"route":"/processes/:id/runs/:runId"}',
+    ]);
+  });
+
+  it('sends again on back and forward, and after a splat-only page', async () => {
+    const go = mount('/plain');
+    await go('/processes/1');
+    await go('/plain');
+    await go('/nowhere');
+    await go('/plain');
+    const back = -1 as unknown as string; // router.navigate(-1)
+    await go(back); // to /nowhere: a splat, nothing
+    await go(back); // to /plain again
+    expect(sent()).toEqual([
+      '/plain',
+      '/processes/:id',
+      '/plain',
+      '/plain',
+      '/plain',
+    ]);
   });
 
   it('records an index route as its parent path', () => {

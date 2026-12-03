@@ -598,15 +598,21 @@ this entry point only; `zaehlwerk` and `zaehlwerk/browser` load neither.
 import { createBrowserRouter, Outlet } from 'react-router';
 import { Pageview } from 'zaehlwerk/react-router';
 
+// A component, not an element: `routes` is read when it renders, after
+// the array exists (an element here would read it too early).
+function Root() {
+  return (
+    <>
+      <Pageview routes={routes} />
+      <Outlet />
+    </>
+  );
+}
+
 const routes = [
   {
     path: '/',
-    element: (
-      <>
-        <Pageview routes={routes} />
-        <Outlet />
-      </>
-    ),
+    Component: Root,
     children: [
       { index: true, element: <Home /> },
       { path: 'processes/:id', element: <Process /> },
@@ -625,6 +631,9 @@ component matches the location against your definitions and joins the
 declarative router (`<BrowserRouter>`), pass
 `routes={createRoutesFromElements(<Route ... />)}` (build it once, outside
 the render), or give a fixed template per page with `route="/settings"`.
+Never build `route` from the URL (`location.pathname`): it would send
+raw ids, which the collector then drops as invalid or unknown. React
+Router 6 (`react-router-dom` 6) is not supported.
 
 - A route that is only a splat (`*`) and a location that matches no route
   send nothing; `docs/*` is sent as `/docs/*`.
@@ -633,6 +642,8 @@ the render), or give a fixed template per page with `route="/settings"`.
   re-render and StrictMode's second effect do not send again.
 - `endpoint` names the collector when `basePath` is not `/zw`;
   `respectGpc` is passed to `pageview()`.
+- An optional segment loses its `?` (`/:lang?/about` is sent as
+  `/:lang/about`, as the Fastify adapter records it); list that form.
 - List the templates in `collector.routes`, and set `views: 'none'` when
   the server answers the shell for every path (see Fastify above).
 

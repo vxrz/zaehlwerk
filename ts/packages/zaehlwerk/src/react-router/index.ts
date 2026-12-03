@@ -20,7 +20,8 @@ export interface PageviewProps extends BeaconOptions {
   routes?: RouteObject[];
   /**
    * A fixed template for this component, such as `/processes/:id`. Wins over
-   * `routes`. Use it when the page is not matched by `routes`.
+   * `routes`. Use it when the page is not matched by `routes`. Never build
+   * it from the URL (`location.pathname`): that would send raw ids.
    */
   route?: string;
 }
