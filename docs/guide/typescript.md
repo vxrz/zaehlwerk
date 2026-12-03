@@ -10,7 +10,7 @@
 | Part | Status |
 |---|---|
 | `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available |
-| `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7) | Available; collector and dashboard follow |
+| `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7), the collector (#30) and the dashboard page (#54) | Available |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
@@ -547,6 +547,35 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+### Dashboard page
+
+The same handler serves the dashboard: `<basePath>/` is the page,
+`<basePath>/dashboard.js` the prebuilt `<zaehlwerk-dashboard>` bundle
+that ships in the package, and `<basePath>` redirects to `<basePath>/`
+(308). The page and the script are public and hold no data. The data is
+fetched from the API, which asks `authorize`, so a person without `view`
+sees "No rights". Title, language and theme come from the configuration:
+
+```ts
+createZaehlwerk({
+  // ...
+  dashboard: {
+    title: 'Steward analytics', // default 'Analytics'
+    locale: 'de', // 'de' or 'en' (default)
+    theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
+  },
+});
+```
+
+The page has no inline script or style and uses relative URLs, so it
+works under a strict content security policy (it sends its own) and
+behind a proxy that mounts `basePath` elsewhere. The script is sent with
+an `ETag` and revalidated on each load (`304` when unchanged). Theme
+values cannot contain `;`, `{`, `}`, `<`, `>`, `\`, quotes or control
+characters; startup stops with `invalid_config` otherwise. To embed the
+dashboard in a page of your own instead, load the same script and set
+`api` to `<basePath>/api/v1`.
+
 ## Fastify
 
 ```ts
@@ -683,8 +712,10 @@ settings.
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
 build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
-client, the period model and the URL-fragment view state (#49); the element
-only shows the profile name so far. The screens follow (#50 and later).
+client, the period model and the URL-fragment view state (#49); the core
+serves it at `<basePath>/` (#54, see [Dashboard page](#dashboard-page)).
+The element only shows the profile name so far. The screens follow (#50
+and later).
 
 Later (after M1): an MCP server, CSV export and generated compliance
 documents. See the [spec](../../spec/SPEC.md), "Consumers".
