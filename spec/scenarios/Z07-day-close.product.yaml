@@ -1,0 +1,32 @@
+id: Z07
+title: Day close deletes the salt; profiles that keep raw events keep them with their hashes
+profiles: [product]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T13:00:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z07-p, count: 5 }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_salt: []
+        zw_events:
+          - { name: "/audit", visitor: "~v1" }
+          - { name: "/audit", visitor: "~v2" }
+          - { name: "/audit", visitor: "~v3" }
+          - { name: "/audit", visitor: "~v4" }
+          - { name: "/audit", visitor: "~v5" }
+  - run: day-close
+  - query:
+      actor: z07-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { route: "/audit", events: 5, visitors: 5 }

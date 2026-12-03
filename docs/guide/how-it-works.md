@@ -23,7 +23,7 @@ flowchart TB
     end
     keep --> ev[("zw_events")]
     ev -->|"hourly rollup"| rh[("zw_rollup_hour")]
-    ev -.->|"day close (planned, #27)"| rd[("zw_rollup_day<br/>events and distinct visitors")]
+    ev -->|"day close"| rd[("zw_rollup_day<br/>events and distinct visitors")]
     rd --> q["Query layer"]
     rh --> q
     q -->|"every question"| al[("zw_access_log")]
@@ -62,10 +62,11 @@ identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
 - The salt is 32 random bytes, one per UTC day, so the same person gets a
   different hash on each day. The design goal is that nobody, not even
   the operator, can link those hashes across days: that holds once the
-  day-close job deletes each day's salt (planned, #27). **Today the
-  salts are kept**, so anyone with database access who knows a user id,
-  or an IP address and user agent, can recompute that person's hash for
-  every day.
+  day-close job deletes each day's salt. **Until `dayClose()` has run
+  for a day, its salt is kept** (the host calls it until the scheduler
+  exists, #28), so anyone with database access who knows a user id, or
+  an IP address and user agent, can recompute that person's hash for
+  that day.
 - The profile says which identity is used, in order of preference.
   `public-site` uses IP and user agent only. `product` and
   `internal-betrvg` use the host's user id when one is passed and fall
@@ -73,8 +74,8 @@ identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
   `null`.
 - The identity itself is never stored in any profile.
 - The store keeps the day's salt in `zw_salt`, so several processes on one
-  database compute the same hash. The day-close job (planned, #27)
-  deletes it. Until that job exists, nothing deletes salts or raw events.
+  database compute the same hash. `dayClose()` deletes it, together with
+  the day's raw events or visitor hashes where the profile says so.
 
 ## The three profiles
 
@@ -105,16 +106,16 @@ that per-person evaluation is technically impossible: no user id is
 stored, nothing under five users is shown, answers are per day, and
 visitor hashes and salts are deleted at day close.
 
-> **Not yet true today.** Deleting hashes, raw events and salts at day
-> close is the job of #27, which is not built. Until then
-> `zw_events` keeps each event's visitor hash with its route and device,
-> so one visitor's actions within a day can be read from the table by
-> anyone with database access, and the salts allow recomputing hashes
-> (see [Known limits](#known-limits)). Do not rely on this profile for a
-> works agreement before day close exists.
+> **Only once day close runs.** `dayClose()` deletes hashes, raw events
+> and salts, but nothing schedules it yet (#28): the host must call it
+> after midnight UTC. Until it has run for a day, `zw_events` keeps each
+> event's visitor hash with its route and device, so one visitor's
+> actions within that day can be read from the table by anyone with
+> database access, and the salt allows recomputing hashes (see
+> [Known limits](#known-limits)).
 
 The retention times in the table are the profile defaults. `retention()`
-applies them (Z06); it deletes raw events only once day close (#27)
+applies them (Z06); it deletes raw events only once day close
 has closed their day.
 
 ## Storage tables
@@ -128,13 +129,12 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 | `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` (today) |
 | `zw_salt` | One salt per UTC day | The store, on first use of a day (today) |
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
-| `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | Day-close job (planned, #27) |
+| `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
 | `zw_access_log` | Who asked which question, and when | The query layer (today) |
-| `zw_meta` | Applied migrations | Migrations (today) |
+| `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
-`zw_events` and `zw_salt` grow without bound today: `retention()`
-exists, but deletes raw events only after day close, which is planned
-(#27).
+`zw_events` and `zw_salt` grow without bound unless the host calls
+`dayClose()` and `retention()`; nothing schedules them yet (#28).
 
 Hosts that also run Laufzettel must give the two libraries different
 prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
@@ -142,8 +142,9 @@ prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md
 ## Rollups and day-cells
 
 Raw events are short-lived. What stays are aggregates, written by
-idempotent jobs: the hourly rollup and retention exist (Z06), day close
-is planned (#27). They will run in-process by default, from the host's
+idempotent jobs: the hourly rollup, day close and retention exist
+(Z06, #27) as functions the host calls; the scheduler is planned (#28).
+They will run in-process by default, from the host's
 own cron, or as Laufzettel workflows (decision 0004):
 
 1. `zw.rollup` every hour: counts events per closed hour.
@@ -299,17 +300,16 @@ answer. Refused questions are recorded too.
 - **Closed hours of a day that has not closed yet are reported as
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.
-- **Hashes and salts are not deleted yet (privacy).** Until day close
-  exists (#27), `zw_events` keeps every event with its daily visitor
-  hash, and `zw_salt` keeps every day's salt. Anyone with database access
-  can follow one visitor's events within a day, and recompute a known
-  person's hash for any day. The profile promises (hash deleted at day
-  close, no linking across days, raw retention) hold only once the job
-  exists.
-- **Nothing connects the parts yet.** `rollup()` fills `zw_rollup_hour`
-  when the host calls it, but nothing schedules it (#28) and nothing
-  writes `zw_rollup_day` or deletes hashes and salts until day close
-  exists (#27). Daily answers need rollup rows inserted by hand until
-  then.
+- **Hashes and salts are deleted only when day close runs (privacy).**
+  Until the scheduler exists (#28), the host must call `dayClose()`.
+  Until it has run for a day, `zw_events` keeps that day's events with
+  their daily visitor hash, and `zw_salt` keeps its salt. Anyone with
+  database access can follow one visitor's events within such a day,
+  and recompute a known person's hash for it. The profile promises (hash
+  deleted at day close, no linking across days, raw retention) hold for
+  every day `dayClose()` has closed.
+- **Nothing connects the parts yet.** `rollup()`, `dayClose()` and
+  `retention()` do their work when the host calls them, but nothing
+  schedules them (#28) and `createZaehlwerk` does not exist yet (#29).
 - `utm_source` is not stored; the access log has no retention job; the
   works-council exports and generated documents are not built.

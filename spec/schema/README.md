@@ -27,7 +27,7 @@ Names below omit the prefix.
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON). Index on `(app, at)` |
-| `meta` | Small named values; `migration/<file>` rows record applied migrations |
+| `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 
 Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
 `device`) are `NOT NULL DEFAULT ''`: an empty string means "none", so
@@ -41,7 +41,11 @@ total. Possible members: `country`, `device`, `kind`, `name`,
 `referrer_host` and `prop.<key>`. Columns outside the grouping hold
 `''`; for `prop.<key>` members, `props` holds canonical JSON of just
 those keys; a prop value that is not a string is a dimension value as
-its JSON text (`3`, `false`). The day-close job writes one set of rows per grouping of up
+its JSON text (`3`, `false`). The day-close job stores each such key with
+its dimension value as a JSON string (`{"n":"3"}`), so `3` and `"3"`
+are one row, and leaves out a key that is absent or empty (its value is
+`''`). `kind` is a member only together with `name` (`route`). The
+day-close job writes one set of rows per grouping of up
 to four dimensions the profile allows, so the query layer can read exact
 distinct visitors for any question (spec section "Query layer and API",
 "Day-cells"). `visitors` is nullable (profiles without a visitor hash).

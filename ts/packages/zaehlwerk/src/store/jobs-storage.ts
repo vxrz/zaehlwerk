@@ -13,6 +13,40 @@ export interface HourRollupRow {
   events: number;
 }
 
+/** One group of a day's raw events: dimensions, visitor hash and count. */
+export interface DayGroup {
+  app: string;
+  kind: string;
+  name: string;
+  /** Canonical JSON (keys sorted) or `''`. */
+  props: string;
+  referrer_host: string;
+  country: string;
+  device: string;
+  visitor: string | null;
+  events: number;
+}
+
+/** One `rollup_day` row to write: absolute values, never increments. */
+export interface DayRollupRow {
+  app: string;
+  grouping: string;
+  kind: string;
+  name: string;
+  props: string;
+  referrer_host: string;
+  country: string;
+  device: string;
+  events: number;
+  visitors: number | null;
+}
+
+/**
+ * What day close removes besides the salt: the closed days' raw events,
+ * only their visitor hashes, or nothing.
+ */
+export type DayPurge = 'events' | 'hashes' | 'none';
+
 /** What the jobs need from the database, over either dialect. */
 export interface JobStorage {
   getMeta(name: string): Promise<string | undefined>;
@@ -38,9 +72,36 @@ export interface JobStorage {
   deleteRollupHourBefore(ms: number, app?: string): Promise<number>;
   deleteRollupDayBefore(day: string, app?: string): Promise<number>;
   deleteEventsBefore(ms: number, app?: string): Promise<number>;
+  /**
+   * In one transaction: claims `day` by moving the meta value `marker`
+   * forward to it, reads the day's raw events grouped by dimensions and
+   * visitor, upserts the rows `build` makes from them into `rollup_day`,
+   * deletes the salts of `day` and earlier and purges as `purge` says up to
+   * the end of `day`. Returns the number of rows written, or `null` when
+   * `marker` is already at or after `day` (closed by another run; nothing
+   * is done).
+   */
+  closeDay(
+    day: string,
+    marker: string,
+    build: (groups: DayGroup[]) => DayRollupRow[],
+    purge: DayPurge,
+    now: number,
+  ): Promise<number | null>;
+  /** Moves a `YYYY-MM-DD` meta value forward only. */
+  advanceDay(name: string, day: string, now: number): Promise<void>;
+  /**
+   * Deletes the salts of `day` and earlier and purges as `purge` says up to
+   * the end of `day`: late arrivals for days already closed.
+   */
+  purgeThrough(
+    day: string,
+    purge: DayPurge,
+  ): Promise<{ salts: number; events: number }>;
 }
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 const DIMS = 'kind, name, props, referrer_host, country, device';
 
 type Raw = Record<string, unknown>;
@@ -120,7 +181,59 @@ function sqls(prefix: string) {
       `DELETE FROM ${prefix}rollup_day WHERE day < ?${appClause(app)}`,
     deleteEvents: (app?: string) =>
       `DELETE FROM ${prefix}events WHERE ts < ?${appClause(app)}`,
+    dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor`,
+    upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, grouping, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events, visitors = excluded.visitors`,
+    // The marker row exists before the claim; '' sorts before every day.
+    ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
+    // Takes the row lock: a concurrent claim of the same day waits, then
+    // sees the new value and changes nothing.
+    claimDay: `UPDATE ${prefix}meta SET value = ?, updated_at = ? WHERE name = ? AND (value IS NULL OR value < ?)`,
+    advanceDay: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN ${prefix}meta.value IS NULL OR ${prefix}meta.value < excluded.value THEN excluded.value ELSE ${prefix}meta.value END, updated_at = excluded.updated_at`,
+    deleteSalts: `DELETE FROM ${prefix}salt WHERE day <= ?`,
+    nullHashes: `UPDATE ${prefix}events SET visitor = NULL WHERE ts < ? AND visitor IS NOT NULL`,
   };
+}
+
+/** The end of a UTC day `YYYY-MM-DD`, exclusive, in ms. */
+function dayEnd(day: string): number {
+  return Date.parse(`${day}T00:00:00Z`) + DAY_MS;
+}
+
+function dayGroup(r: Raw): DayGroup {
+  return {
+    app: String(r.app),
+    kind: String(r.kind),
+    name: String(r.name),
+    props: canonicalProps(r.props),
+    referrer_host: String(r.referrer_host),
+    country: String(r.country),
+    device: String(r.device),
+    visitor: typeof r.visitor === 'string' ? r.visitor : null,
+    events: num(r.events),
+  };
+}
+
+function dayParams(day: string, r: DayRollupRow): Param[] {
+  return [
+    day,
+    r.app,
+    r.grouping,
+    r.kind,
+    r.name,
+    r.props,
+    r.referrer_host,
+    r.country,
+    r.device,
+    r.events,
+    r.visitors,
+  ];
+}
+
+/** The statement that purges raw data up to an end, or none. */
+function purgeSql(q: ReturnType<typeof sqls>, purge: DayPurge): string | null {
+  if (purge === 'events') return q.deleteEvents();
+  if (purge === 'hashes') return q.nullHashes;
+  return null;
 }
 
 function hourParams(bucket: number, r: HourRollupRow): Param[] {
@@ -185,6 +298,33 @@ export function sqliteJobs(db: SyncExecutor, prefix: string): JobStorage {
       Promise.resolve(
         db.run(q.deleteEvents(app), [ms, ...appParam(app)]).changes,
       ),
+    closeDay(day, marker, build, purge, now) {
+      return Promise.resolve(
+        db.tx(() => {
+          db.run(q.ensureMarker, [marker, now]);
+          if (db.run(q.claimDay, [day, now, marker, day]).changes === 0)
+            return null;
+          const end = dayEnd(day);
+          const groups = db.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
+          const rows = build(groups.map(dayGroup));
+          for (const r of rows) db.run(q.upsertDay, dayParams(day, r));
+          db.run(q.deleteSalts, [day]);
+          const sql = purgeSql(q, purge);
+          if (sql !== null) db.run(sql, [end]);
+          return rows.length;
+        }),
+      );
+    },
+    advanceDay(name, day, now) {
+      db.run(q.advanceDay, [name, day, now]);
+      return Promise.resolve();
+    },
+    purgeThrough(day, purge) {
+      const salts = db.run(q.deleteSalts, [day]).changes;
+      const sql = purgeSql(q, purge);
+      const events = sql === null ? 0 : db.run(sql, [dayEnd(day)]).changes;
+      return Promise.resolve({ salts, events });
+    },
   };
 }
 
@@ -223,6 +363,31 @@ export function postgresJobs(db: AsyncExecutor, prefix: string): JobStorage {
     async deleteEventsBefore(ms, app) {
       return (await db.run(q.deleteEvents(app), [ms, ...appParam(app)]))
         .changes;
+    },
+    closeDay(day, marker, build, purge, now) {
+      return db.tx(async (tx) => {
+        await tx.run(q.ensureMarker, [marker, now]);
+        if ((await tx.run(q.claimDay, [day, now, marker, day])).changes === 0)
+          return null;
+        const end = dayEnd(day);
+        const groups = await tx.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
+        const rows = build(groups.map(dayGroup));
+        for (const r of rows) await tx.run(q.upsertDay, dayParams(day, r));
+        await tx.run(q.deleteSalts, [day]);
+        const sql = purgeSql(q, purge);
+        if (sql !== null) await tx.run(sql, [end]);
+        return rows.length;
+      });
+    },
+    async advanceDay(name, day, now) {
+      await db.run(q.advanceDay, [name, day, now]);
+    },
+    async purgeThrough(day, purge) {
+      const salts = (await db.run(q.deleteSalts, [day])).changes;
+      const sql = purgeSql(q, purge);
+      const events =
+        sql === null ? 0 : (await db.run(sql, [dayEnd(day)])).changes;
+      return { salts, events };
     },
   };
 }

@@ -13,8 +13,7 @@
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
-| Jobs: `rollup`, `retention` (Z06) | Available; called by the host until the scheduler (#28) |
-| Job: day close (#27) | **Planned** |
+| Jobs: `rollup`, `dayClose`, `retention` (Z06, #27) | Available; called by the host until the scheduler (#28) |
 | Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
 | Dashboard web component (Z08) | **Planned** |
 
@@ -167,9 +166,9 @@ validates the question against the profile, reads daily rollups,
 applies [k-anonymity](how-it-works.md#k-anonymity-with-complementary-suppression),
 writes the access log and calls `onAccess`.
 
-The example inserts the four day-cells of scenario Z05 by hand, because
-the day-close job that would write them is planned (#27). The row shape
-is described in [`spec/schema/README.md`](../../spec/schema/README.md).
+The example inserts the four day-cells of scenario Z05 by hand to stay
+short; in an application `dayClose` writes them (see "Jobs" below). The
+row shape is described in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 ```ts
 import { createQuery, type Question } from 'zaehlwerk';
@@ -299,13 +298,14 @@ compared in [How it works](how-it-works.md#the-three-profiles).
 
 ## Jobs
 
-Two jobs are available as plain functions. Neither starts a scheduler or
-takes a lease: call them yourself, for example once an hour and once a
-day. Both are idempotent and catch up on everything that is due, and
-running them in two processes at once is safe.
+Three jobs are available as plain functions. None starts a scheduler or
+takes a lease: call them yourself, for example `rollup` once an hour and
+`dayClose` and `retention` shortly after midnight UTC. All are idempotent
+and catch up on everything that is due, and running them in two
+processes at once is safe.
 
 ```ts
-import { loadProfiles, rollup, retention } from 'zaehlwerk';
+import { dayClose, loadProfiles, rollup, retention } from 'zaehlwerk';
 
 const profile = loadProfiles().product;
 
@@ -313,6 +313,11 @@ const profile = loadProfiles().product;
 // is closed 5 minutes after it ends (ROLLUP_GRACE_MS).
 const r = await rollup(store, { now: Date.now(), profile });
 // r = { skipped: false, hours: 3, from: 1796115600000, to: 1796122800000 }
+
+// Closes every UTC day that ended (5 minutes ago or more) and is not
+// closed yet. Pass the same props allow-list as to ingestion.
+const c = await dayClose(store, { now: Date.now(), profile, props });
+// c = { days: 1, from: '2026-12-01', to: '2026-12-01' }
 
 // Deletes rollups and raw events older than their lifetime.
 const d = await retention(store, {
@@ -330,15 +335,24 @@ const d = await retention(store, {
 - `retention` deletes hourly and daily rollups past `rollups.*.retention_months`
   (calendar months, UTC, clamped to the last day of the month: 31 Mar minus 1 month is 28 Feb) and raw events past `raw_retention` days. It
   keeps raw events of hours not rolled up yet and of days that day close
-  has not closed (`job/day_close/last` in `zw_meta`, written by the day-close
-  job). Until day close exists, no raw events are deleted. `raw_retention:
-  day_close` is left to day close. An override longer than the profile
-  allows throws.
-- Day close, the in-process scheduler with job leases, and `createZaehlwerk`
-  config for jobs are planned (see below).
+  has not closed (`job/day_close/last` in `zw_meta`). Until day close
+  has run once, no raw events are deleted. `raw_retention: day_close` is
+  left to day close. An override longer than the profile allows throws.
+- `dayClose` writes `zw_rollup_day` for every grouping of up to four
+  dimensions the profile allows (the props allow-list and any prop key
+  found in the day's events included), with exact distinct visitors. In
+  the same transaction it deletes the day's salt and, as the profile
+  says, the day's raw events (`internal-betrvg`) or only their visitor
+  hashes. It records the last closed day in `zw_meta`
+  (`job/day_close/last`), also for days without events, and never
+  recomputes a closed day. An event that arrives later for a closed day
+  is not counted; the next run deletes it (or its hash) and the salt it
+  recreated.
+- The in-process scheduler with job leases, and `createZaehlwerk` config
+  for jobs are planned (see below).
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
-- Both take an optional `app` to act on one app only, with its own
-  watermark.
+- `rollup` and `retention` take an optional `app` to act on one app
+  only, with its own watermark. `dayClose` always closes all apps.
 
 ## Planned
 
@@ -380,15 +394,16 @@ allow-list of routes. See the spec section "SDK integration" for the full list o
 settings.
 
 **Jobs** (scheduling planned, #28): `zw.rollup` (hourly), `zw.day-close`
-(after midnight UTC, #27) and `zw.retention` (daily), as idempotent
-functions; `rollup()` and `retention()` exist today (see "Jobs" above). By default they run
+(after midnight UTC) and `zw.retention` (daily), as idempotent
+functions; `rollup()`, `dayClose()` and `retention()` exist today (see "Jobs" above). By default they run
 in-process. They can also run from the host's cron (`jobs: 'manual'`) or
 as Laufzettel workflows (`zaehlwerk/laufzettel`). Whatever the
 setting, a request that finds day close more than two hours overdue
 starts it in the background and calls `onWarning`. They fill
 `zw_rollup_hour` and `zw_rollup_day`, delete the day's salt and the raw
-events as the profile says, and delete old rollups. Until day close
-exists, nothing removes raw events, visitor hashes or salts.
+events as the profile says, and delete old rollups. Until the scheduler
+exists, salts, visitor hashes and raw events stay until the host calls
+`dayClose()`.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty

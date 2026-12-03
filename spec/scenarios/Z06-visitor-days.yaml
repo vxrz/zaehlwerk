@@ -1,0 +1,51 @@
+id: Z06
+title: The same visitor on two days counts as two visitor-days and cannot be linked
+profiles: [public-site, product, internal-betrvg]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # The same five people (same user id and address) on two days.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z06-u, count: 5 }
+  - at: "2026-12-02T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z06-u, count: 5 }
+  # Each day has its own salt, so no hash repeats across the days.
+  - expect:
+      tables:
+        zw_events:
+          - { name: "/processes", visitor: "~a1" }
+          - { name: "/processes", visitor: "~a2" }
+          - { name: "/processes", visitor: "~a3" }
+          - { name: "/processes", visitor: "~a4" }
+          - { name: "/processes", visitor: "~a5" }
+          - { name: "/processes", visitor: "~b1" }
+          - { name: "/processes", visitor: "~b2" }
+          - { name: "/processes", visitor: "~b3" }
+          - { name: "/processes", visitor: "~b4" }
+          - { name: "/processes", visitor: "~b5" }
+  - at: "2026-12-03T00:05:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_salt: []
+  - query:
+      actor: z06-admin
+      question:
+        metrics: [events, visitor_days]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { route: "/processes", events: 10, visitor_days: 10 }
+  # Distinct visitors over more than one day would link the days.
+  - query:
+      actor: z06-admin
+      question:
+        metrics: [visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect: { error: invalid_question }
