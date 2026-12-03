@@ -29,7 +29,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`. The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -113,6 +113,25 @@ metric, three dimensions) with `invalid_question`.
         - { kind: view, name: "/processes/:id" }
       zw_rollup_hour: []
 ```
+
+An `expect` step may instead, or also, hold `warnings` and `meta`. At
+least one of `tables`, `warnings` and `meta` is required.
+
+```yaml
+- expect:
+    warnings: [day_close_overdue]
+    meta: { last_day_close: "2026-12-01", day_close_overdue: false }
+```
+
+`warnings` lists the codes of the warnings `onWarning` received since the
+previous `expect` step (or the start), compared as a multiset; an empty
+list means none. `meta` holds keys of the meta endpoint's answer
+(`last_day_close`, `day_close_overdue`); only the listed keys are
+compared.
+
+Work that a step starts in the background (the day close that a request
+starts, or the scheduler's runs) is allowed to finish before the next
+step begins.
 
 **`scan`**: look for forbidden values anywhere in the database.
 

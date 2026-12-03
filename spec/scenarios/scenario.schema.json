@@ -21,6 +21,7 @@
       "properties": {
         "app": { "type": "string", "minLength": 1 },
         "k": { "type": "integer", "minimum": 1 },
+        "jobs": { "enum": ["auto", "manual"] },
         "props": {
           "type": "object",
           "additionalProperties": {
@@ -239,13 +240,25 @@
         "at": true,
         "expect": {
           "type": "object",
-          "required": ["tables"],
+          "minProperties": 1,
           "additionalProperties": false,
           "properties": {
             "tables": {
               "type": "object",
               "propertyNames": { "pattern": "^zw_[a-z_]+$" },
               "additionalProperties": { "type": "array", "items": { "type": "object" } }
+            },
+            "warnings": {
+              "type": "array",
+              "items": { "enum": ["day_close_overdue", "forwarded_for_ignored", "job_failed"] }
+            },
+            "meta": {
+              "type": "object",
+              "properties": {
+                "last_day_close": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+                "day_close_overdue": { "type": "boolean" }
+              },
+              "additionalProperties": true
             }
           }
         }

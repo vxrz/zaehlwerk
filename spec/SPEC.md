@@ -92,14 +92,14 @@ Raw events are short-lived; what stays are hourly and daily aggregates, computed
 
 How they run is configuration (`jobs`):
 
-- `'auto'` (default): an in-process scheduler. Each job has its own lease in `{{prefix}}meta`, so several processes never run the same job at once and a long rollup does not hold up day close; the jobs are idempotent either way.
+- `'auto'` (default): an in-process scheduler. Each job has its own lease in `{{prefix}}meta`, so several processes never run the same job at once and a long rollup does not hold up day close; the jobs are idempotent either way. A lease is the row `lease/rollup`, `lease/day_close` or `lease/retention`, whose `value` is its owner and whose `expires_at` is 10 minutes ahead; the owner clears `expires_at` when the job ends, and an expired lease may be taken over.
 - `'manual'`: the host calls `zw.runJobs()` from its own cron or scheduled function, for serverless hosts.
 - `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel.
 
-**Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed. Whatever `jobs` says:
+**Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed; before the first day close, only once an event of such a day exists, so a fresh install is not overdue. Whatever `jobs` says:
 
 - Ingestion and questions check `{{prefix}}meta`, at most once a minute per process, and when day close is overdue they start `runJobs()` under the job leases without delaying the request. Any traffic therefore closes the previous day, also with `jobs: 'manual'` or a stopped scheduler.
-- An overdue day close is reported through `onWarning` (default `console.warn`), in the meta endpoint (`last_day_close`, `day_close_overdue`) and in the dashboard. The meta endpoint needs `view` rights, so everyone who can read the dashboard can see when day close last ran.
+- An overdue day close is reported through `onWarning` (default `console.warn`; once per overdue day), in the meta endpoint (`last_day_close`, `day_close_overdue`) and in the dashboard. The meta endpoint needs `view` rights, so everyone who can read the dashboard can see when day close last ran.
 - Remaining risk: an app with no traffic and no running scheduler keeps the last day's salt and raw events until its next request or job run. A host with `jobs: 'manual'` must call `runJobs()` at least once a day; the generated technical and organisational measures say so.
 
 **Distinct visitors** are exact within one day only. Across days the dashboard shows *visitor-days* (the sum of daily distinct visitors) and labels it that way, because the daily salt makes people unlinkable on purpose.
@@ -221,7 +221,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |
-| `onWarning` | `console.warn` | Overdue day close, an ignored `X-Forwarded-For` |
+| `onWarning` | `console.warn` | Receives `{ code, message }` for an overdue day close (`day_close_overdue`), an ignored `X-Forwarded-For` (`forwarded_for_ignored`) and a failed background job (`job_failed`) |
 | `dashboard` | – | Title, locale (`de`, `en`), theme variables |
 
 **Adapter layer.** Zählwerk defines synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and asynchronous (`pg`, Go `database/sql`) executors with the same statement format, `?` placeholders, no stored procedures and additive named migrations, recorded in `{{prefix}}meta`. In TypeScript:

@@ -1,0 +1,44 @@
+id: Z13
+title: Day close missed with jobs manual, then one request, runs day close, warns and shows in meta
+profiles: [internal-betrvg]
+config: { app: steward, jobs: manual }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T13:00:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z13-u, count: 5 }
+  - expect:
+      warnings: []
+      tables:
+        zw_salt:
+          - { day: "2026-12-01" }
+        zw_events:
+          - { name: "/audit" }
+          - { name: "/audit" }
+          - { name: "/audit" }
+          - { name: "/audit" }
+          - { name: "/audit" }
+  # 2026-12-01 ended three hours ago and the host's cron has not run.
+  # This one request finds day close overdue and starts it.
+  - at: "2026-12-02T03:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    user_id: z13-late-4c2a
+  - expect:
+      warnings: [day_close_overdue]
+      meta: { last_day_close: "2026-12-01", day_close_overdue: false }
+      tables:
+        zw_salt:
+          - { day: "2026-12-02" }
+        zw_events:
+          - { name: "/processes", visitor: "~v" }
+  - query:
+      actor: z13-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { route: "/audit", events: 5, visitors: 5 }
