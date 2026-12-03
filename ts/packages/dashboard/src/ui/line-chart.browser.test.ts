@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { expectNoAxeViolations } from '../test/axe.js';
 import type { ZwLineChart, ZwSparkline, ZwStatTile } from './index.js';
 import type { Num } from './base.js';
@@ -96,6 +97,10 @@ const hover = async (el: ZwLineChart, fraction: number) => {
   await el.updateComplete;
 };
 
+const dots = (el: Element) => [
+  ...root(el).querySelectorAll('circle.dot:not(.compare-dot)'),
+];
+
 /** The M commands of a path: one per run of visible points. */
 const subpaths = (d: string) => d.split('M').filter(Boolean);
 
@@ -112,20 +117,73 @@ describe('line chart geometry', () => {
     const svgW = Number(q(el, 'svg')?.getAttribute('width'));
     expect(xs.length).toBe(7);
     expect(xs.every((x) => x > 0 && x < svgW)).toBe(true);
-    const gap = xs[3] as number; // day 6 follows hidden days 4 and 5
-    const before = xs[2] as number; // day 3
-    expect(gap - before).toBeGreaterThan(
-      (xs[1] as number) - (xs[0] as number) * 1.9,
-    );
+    // Days 1-3 are one step apart; day 6 is three steps after day 3, so the
+    // line has no point at all in the hidden days between them.
+    const step = (xs[1] as number) - (xs[0] as number);
+    expect(step).toBeGreaterThan(10);
+    expect((xs[2] as number) - (xs[1] as number)).toBeCloseTo(step, 1);
+    expect((xs[3] as number) - (xs[2] as number)).toBeCloseTo(3 * step, 1);
+    expect((xs[5] as number) - (xs[4] as number)).toBeCloseTo(2 * step, 1);
   });
 
-  it('draws a lone visible point as a dot, not as zero', async () => {
+  it('puts no band over a visible point', async () => {
+    const el = await chart();
+    const d = q(el, 'path.line')?.getAttribute('d') ?? '';
+    const xs = [...d.matchAll(/[ML]([\d.]+) /g)].map((m) => Number(m[1]));
+    for (const r of root(el).querySelectorAll('rect.band')) {
+      const x0 = Number(r.getAttribute('x'));
+      const x1 = x0 + Number(r.getAttribute('width'));
+      expect(xs.filter((x) => x >= x0 && x <= x1)).toEqual([]);
+    }
+    const clean = await chart({ series: points([v(1), v(2), v(3)]) });
+    expect(root(clean).querySelectorAll('rect.band')).toHaveLength(0);
+  });
+
+  /** The y of the baseline and of the top tick, and the top tick's value. */
+  const yScale = (el: Element) => {
+    const ys = [...root(el).querySelectorAll('line.grid')].map((l) =>
+      Number(l.getAttribute('y1')),
+    );
+    const labels = [...root(el).querySelectorAll('text.axis')]
+      .map((t) => t.textContent)
+      .filter((t) => /^\d+$/.test(t))
+      .map(Number);
+    return {
+      bottom: Math.max(...ys),
+      top: Math.min(...ys),
+      max: Math.max(...labels),
+    };
+  };
+
+  it('draws each lone visible point once, as a dot at its own height, not as zero', async () => {
     const el = await chart({
       series: points([v(5), below, v(9), below, v(3), v(4)]),
     });
-    expect(q(el, 'path.line')?.getAttribute('d')?.split('M')).toHaveLength(2);
-    const dots = root(el).querySelectorAll('circle.dot');
-    expect(dots.length).toBeGreaterThanOrEqual(2);
+    // Runs: day 1 (lone), day 3 (lone), days 5-6 (a line).
+    expect(subpaths(q(el, 'path.line')?.getAttribute('d') ?? '')).toHaveLength(
+      1,
+    );
+    // Two lone dots and the end point.
+    const found = dots(el);
+    expect(found).toHaveLength(3);
+    const { bottom, top, max } = yScale(el);
+    const expected = (value: number) => bottom - (value / max) * (bottom - top);
+    expect(Number(found[0]?.getAttribute('cy'))).toBeCloseTo(expected(5), 1);
+    expect(Number(found[1]?.getAttribute('cy'))).toBeCloseTo(expected(9), 1);
+    expect(Number(found[2]?.getAttribute('cy'))).toBeCloseTo(expected(4), 1);
+    expect(found.every((d) => Number(d.getAttribute('cy')) < bottom)).toBe(
+      true,
+    );
+  });
+
+  it('draws a lone last point once, not as a lone dot and an end point', async () => {
+    const el = await chart({ series: points([v(1), v(2), below, v(5)]) });
+    expect(dots(el)).toHaveLength(1);
+  });
+
+  it('draws the end point of a line once', async () => {
+    const el = await chart({ series: points([v(1), v(2), v(3)]) });
+    expect(dots(el)).toHaveLength(1);
   });
 
   it('covers each hidden span with a hatched band using a pattern unique to the chart', async () => {
@@ -442,6 +500,262 @@ describe('line chart table', () => {
     expect(text(el, 'button.toggle')).toBe('Als Tabelle anzeigen');
     expect(text(el, '.note')).toBe('3 Tage ausgeblendet (< 5, ausgeblendet)');
     expect(text(el, 'thead th')).toBe('Datum');
+  });
+});
+
+describe('line chart edge cases', () => {
+  const plot = (el: Element) => {
+    const overlay = q(el, 'rect.overlay') as Element;
+    const left = Number(overlay.getAttribute('x'));
+    return { left, right: left + Number(overlay.getAttribute('width')) };
+  };
+  const bandsOf = (el: Element) =>
+    [...root(el).querySelectorAll('rect.band')].map((r) => {
+      const x = Number(r.getAttribute('x'));
+      return { x0: x, x1: x + Number(r.getAttribute('width')) };
+    });
+
+  it('covers a hidden first point from the left edge of the plot', async () => {
+    const el = await chart({ series: points([below, v(2), v(3), v(4)]) });
+    const { left } = plot(el);
+    const [band] = bandsOf(el);
+    expect(bandsOf(el)).toHaveLength(1);
+    expect(band?.x0).toBeCloseTo(left, 1);
+    expect(subpaths(q(el, 'path.line')?.getAttribute('d') ?? '')).toHaveLength(
+      1,
+    );
+    const xs = [
+      ...(q(el, 'path.line')?.getAttribute('d') ?? '').matchAll(
+        /[ML]([\d.]+) /g,
+      ),
+    ].map((m) => Number(m[1]));
+    expect(xs[0]).toBeGreaterThan(band?.x1 ?? Infinity);
+  });
+
+  it('covers a hidden last point to the right edge of the plot', async () => {
+    const el = await chart({ series: points([v(1), v(2), v(3), compl]) });
+    const { right } = plot(el);
+    const [band] = bandsOf(el);
+    expect(bandsOf(el)).toHaveLength(1);
+    expect(band?.x1).toBeCloseTo(right, 1);
+    expect(q(el, 'path.line')?.getAttribute('d')?.split('L')).toHaveLength(3);
+  });
+
+  it('draws a band over the whole plot and no line for an all-hidden series', async () => {
+    const el = await chart({ series: points([below, compl, below]) });
+    const { left, right } = plot(el);
+    const bands = bandsOf(el);
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.x0).toBeCloseTo(left, 1);
+    expect(bands[0]?.x1).toBeCloseTo(right, 1);
+    expect(q(el, 'path.line')?.getAttribute('d')).toBe('');
+    expect(dots(el)).toHaveLength(0);
+    expect(text(el, '.note')).toBe('3 days hidden (< 5, hidden)');
+  });
+
+  it('draws only dots, and one band per hidden point, when hidden and visible alternate', async () => {
+    const el = await chart({
+      series: points([v(2), below, v(4), below, v(6)]),
+    });
+    expect(q(el, 'path.line')?.getAttribute('d')).toBe('');
+    expect(dots(el)).toHaveLength(3);
+    expect(bandsOf(el)).toHaveLength(2);
+  });
+
+  it('puts a single visible point in the middle, with no line and no band', async () => {
+    const el = await chart({ series: points([v(7)]) });
+    const { left, right } = plot(el);
+    expect(q(el, 'path.line')?.getAttribute('d')).toBe('');
+    expect(bandsOf(el)).toHaveLength(0);
+    const found = dots(el);
+    expect(found).toHaveLength(1);
+    expect(Number(found[0]?.getAttribute('cx'))).toBeCloseTo(
+      (left + right) / 2,
+      1,
+    );
+  });
+
+  it('covers a single hidden point with a band and draws nothing else', async () => {
+    const el = await chart({ series: points([below]) });
+    const { left, right } = plot(el);
+    const [band] = bandsOf(el);
+    expect(band?.x0).toBeCloseTo(left, 1);
+    expect(band?.x1).toBeCloseTo(right, 1);
+    expect(dots(el)).toHaveLength(0);
+    await press(el, 'Home');
+    expect(text(el, '[role=status]')).toBe(
+      'Nov 1: hidden, fewer than 5 people.',
+    );
+  });
+
+  it('labels an hourly axis in UTC, with the date at the start and at each new day', async () => {
+    const el = await chart({
+      series: Array.from({ length: 48 }, (_, i) => ({
+        at: Date.UTC(2026, 10, 3, i),
+        value: v(i),
+      })),
+    });
+    const labels = [...root(el).querySelectorAll('text.axis')]
+      .map((t) => t.textContent)
+      .filter((t) => /\d:\d\d/.test(t));
+    expect(labels[0]).toBe('Nov 3, 12:00 AM');
+    expect(labels).toContain('Nov 4, 04:00 AM');
+    const bare = labels.filter((t) => !t.includes(','));
+    expect(bare.length).toBeGreaterThan(3);
+    expect(bare.every((t) => /^\d\d:\d\d [AP]M$/.test(t))).toBe(true);
+    // A bare midnight never stands for a day without its date.
+    expect(labels.filter((t) => t === '12:00 AM')).toEqual([]);
+    // In a 24-hour locale the same holds.
+    const de = await chart({ locale: 'de', series: el.series });
+    const deLabels = [...root(de).querySelectorAll('text.axis')]
+      .map((t) => t.textContent)
+      .filter((t) => /\d:\d\d/.test(t));
+    expect(deLabels[0]).toBe('3. Nov., 00:00');
+    expect(deLabels).not.toContain('00:00');
+  });
+
+  it('shows the date for an hourly label that falls on midnight', async () => {
+    const el = await chart({
+      series: Array.from({ length: 24 }, (_, i) => ({
+        at: Date.UTC(2026, 10, 3, 12 + i),
+        value: v(i),
+      })),
+      unit: 'views',
+    });
+    const labels = [...root(el).querySelectorAll('text.axis')]
+      .map((t) => t.textContent)
+      .filter((t) => /\d:\d\d/.test(t));
+    expect(labels[0]).toBe('Nov 3, 12:00 PM');
+    expect(labels.some((t) => t.startsWith('Nov 4'))).toBe(true);
+  });
+});
+
+describe('line chart comparison notes', () => {
+  it('says how many days of the previous period are hidden, in the text and the summary', async () => {
+    const el = await chart({ comparison: points(PREVIOUS, -30) });
+    const notes = [...root(el).querySelectorAll('.note')].map((n) =>
+      n.textContent.trim(),
+    );
+    expect(notes).toEqual([
+      '3 days hidden (< 5, hidden)',
+      '1 day of the previous period hidden',
+    ]);
+    expect(q(el, '.group')?.getAttribute('aria-label')).toBe(
+      'Views per day, Nov 1 to Nov 10. 3 days hidden (< 5, hidden). 1 day of the previous period hidden.',
+    );
+  });
+
+  it('has no previous-period note when none of it is hidden, or without a comparison', async () => {
+    const none = await chart({
+      comparison: points(
+        [v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(1)],
+        -30,
+      ),
+    });
+    expect(root(none).querySelectorAll('.note')).toHaveLength(1);
+    const alone = await chart();
+    expect(text(alone, '.note')).not.toContain('previous');
+  });
+
+  it('says hours for an hourly series, and in German', async () => {
+    const hourly = (vals: Num[], base: number) =>
+      vals.map((value, i) => ({ at: Date.UTC(2026, 10, base, i), value }));
+    const el = await chart({
+      series: hourly([v(1), v(2), v(3)], 3),
+      comparison: hourly([v(1), below, below], 2),
+    });
+    expect(text(el, '.note')).toBe('2 hours of the previous period hidden');
+    const de = await chart({
+      locale: 'de',
+      series: points([v(1), v(2)]),
+      comparison: points([below, v(1)], -30),
+    });
+    expect(text(de, '.note')).toBe('1 Tag des Zeitraums davor ausgeblendet');
+  });
+
+  it('names partial hours as hours', async () => {
+    const el = await chart({
+      series: [0, 1].map((i) => ({
+        at: Date.UTC(2026, 10, 3, i),
+        value: { hidden: false, value: 5, partial: true },
+      })),
+    });
+    await press(el, 'Home');
+    expect(text(el, '[role=status]')).toContain('(some hours hidden)');
+  });
+});
+
+describe('line chart lifecycle', () => {
+  it('removes its document listeners and its observer when disconnected', async () => {
+    const el = await chart();
+    await press(el, 'Home'); // the tooltip is shown: listeners are added
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const disconnected = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+    try {
+      el.remove();
+      const types = removed.mock.calls.map((c) => c[0]);
+      expect(types).toContain('keydown');
+      expect(types).toContain('pointerdown');
+      expect(disconnected).toHaveBeenCalledTimes(1);
+    } finally {
+      removed.mockRestore();
+      disconnected.mockRestore();
+    }
+  });
+
+  it('shows no tooltip when reattached, and works again', async () => {
+    const el = await chart();
+    await press(el, 'Home');
+    expect(q(el, '.tip')).not.toBeNull();
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    expect(q(el, '.tip')).toBeNull();
+    expect(q(el, '.cross')).toBeNull();
+    await press(el, 'End');
+    expect(q(el, '.tip')).not.toBeNull();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await el.updateComplete;
+    expect(q(el, '.tip')).toBeNull();
+    el.style.width = '400px';
+    await expect.poll(() => q(el, 'svg')?.getAttribute('width')).toBe('400');
+  });
+});
+
+describe('line chart at the design scale', () => {
+  it('stays fast over 760 points and two series with real key presses', async () => {
+    const big = (offset: number): ChartPoint[] =>
+      Array.from({ length: 760 }, (_, i) => ({
+        at: new Date(Date.UTC(2024, 0, 1 + i + offset))
+          .toISOString()
+          .slice(0, 10),
+        value: i % 37 === 0 ? below : v((i * 7) % 90),
+      }));
+    const el = await chart({ series: big(0), comparison: big(-760) });
+    const group = q<HTMLElement>(el, '.group') as HTMLElement;
+    group.focus();
+    const times: number[] = [];
+    group.addEventListener(
+      'keydown',
+      () => {
+        const t0 = performance.now();
+        // After the update the key started has run, in the next task.
+        setTimeout(() => times.push(performance.now() - t0), 0);
+      },
+      true,
+    );
+    await userEvent.keyboard('{Home}');
+    for (let i = 0; i < 20; i++) await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => times.length).toBe(21);
+    expect(text(el, '[role=status]')).toContain('Jan 21, 2024'.slice(0, 3));
+    expect(text(el, '[role=status]')).toMatch(/^Jan 21: /);
+    // 20 moves, summed. Each used to re-render the whole table (about
+    // 100 ms or more); the bound is far above what they take now.
+    const moves = times.slice(1).reduce((a, b) => a + b, 0);
+    console.info(`20 cursor moves: ${moves.toFixed(0)} ms`);
+    expect(moves).toBeLessThan(1000);
   });
 });
 
