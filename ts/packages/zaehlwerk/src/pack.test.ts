@@ -24,6 +24,9 @@ import {
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
 
+// React is not installed here: the entry fails alone, the main entry is fine.
+const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
+
 const executor = toExecutor(new DatabaseSync(':memory:'));
 const store = sqliteStore(executor);
 const migrated = await store.migrate();
@@ -52,6 +55,7 @@ console.log(JSON.stringify({
   stored: executor.all('SELECT COUNT(*) AS n FROM zw_events')[0].n,
   rows: answer.rows,
   fastify: Object.keys(fastify),
+  reactRouter,
   main: import.meta.resolve('zaehlwerk'),
 }));
 `;
@@ -82,6 +86,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/index.d.ts');
     expect(paths).toContain('dist/fastify/index.js');
     expect(paths).toContain('dist/fastify/index.d.ts');
+    expect(paths).toContain('dist/react-router/index.js');
+    expect(paths).toContain('dist/react-router/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('spec/profiles.json');
@@ -119,6 +125,7 @@ describe('packed package', () => {
       migrations: string[];
       stored: number;
       rows: unknown[];
+      reactRouter: string;
       main: string;
     };
 
@@ -131,6 +138,7 @@ describe('packed package', () => {
     // The installed copy ran, not the checkout.
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
+    expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
     const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
     expect(result.migrated).toEqual(all);
     expect(result.migrations).toEqual(all);
