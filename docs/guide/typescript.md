@@ -18,7 +18,7 @@
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
 | React Router `<Pageview />`, `zaehlwerk/react-router` (#32) | Available; see [React Router](#react-router) |
-| Dashboard web component (Z08) | **Planned** |
+| Dashboard web component (Z08) | **In progress**: build, browser tests and API client exist (#49); no screens yet |
 
 `createZaehlwerk` is the way in for applications. The sections after
 it describe the parts it is built from, for hosts and tests that need
@@ -670,8 +670,10 @@ settings.
 (`zaehlwerk/laufzettel`), for hosts that already run Laufzettel.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
-under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty
-stub.
+under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
+build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+client, the period model and the URL-fragment view state (#49); the element
+only shows the profile name so far. The screens follow (#50 and later).
 
 Later (after M1): an MCP server, CSV export and generated compliance
 documents. See the [spec](../../spec/SPEC.md), "Consumers".

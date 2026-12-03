@@ -35,7 +35,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Jobs: rollup, day close, retention | Available as functions and as a job runner with a timer, leases and overdue catch-up (Z06, #27, Z13, #28); created by `createZaehlwerk`; in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Available (#29) | `ts/packages/zaehlwerk/src/core/` |
 | HTTP API, framework adapters, page-view beacon | HTTP API, page-view beacon and `zaehlwerk/fastify` exist; the other adapters are planned (#32–#34) | `src/fastify/` |
-| Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
+| Dashboard web component | In progress (Z08): build, tests and API client exist, screens are planned | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
 
 | SDK | Status |
