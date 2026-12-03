@@ -305,7 +305,7 @@ const answer = await query.ask('admin-1', {
 | Field | Meaning |
 |---|---|
 | `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
@@ -335,7 +335,7 @@ await query.ask('admin-1', {
 | Code | When |
 |---|---|
 | `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
-| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
 ### Access log and onAccess
 
@@ -352,6 +352,17 @@ onAccess: (entry) => { /* write entry to your own audit trail */ }
 //   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
 // }
 ```
+
+The same outcome is stored in the `outcome` column of `zw_access_log`
+(migration `0002_zw_access_log_outcome`; rows written before it read as
+`null`). `GET <basePath>/api/v1/access-log` returns it per entry and takes
+the optional exact-match filters `actor` and `outcome` next to `limit`,
+`before` and `format`; its CSV columns are `at,actor,action,outcome,question`.
+`kind` is listed among the meta `dimensions`. Days closed before `kind`
+became a grouping of its own have no `kind` cells, so a question that
+groups by `kind` alone answers them as empty (and, asked by
+hour, reports their hours as suppressed). Sums over a period that
+starts before the upgrade therefore count only the newer days.
 
 If writing the log or the hook throws, the error propagates and the
 question is not answered. Pass `accessLog: false` to skip the table where
