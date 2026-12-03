@@ -83,7 +83,7 @@ export class ApiClient {
   accessLog(params: AccessLogParams = {}): Promise<AccessLogPage> {
     const p = new URLSearchParams();
     if (params.limit !== undefined) p.set('limit', String(params.limit));
-    if (params.before !== undefined) p.set('before', String(params.before));
+    if (params.before !== undefined) p.set('before', params.before);
     return this.#get<AccessLogPage>('access-log', p.toString());
   }
 

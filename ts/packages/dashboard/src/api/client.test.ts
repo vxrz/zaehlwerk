@@ -108,7 +108,7 @@ describe('ApiClient', () => {
 
   it('passes access-log paging', async () => {
     const f = fakeFetch(() => jsonResponse({ entries: [], next: null }));
-    await client(f).accessLog({ limit: 50, before: 9 });
+    await client(f).accessLog({ limit: 50, before: '9' });
     expect(f.calls).toEqual(['/zw/api/v1/access-log?limit=50&before=9']);
   });
 });

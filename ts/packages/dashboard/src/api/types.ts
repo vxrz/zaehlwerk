@@ -50,7 +50,8 @@ export interface StatsAnswer {
 
 export interface AccessLogParams {
   limit?: number;
-  before?: number;
+  /** An entry id: the `next` of the previous page. */
+  before?: string;
 }
 
 export interface AccessLogEntry {
@@ -64,5 +65,6 @@ export interface AccessLogEntry {
 
 export interface AccessLogPage {
   entries: AccessLogEntry[];
+  /** The id to pass as `before` for the next page, or `null`. */
   next: string | null;
 }
