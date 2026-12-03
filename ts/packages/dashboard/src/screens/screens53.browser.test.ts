@@ -141,8 +141,8 @@ describe('Sources', () => {
       expect(f.calls.filter((c) => c.includes('/stats'))).toHaveLength(2);
     });
     expect(f.calls.filter((c) => c.includes('/stats')).sort()).toEqual([
-      '/zw/api/v1/stats?metrics=events&dimension=referrer_host&from=2026-11-03&to=2026-12-02',
-      '/zw/api/v1/stats?metrics=events&from=2026-11-03&to=2026-12-02',
+      '/zw/api/v1/stats?metrics=events&dimension=referrer_host&filter.kind=view&from=2026-11-03&to=2026-12-02',
+      '/zw/api/v1/stats?metrics=events&filter.kind=view&from=2026-11-03&to=2026-12-02',
     ]);
   });
 
@@ -389,6 +389,19 @@ describe('Unused', () => {
     expect(bodyText(el)).toContain('Every known page was used');
   });
 
+  it('shows 90 days when the default preset is picked again (no chosen-period flag)', async () => {
+    const a = api();
+    const el = await mount(a, 'unused');
+    el.setView({ period: { preset: '7d' } });
+    await vi.waitFor(() => {
+      expect(bodyText(el)).toContain('Unused in the last 7 days');
+    });
+    el.setView({ period: { preset: '30d' } });
+    await vi.waitFor(() => {
+      expect(bodyText(el)).toContain('Unused in the last 90 days');
+    });
+  });
+
   it('follows the filter row once another period is chosen', async () => {
     const a = api();
     const el = await mount(a, 'unused');
@@ -483,45 +496,104 @@ describe('Access log', () => {
     await expectNoAxeViolations(el);
   });
 
-  it('filters by actor and outcome with native selects', async () => {
-    // 0: a.berger refused, 1: mcp:digest answered, 2: a.berger answered.
+  it('sends the filters to the API, restarts paging, and keeps focus', async () => {
+    const f = fakeApi53({
+      log: (url) => {
+        const actor = url.searchParams.get('actor');
+        const outcome = url.searchParams.get('outcome');
+        if (actor === 'nobody') return { entries: [], next: null };
+        const n = outcome === null ? 0 : 3;
+        return {
+          entries: [entry(n)],
+          next: actor === null && outcome === null ? '5' : null,
+        };
+      },
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({ section: 'access-log' });
+    await vi.waitFor(() => {
+      expect(rowsOf(el)).toHaveLength(1);
+    });
+    const logCalls = () => f.calls.filter((c) => c.includes('access-log'));
+    const outcome = one<HTMLSelectElement>(root(el), '.bar select');
+    expect([...(outcome?.options ?? [])].map((o) => o.value)).toEqual([
+      '',
+      'answered',
+      'not_allowed_by_profile',
+      'invalid_question',
+    ]);
+    outcome?.focus();
+    if (outcome) {
+      outcome.value = 'not_allowed_by_profile';
+      outcome.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await vi.waitFor(() => {
+      expect(logCalls().at(-1)).toBe(
+        '/zw/api/v1/access-log?limit=50&outcome=not_allowed_by_profile',
+      );
+    });
+    await vi.waitFor(() => {
+      expect(one(root(el), '.foot button')).toBeNull();
+    });
+    // The first page replaced the old rows; no "Load more" is left.
+    expect(rowsOf(el)).toHaveLength(1);
+    expect(one(root(el), '.foot button')).toBeNull();
+    // The toolbar stayed, so the select kept focus.
+    expect(one(root(el), '.bar select')).toBe(outcome);
+    // An actor filter is exact, typed, and applied on change; both are sent.
+    const actor = one<HTMLInputElement>(root(el), 'input[type=search]');
+    if (actor) {
+      actor.value = 'nobody';
+      actor.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await vi.waitFor(() => {
+      expect(bodyText(el)).toContain('No entry matches the filters.');
+    });
+    expect(logCalls().at(-1)).toBe(
+      '/zw/api/v1/access-log?limit=50&actor=nobody&outcome=not_allowed_by_profile',
+    );
+    // Resetting both starts again from the newest entries, with paging.
+    if (actor) {
+      actor.value = '';
+      actor.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (outcome) {
+      outcome.value = '';
+      outcome.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await vi.waitFor(() => {
+      expect(one(root(el), '.foot button')).not.toBeNull();
+    });
+    expect(logCalls().at(-1)).toBe('/zw/api/v1/access-log?limit=50');
+  });
+
+  it('shows the outcome column always; a null outcome reads Unknown', async () => {
     const el = await mount(
-      { log: () => ({ entries: [0, 1, 2].map((n) => entry(n)), next: null }) },
+      {
+        log: () => ({
+          entries: [entry(1, { outcome: null }), entry(2)],
+          next: null,
+        }),
+      },
       'access-log',
     );
-    const [actor, outcome] = deep<HTMLSelectElement>(root(el), 'select');
-    expect(actor).toBeDefined();
-    expect(outcome).toBeDefined();
-    expect([...(actor?.options ?? [])].map((o) => o.value)).toEqual([
-      '',
-      'a.berger',
-      'mcp:digest',
-    ]);
-    const choose = (select: HTMLSelectElement | undefined, value: string) => {
-      if (select === undefined) return;
-      select.value = value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    choose(actor, 'a.berger');
-    await vi.waitFor(() => {
-      expect(rowsOf(el)).toHaveLength(2);
-    });
-    choose(outcome, 'answered');
-    await vi.waitFor(() => {
-      expect(rowsOf(el)).toHaveLength(1);
-    });
-    expect(bodyText(el)).toContain(
-      'The filters apply to the entries loaded so far.',
+    expect(
+      deep(root(el), 'thead th').map((t) => t.textContent.trim()),
+    ).toContain('Outcome');
+    expect(bodyText(el)).toContain('– Unknown');
+    const de = await mount(
+      { log: () => ({ entries: [entry(1, { outcome: null })], next: null }) },
+      'access-log',
+      { locale: 'de' },
     );
-    choose(actor, 'mcp:digest');
-    choose(outcome, 'refused');
-    await vi.waitFor(() => {
-      expect(bodyText(el)).toContain('No loaded entry matches the filters.');
-    });
-    choose(actor, '');
-    await vi.waitFor(() => {
-      expect(rowsOf(el)).toHaveLength(1);
-    });
+    expect(bodyText(de)).toContain('– Unbekannt');
   });
 
   it('writes the other shapes in words', async () => {
@@ -675,6 +747,17 @@ describe('Access log', () => {
       await vi.waitFor(() => {
         expect(rowsOf(el)).toHaveLength(1);
       });
+      const actor = one<HTMLInputElement>(root(el), 'input[type=search]');
+      const outcome = one<HTMLSelectElement>(root(el), '.bar select');
+      if (actor && outcome) {
+        actor.value = 'a.berger';
+        actor.dispatchEvent(new Event('change', { bubbles: true }));
+        outcome.value = 'answered';
+        outcome.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await vi.waitFor(() => {
+        expect(f.calls.at(-1)).toContain('actor=a.berger&outcome=answered');
+      });
       const button = one<HTMLButtonElement>(root(el), '.bar .btn');
       expect(button?.textContent).toContain('Export CSV');
       button?.focus();
@@ -687,9 +770,12 @@ describe('Access log', () => {
         download: 'zaehlwerk-access-log.csv',
       });
       expect(f.calls.filter((c) => c.includes('format=csv'))).toEqual([
-        '/zw/api/v1/access-log?format=csv&limit=1000',
-        '/zw/api/v1/access-log?format=csv&limit=1000&before=7',
+        '/zw/api/v1/access-log?format=csv&limit=1000&actor=a.berger&outcome=answered',
+        '/zw/api/v1/access-log?format=csv&limit=1000&before=7&actor=a.berger&outcome=answered',
       ]);
+      expect(bodyText(el)).toContain(
+        'The export holds the entries that match the filters.',
+      );
       expect(await blobs[0]?.text()).toBe(
         'at,actor,action,question\n"a","b","c","d"\n"e","f","g","h"\n',
       );

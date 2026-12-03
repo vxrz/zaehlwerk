@@ -745,7 +745,10 @@ export class ZaehlwerkDashboard extends LitElement {
 
   /**
    * Unused looks back 90 days while the period is still the default one;
-   * once the person picks another, it follows the filter row.
+   * once the person picks another, it follows the filter row. This compares
+   * with the host's initial period because the view state has no
+   * chosen-period flag: picking the default preset again still reads as
+   * "default" and shows 90 days. The title names the days used.
    */
   #unusedPeriod(): { period: PeriodSpec; lastDays: number | undefined } {
     const chosen = this.view.period;

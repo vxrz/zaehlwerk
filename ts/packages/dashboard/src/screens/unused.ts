@@ -81,10 +81,10 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
 
   protected heading() {
     const { range, lastDays } = this;
-    if (lastDays !== undefined) return this.t('unused_title', { n: lastDays });
+    if (lastDays !== undefined) return this.tr('unused_title', { n: lastDays });
     return range === undefined
       ? this.tr('unused')
-      : this.t('unused_title_range', {
+      : this.tr('unused_title_range', {
           range: formatRange(this.locale, range.from, range.to),
         });
   }
@@ -130,11 +130,11 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
     let body: unknown;
     if (names === undefined)
       body = html`<p>
-        ${this.t(pages ? 'unused_no_routes' : 'unused_no_events')}
+        ${this.tr(pages ? 'unused_no_routes' : 'unused_no_events')}
       </p>`;
     else if (names.length === 0)
       body = html`<p>
-        ${this.t(pages ? 'unused_none_pages' : 'unused_none_events')}
+        ${this.tr(pages ? 'unused_none_pages' : 'unused_none_events')}
       </p>`;
     else
       body = html`<ul class="names">
@@ -143,7 +143,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
     return html`<div
         class="toggle"
         role="group"
-        aria-label=${this.t('unused_kind')}
+        aria-label=${this.tr('unused_kind')}
       >
         ${this.#button('pages', this.tr('pages'))}
         ${this.#button('events', this.tr('events'))}
@@ -152,7 +152,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
         names === undefined
           ? nothing
           : html`<p class="muted">
-              ${this.t(pages ? 'unused_pages_help' : 'unused_events_help', {
+              ${this.tr(pages ? 'unused_pages_help' : 'unused_events_help', {
                 k: this.k,
               })}
             </p>`

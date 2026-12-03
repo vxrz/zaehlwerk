@@ -84,6 +84,8 @@ export class ApiClient {
     const p = new URLSearchParams();
     if (params.limit !== undefined) p.set('limit', String(params.limit));
     if (params.before !== undefined) p.set('before', params.before);
+    if (params.actor !== undefined) p.set('actor', params.actor);
+    if (params.outcome !== undefined) p.set('outcome', params.outcome);
     return this.#get<AccessLogPage>('access-log', p.toString());
   }
 
@@ -98,6 +100,8 @@ export class ApiClient {
     const p = new URLSearchParams({ format: 'csv' });
     if (params.limit !== undefined) p.set('limit', String(params.limit));
     if (params.before !== undefined) p.set('before', params.before);
+    if (params.actor !== undefined) p.set('actor', params.actor);
+    if (params.outcome !== undefined) p.set('outcome', params.outcome);
     const response = await this.#request(
       'access-log',
       p.toString(),

@@ -8,7 +8,6 @@ import { UiElement, baseStyles } from '../ui/base.js';
 import type { Num } from '../ui/base.js';
 import type { BarRow } from '../ui/bar-table.js';
 import type { CardState } from '../ui/card.js';
-import { t53, type Key53 } from './texts53.js';
 
 type Row = StatsAnswer['rows'][number];
 
@@ -72,6 +71,9 @@ export function regionName(locale: Locale, code: string): string {
     return code;
   }
 }
+
+/** Views only: `kind` is allowed with `referrer_host`, `device` and `country`. */
+export const VIEWS = { kind: 'view' };
 
 export const REVOKE_DELAY_MS = 1000;
 
@@ -138,10 +140,6 @@ export abstract class Screen53<D> extends UiElement {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected cardState(_data: D): CardState {
     return 'ready';
-  }
-
-  protected t(key: Key53, params: Record<string, string | number> = {}) {
-    return t53(this.locale, key, params);
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {

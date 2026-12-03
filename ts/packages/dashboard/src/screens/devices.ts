@@ -1,18 +1,19 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { ApiClient } from '../api/client.js';
+import type { Key } from '../i18n.js';
 import type { DayRange } from '../period.js';
 import { baseStyles, type Num } from '../ui/base.js';
 import type { CardState } from '../ui/card.js';
 import type { Segment } from '../ui/segmented-bar.js';
 import {
   Screen53,
+  VIEWS,
   breakdownOf,
   breakdownState,
   type Breakdown,
 } from './common53.js';
-import type { Key53 } from './texts53.js';
 
-const KNOWN: Record<string, Key53> = {
+const KNOWN: Record<string, Key> = {
   desktop: 'device_desktop',
   mobile: 'device_mobile',
   tablet: 'device_tablet',
@@ -21,7 +22,7 @@ const ORDER = ['desktop', 'mobile', 'tablet'];
 
 /**
  * Devices: one segmented bar (not drawn when any device is hidden, because
- * the shares would not add up) and a table of events and visitor-days.
+ * the shares would not add up) and a table of views and visitor-days.
  * No share is computed here; the bar scales its own widths. Two questions:
  * the breakdown by `device` with both metrics, and the total.
  */
@@ -48,9 +49,9 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
   }
 
   #label(value: string): string {
-    if (value === '') return this.t('unknown');
+    if (value === '') return this.tr('unknown');
     const key = KNOWN[value];
-    return key === undefined ? value : this.t(key);
+    return key === undefined ? value : this.tr(key);
   }
 
   protected async fetchData(
@@ -61,8 +62,8 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     const period = { from: range.from, to: range.to };
     const metrics = ['events', 'visitor_days'] as ('events' | 'visitor_days')[];
     const [answer, total] = await client.statsAll([
-      { metrics, dimensions: ['device'], period },
-      { metrics, period },
+      { metrics, dimensions: ['device'], filters: VIEWS, period },
+      { metrics, filters: VIEWS, period },
     ]);
     if (answer === undefined || total === undefined)
       throw new Error('no answer');
@@ -100,15 +101,14 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
         .locale=${this.locale}
         .k=${this.k}
         .caption=${this.tr('devices')}
-        .labelHeading=${this.t('device_col')}
+        .labelHeading=${this.tr('device_col')}
         .columns=${[
-          { key: 'events', label: this.tr('events') },
+          { key: 'events', label: this.tr('views') },
           { key: 'visitor_days', label: this.tr('visitor_days') },
         ]}
         .rows=${data.rows}
         .total=${data.total}
-      ></zw-bar-table>
-      <p class="note">${this.t('devices_note')}</p>`;
+      ></zw-bar-table> `;
   }
 }
 

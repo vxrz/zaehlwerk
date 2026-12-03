@@ -203,4 +203,19 @@ describe('error mapping', () => {
       client(fakeFetch(() => new Response('', { status: 500 }))).accessLogCsv(),
     ).rejects.toMatchObject({ state: 'error' });
   });
+
+  it('sends the access-log filters, also for the CSV', async () => {
+    const f = fakeFetch((url) =>
+      url.searchParams.get('format') === 'csv'
+        ? new Response('x\n')
+        : jsonResponse({ entries: [], next: null }),
+    );
+    const c = client(f);
+    await c.accessLog({ limit: 50, actor: 'a.b', outcome: 'answered' });
+    await c.accessLogCsv({ actor: 'a.b', outcome: 'invalid_question' });
+    expect(f.calls).toEqual([
+      '/zw/api/v1/access-log?limit=50&actor=a.b&outcome=answered',
+      '/zw/api/v1/access-log?format=csv&actor=a.b&outcome=invalid_question',
+    ]);
+  });
 });

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { StatsAnswer } from '../api/types.js';
 import { describeQuestion } from './access-log.js';
 import { breakdownOf, breakdownState, numOf, totalOf } from './common53.js';
-import { t53 } from './texts53.js';
 import { answer } from './fakes53.js';
+import { t } from '../i18n.js';
 
 describe('numOf', () => {
   const a: StatsAnswer = answer(
@@ -138,29 +138,17 @@ describe('describeQuestion', () => {
   it('does not fail on text it cannot read', () => {
     for (const text of ['', 'nope', 'null', '[]', '{"metrics":[]}'])
       expect(describeQuestion('en', 'stats', text)).toBe(
-        t53('en', 'q_unreadable'),
+        t('en', 'q_unreadable'),
       );
   });
 });
 
-describe('texts53', () => {
-  it('has the same keys and placeholders in both languages', () => {
-    // t53 is typed over one key set; here the placeholders of each pair match.
-    const keys = ['q_by', 'q_only', 'unused_title', 'al_loaded'] as const;
-    for (const k of keys) {
-      const placeholders = (l: 'en' | 'de') =>
-        [
-          ...t53(l, k, { n: 2, what: '{what}', dims: '{dims}' }).matchAll(
-            /\{(\w+)\}/g,
-          ),
-        ]
-          .map((m) => m[1])
-          .sort();
-      expect(placeholders('de')).toEqual(placeholders('en'));
-    }
-    expect(t53('en', 'al_loaded', { n: 1 })).toBe('1 more entry loaded.');
-    expect(t53('de', 'al_loaded', { n: 3 })).toBe(
-      '3 weitere Einträge geladen.',
+describe('catalog', () => {
+  it('chooses plural forms for the screens', () => {
+    expect(t('en', 'al_loaded', { n: 1 })).toBe('1 more entry loaded.');
+    expect(t('de', 'al_loaded', { n: 3 })).toBe('3 weitere Einträge geladen.');
+    expect(t('en', 'unused_title', { n: 90 })).toBe(
+      'Unused in the last 90 days',
     );
   });
 });

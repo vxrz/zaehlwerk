@@ -48,10 +48,18 @@ export interface StatsAnswer {
   partial: { cell: Record<string, string> }[];
 }
 
+/** What an entry records: answered, or the refusal code. */
+export type AccessOutcome =
+  'answered' | 'not_allowed_by_profile' | 'invalid_question';
+
 export interface AccessLogParams {
   limit?: number;
   /** An entry id: the `next` of the previous page. */
   before?: string;
+  /** Exact match on the actor. */
+  actor?: string;
+  /** Exact match on the outcome. */
+  outcome?: AccessOutcome;
 }
 
 export interface AccessLogEntry {
@@ -59,8 +67,8 @@ export interface AccessLogEntry {
   actor: string;
   action: string;
   question: string;
-  /** Present once the server reports the outcome (#48). */
-  outcome?: string;
+  /** `null` for entries written before the column existed. */
+  outcome?: AccessOutcome | null;
 }
 
 export interface AccessLogPage {

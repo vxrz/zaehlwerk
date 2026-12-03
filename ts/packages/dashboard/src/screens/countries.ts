@@ -5,6 +5,7 @@ import type { DayRange } from '../period.js';
 import type { CardState } from '../ui/card.js';
 import {
   Screen53,
+  VIEWS,
   breakdownOf,
   breakdownState,
   regionName,
@@ -26,13 +27,18 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
       return { rows: [], total: undefined };
     const period = { from: range.from, to: range.to };
     const [answer, total] = await client.statsAll([
-      { metrics: ['events'], dimensions: ['country'], period },
-      { metrics: ['events'], period },
+      {
+        metrics: ['events'],
+        dimensions: ['country'],
+        filters: VIEWS,
+        period,
+      },
+      { metrics: ['events'], filters: VIEWS, period },
     ]);
     if (answer === undefined || total === undefined)
       throw new Error('no answer');
     return breakdownOf(answer, total, 'country', ['events'], (v) =>
-      v === '' ? this.t('unknown') : regionName(this.locale, v),
+      v === '' ? this.tr('unknown') : regionName(this.locale, v),
     );
   }
 
@@ -45,8 +51,8 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
       .locale=${this.locale}
       .k=${this.k}
       .caption=${this.tr('countries')}
-      .labelHeading=${this.t('country_col')}
-      .columns=${[{ key: 'events', label: this.tr('events') }]}
+      .labelHeading=${this.tr('country_col')}
+      .columns=${[{ key: 'events', label: this.tr('views') }]}
       .rows=${data.rows}
       .total=${data.total}
     ></zw-bar-table>`;
