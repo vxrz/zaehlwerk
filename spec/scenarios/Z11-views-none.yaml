@@ -1,0 +1,27 @@
+id: Z11
+title: With views none the server records no page, and the beacon of a single-page app records its view
+profiles: [public-site, product, internal-betrvg]
+config:
+  app: steward
+  views: none
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  ip: 203.0.113.12
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z11-ua-91c4
+steps:
+  # The shell of the single-page app answers every path with HTML: not counted.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes/4711", route: "/processes/:id" }
+  - view: { path: "/", route: "/" }
+  - expect:
+      tables:
+        zw_events: []
+  # The page counts once, through the beacon.
+  - at: "2026-12-01T09:01:00Z"
+    collect: { route: "/processes/:id" }
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id" }
+  - scan:
+      forbid: [/processes/4711, 203.0.113.12, Z11-ua-91c4]

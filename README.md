@@ -34,7 +34,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Available as functions and as a job runner with a timer, leases and overdue catch-up (Z06, #27, Z13, #28); created by `createZaehlwerk`; in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Available (#29) | `ts/packages/zaehlwerk/src/core/` |
-| HTTP API, framework adapters, page-view beacon | Planned (Z07, #30–#34); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
+| HTTP API, framework adapters, page-view beacon | HTTP API, page-view beacon and `zaehlwerk/fastify` exist; the other adapters are planned (#32–#34) | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
 
@@ -55,7 +55,7 @@ Solid boxes exist in code today. Dashed boxes are planned.
 
 ```mermaid
 flowchart LR
-    req["HTTP request, beacon<br/>or track call"] --> hook["Framework adapter<br/>or collector<br/>(adapters planned, #31–#34)"]
+    req["HTTP request, beacon<br/>or track call"] --> hook["Framework adapter<br/>or collector<br/>(Fastify adapter exists, others planned #32–#34)"]
     hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     req --> ing
     ing -->|"store.insertEvent"| ev[("zw_events")]

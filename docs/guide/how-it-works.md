@@ -311,9 +311,8 @@ answer. Refused questions are recorded too.
   hash for it. The profile promises (hash deleted at day close, no
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
-- **No adapters and no HTTP API yet.** `createZaehlwerk` connects
-  ingestion, questions and jobs, but no framework adapter calls
-  `record()` yet (#31–#34), and `handler` answers 404 until the HTTP API
-  (#7).
+- **Only the Fastify adapter exists.** `zaehlwerk/fastify` calls
+  `record()` and mounts the handler; the Express, Hono, Next.js and
+  other adapters follow (#32–#34).
 - `utm_source` is not stored; the access log has no retention job; the
   works-council exports and generated documents are not built.

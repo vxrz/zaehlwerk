@@ -124,6 +124,7 @@ describe('resolveConfig', () => {
       'collector.origins',
     ],
     ['product', { collector: { bodyLimit: -1 } }, 'collector.bodyLimit'],
+    ['product', { collector: { bodyLimit: 65_537 } }, 'collector.bodyLimit'],
     ['product', { modules: 2 }, 'modules.depth'],
     ['product', { routes: ['/health'] }, 'routes'],
     ['product', { views: 'pages' }, 'views'],

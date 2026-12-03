@@ -4,7 +4,7 @@ import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
 import { createJobRunner } from '../jobs/index.js';
-import type { RunReport } from '../jobs/index.js';
+import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import { postgresStore, sqliteStore } from '../store/index.js';
@@ -43,6 +43,10 @@ export interface TrackOptions {
 export interface Zaehlwerk {
   /** Resolves once migrations ran and the job runner started. */
   readonly ready: Promise<void>;
+  /** The validated base path (no trailing slash; `/` for the root). */
+  readonly basePath: string;
+  /** Passes a warning to the configured `onWarning`; never throws. */
+  warn(warning: ZwWarning): void;
   /** The one entry for server views; adapters call it per finished request. */
   record(input: RecordInput): Promise<RecordResult>;
   /** A custom event; props are filtered by the `props` allow-list. */
@@ -261,6 +265,14 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
 
   return {
     ready,
+    basePath: cfg.basePath,
+    warn(warning) {
+      try {
+        cfg.onWarning(warning);
+      } catch {
+        // A failing warning hook must not break the host.
+      }
+    },
     async record(input) {
       await begin();
       if (!isView(input, cfg.views))
