@@ -7,15 +7,15 @@
 > parts you can call now and marks the rest **planned**. See the
 > [status table](../../README.md#status).
 
-| Part | Status |
-|---|---|
-| `ingest`, `memorySaltSource` | Available |
-| `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
-| `loadProfiles` | Available |
-| `createQuery(...).ask(actor, question)` | Available (Z05) |
-| Jobs: rollup, day close, retention (Z06) | **Planned** |
-| Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
-| Dashboard web component (Z08) | **Planned** |
+| Part                                                     | Status                                   |
+| -------------------------------------------------------- | ---------------------------------------- |
+| `ingest`, `memorySaltSource`                             | Available                                |
+| `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available                                |
+| `loadProfiles`                                           | Available                                |
+| `createQuery(...).ask(actor, question)`                  | Available (Z05)                          |
+| Jobs: rollup, day close, retention (Z06)                 | **Planned**                              |
+| Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07)   | **Planned**; the export is an empty stub |
+| Dashboard web component (Z08)                            | **Planned**                              |
 
 Because nothing writes `zw_rollup_*` yet, the query layer answers only
 when rollup rows exist. The repository's tests insert them with SQL, and
@@ -27,6 +27,16 @@ so do the examples below.
 > database executors, as described here. After that it has its own
 > executors and migrator and no runtime dependencies (decision 0004), and
 > this section and "Store and migrate" will change.
+
+> **Executors are here.** `toExecutor(database)` and the executor types
+> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
+> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
+> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
+> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
+> columns come back as a number when the value is a safe integer and as a
+> bigint otherwise (plain `pg` returns strings); this is set per query and
+> does not change your other queries. The store still uses Laufzettel's
+> executors until it moves onto these in #26.
 
 Zählwerk is not published to a registry yet. It depends on Laufzettel
 (for its database executors), a private repository that is also not
@@ -72,27 +82,27 @@ below write `from 'zaehlwerk'`.
 takes `pgAsync` over a `pg` pool. Both return the same `Store`.
 
 ```ts
-import { DatabaseSync } from 'node:sqlite';
-import { sqliteSync } from 'laufzettel/store';
-import { sqliteStore } from 'zaehlwerk';
+import { DatabaseSync } from "node:sqlite";
+import { sqliteSync } from "laufzettel/store";
+import { sqliteStore } from "zaehlwerk";
 
-const db = new DatabaseSync('app.db');
+const db = new DatabaseSync("app.db");
 const executor = sqliteSync(db);
-const store = sqliteStore(executor);          // prefix defaults to 'zw_'
+const store = sqliteStore(executor); // prefix defaults to 'zw_'
 
-console.log(await store.migrate());           // [ '0001_zw_init' ]
-console.log(await store.migrate());           // []  (idempotent)
+console.log(await store.migrate()); // [ '0001_zw_init' ]
+console.log(await store.migrate()); // []  (idempotent)
 ```
 
 PostgreSQL:
 
 ```ts
-import pg from 'pg';
-import { pgAsync } from 'laufzettel/store';
-import { postgresStore } from 'zaehlwerk';
+import pg from "pg";
+import { pgAsync } from "laufzettel/store";
+import { postgresStore } from "zaehlwerk";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const store = postgresStore(pgAsync(pool), { prefix: 'zw_' });
+const store = postgresStore(pgAsync(pool), { prefix: "zw_" });
 await store.migrate();
 ```
 
@@ -108,23 +118,23 @@ salt, or `memorySaltSource()` for a process-local salt (tests, or a
 single process that does not care about restarts).
 
 ```ts
-import { ingest, loadProfiles } from 'zaehlwerk';
+import { ingest, loadProfiles } from "zaehlwerk";
 
-const profiles = loadProfiles();               // reads spec/profiles.yaml
-const profile = profiles['internal-betrvg'];
-const props = { 'process.run_started': ['trigger'] };   // allow-list per event
+const profiles = loadProfiles(); // reads spec/profiles.yaml
+const profile = profiles["internal-betrvg"];
+const props = { "process.run_started": ["trigger"] }; // allow-list per event
 
-const ctx = { profile, app: 'steward', props, salts: store.salts };
+const ctx = { profile, app: "steward", props, salts: store.salts };
 
 // A page view: pass the route template your router matched.
 const view = await ingest(
   {
-    kind: 'view',
-    route: '/processes/:id',                   // null: not recorded
-    ip: '203.0.113.7',
-    userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
-    userId: 'u-anna',
-    referrer: 'https://example.com/some/path', // optional
+    kind: "view",
+    route: "/processes/:id", // null: not recorded
+    ip: "203.0.113.7",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    userId: "u-anna",
+    referrer: "https://example.com/some/path", // optional
     at: Date.now(),
   },
   ctx,
@@ -134,10 +144,10 @@ if (view !== null) await store.insertEvent(view);
 // A named action. Props not on the allow-list are dropped.
 const run = await ingest(
   {
-    kind: 'event',
-    name: 'process.run_started',
-    props: { trigger: 'schedule', secret: 'dropped' },
-    userId: 'u-anna',
+    kind: "event",
+    name: "process.run_started",
+    props: { trigger: "schedule", secret: "dropped" },
+    userId: "u-anna",
     at: Date.now(),
   },
   ctx,
@@ -171,31 +181,36 @@ the day-close job that would write them is planned (Z06). The row shape
 is described in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 ```ts
-import { createQuery, type Question } from 'zaehlwerk';
+import { createQuery, type Question } from "zaehlwerk";
 
-const day = '2026-12-01';
-const counts = { '/processes': 20, '/monitors': 12, '/settings': 8, '/audit': 3 };
+const day = "2026-12-01";
+const counts = {
+  "/processes": 20,
+  "/monitors": 12,
+  "/settings": 8,
+  "/audit": 3,
+};
 for (const [route, n] of Object.entries(counts)) {
   executor.run(
     `INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors)
      VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)`,
-    [day, 'steward', route, n, n],
+    [day, "steward", route, n, n],
   );
 }
 
 const query = createQuery({
-  profileId: 'internal-betrvg',
+  profileId: "internal-betrvg",
   profile,
-  app: 'steward',
+  app: "steward",
   store,
-  props,                                       // same allow-list as ingestion
+  props, // same allow-list as ingestion
   // k: 10,                                    // optional; at least the profile's minimum
-  onAccess: (entry) => audit(entry),           // optional hook, see below
+  onAccess: (entry) => audit(entry), // optional hook, see below
 });
 
-const answer = await query.ask('admin-1', {
-  metrics: ['events', 'visitors'],
-  dimensions: ['route'],
+const answer = await query.ask("admin-1", {
+  metrics: ["events", "visitors"],
+  dimensions: ["route"],
   period: { from: day, to: day },
 });
 ```
@@ -230,13 +245,13 @@ const answer = await query.ask('admin-1', {
 
 ### Question
 
-| Field | Meaning |
-|---|---|
-| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
-| `filters` | Dimension to a list with exactly one value |
-| `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
-| `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
+| Field         | Meaning                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `metrics`     | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets                    |
+| `dimensions`  | Up to two of `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
+| `filters`     | Dimension to a list with exactly one value                                                               |
+| `period`      | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD`                                                         |
+| `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period                             |
 
 ### Refusal
 
@@ -244,26 +259,26 @@ A question the profile does not allow, or a malformed one, is not
 answered. It is returned, not thrown:
 
 ```ts
-await query.ask('admin-1', {
-  metrics: ['events'],
+await query.ask("admin-1", {
+  metrics: ["events"],
   period: { from: day, to: day },
-  granularity: 'hour',            // internal-betrvg answers per day only
+  granularity: "hour", // internal-betrvg answers per day only
 });
 // { error: 'not_allowed_by_profile', detail: 'the profile answers per day at most' }
 
 // Questions from HTTP or other untyped sources are checked at run time;
 // the cast stands in for such input here.
-await query.ask('admin-1', {
-  metrics: ['nope'],
+await query.ask("admin-1", {
+  metrics: ["nope"],
   period: { from: day, to: day },
 } as unknown as Question);
 // { error: 'invalid_question', detail: 'unknown metric "nope"' }
 ```
 
-| Code | When |
-|---|---|
-| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
-| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+| Code                     | When                                                                                                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list                                                                                                  |
+| `invalid_question`       | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
 ### Access log and onAccess
 
@@ -273,7 +288,9 @@ hook also gets the outcome:
 
 ```ts
 // In createQuery's config:
-onAccess: (entry) => { /* write entry to your own audit trail */ }
+onAccess: (entry) => {
+  /* write entry to your own audit trail */
+};
 // entry = {
 //   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
 //   question: { metrics: [...], ... },       // the shape, not the answer
@@ -304,21 +321,22 @@ it is built.
 
 ```ts
 // PLANNED, not implemented
-import { DatabaseSync } from 'node:sqlite';
-import { createZaehlwerk } from 'zaehlwerk';
-import { zaehlwerk } from 'zaehlwerk/fastify';
+import { DatabaseSync } from "node:sqlite";
+import { createZaehlwerk } from "zaehlwerk";
+import { zaehlwerk } from "zaehlwerk/fastify";
 
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
-  database: new DatabaseSync('app.db'),         // or a pg Pool, better-sqlite3
-  basePath: '/admin/analytics',                 // API, collector, dashboard; default '/zw'
-  props: { 'process.run_started': ['trigger'] },
-  authorize: (req, action) => req.user?.roles.includes(action === 'view' ? 'auditor' : 'admin'),
-  onAccess: (entry) => audit({ action: 'analytics.queried', details: entry }),
+  profile: "internal-betrvg",
+  database: new DatabaseSync("app.db"), // or a pg Pool, better-sqlite3
+  basePath: "/admin/analytics", // API, collector, dashboard; default '/zw'
+  props: { "process.run_started": ["trigger"] },
+  authorize: (req, action) =>
+    req.user?.roles.includes(action === "view" ? "auditor" : "admin"),
+  onAccess: (entry) => audit({ action: "analytics.queried", details: entry }),
 });
 
 await app.register(zaehlwerk, { zw });
-zw.track('process.run_started', { trigger: 'schedule' });
+zw.track("process.run_started", { trigger: "schedule" });
 ```
 
 Adapters for Express, Hono, Next.js (route handler and a client

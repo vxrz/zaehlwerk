@@ -30,7 +30,8 @@ function describe(v: unknown): string {
  * `{ sync }` or `{ async }`. Detection is structural, nothing is imported:
  * - SQLite: `prepare` and `exec` are functions;
  * - pg: `query` is a function and so is `connect` (Pool, Client) or
- *   `release` (PoolClient); a numeric `totalCount` marks a Pool.
+ *   `release` (PoolClient); a numeric `totalCount`, `idleCount` or
+ *   `waitingCount` marks a Pool (anything else with `connect` is refused).
  */
 export function toExecutor(
   database: SqliteDatabaseLike | { sync: SyncExecutor },

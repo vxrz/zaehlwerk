@@ -1,7 +1,8 @@
 // Vendored test fixture: the type declarations (only those) of
-// /home/user/laufzettel/ts/src/store/types.ts at Laufzettel commit d605efa.
+// ts/src/store/types.ts in the vxrz/laufzettel repository, at commit d605efa.
 // Used by types.test-d.ts to pin Zaehlwerk's executor shapes to
-// Laufzettel's without depending on it. Do not edit; refresh from source.
+// Laufzettel's without depending on it. Do not edit by hand; when Laufzettel's
+// executor types change, copy the declarations again and update the commit.
 
 /* eslint-disable @typescript-eslint/no-unnecessary-type-parameters */
 

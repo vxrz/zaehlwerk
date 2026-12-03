@@ -3,7 +3,7 @@ import BetterSqlite3 from 'better-sqlite3';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { toExecutor } from './index.js';
-import { rewritePlaceholders } from './pg.js';
+import { createTypeParsers, rewritePlaceholders } from './pg.js';
 import type { AsyncExecutor, SyncExecutor } from './types.js';
 
 const PG_URL = process.env.ZW_TEST_PG_URL;
@@ -65,6 +65,36 @@ describe('toExecutor detection', () => {
   });
 });
 
+describe('type parsers without pg', () => {
+  it('falls back to int8-only parsing and does not throw', async () => {
+    const p = await createTypeParsers(() => Promise.reject(new Error('no pg')));
+    const int8 = p.getTypeParser(20, 'text') as (s: string) => unknown;
+    expect(int8('5')).toBe(5);
+    expect(int8('4611686018427387904')).toBe(4611686018427387904n);
+    expect(p.getTypeParser(1184, 'text')).toBe(String);
+  });
+});
+
+describe('pg pool detection', () => {
+  it('refuses a connect-capable object that is neither pool nor client', () => {
+    const odd = {
+      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
+      connect: () => Promise.resolve(),
+    };
+    expect(() => toExecutor(odd as never)).toThrow(
+      /cannot tell a pg Pool from a Client/,
+    );
+  });
+  it('treats a pool with only idleCount as a pool', () => {
+    const odd = {
+      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
+      connect: () => Promise.resolve(),
+      idleCount: 0,
+    };
+    expect(typeof toExecutor(odd as never).tx).toBe('function');
+  });
+});
+
 const sqliteBackends: [string, () => SyncExecutor][] = [
   ['node:sqlite', () => toExecutor(new DatabaseSync(':memory:'))],
   ['better-sqlite3', () => toExecutor(new BetterSqlite3(':memory:'))],
@@ -97,6 +127,17 @@ describe.each(sqliteBackends)('%s executor', (_name, make) => {
     );
     expect(e.get('SELECT * FROM t WHERE id = 9')).toBeUndefined();
     expect(e.run('UPDATE t SET s = ?', ['y']).changes).toBe(2);
+  });
+  it('rejects an async fn in tx and rolls back', () => {
+    const e = make();
+    e.run('CREATE TABLE t (n INTEGER)');
+    expect(() =>
+      e.tx(() => {
+        e.run('INSERT INTO t VALUES (1)');
+        return Promise.resolve();
+      }),
+    ).toThrow(/must be synchronous/);
+    expect(e.all('SELECT n FROM t')).toEqual([]);
   });
   it('nests tx as savepoints', () => {
     const e = make();

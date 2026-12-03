@@ -31,6 +31,9 @@ export interface PgPoolLike extends PgQueryable {
 /**
  * Rewrites `?` placeholders to `$1…$n`, leaving `?` inside single-quoted
  * strings, double-quoted identifiers and `--` / `/* *\/` comments alone.
+ * Limits: no `$$` / `$tag$` dollar quoting and no `E'...'` backslash
+ * escapes are understood, and the jsonb operators `?`, `?|` and `?&` are
+ * taken as placeholders. Avoid them in statements passed to the executor.
  */
 export function rewritePlaceholders(sql: string): string {
   let out = '';
@@ -76,23 +79,42 @@ function parseInt8(text: string): number | bigint {
 
 let parsers: Promise<TypeParsers> | undefined;
 
+/** Parsers that only know int8; everything else stays a string. */
+const fallbackParsers: TypeParsers = {
+  getTypeParser: (oid, format) =>
+    oid === INT8 && (format ?? 'text') === 'text' ? parseInt8 : String,
+};
+
 /**
  * Per-query type parsers: int8 as above, everything else as `pg` would
- * have it (including any global parsers the host set). Passed as the
- * `types` option of each query, so the host's own queries are untouched.
- * `pg` is loaded lazily: it is the host's driver, not our dependency.
+ * have it. Passed as the `types` option of each query, so the host's own
+ * queries are untouched. `pg` is loaded lazily: it is the host's driver.
+ * If it cannot be imported, other columns come back unparsed (strings) and
+ * the failure is not cached, so a later query tries again.
  */
-function typeParsers(): Promise<TypeParsers> {
-  parsers ??= import('pg').then((mod) => {
-    const base = mod.default.types as TypeParsers;
+export async function createTypeParsers(
+  load: () => Promise<{ default: { types: TypeParsers } }>,
+): Promise<TypeParsers> {
+  try {
+    const base = (await load()).default.types;
     return {
       getTypeParser: (oid, format) =>
         oid === INT8 && (format ?? 'text') === 'text'
           ? parseInt8
           : base.getTypeParser(oid, format),
     };
-  });
-  return parsers;
+  } catch {
+    return fallbackParsers;
+  }
+}
+
+async function typeParsers(): Promise<TypeParsers> {
+  if (parsers) return parsers;
+  const loaded = createTypeParsers(() => import('pg'));
+  const result = await loaded;
+  // cache only a real load, not the fallback
+  if (result !== fallbackParsers) parsers = loaded;
+  return result;
 }
 
 function values(params: readonly Param[]): unknown[] {
@@ -125,7 +147,11 @@ function over(q: PgQueryable) {
 const control = (client: PgQueryable, text: string) =>
   client.query({ text, values: [], types: { getTypeParser: () => String } });
 
-/** A transaction on one client; nested `tx` calls become savepoints. */
+/**
+ * A transaction on one client; nested `tx` calls become savepoints.
+ * Sibling `tx` calls run concurrently (`Promise.all`) inside one
+ * transaction are not supported: they share a savepoint name.
+ */
 function bound(client: PgQueryable, depth: number): AsyncExecutor {
   return {
     ...over(client),
@@ -137,8 +163,12 @@ function bound(client: PgQueryable, depth: number): AsyncExecutor {
         await control(client, `RELEASE ${sp}`);
         return r;
       } catch (err) {
-        await control(client, `ROLLBACK TO ${sp}`);
-        await control(client, `RELEASE ${sp}`);
+        try {
+          await control(client, `ROLLBACK TO ${sp}`);
+          await control(client, `RELEASE ${sp}`);
+        } catch {
+          // the original failure is the one to report
+        }
         throw err;
       }
     },
@@ -174,10 +204,23 @@ async function transact<T>(
  * two `tx` at once).
  *
  * BIGINT (int8) columns come back as a number when the value is a safe
- * integer and as a bigint otherwise (plain `pg` returns strings).
+ * integer and as a bigint otherwise (plain `pg` returns strings). Other
+ * types use the default parsers of the `pg` this package resolves; global
+ * parsers set on a different `pg` copy are not seen.
  */
 export function pgAsync(poolOrClient: PgPoolLike | PgQueryable): AsyncExecutor {
-  const isPool = typeof (poolOrClient as PgPoolLike).totalCount === 'number';
+  const obj = poolOrClient as unknown as Record<string, unknown>;
+  // A Pool has counters (pg and compatible clients such as Neon's); a
+  // single connection has `release` (PoolClient) or `processID` (Client).
+  // Never guess: BEGIN on an arbitrary pooled connection would leak it.
+  const isPool = ['totalCount', 'idleCount', 'waitingCount'].some(
+    (k) => typeof obj[k] === 'number',
+  );
+  if (!isPool && typeof obj.release !== 'function' && !('processID' in obj)) {
+    throw new TypeError(
+      'pgAsync: cannot tell a pg Pool from a Client (a Pool needs totalCount, idleCount or waitingCount). Pass a pg Pool, Client or PoolClient, or a custom executor.',
+    );
+  }
   return {
     ...over(poolOrClient),
     async tx<T>(fn: (tx: AsyncExecutor) => Promise<T>): Promise<T> {

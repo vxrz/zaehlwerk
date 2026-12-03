@@ -29,6 +29,11 @@ function plain<T>(row: unknown): T {
 }
 
 /* eslint-disable @typescript-eslint/no-unnecessary-type-parameters -- implements the generic SyncExecutor */
+/**
+ * Synchronous executor over `node:sqlite` or better-sqlite3. `tx` runs `fn`
+ * in a transaction (nested calls are savepoints). `fn` must be synchronous:
+ * if it returns a promise, the transaction is rolled back and `tx` throws.
+ */
 export function sqliteSync(db: SqliteDatabaseLike): SyncExecutor {
   let depth = 0;
   const call = (
@@ -56,13 +61,22 @@ export function sqliteSync(db: SqliteDatabaseLike): SyncExecutor {
       let result: T;
       try {
         result = fn();
+        if (typeof (result as { then?: unknown } | null)?.then === 'function') {
+          throw new TypeError(
+            'tx: fn must be synchronous; it returned a promise. Use an async executor for async work.',
+          );
+        }
       } catch (err) {
         depth--;
-        db.exec(
-          depth === 0
-            ? 'ROLLBACK'
-            : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`,
-        );
+        try {
+          db.exec(
+            depth === 0
+              ? 'ROLLBACK'
+              : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`,
+          );
+        } catch {
+          // the original failure is the one to report
+        }
         throw err;
       }
       depth--;
