@@ -1,0 +1,215 @@
+/** The text catalog (design "Wording") and `Intl` formatting. */
+
+export type Locale = 'en' | 'de';
+type Message = string | { one: string; other: string };
+type Catalog = Record<string, Message>;
+
+const en = {
+  overview: 'Overview',
+  pages: 'Pages',
+  events: 'Events',
+  sources: 'Sources',
+  devices: 'Devices',
+  countries: 'Countries',
+  unused: 'Unused',
+  access_log: 'Access log',
+  section: 'Section',
+  views: 'Views',
+  visitors: 'Visitors',
+  visitor_days: 'Visitor-days',
+  loading: 'Loading…',
+  retry: 'Try again',
+  load_failed: 'Could not load the numbers.',
+  no_access: 'You do not have access to analytics.',
+  section_placeholder: 'This screen is not built yet.',
+  period: 'Period',
+  period_7d: 'Last 7 days',
+  period_30d: 'Last 30 days',
+  period_90d: 'Last 90 days',
+  period_month: 'This month',
+  period_last_month: 'Last month',
+  period_custom: 'Custom range…',
+  custom_title: 'Custom range',
+  custom_from: 'From',
+  custom_to: 'To',
+  apply: 'Apply',
+  cancel: 'Cancel',
+  close: 'Close',
+  compare: {
+    one: 'Compare with the previous day',
+    other: 'Compare with the previous {n} days',
+  },
+  compare_month: 'Compare with the previous month',
+  compare_retention: 'Not available: the previous period is no longer kept.',
+  compare_no_days: 'Not available: this period has no closed day yet.',
+  utc_days: 'Days in UTC',
+  below_k: '< {k}',
+  complementary: 'hidden',
+  partial: '{h} of {n} days hidden in this number',
+  totals_include_hidden: 'The total includes hidden rows.',
+  today_later: 'Today appears after day close.',
+  empty_install:
+    'No numbers yet. They appear after the first day close, shortly after midnight UTC.',
+  next_close: 'Next day close: {time}',
+  day_close_ok: 'Closed {date}',
+  day_close_none: 'No day closed yet',
+  day_close_overdue_status: 'Day close overdue',
+  day_close_overdue: 'Day close is overdue. Last run: {time}.',
+  day_close_overdue_never: 'Day close is overdue. It has not run yet.',
+  why_hidden: 'Why are numbers hidden?',
+  custom_not_a_date: 'Enter two dates.',
+  custom_order: 'The end is before the start.',
+  custom_today: 'Today is not closed yet.',
+  custom_long: {
+    one: 'The range is longer than 1 day.',
+    other: 'The range is longer than {n} days.',
+  },
+  custom_retention: 'The start is further back than the numbers are kept.',
+  explain_title: 'Why some numbers are hidden',
+  explain_body:
+    'This dashboard uses the profile {profile}. It never shows a group of fewer than {k} people on a day, so no single person can be picked out. When one number is hidden, a second may be hidden too, so the first cannot be worked out from the total. Numbers are counted per day, and people are not recognised from one day to the next, so "visitor-days" adds up each day\'s people. Totals include the hidden numbers.',
+  explain_collects: 'What this profile can break numbers down by: {list}.',
+  explain_never:
+    'What it never collects: names, IP addresses, the full addresses of pages.',
+} satisfies Catalog;
+
+const de: Record<keyof typeof en, Message> = {
+  overview: 'Überblick',
+  pages: 'Seiten',
+  events: 'Ereignisse',
+  sources: 'Herkunft',
+  devices: 'Geräte',
+  countries: 'Länder',
+  unused: 'Ungenutzt',
+  access_log: 'Zugriffsprotokoll',
+  section: 'Bereich',
+  views: 'Aufrufe',
+  visitors: 'Personen',
+  visitor_days: 'Personentage',
+  loading: 'Wird geladen…',
+  retry: 'Erneut versuchen',
+  load_failed: 'Die Zahlen konnten nicht geladen werden.',
+  no_access: 'Sie haben keinen Zugriff auf die Auswertung.',
+  section_placeholder: 'Diese Ansicht gibt es noch nicht.',
+  period: 'Zeitraum',
+  period_7d: 'Letzte 7 Tage',
+  period_30d: 'Letzte 30 Tage',
+  period_90d: 'Letzte 90 Tage',
+  period_month: 'Dieser Monat',
+  period_last_month: 'Letzter Monat',
+  period_custom: 'Eigener Zeitraum…',
+  custom_title: 'Eigener Zeitraum',
+  custom_from: 'Von',
+  custom_to: 'Bis',
+  apply: 'Übernehmen',
+  cancel: 'Abbrechen',
+  close: 'Schließen',
+  compare: {
+    one: 'Mit dem Vortag vergleichen',
+    other: 'Mit den {n} Tagen davor vergleichen',
+  },
+  compare_month: 'Mit dem Vormonat vergleichen',
+  compare_retention:
+    'Nicht möglich: Der frühere Zeitraum wird nicht mehr aufbewahrt.',
+  compare_no_days:
+    'Nicht möglich: In diesem Zeitraum gibt es noch keinen abgeschlossenen Tag.',
+  utc_days: 'Tage in UTC',
+  below_k: '< {k}',
+  complementary: 'ausgeblendet',
+  partial: '{h} von {n} Tagen in dieser Zahl ausgeblendet',
+  totals_include_hidden: 'Die Summe enthält ausgeblendete Zeilen.',
+  today_later: 'Heute erscheint nach dem Tagesabschluss.',
+  empty_install:
+    'Noch keine Zahlen. Sie erscheinen nach dem ersten Tagesabschluss, kurz nach Mitternacht UTC.',
+  next_close: 'Nächster Tagesabschluss: {time}',
+  day_close_ok: 'Abgeschlossen {date}',
+  day_close_none: 'Noch kein Tag abgeschlossen',
+  day_close_overdue_status: 'Tagesabschluss überfällig',
+  day_close_overdue: 'Tagesabschluss überfällig. Zuletzt: {time}.',
+  day_close_overdue_never:
+    'Tagesabschluss überfällig. Er ist noch nie gelaufen.',
+  why_hidden: 'Warum sind Zahlen ausgeblendet?',
+  custom_not_a_date: 'Geben Sie zwei Daten ein.',
+  custom_order: 'Das Ende liegt vor dem Beginn.',
+  custom_today: 'Heute ist noch nicht abgeschlossen.',
+  custom_long: {
+    one: 'Der Zeitraum ist länger als 1 Tag.',
+    other: 'Der Zeitraum ist länger als {n} Tage.',
+  },
+  custom_retention:
+    'Der Beginn liegt weiter zurück, als Zahlen aufbewahrt werden.',
+  explain_title: 'Warum manche Zahlen ausgeblendet sind',
+  explain_body:
+    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage" zählt deshalb die Personen jedes Tages zusammen. Summen enthalten die ausgeblendeten Zahlen.',
+  explain_collects: 'Danach kann dieses Profil Zahlen aufschlüsseln: {list}.',
+  explain_never:
+    'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',
+};
+
+export type Key = keyof typeof en;
+const catalogs: Record<Locale, Record<Key, Message>> = { en, de };
+
+/** `de`, `de-AT` and so on give `de`; anything else gives `en`. */
+export function pickLocale(attr: string, pageLang: string): Locale {
+  const tag = (attr || pageLang).toLowerCase();
+  return tag === 'de' || tag.startsWith('de-') ? 'de' : 'en';
+}
+
+/**
+ * A message with `{name}` placeholders. A message with `one` and `other`
+ * forms is chosen by `Intl.PluralRules` from `params.n`.
+ */
+export function t(
+  locale: Locale,
+  key: Key,
+  params: Record<string, string | number> = {},
+): string {
+  const m = catalogs[locale][key];
+  let text: string;
+  if (typeof m === 'string') text = m;
+  else {
+    const n = Number(params['n'] ?? 0);
+    text = new Intl.PluralRules(locale).select(n) === 'one' ? m.one : m.other;
+  }
+  return text.replace(/\{(\w+)\}/g, (_, name: string) =>
+    String(params[name] ?? ''),
+  );
+}
+
+const day = (s: string) => new Date(`${s}T00:00:00Z`);
+
+export const formatNumber = (locale: Locale, n: number) =>
+  new Intl.NumberFormat(locale).format(n);
+
+/** A UTC day or instant as "3 Dec". */
+export const formatShortDate = (locale: Locale, at: string | number) =>
+  new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(
+    typeof at === 'string' && at.length === 10 ? day(at) : new Date(at),
+  );
+
+/** An instant as "1 Dec, 00:14 UTC". */
+export const formatDateTime = (locale: Locale, at: string | number) =>
+  new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  }).format(new Date(at));
+
+/** "3 Nov – 2 Dec 2026" for inclusive UTC days. */
+export const formatRange = (locale: Locale, from: string, to: string) =>
+  new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).formatRange(day(from), day(to));
+
+export const formatList = (locale: Locale, items: string[]) =>
+  new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
+    items,
+  );
