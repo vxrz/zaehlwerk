@@ -35,9 +35,15 @@ the dimensions form the primary key and rollups can be written as
 upserts. `props` holds canonical JSON (keys sorted) of the allow-listed
 props, or `''`.
 
-`rollup_day.grouping` is `''` for full-grain rows, or the names of the
-dimensions a row groups by, so exact distinct visitors can be stored per
-breakdown. `visitors` is nullable (profiles without a visitor hash).
+`rollup_day.grouping` names the dimensions a row groups by, sorted and
+joined with `,` (for example `device,kind,name`); `''` is the day's
+total. Possible members: `country`, `device`, `kind`, `name`,
+`referrer_host` and `prop.<key>`. Columns outside the grouping hold
+`''`; for `prop.<key>` members, `props` holds canonical JSON of just
+those keys. The day-close job writes one set of rows per grouping of up
+to four dimensions the profile allows, so the query layer can read exact
+distinct visitors for any question (spec section "Query layer and API",
+"Day-cells"). `visitors` is nullable (profiles without a visitor hash).
 
 The `pg` driver returns `BIGINT` columns (`ts`, `bucket`, `events`,
 `visitors`, `at`, `id`, ...) as strings. Readers of the Postgres store

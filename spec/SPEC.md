@@ -103,6 +103,14 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - Time buckets never go below the profile's resolution.
 - Each answer carries the profile name and the list of suppressed cells, so a consumer can say why a number is missing.
 
+**Day-cells.** Distinct visitors are exact only within one UTC day, so k is checked on *day-cells*: one day and one combination of the values of the dimensions a question groups by. Those are its dimensions plus every filtered dimension, where `route` stands for `kind` = `view` and `name`; at most four. The day-close job stores events and distinct visitors for every such combination of up to four dimensions the profile allows. Questions that need more are refused with `invalid_question`, and so are filters with more than one value.
+
+- On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the breakdown (all cells together and, with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values) is suppressed too (`complementary`), until no line has exactly one.
+- A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out.
+- `visitors` is answered only for buckets of one day (granularity `day`, or a one-day period without granularity); across days the metric is `visitor_days`, the sum of the daily distinct counts.
+- Hour buckets exist only where the profile keeps hourly rollups and answer `events` only. An hour cell is suppressed when its day-cell is, and complementary suppression applies within each hour.
+- Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
+
 **Access log.** Every question is recorded with the actor, the time and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
 
 **HTTP API** (mounted by the SDK under a configurable prefix)
@@ -198,7 +206,7 @@ Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Lauf
 
 - [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
 - [x] Where does `internal-betrvg` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
-- [ ] Which k rule applies to a cell that spans several days, where distinct visitors are not known (visitor-days, the largest daily count, or every day on its own)?
+- [x] Which k rule applies to a cell that spans several days? Decided (#5): every day on its own; see "Day-cells" under the query layer.
 - [ ] The profiles keep the UTM source, but the event model has no field for it.
 - [ ] Browser script in M1 for single-page apps such as Steward, or server-side only until M3?
 - [ ] Name and home of the shared adapter package (`@werk/sql` is a placeholder). M1 imports it from `laufzettel/store`; the extraction comes later, once a second language needs it.
