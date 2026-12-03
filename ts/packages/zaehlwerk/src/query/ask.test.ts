@@ -1,0 +1,626 @@
+import { randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { pgAsync, sqliteSync } from 'laufzettel/store';
+import type { Param } from 'laufzettel/store';
+import pg from 'pg';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { loadProfiles } from '../profiles.js';
+import type { ProfileId } from '../profiles.js';
+import { postgresStore, sqliteStore } from '../store/index.js';
+import type { Store } from '../store/index.js';
+import { createQuery } from './ask.js';
+import type {
+  AccessEntry,
+  Answer,
+  QueryConfig,
+  Question,
+  Refusal,
+} from './types.js';
+
+const profiles = loadProfiles();
+const APP = 'steward';
+const D1 = '2026-12-01';
+const D2 = '2026-12-02';
+const H = (day: string, hour: number) =>
+  Date.parse(`${day}T${String(hour).padStart(2, '0')}:00:00Z`);
+
+interface Db {
+  store: Store;
+  prefix: string;
+  run(sql: string, params: Param[]): Promise<void>;
+  all(sql: string): Promise<Record<string, unknown>[]>;
+}
+
+const pgUrl = process.env.ZW_TEST_PG_URL;
+const pool =
+  pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0)) await c();
+});
+afterAll(async () => {
+  await pool?.end();
+});
+
+async function sqliteDb(): Promise<Db> {
+  const ex = sqliteSync(new DatabaseSync(':memory:'));
+  const store = sqliteStore(ex);
+  await store.migrate();
+  return {
+    store,
+    prefix: 'zw_',
+    run: (sql, params) => {
+      ex.run(sql, params);
+      return Promise.resolve();
+    },
+    all: (sql) => Promise.resolve(ex.all(sql)),
+  };
+}
+
+async function postgresDb(): Promise<Db> {
+  if (pool === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+  const ex = pgAsync(pool);
+  const prefix = `t${randomBytes(6).toString('hex')}_`;
+  const store = postgresStore(ex, { prefix });
+  await store.migrate();
+  cleanups.push(async () => {
+    const rows = await ex.all<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${prefix}'`,
+    );
+    for (const r of rows) await ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
+  });
+  return {
+    store,
+    prefix,
+    run: async (sql, params) => {
+      await ex.run(sql, params);
+    },
+    all: (sql) => ex.all(sql),
+  };
+}
+
+interface Dims {
+  kind?: string;
+  name?: string;
+  props?: string;
+  referrer_host?: string;
+  country?: string;
+  device?: string;
+  app?: string;
+}
+
+async function day(
+  db: Db,
+  d: string,
+  grouping: string,
+  dims: Dims,
+  visitors: number | null,
+  events = visitors ?? 0,
+) {
+  await db.run(
+    `INSERT INTO ${db.prefix}rollup_day (day, app, grouping, kind, name, props, referrer_host, country, device, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      d,
+      dims.app ?? APP,
+      grouping,
+      dims.kind ?? '',
+      dims.name ?? '',
+      dims.props ?? '',
+      dims.referrer_host ?? '',
+      dims.country ?? '',
+      dims.device ?? '',
+      events,
+      visitors,
+    ],
+  );
+}
+
+async function hour(db: Db, bucket: number, dims: Dims, events: number) {
+  await db.run(
+    `INSERT INTO ${db.prefix}rollup_hour (bucket, app, kind, name, props, referrer_host, country, device, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      bucket,
+      dims.app ?? APP,
+      dims.kind ?? 'view',
+      dims.name ?? '',
+      dims.props ?? '{}',
+      dims.referrer_host ?? '',
+      dims.country ?? '',
+      dims.device ?? 'desktop',
+      events,
+    ],
+  );
+}
+
+/** The Z05 day: one view per user, so events equal visitors. */
+async function z05(
+  db: Db,
+  d = D1,
+  counts: Record<string, number> = {
+    '/processes': 20,
+    '/monitors': 12,
+    '/settings': 8,
+    '/audit': 3,
+  },
+) {
+  for (const [route, n] of Object.entries(counts))
+    await day(db, d, 'kind,name', { kind: 'view', name: route }, n);
+}
+
+function query(db: Db, profileId: ProfileId, extra: Partial<QueryConfig> = {}) {
+  return createQuery({
+    profileId,
+    profile: profiles[profileId],
+    app: APP,
+    store: db.store,
+    props: { 'process.run_started': ['trigger'] },
+    now: () => 1_000,
+    ...extra,
+  });
+}
+
+function answer(a: Answer | Refusal): Answer {
+  if ('error' in a) throw new Error(`refused: ${a.detail}`);
+  return a;
+}
+
+const byRoute: Question = {
+  metrics: ['events', 'visitors'],
+  dimensions: ['route'],
+  period: { from: D1, to: D1 },
+};
+
+const backends: [string, () => Promise<Db>, boolean][] = [
+  ['sqlite (in memory)', sqliteDb, false],
+  ['postgres', postgresDb, pgUrl === undefined],
+];
+
+describe.each(backends)('query on %s', (_label, fresh, skip) => {
+  describe.skipIf(skip)('suite', () => {
+    it.each<ProfileId>(['product', 'internal-betrvg'])(
+      'answers the Z05 scenario under %s',
+      async (id) => {
+        const db = await fresh();
+        await z05(db);
+        const a = answer(await query(db, id).ask('z05-admin', byRoute));
+        expect(a).toEqual({
+          profile: id,
+          k: 5,
+          rows: [
+            { route: '/audit', events: null, visitors: null },
+            { route: '/monitors', events: 12, visitors: 12 },
+            { route: '/processes', events: 20, visitors: 20 },
+            { route: '/settings', events: null, visitors: null },
+          ],
+          suppressed: [
+            { cell: { route: '/audit' }, reason: 'below_k' },
+            { cell: { route: '/settings' }, reason: 'complementary' },
+          ],
+          partial: [],
+        });
+      },
+    );
+
+    it('shows every cell under public-site, where k is 1', async () => {
+      const db = await fresh();
+      await z05(db);
+      const a = answer(await query(db, 'public-site').ask('admin', byRoute));
+      expect(a.k).toBe(1);
+      expect(a.suppressed).toEqual([]);
+      expect(a.rows).toContainEqual({
+        route: '/audit',
+        events: 3,
+        visitors: 3,
+      });
+    });
+
+    it('uses a higher k from the host', async () => {
+      const db = await fresh();
+      await z05(db);
+      const a = answer(
+        await query(db, 'product', { k: 10 }).ask('admin', byRoute),
+      );
+      expect(a.suppressed).toEqual([
+        { cell: { route: '/audit' }, reason: 'below_k' },
+        { cell: { route: '/settings' }, reason: 'below_k' },
+      ]);
+    });
+
+    it('adds only unsuppressed day-cells across days and lists partial cells', async () => {
+      const db = await fresh();
+      await z05(db);
+      await z05(db, D2, {
+        '/processes': 18,
+        '/monitors': 11,
+        '/settings': 9,
+        '/audit': 6,
+        '/export': 2,
+      });
+      const a = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events', 'visitor_days'],
+          dimensions: ['route'],
+          period: { from: D1, to: D2 },
+        }),
+      );
+      expect(a.rows).toEqual([
+        { route: '/audit', events: null, visitor_days: null },
+        { route: '/export', events: null, visitor_days: null },
+        { route: '/monitors', events: 23, visitor_days: 23 },
+        { route: '/processes', events: 38, visitor_days: 38 },
+        { route: '/settings', events: 9, visitor_days: 9 },
+      ]);
+      // On D2, /export (2) is below k and /audit (6) is the next smallest;
+      // /audit was below k on D1, so it is hidden on both days.
+      expect(a.suppressed).toEqual([
+        { cell: { route: '/audit' }, reason: 'below_k' },
+        { cell: { route: '/export' }, reason: 'below_k' },
+      ]);
+      expect(a.partial).toEqual([{ cell: { route: '/settings' } }]);
+    });
+
+    it('labels a cell hidden on every day only for complementary reasons', async () => {
+      const db = await fresh();
+      await z05(db, D1, { '/a': 20, '/b': 6, '/c': 2 });
+      await z05(db, D2, { '/a': 20, '/b': 7, '/c': 1 });
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['route'],
+          period: { from: D1, to: D2 },
+        }),
+      );
+      expect(a.suppressed).toEqual([
+        { cell: { route: '/b' }, reason: 'complementary' },
+        { cell: { route: '/c' }, reason: 'below_k' },
+      ]);
+      expect(a.partial).toEqual([]);
+    });
+
+    it('answers per day with visitors and a bucket', async () => {
+      const db = await fresh();
+      await z05(db);
+      await z05(db, D2, { '/processes': 18, '/audit': 6 });
+      const a = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['visitors'],
+          dimensions: ['route'],
+          period: { from: D1, to: D2 },
+          granularity: 'day',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { route: '/audit', bucket: '2026-12-01T00:00:00Z', visitors: null },
+        { route: '/monitors', bucket: '2026-12-01T00:00:00Z', visitors: 12 },
+        { route: '/processes', bucket: '2026-12-01T00:00:00Z', visitors: 20 },
+        { route: '/settings', bucket: '2026-12-01T00:00:00Z', visitors: null },
+        { route: '/audit', bucket: '2026-12-02T00:00:00Z', visitors: 6 },
+        { route: '/processes', bucket: '2026-12-02T00:00:00Z', visitors: 18 },
+      ]);
+      expect(a.suppressed).toEqual([
+        {
+          cell: { route: '/audit', bucket: '2026-12-01T00:00:00Z' },
+          reason: 'below_k',
+        },
+        {
+          cell: { route: '/settings', bucket: '2026-12-01T00:00:00Z' },
+          reason: 'complementary',
+        },
+      ]);
+    });
+
+    it('checks k on the filtered day-cell and reads prop values', async () => {
+      const db = await fresh();
+      const g = 'name,prop.trigger';
+      await day(
+        db,
+        D1,
+        g,
+        { name: 'process.run_started', props: '{"trigger":"manual"}' },
+        9,
+        14,
+      );
+      await day(
+        db,
+        D1,
+        g,
+        { name: 'process.run_started', props: '{"trigger":"schedule"}' },
+        30,
+        90,
+      );
+      await day(
+        db,
+        D1,
+        g,
+        { name: 'process.run_started', props: '{"trigger":"api"}' },
+        2,
+        4,
+      );
+      await day(
+        db,
+        D1,
+        g,
+        { name: 'other', props: '{"trigger":"manual"}' },
+        50,
+        50,
+      );
+      await day(db, D1, 'name', { name: 'process.run_started' }, 40, 108);
+      const q = query(db, 'product');
+      const a = answer(
+        await q.ask('admin', {
+          metrics: ['events'],
+          dimensions: ['prop.trigger'],
+          filters: { name: ['process.run_started'] },
+          period: { from: D1, to: D1 },
+        }),
+      );
+      expect(a.rows).toEqual([
+        { 'prop.trigger': 'api', events: null },
+        { 'prop.trigger': 'manual', events: null },
+        { 'prop.trigger': 'schedule', events: 90 },
+      ]);
+      const one = answer(
+        await q.ask('admin', {
+          metrics: ['events'],
+          filters: { name: ['process.run_started'], 'prop.trigger': ['api'] },
+          period: { from: D1, to: D1 },
+        }),
+      );
+      expect(one.rows).toEqual([{ events: null }]);
+      expect(one.suppressed).toEqual([{ cell: {}, reason: 'below_k' }]);
+    });
+
+    it('ignores other apps and other groupings', async () => {
+      const db = await fresh();
+      await z05(db);
+      await day(
+        db,
+        D1,
+        'kind,name',
+        { kind: 'view', name: '/elsewhere', app: 'other' },
+        99,
+      );
+      await day(
+        db,
+        D1,
+        'device,kind,name',
+        { kind: 'view', name: '/processes', device: 'mobile' },
+        7,
+      );
+      await day(
+        db,
+        D1,
+        'kind,name',
+        { kind: 'event', name: 'process.run_started' },
+        40,
+      );
+      const a = answer(await query(db, 'product').ask('admin', byRoute));
+      expect(a.rows.map((r) => r.route)).toEqual([
+        '/audit',
+        '/monitors',
+        '/processes',
+        '/settings',
+      ]);
+    });
+
+    it('answers hour buckets from day-cells and suppresses within each hour', async () => {
+      const db = await fresh();
+      await z05(db);
+      const view = (name: string, device = 'desktop') => ({ name, device });
+      await hour(db, H(D1, 9), view('/processes'), 12);
+      await hour(db, H(D1, 9), view('/processes', 'mobile'), 8);
+      await hour(db, H(D1, 12), view('/audit'), 3);
+      await hour(db, H(D1, 14), view('/processes'), 2);
+      await hour(db, H(D1, 14), view('/monitors'), 4);
+      // Hour 14: /settings is hidden by its day-cell, so the smallest other
+      // cell, /processes (2), is hidden with it.
+      await hour(db, H(D1, 14), view('/settings'), 1);
+      await hour(db, H(D1, 15), { kind: 'event', name: '/processes' }, 50);
+      // D2 is not closed yet: no day-cells.
+      await hour(db, H(D2, 0), view('/processes'), 30);
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['route'],
+          period: { from: D1, to: D2 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { route: '/processes', bucket: '2026-12-01T09:00:00Z', events: 20 },
+        { route: '/audit', bucket: '2026-12-01T12:00:00Z', events: null },
+        { route: '/monitors', bucket: '2026-12-01T14:00:00Z', events: 4 },
+        { route: '/processes', bucket: '2026-12-01T14:00:00Z', events: null },
+        { route: '/settings', bucket: '2026-12-01T14:00:00Z', events: null },
+        { route: '/processes', bucket: '2026-12-02T00:00:00Z', events: null },
+      ]);
+      expect(a.suppressed).toEqual([
+        {
+          cell: { route: '/audit', bucket: '2026-12-01T12:00:00Z' },
+          reason: 'below_k',
+        },
+        {
+          cell: { route: '/processes', bucket: '2026-12-01T14:00:00Z' },
+          reason: 'complementary',
+        },
+        {
+          cell: { route: '/settings', bucket: '2026-12-01T14:00:00Z' },
+          reason: 'complementary',
+        },
+        {
+          cell: { route: '/processes', bucket: '2026-12-02T00:00:00Z' },
+          reason: 'below_k',
+        },
+      ]);
+    });
+
+    it('answers hour buckets under public-site without day-cells', async () => {
+      const db = await fresh();
+      await hour(db, H(D1, 9), { name: '/' }, 1);
+      const a = answer(
+        await query(db, 'public-site').ask('admin', {
+          metrics: ['events'],
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([{ bucket: '2026-12-01T09:00:00Z', events: 1 }]);
+    });
+
+    it('logs every question, refused ones too, and hands it to onAccess', async () => {
+      const db = await fresh();
+      await z05(db);
+      const seen: AccessEntry[] = [];
+      const q = query(db, 'internal-betrvg', {
+        onAccess: (e) => {
+          seen.push(e);
+        },
+      });
+      await q.ask('z05-admin', byRoute);
+      const refused = await q.ask('z05-admin', {
+        ...byRoute,
+        granularity: 'hour',
+      });
+      expect(refused).toMatchObject({ error: 'not_allowed_by_profile' });
+      expect(seen).toEqual([
+        {
+          at: 1_000,
+          app: APP,
+          actor: 'z05-admin',
+          action: 'stats',
+          question: byRoute,
+          outcome: 'answered',
+        },
+        {
+          at: 1_000,
+          app: APP,
+          actor: 'z05-admin',
+          action: 'stats',
+          question: { ...byRoute, granularity: 'hour' },
+          outcome: 'not_allowed_by_profile',
+        },
+      ]);
+      const rows = await db.all(
+        `SELECT at, app, actor, action, question FROM ${db.prefix}access_log ORDER BY id`,
+      );
+      expect(
+        rows.map((r) => ({
+          ...r,
+          at: Number(r.at),
+          question: JSON.parse(String(r.question)) as unknown,
+        })),
+      ).toEqual([
+        {
+          at: 1_000,
+          app: APP,
+          actor: 'z05-admin',
+          action: 'stats',
+          question: byRoute,
+        },
+        {
+          at: 1_000,
+          app: APP,
+          actor: 'z05-admin',
+          action: 'stats',
+          question: { ...byRoute, granularity: 'hour' },
+        },
+      ]);
+    });
+
+    it('gives no answer when onAccess throws', async () => {
+      const db = await fresh();
+      await z05(db);
+      const q = query(db, 'product', {
+        onAccess: () => Promise.reject(new Error('audit down')),
+      });
+      await expect(q.ask('admin', byRoute)).rejects.toThrow('audit down');
+    });
+
+    it('gives no answer when the access log cannot be written', async () => {
+      const db = await fresh();
+      await z05(db);
+      const store: Store = {
+        ...db.store,
+        insertAccess: () => Promise.reject(new Error('disk full')),
+      };
+      await expect(
+        query(db, 'product', { store }).ask('admin', byRoute),
+      ).rejects.toThrow('disk full');
+    });
+
+    it('writes no access log under public-site unless the host turns it on', async () => {
+      const db = await fresh();
+      const seen: AccessEntry[] = [];
+      await query(db, 'public-site', {
+        onAccess: (e) => {
+          seen.push(e);
+        },
+      }).ask('admin', byRoute);
+      expect(await db.all(`SELECT id FROM ${db.prefix}access_log`)).toEqual([]);
+      expect(seen).toHaveLength(1);
+      await query(db, 'public-site', { accessLog: true }).ask('admin', byRoute);
+      expect(
+        await db.all(`SELECT id FROM ${db.prefix}access_log`),
+      ).toHaveLength(1);
+    });
+  });
+});
+
+describe('createQuery', () => {
+  const store = { insertAccess: () => Promise.resolve() } as unknown as Store;
+  const make = (id: ProfileId, extra: Partial<QueryConfig> = {}) =>
+    createQuery({
+      profileId: id,
+      profile: profiles[id],
+      app: APP,
+      store,
+      ...extra,
+    });
+
+  it('refuses a k below the profile minimum', () => {
+    expect(() => make('internal-betrvg', { k: 4 })).toThrow(/at least 5/);
+    expect(() => make('product', { k: 0 })).toThrow();
+    expect(() => make('product', { k: 2.5 })).toThrow();
+    expect(make('product', { k: 2 }).k).toBe(2);
+    expect(make('internal-betrvg').k).toBe(5);
+  });
+
+  it('refuses to turn off a required access log', () => {
+    expect(() => make('internal-betrvg', { accessLog: false })).toThrow(
+      /requires the access log/,
+    );
+    expect(() => make('product', { accessLog: false })).toThrow();
+    expect(() => make('public-site', { accessLog: false })).not.toThrow();
+  });
+
+  it('refuses country questions unless the profile allows it and the host enabled it', async () => {
+    const seen: AccessEntry[] = [];
+    const ask = (id: ProfileId, country: boolean) =>
+      make(id, {
+        country,
+        onAccess: (e) => {
+          seen.push(e);
+        },
+      }).ask('admin', {
+        metrics: ['events'],
+        dimensions: ['country'],
+        period: { from: D1, to: D1 },
+      });
+    await expect(ask('public-site', false)).resolves.toMatchObject({
+      error: 'not_allowed_by_profile',
+    });
+    await expect(ask('internal-betrvg', true)).resolves.toMatchObject({
+      error: 'not_allowed_by_profile',
+    });
+    expect(seen.map((e) => e.outcome)).toEqual([
+      'not_allowed_by_profile',
+      'not_allowed_by_profile',
+    ]);
+  });
+
+  it('requires an actor', async () => {
+    await expect(make('public-site').ask('', byRoute)).rejects.toThrow(
+      TypeError,
+    );
+  });
+});
