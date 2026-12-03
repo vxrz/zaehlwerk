@@ -82,6 +82,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/index.d.ts');
     expect(paths).toContain('dist/fastify/index.js');
     expect(paths).toContain('dist/fastify/index.d.ts');
+    expect(paths).toContain('dist/browser/index.js');
+    expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('spec/profiles.json');
     expect(paths).not.toContain('spec/profiles.yaml');
     expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');

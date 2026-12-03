@@ -475,6 +475,66 @@ await runner.close();             // stops the timer, waits for a run
   holds an event of a day that should be closed by now, so a fresh
   install does not warn.
 
+## HTTP API and collector
+
+`zw.handler(request, { request, actor, remoteAddress })` takes
+a web `Request` and returns a `Response`, so any fetch-style runtime can
+serve the API with no adapter:
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database,
+  identify: (req) => (req as MyRequest).user?.id,
+  authorize: (req, action) => (req as MyRequest).user?.can(action) ?? false,
+});
+// e.g. a Hono route: pass the framework request so authorize sees the user
+app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
+```
+
+`authorize` and `identify` receive `ctx.request` when given, else the web
+request. The actor in the access log is `ctx.actor`, else `identify(...)`,
+else `anonymous`. `maxPeriodDays` (default 366) caps the period of
+`/stats`. See the spec, "Query layer and API", for parameters and status
+codes.
+
+### Page views from the browser
+
+Single-page apps send route changes to the collector,
+`POST <basePath>/collect`. It is off by default and public (not behind
+`authorize`):
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database,
+  // required under internal-betrvg: the routes the beacon may report
+  collector: { routes: ['/processes', '/processes/:id'] },
+});
+// pass the connection's address for the rate limit and the visitor
+app.all('/zw/*', (c) =>
+  zw.handler(c.req.raw, { request: c, remoteAddress: c.env.remoteAddr }),
+);
+```
+
+In the browser, send the **route template**, never the raw path:
+
+```ts
+import { pageview } from 'zaehlwerk/browser';
+
+pageview('/processes/:id'); // default endpoint '/zw/collect'
+pageview('/settings', { endpoint: '/admin/analytics/collect', respectGpc: true });
+```
+
+The collector drops beacons whose route has a raw id, a UUID, an email, a
+query or a fragment, or is not on `collector.routes`; it stores nothing
+of them and counts them in meta as `collector_rejected`. The page's own
+`Referer` header is never read; the beacon sends only the origin of an
+external referrer, and only where the profile keeps referrers is its
+host stored. Other origins need `collector.origins` (CORS). Limits:
+`bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
+minute, per process). See the spec, "Collector", for every status code.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
@@ -501,27 +561,6 @@ page-view collector (`POST <basePath>/collect`). Rights come from
 routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
-
-**Mounting the handler.** `zw.handler(request, { request, actor })` takes
-a web `Request` and returns a `Response`, so any fetch-style runtime can
-serve the API with no adapter:
-
-```ts
-const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
-  database,
-  identify: (req) => (req as MyRequest).user?.id,
-  authorize: (req, action) => (req as MyRequest).user?.can(action) ?? false,
-});
-// e.g. a Hono route: pass the framework request so authorize sees the user
-app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
-```
-
-`authorize` and `identify` receive `ctx.request` when given, else the web
-request. The actor in the access log is `ctx.actor`, else `identify(...)`,
-else `anonymous`. `maxPeriodDays` (default 366) caps the period of
-`/stats`. See the spec, "Query layer and API", for parameters and status
-codes.
 
 **Laufzettel jobs** (#35): the jobs as Laufzettel workflows
 (`zaehlwerk/laufzettel`), for hosts that already run Laufzettel.

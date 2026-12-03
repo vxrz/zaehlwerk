@@ -10,6 +10,7 @@ import type { Answer, Question, Refusal } from '../query/types.js';
 import { postgresStore, sqliteStore } from '../store/index.js';
 import type { Store } from '../store/index.js';
 import { ZaehlwerkConfigError, resolveConfig } from './config.js';
+import { createCollector } from './collect.js';
 import { createHandler } from './http.js';
 import type { HandlerContext } from './http.js';
 import type {
@@ -178,6 +179,74 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     runner.nudge();
   }
 
+  /** The view rules after the method and status checks (spec order). */
+  async function view(
+    template: string | null,
+    ctx: RequestContext,
+    extra: Pick<ViewInput, 'method' | 'status' | 'referrer'>,
+    at: number,
+  ): Promise<RecordResult> {
+    if (template === null || template === '')
+      return { recorded: false, reason: 'no_route' };
+    const route = recordedRoute(template);
+    if (route === null) return { recorded: false, reason: 'catch_all' };
+    if (isExcluded(route, cfg.exclude))
+      return { recorded: false, reason: 'excluded' };
+    if (isBot(header(ctx.headers, 'user-agent')))
+      return { recorded: false, reason: 'bot' };
+    const input: ViewInput = {
+      kind: 'view',
+      route,
+      ...extra,
+      at,
+      ...(await identity(ctx)),
+    };
+    return (await insert(await ingest(input, ingestCtx)))
+      ? { recorded: true }
+      : { recorded: false, reason: 'no_route' };
+  }
+
+  const rejectedKey = `collector_rejected/${app}`;
+  const collect =
+    cfg.collector === false
+      ? undefined
+      : createCollector<HandlerContext>({
+          config: cfg.collector,
+          // The page's own Referer header is the raw URL of the page: only
+          // the beacon's `referrer` field (the external referrer) is used.
+          record: (beacon, request, ctx) =>
+            view(
+              beacon.route,
+              {
+                headers: request.headers,
+                remoteAddress: ctx.remoteAddress,
+                request: ctx.request ?? request,
+              },
+              { method: 'GET', status: 200, referrer: beacon.referrer },
+              Date.now(),
+            ),
+          reject: () => store.jobs.bumpMeta(rejectedKey, 1, Date.now()),
+          client: (request, ctx) =>
+            clientIp(
+              header(request.headers, 'x-forwarded-for'),
+              ctx.remoteAddress,
+              cfg.trustProxy,
+            ) ?? '',
+          trustProxy: cfg.trustProxy !== false,
+          fail: (error) => {
+            try {
+              cfg.onWarning({
+                code: 'record_failed',
+                message: `Zählwerk: a beacon could not be recorded: ${error instanceof Error ? error.message : String(error)}`,
+                error,
+              });
+            } catch {
+              // A failing warning hook must not break the collector.
+            }
+          },
+          now: Date.now,
+        });
+
   const handler = createHandler({
     cfg,
     query,
@@ -185,6 +254,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     status: () => runner.status(),
     begin,
     isClosed: () => closed,
+    collect,
+    rejected: async () =>
+      Number((await store.jobs.getMeta(rejectedKey)) ?? '0') || 0,
   });
 
   return {
@@ -193,26 +265,16 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       await begin();
       if (!isView(input, cfg.views))
         return { recorded: false, reason: 'not_a_view' };
-      if (input.route === null || input.route === '')
-        return { recorded: false, reason: 'no_route' };
-      const route = recordedRoute(input.route);
-      if (route === null) return { recorded: false, reason: 'catch_all' };
-      if (isExcluded(route, cfg.exclude))
-        return { recorded: false, reason: 'excluded' };
-      if (isBot(header(input.headers, 'user-agent')))
-        return { recorded: false, reason: 'bot' };
-      const view: ViewInput = {
-        kind: 'view',
-        route,
-        method: input.method,
-        status: input.status,
-        referrer: header(input.headers, 'referer'),
-        at: input.at ?? Date.now(),
-        ...(await identity(input)),
-      };
-      return (await insert(await ingest(view, ingestCtx)))
-        ? { recorded: true }
-        : { recorded: false, reason: 'no_route' };
+      return view(
+        input.route,
+        input,
+        {
+          method: input.method,
+          status: input.status,
+          referrer: header(input.headers, 'referer'),
+        },
+        input.at ?? Date.now(),
+      );
     },
     async track(name, props, opts) {
       await begin();

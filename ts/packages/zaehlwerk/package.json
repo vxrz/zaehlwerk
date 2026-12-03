@@ -22,6 +22,10 @@
     "./fastify": {
       "types": "./dist/fastify/index.d.ts",
       "default": "./dist/fastify/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
     }
   },
   "peerDependencies": {
