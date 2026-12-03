@@ -13,3 +13,21 @@ export type {
   RetentionOverrides,
   RetentionReport,
 } from './retention.js';
+export {
+  LEASE_DAY_CLOSE,
+  LEASE_MS,
+  LEASE_RETENTION,
+  LEASE_ROLLUP,
+  OVERDUE_AFTER_MS,
+  OVERDUE_CHECK_MS,
+  createJobRunner,
+  mustBeClosed,
+} from './runner.js';
+export type {
+  JobResult,
+  JobRunner,
+  JobRunnerOptions,
+  JobStatus,
+  RunReport,
+  ZwWarning,
+} from './runner.js';

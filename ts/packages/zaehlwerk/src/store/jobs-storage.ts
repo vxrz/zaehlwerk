@@ -98,6 +98,19 @@ export interface JobStorage {
     day: string,
     purge: DayPurge,
   ): Promise<{ salts: number; events: number }>;
+  /**
+   * Takes the lease `name` for `owner` until `expiresAt` when it is free,
+   * released or expired at `now`; one statement, so one of several
+   * concurrent callers wins. Returns whether this caller holds it.
+   */
+  acquireLease(
+    name: string,
+    owner: string,
+    now: number,
+    expiresAt: number,
+  ): Promise<boolean>;
+  /** Releases the lease `name` if `owner` still holds it. */
+  releaseLease(name: string, owner: string, now: number): Promise<void>;
 }
 
 const HOUR_MS = 3_600_000;
@@ -190,6 +203,9 @@ function sqls(prefix: string) {
     claimDay: `UPDATE ${prefix}meta SET value = ?, updated_at = ? WHERE name = ? AND (value IS NULL OR value < ?)`,
     advanceDay: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN ${prefix}meta.value IS NULL OR ${prefix}meta.value < excluded.value THEN excluded.value ELSE ${prefix}meta.value END, updated_at = excluded.updated_at`,
     deleteSalts: `DELETE FROM ${prefix}salt WHERE day <= ?`,
+    // Only a free (NULL) or expired lease is taken over; `changes` is 0 else.
+    acquireLease: `INSERT INTO ${prefix}meta (name, value, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, updated_at = excluded.updated_at WHERE ${prefix}meta.expires_at IS NULL OR ${prefix}meta.expires_at <= ?`,
+    releaseLease: `UPDATE ${prefix}meta SET expires_at = NULL, updated_at = ? WHERE name = ? AND value = ?`,
     nullHashes: `UPDATE ${prefix}events SET visitor = NULL WHERE ts < ? AND visitor IS NOT NULL`,
   };
 }
@@ -325,6 +341,16 @@ export function sqliteJobs(db: SyncExecutor, prefix: string): JobStorage {
       const events = sql === null ? 0 : db.run(sql, [dayEnd(day)]).changes;
       return Promise.resolve({ salts, events });
     },
+    acquireLease(name, owner, now, expiresAt) {
+      return Promise.resolve(
+        db.run(q.acquireLease, [name, owner, expiresAt, now, now]).changes ===
+          1,
+      );
+    },
+    releaseLease(name, owner, now) {
+      db.run(q.releaseLease, [now, name, owner]);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -388,6 +414,15 @@ export function postgresJobs(db: AsyncExecutor, prefix: string): JobStorage {
       const events =
         sql === null ? 0 : (await db.run(sql, [dayEnd(day)])).changes;
       return { salts, events };
+    },
+    async acquireLease(name, owner, now, expiresAt) {
+      return (
+        (await db.run(q.acquireLease, [name, owner, expiresAt, now, now]))
+          .changes === 1
+      );
+    },
+    async releaseLease(name, owner, now) {
+      await db.run(q.releaseLease, [now, name, owner]);
     },
   };
 }
