@@ -1,4 +1,5 @@
 import { css, html, nothing, svg, type TemplateResult } from 'lit';
+import { guard } from 'lit/directives/guard.js';
 import {
   formatCompact,
   formatDateTime,
@@ -270,7 +271,11 @@ export class ZwLineChart extends UiElement {
     super.disconnectedCallback();
     this.#resize?.disconnect();
     this.#resize = undefined;
+    // Nothing keeps listening on the document, and no tooltip is left
+    // open for a reattached chart.
     this.#unlisten();
+    this._shown = false;
+    this.#dismissed = false;
   }
 
   // ---- text ---------------------------------------------------------
@@ -285,10 +290,18 @@ export class ZwLineChart extends UiElement {
       : formatShortDate(this.locale, at);
   }
 
-  #axisText(at: string | number) {
-    return typeof at === 'number'
-      ? formatTime(this.locale, at)
-      : formatShortDate(this.locale, at);
+  /**
+   * An x-axis label. An hourly label is the time, with the date added for
+   * the first label and wherever the UTC day changes, so a span over
+   * midnight never shows a bare "00:00".
+   */
+  #axisText(at: string | number, previous: string | number | undefined) {
+    if (typeof at !== 'number') return formatShortDate(this.locale, at);
+    const time = formatTime(this.locale, at);
+    const newDay =
+      typeof previous !== 'number' ||
+      Math.floor(previous / 86_400_000) !== Math.floor(at / 86_400_000);
+    return newDay ? `${formatShortDate(this.locale, at)}, ${time}` : time;
   }
 
   #longReason(n: Num & { hidden: true }) {
@@ -305,16 +318,14 @@ export class ZwLineChart extends UiElement {
     if (n.hidden) return this.#longReason(n);
     const base = formatNumber(this.locale, n.value);
     const text = withUnit && this.unit ? `${base} ${this.unit}` : base;
-    return n.partial ? `${text} (${this.tr('some_days_hidden')})` : text;
-  }
-
-  #hiddenPoints() {
-    return this.series.filter((p) => p.value.hidden);
+    return n.partial
+      ? `${text} (${this.tr(this.#hourly ? 'some_hours_hidden' : 'some_days_hidden')})`
+      : text;
   }
 
   /** "2 days hidden (< 5, hidden)": what is hidden, so a gap is never the only signal. */
   #hiddenNote(): string {
-    const hidden = this.#hiddenPoints();
+    const hidden = this.series.filter((p) => p.value.hidden);
     if (hidden.length === 0) return '';
     const reasons = [
       ...new Set(hidden.map((p) => (p.value.hidden ? p.value.reason : 'x'))),
@@ -323,6 +334,19 @@ export class ZwLineChart extends UiElement {
       n: hidden.length,
       reasons: reasons.join(', '),
     });
+  }
+
+  /** "1 day of the previous period hidden": the comparison line breaks there too. */
+  #previousNote(): string {
+    const n = this.comparison?.filter((p) => p.value.hidden).length ?? 0;
+    return n === 0
+      ? ''
+      : this.tr(
+          this.#hourly ? 'previous_hours_hidden' : 'previous_days_hidden',
+          {
+            n,
+          },
+        );
   }
 
   #summary(): string {
@@ -334,8 +358,9 @@ export class ZwLineChart extends UiElement {
       from: this.#dateText(first.at),
       to: this.#dateText(last.at),
     });
-    const note = this.#hiddenNote();
-    return note ? `${base} ${note}.` : base;
+    return [base, this.#hiddenNote(), this.#previousNote()]
+      .filter(Boolean)
+      .reduce((a, b, i) => (i === 0 ? b : `${a} ${b}.`), '');
   }
 
   #announce(i: number): string {
@@ -458,7 +483,7 @@ export class ZwLineChart extends UiElement {
     const tip = this.renderRoot.querySelector<HTMLElement>('.tip');
     const i = this._cursor;
     if (!tip || i === undefined) return;
-    const g = this.#geometry();
+    const g = this.#layout().g;
     const left = Math.min(
       Math.max(0, g.x(i) - tip.offsetWidth / 2),
       Math.max(0, g.width - tip.offsetWidth),
@@ -523,36 +548,82 @@ export class ZwLineChart extends UiElement {
     return { d: lines.join(''), area: areas.join(''), lone };
   }
 
-  #chart(g: Geometry): TemplateResult {
+  /** Everything that depends only on the data, the width and the locale. */
+  #layout(): Layout {
+    const width = this._width || 600;
+    const c = this.#memo;
+    if (
+      c?.series === this.series &&
+      c.comparison === this.comparison &&
+      c.width === width &&
+      c.locale === this.locale
+    )
+      return c.layout;
+    const g = this.#geometry();
     const n = this.series.length;
-    const own = this.#paths(this.series, g);
-    const cmp = this.comparison ? this.#paths(this.comparison, g) : undefined;
-    const bands = runs(n, (i) => Boolean(this.series[i]?.value.hidden));
-    const half = n > 1 ? g.step / 2 : g.plotW / 2;
     const every = Math.max(
       1,
       Math.ceil(n / Math.max(1, Math.floor(g.plotW / 90))),
     );
-    const xTicks: number[] = [];
-    for (let i = 0; i < n; i += every) xTicks.push(i);
-    if (
-      n > 1 &&
-      xTicks[xTicks.length - 1] !== n - 1 &&
-      n - 1 - (xTicks[xTicks.length - 1] ?? 0) >= every / 2
-    )
-      xTicks.push(n - 1);
-    const cur = this._shown ? this._cursor : undefined;
-    const cp = cur === undefined ? undefined : this.series[cur]?.value;
-    const cc = cur === undefined ? undefined : this.comparison?.[cur]?.value;
-    const lastIdx = n - 1;
-    const lastV = this.series[lastIdx]?.value;
-    return html`<svg
-      width=${g.width}
-      height=${g.height}
-      viewBox="0 0 ${g.width} ${g.height}"
-      aria-hidden="true"
-    >
-      ${svg`
+    const idx: number[] = [];
+    for (let i = 0; i < n; i += every) idx.push(i);
+    const lastTick = idx[idx.length - 1] ?? 0;
+    if (n > 1 && lastTick !== n - 1 && n - 1 - lastTick >= every / 2)
+      idx.push(n - 1);
+    const xTicks = idx.map((i, k) => ({
+      x: g.x(i),
+      anchor:
+        n < 2 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle',
+      text: this.#axisText(
+        this.series[i]?.at ?? '',
+        k === 0 ? undefined : this.series[idx[k - 1] ?? 0]?.at,
+      ),
+    }));
+    const layout: Layout = {
+      g,
+      own: this.#paths(this.series, g),
+      cmp: this.comparison ? this.#paths(this.comparison, g) : undefined,
+      bands: runs(n, (i) => Boolean(this.series[i]?.value.hidden)),
+      xTicks,
+    };
+    this.#memo = {
+      series: this.series,
+      comparison: this.comparison,
+      width,
+      locale: this.locale,
+      layout,
+    };
+    return layout;
+  }
+
+  #memo:
+    | {
+        series: ChartPoint[];
+        comparison: ChartPoint[] | undefined;
+        width: number;
+        locale: string;
+        layout: Layout;
+      }
+    | undefined;
+
+  /** A dot on a visible point; none for a hidden or missing one. */
+  #dot(
+    points: ChartPoint[] | undefined,
+    i: number,
+    g: Geometry,
+    cls: string,
+    r: number,
+  ) {
+    const v = points?.[i]?.value;
+    if (!v || v.hidden) return nothing;
+    return svg`<circle class=${cls} r=${r} cx=${round(g.x(i))} cy=${round(g.y(v.value))}></circle>`;
+  }
+
+  /** Grid, labels, bands and lines: the same for every cursor position. */
+  #plot(L: Layout) {
+    const { g, own, cmp, bands, xTicks } = L;
+    const half = this.series.length > 1 ? g.step / 2 : g.plotW / 2;
+    return svg`
       <defs>
         <pattern id=${this.#id} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
           <line class="hatch-line" x1="0" y1="0" x2="0" y2="6"></line>
@@ -566,31 +637,53 @@ export class ZwLineChart extends UiElement {
           <text class="axis" x=${g.left - 8} y=${round(g.y(v) + 4)} text-anchor="end">${g.labels[i]}</text>`,
       )}
       ${xTicks.map(
-        (i) => svg`<text class="axis" x=${round(g.x(i))} y=${g.height - 8}
-          text-anchor=${n < 2 ? 'middle' : i === 0 ? 'start' : i === lastIdx ? 'end' : 'middle'}>${this.#axisText(this.series[i]?.at ?? '')}</text>`,
+        (t) =>
+          svg`<text class="axis" x=${round(t.x)} y=${g.height - 8} text-anchor=${t.anchor}>${t.text}</text>`,
       )}
       ${bands.map(([a, b]) => {
         const x0 = Math.max(g.left, g.x(a) - half);
         const x1 = Math.min(g.left + g.plotW, g.x(b) + half);
         return svg`<rect class="band" x=${round(x0)} y=${MARGIN.top} width=${round(x1 - x0)} height=${g.plotH} fill=${`url(#${this.#id})`}></rect>`;
       })}
-      ${cmp ? svg`<path class="compare" d=${cmp.d}></path>${cmp.lone.map((i) => svg`<circle class="dot compare-dot" r="3" cx=${round(g.x(i))} cy=${round(this.comparison?.[i]?.value.hidden === false ? g.y(this.comparison[i].value.value) : 0)}></circle>`)}` : nothing}
+      ${cmp ? svg`<path class="compare" d=${cmp.d}></path>${cmp.lone.map((i) => this.#dot(this.comparison, i, g, 'dot compare-dot', 3))}` : nothing}
       ${cmp ? nothing : svg`<path class="area" d=${own.area}></path>`}
       <path class="line" d=${own.d}></path>
-      ${own.lone.map((i) => svg`<circle class="dot" r="4" cx=${round(g.x(i))} cy=${round(this.series[i]?.value.hidden === false ? g.y(this.series[i].value.value) : 0)}></circle>`)}
-      ${!lastV?.hidden && lastV && cur === undefined ? svg`<circle class="dot" r="4" cx=${round(g.x(lastIdx))} cy=${round(g.y(lastV.value))}></circle>` : nothing}
+      ${own.lone.map((i) => this.#dot(this.series, i, g, 'dot', 4))}`;
+  }
+
+  #chart(L: Layout): TemplateResult {
+    const { g, own } = L;
+    const lastIdx = this.series.length - 1;
+    const cur = this._shown ? this._cursor : undefined;
+    return html`<svg
+      width=${g.width}
+      height=${g.height}
+      viewBox="0 0 ${g.width} ${g.height}"
+      aria-hidden="true"
+    >
+      ${guard([L, this.#id], () => this.#plot(L))}
       ${
         cur === undefined
-          ? nothing
+          ? // The end point, unless a lone last point has been drawn already.
+            own.lone.includes(lastIdx)
+            ? nothing
+            : this.#dot(this.series, lastIdx, g, 'dot', 4)
           : svg`
         <line class="cross" x1=${round(g.x(cur))} x2=${round(g.x(cur))} y1=${MARGIN.top} y2=${MARGIN.top + g.plotH}></line>
-        ${cc && !cc.hidden ? svg`<circle class="dot compare-dot" r="4" cx=${round(g.x(cur))} cy=${round(g.y(cc.value))}></circle>` : nothing}
-        ${cp && !cp.hidden ? svg`<circle class="dot" r="4" cx=${round(g.x(cur))} cy=${round(g.y(cp.value))}></circle>` : nothing}`
+        ${this.#dot(this.comparison, cur, g, 'dot compare-dot', 4)}
+        ${this.#dot(this.series, cur, g, 'dot', 4)}`
       }
-      <rect class="overlay" x=${g.left} y=${MARGIN.top} width=${g.plotW} height=${g.plotH} fill="transparent"
+      <rect
+        class="overlay"
+        x=${g.left}
+        y=${MARGIN.top}
+        width=${g.plotW}
+        height=${g.plotH}
+        fill="transparent"
         @pointermove=${(e: PointerEvent) => {
           this.#onPointerMove(e, g);
-        }}></rect>`}
+        }}
+      ></rect>
     </svg>`;
   }
 
@@ -620,7 +713,7 @@ export class ZwLineChart extends UiElement {
     // Hidden from view, the table has no buttons that Tab could land on.
     if (this._table) return this.renderNum(n);
     return html`<span class="num">${this.numText(n)}</span
-      >${!n.hidden && n.partial ? ` (${this.tr('some_days_hidden')})` : ''}`;
+      >${!n.hidden && n.partial ? ` (${this.tr(this.#hourly ? 'some_hours_hidden' : 'some_days_hidden')})` : ''}`;
   }
 
   #tableView(): TemplateResult {
@@ -673,8 +766,9 @@ export class ZwLineChart extends UiElement {
   }
 
   protected override render() {
-    const g = this.#geometry();
+    const L = this.#layout();
     const note = this.#hiddenNote();
+    const prev = this.#previousNote();
     return html`<div lang=${this.locale}>
       <div
         class="chart"
@@ -697,13 +791,14 @@ export class ZwLineChart extends UiElement {
             this.#onFocusOut(e);
           }}
         >
-          ${this.#chart(g)}
+          ${this.#chart(L)}
         </div>
         ${this.#tip()}
       </div>
       <span id="hint" class="vh">${this.tr('chart_keys_hint')}</span>
       <div class="vh" role="status" aria-live="polite">${this._live}</div>
       ${note ? html`<p class="note muted">${note}</p>` : nothing}
+      ${prev ? html`<p class="note muted">${prev}</p>` : nothing}
       <div class="controls">
         <button
           type="button"
@@ -717,9 +812,28 @@ export class ZwLineChart extends UiElement {
           ${this.tr('show_as_table')}
         </button>
       </div>
-      ${this.#tableView()}
+      ${guard(
+        [
+          this.series,
+          this.comparison,
+          this.locale,
+          this.k,
+          this._table,
+          this.label,
+          this.unit,
+        ],
+        () => this.#tableView(),
+      )}
     </div>`;
   }
+}
+
+interface Layout {
+  g: Geometry;
+  own: { d: string; area: string; lone: number[] };
+  cmp: { d: string; area: string; lone: number[] } | undefined;
+  bands: [number, number][];
+  xTicks: { x: number; anchor: string; text: string }[];
 }
 
 interface Geometry {
