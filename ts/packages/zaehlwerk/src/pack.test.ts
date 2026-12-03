@@ -94,6 +94,12 @@ describe('packed package', () => {
     expect(paths).not.toContain('spec/profiles.yaml');
     expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');
     expect(paths).toContain('spec/schema/postgres/0001_zw_init.sql');
+    expect(paths).toContain(
+      'spec/schema/sqlite/0002_zw_access_log_outcome.sql',
+    );
+    expect(paths).toContain(
+      'spec/schema/postgres/0002_zw_access_log_outcome.sql',
+    );
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
 
@@ -133,8 +139,9 @@ describe('packed package', () => {
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
-    expect(result.migrated).toEqual(['0001_zw_init']);
-    expect(result.migrations).toEqual(['0001_zw_init']);
+    const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
+    expect(result.migrated).toEqual(all);
+    expect(result.migrations).toEqual(all);
     expect(result.stored).toBe(1);
     expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
     expect(

@@ -12,6 +12,11 @@ named `NNNN_zw_name.sql` (the `zw_` infix keeps their `meta` rows apart
 from Laufzettel's) and record themselves in `{{prefix}}meta` as
 `migration/<name>`, for example `migration/0001_zw_init`.
 
+Migrations are additive and each is applied once, in name order, in one
+transaction, so a statement such as `ALTER TABLE ... ADD COLUMN` needs no
+guard: `0002_zw_access_log_outcome` adds the nullable `access_log.outcome`
+column and leaves existing rows at `NULL`.
+
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
 `BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
 foreign keys.
@@ -26,7 +31,7 @@ Names below omit the prefix.
 | `salt` | One 32-byte salt per UTC day (`day` is `YYYY-MM-DD`) |
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
-| `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON). Index on `(app, at)` |
+| `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
 | `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 
 Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
@@ -44,7 +49,7 @@ those keys; a prop value that is not a string is a dimension value as
 its JSON text (`3`, `false`). The day-close job stores each such key with
 its dimension value as a JSON string (`{"n":"3"}`), so `3` and `"3"`
 are one row, and leaves out a key that is absent or empty (its value is
-`''`). `kind` is a member only together with `name` (`route`). The
+`''`). `kind` is a member like the others, with or without `name` (`route` is `kind` = `view` and `name`); days closed before `kind` could stand alone have no `kind`-only rows and answer as empty. The
 day-close job writes one set of rows per grouping of up
 to four dimensions the profile allows, so the query layer can read exact
 distinct visitors for any question (spec section "Query layer and API",

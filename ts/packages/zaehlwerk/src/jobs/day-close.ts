@@ -43,15 +43,12 @@ export function purgeOf(profile: Profile): DayPurge {
   return 'none';
 }
 
-/**
- * Every grouping of up to four members, each sorted in byte order. `kind`
- * only appears with `name` (`route` stands for both).
- */
+/** Every grouping of up to four members, each sorted in byte order. */
 export function groupings(members: readonly Member[]): Member[][] {
   const sorted = [...new Set(members)].sort(compareBytes);
   const out: Member[][] = [];
   const walk = (start: number, acc: Member[]) => {
-    if (!acc.includes('kind') || acc.includes('name')) out.push(acc);
+    out.push(acc);
     if (acc.length === MAX_GROUPED) return;
     for (let i = start; i < sorted.length; i++)
       walk(i + 1, [...acc, sorted[i] as Member]);
