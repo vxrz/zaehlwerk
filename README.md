@@ -31,7 +31,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Conformance scenarios | 3 of 9 scenario files written (scenarios Z02, Z03, Z05); no runner yet (task Z09) | `spec/scenarios/` |
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
-| Query layer (profile rules, k-anonymity, access log) | In review (Z05, PR #16) | `ts/packages/zaehlwerk/src/query/` |
+| Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Planned (Z06, needs Laufzettel L06) | `src/jobs/` (does not exist yet) |
 | Fastify plugin and HTTP API | Planned (Z07); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |

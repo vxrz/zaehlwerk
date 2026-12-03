@@ -12,7 +12,7 @@
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
-| `createQuery(...).ask(actor, question)` | Available, in review (PR #16) |
+| `createQuery(...).ask(actor, question)` | Available (Z05) |
 | Jobs: rollup, day close, retention (Z06) | **Planned** |
 | Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
 | Dashboard web component (Z08) | **Planned** |
