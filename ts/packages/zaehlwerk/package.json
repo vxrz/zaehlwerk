@@ -37,7 +37,6 @@
     }
   },
   "dependencies": {
-    "laufzettel": "file:../../../../laufzettel/ts",
-    "yaml": "^2.9.1"
+    "laufzettel": "file:../../../../laufzettel/ts"
   }
 }
