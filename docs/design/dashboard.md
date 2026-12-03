@@ -233,6 +233,40 @@ are formatted for the locale; the examples use English. Symbols:
     not linked across days, and no step-to-step ratio is shown.
   - A hidden step shows `< 5` or "hidden" like any other cell.
 
+**Decisions for Overview, Pages and Events**
+- **One question per number.** Each tile, each series, each table and each
+  total is its own question, sent in parallel; the same question is asked
+  once. Views are `events` with `kind` = `view`, events are `events` with
+  `kind` = `event`. A route filter already means views, and a question with
+  both `route` and `kind` is refused, so with a route filter the questions
+  about views drop `kind`, and there are no questions about events (the
+  Events tile and list are left out, and Events says "Events have no
+  route").
+- **People.** The tile asks `visitors` for a one-day period and
+  `visitor_days` for a longer one. The "Visitors per day" series asks
+  `visitors` with `granularity=day`, which is always one day per bucket.
+- **No row is not hidden.** A day or total with no row had no events and
+  reads 0. A hidden cell always has a row (with `null`) and is listed as
+  suppressed, so it is never read as 0.
+- **Top five.** Hidden rows come after the visible ones; the table's total
+  is the total question, never the sum of the rows.
+- **Change.** The Change column shows only when comparison is on. It asks
+  the previous period's list as one more question. A row missing there had
+  none, which reads "–" with the reason "The previous period had none".
+- **Cards load on their own.** A refused question (for example route by
+  device) shows its message in its own card, with a button that clears the
+  filters.
+- **Detail.** The route and event details show the trend and the
+  breakdowns. A route's devices need `device` in meta and no device filter.
+  An event's props are every `prop.*` dimension in meta; a prop the event
+  does not have (its only row has no value) gets no card.
+- **"+ Filter".** The menu has the dimensions in meta except `module`. The
+  values are one question per dimension and period (events by that
+  dimension, `kind` = `event` for event names); only values with a visible
+  number are listed, at most 100 at a time.
+- **Links** use the text colour with an underline: the accent does not meet
+  4.5:1 on the surface.
+
 ### Sources and devices
 
 ```text
