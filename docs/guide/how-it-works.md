@@ -1,0 +1,287 @@
+# How it works
+
+This page explains what Zählwerk stores, what it computes and what a
+reader can see. It is written for developers and for works councils and
+data-protection officers who need to check the claims. The behaviour is
+defined in [`spec/SPEC.md`](../../spec/SPEC.md); this page follows it and
+says what is implemented today. For the status of each component see the
+[README](../../README.md).
+
+Contents: [ingestion](#ingestion) · [visitor hash](#the-visitor-hash-and-the-daily-salt) ·
+[profiles](#the-three-profiles) · [storage](#storage-tables) ·
+[rollups](#rollups-and-day-cells) · [k-anonymity](#k-anonymity-with-complementary-suppression) ·
+[multi-day cells](#cells-spanning-several-days) · [hours](#hour-buckets) ·
+[filters](#filters-pick-cells-after-suppression) · [access log](#the-access-log-and-the-onaccess-hook) ·
+[known limits](#known-limits)
+
+```mermaid
+flowchart TB
+    subgraph ingestion["Ingestion (one function)"]
+        direction TB
+        inp["ip, user agent, user id,<br/>raw path, referrer, props, time"] --> keep["kept: route template, device class,<br/>allow-listed props, referrer host,<br/>daily visitor hash, truncated time"]
+        inp --> drop["dropped: ip, user agent, user id,<br/>raw path, other props"]
+    end
+    keep --> ev[("zw_events")]
+    ev -->|"hourly job"| rh[("zw_rollup_hour")]
+    ev -->|"day close"| rd[("zw_rollup_day<br/>events and distinct visitors")]
+    rd --> q["Query layer"]
+    rh --> q
+    q -->|"every question"| al[("zw_access_log")]
+    q -->|"every question"| hook["onAccess hook"]
+    q --> out["Answer: values, suppressed cells, profile, k"]
+```
+
+## Ingestion
+
+Ingestion is one function, `ingest`. It is the only place that reads the
+IP address, the user agent, the user id and the raw path. What it returns
+carries none of them.
+
+| Input | What happens |
+|---|---|
+| Route template (`/processes/:id`) | Stored as the event `name`. A request with no matched route (`null` or empty) is not recorded at all. The raw path is not an input to ingestion, so it cannot be stored. Views carry no props. |
+| Event name (`track`) | Stored as `name`, kind `event`. |
+| Props | Only keys on the host's allow-list for that event name are kept, and only string (up to 64 characters), finite number or boolean values. Everything else is dropped. An event name with no allow-list keeps no props. |
+| IP address, user agent, user id | Used once to compute the visitor hash. The user agent is also reduced to a device class (`desktop`, `mobile`, `tablet`). None of the three is stored. |
+| Referrer | Reduced to the lowercase host, no port, path or query. Kept only for `view` events and only if the profile keeps referrers. |
+| Country | Looked up from the IP address, only if the profile allows it **and** the host enabled it and supplied a lookup function. Off by default. |
+| Time | Truncated to the start of the hour or day, depending on the profile. |
+
+`utm_source` appears in the profiles but nothing reads or stores it yet:
+the event model has no field for it (open question in the spec).
+
+## The visitor hash and the daily salt
+
+A visitor is a hash, not a person:
+
+```
+visitor = first 16 bytes of sha256(salt ‖ app ‖ 0x00 ‖ identity), as 32 hex characters
+identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
+```
+
+- The salt is 32 random bytes, one per UTC day. Because it changes every
+  day, the same person gets a different hash on each day and cannot be
+  linked across days, not even by the operator.
+- The profile says which identity is used, in order of preference.
+  `public-site` uses IP and user agent only. `product` and
+  `internal-betrvg` use the host's user id when one is passed and fall
+  back to IP and user agent. If neither is available the visitor is
+  `null`.
+- The identity itself is never stored in any profile.
+- The store keeps the day's salt in `zw_salt`, so several processes on one
+  database compute the same hash. The day-close job (planned, Z06)
+  deletes it. Until that job exists, nothing deletes salts or raw events.
+
+## The three profiles
+
+A host picks one profile per app. The values below come from
+[`spec/profiles.yaml`](../../spec/profiles.yaml); the code reads that
+file and never hard-codes them.
+
+| Setting | `public-site` | `product` | `internal-betrvg` |
+|---|---|---|---|
+| For | Public websites | Customer-facing apps | Tools used by employees |
+| Cookies, local storage | None | None | None |
+| Visitor identity | IP and user agent | User id, else IP and user agent | User id, else IP and user agent |
+| Visitor hash kept | With the raw event | With the raw event | Until day close |
+| Referrer host | Yes | Yes | No |
+| Country | Optional, off by default | Optional, off by default | Never |
+| Time resolution | Hour | Hour | Day |
+| Raw events kept | 30 days | 30 days | Until day close, then aggregates only |
+| Hourly rollups | Yes, 13 months | Yes, 13 months | None |
+| Daily rollups | Yes, 25 months | Yes, 25 months | Yes, 25 months |
+| k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
+| Per-person views | Never | Never | Never |
+| Access log | Optional, off by default | On, required | On, required, exportable |
+
+A host may raise k in every profile. For `internal-betrvg` it can never
+go below 5; the query layer refuses to start with a lower value. The
+`internal-betrvg` profile is built so that a works agreement can say that
+per-person evaluation is technically impossible: no user id is stored,
+nothing under five users is shown, and answers are per day.
+
+The retention times in the table are the profile defaults. The jobs that
+apply them are planned (Z06).
+
+## Storage tables
+
+All tables share a configurable prefix (default `zw_`). Times are integer
+milliseconds in UTC. The SQL is portable between SQLite and PostgreSQL.
+Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
+
+| Table | Holds | Written by |
+|---|---|---|
+| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | Ingestion and `store.insertEvent` (today) |
+| `zw_salt` | One salt per UTC day | The store, on first use of a day (today) |
+| `zw_rollup_hour` | Event counts per hour, per combination of dimensions | Rollup job (planned, Z06) |
+| `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | Day-close job (planned, Z06) |
+| `zw_access_log` | Who asked which question, and when | The query layer (today) |
+| `zw_meta` | Applied migrations | Migrations (today) |
+
+Hosts that also run Laufzettel must give the two libraries different
+prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
+
+## Rollups and day-cells
+
+Raw events are short-lived. What stays are aggregates, written by
+idempotent jobs (planned, Z06; they run as Laufzettel workflows):
+
+1. `zw.rollup` every hour: counts events per closed hour.
+2. `zw.day-close` after midnight UTC: writes the daily rollup with exact
+   distinct visitors, deletes the day's salt and, where the profile says
+   so, the raw events.
+3. `zw.retention` daily: deletes rollups older than their lifetime.
+
+**Why day-cells.** Distinct visitors can only be counted exactly within
+one UTC day, because the salt changes. So the privacy check, k, is made
+per **day-cell**: one day and one combination of the values of the
+dimensions a question groups by. Those are the question's dimensions plus
+every filtered dimension, where `route` stands for kind `view` plus
+`name`; at most four in all.
+
+`zw_rollup_day` has a `grouping` column that names the dimensions a row
+groups by (`''` for the day's total, `kind,name` for views by route,
+`device,kind,name` for views by route and device). The day-close job
+writes one set of rows per grouping of up to four dimensions the profile
+allows, so the query layer always reads an exact visitor count for the
+cells it needs. A question that needs more than four grouped dimensions
+is refused with `invalid_question`, and so is a filter with more than one
+value.
+
+Across days there is no exact count. The metric `visitors` is answered
+only for one-day buckets (granularity `day`, or a one-day period). Over
+several days use `visitor_days`: the sum of the daily distinct counts. It
+is labelled that way because the same person on two days counts twice.
+
+## k-anonymity with complementary suppression
+
+A day-cell with fewer than k distinct visitors is hidden: the answer
+gives no value for it and lists it as suppressed (`below_k`). Hiding only
+that cell is not enough. A reader who also sees the total could subtract
+the visible cells and get the hidden one. So when exactly one cell in a
+line of the breakdown is hidden, the smallest other cell in that line is
+hidden too (`complementary`). With one dimension, the line is the whole
+breakdown. With two dimensions, every row and every column is a line too.
+This repeats until no line has exactly one hidden cell.
+
+"Smallest" means fewest visitors, then fewest events, then lowest values
+in byte order, so every SDK picks the same cell.
+
+**Worked example** (scenario Z05, k = 5, one day, one view per user):
+
+| Route | Visitors | Fewer than k? | Then | Shown |
+|---|---|---|---|---|
+| `/processes` | 20 | no | | 20 |
+| `/monitors` | 12 | no | | 12 |
+| `/settings` | 8 | no | one cell is hidden, so the smallest other cell is hidden too (`complementary`) | hidden |
+| `/audit` | 3 | yes, hidden (`below_k`) | | hidden |
+
+```mermaid
+flowchart LR
+    a["Day-cells<br/>processes 20<br/>monitors 12<br/>settings 8<br/>audit 3"] --> b["k = 5<br/>audit 3 is below k<br/>hide it: below_k"]
+    b --> c["One hidden cell in the line<br/>hide the smallest other:<br/>settings 8: complementary"]
+    c --> d["Shown:<br/>processes 20, monitors 12<br/>Hidden: settings, audit"]
+```
+
+If only `/audit` were hidden, `total - 20 - 12 - 8` would give 3. With
+`/settings` hidden as well, the reader can learn only that the two
+together hold 11. The answer looks like this (rows are sorted by value):
+
+```json
+{
+  "profile": "internal-betrvg",
+  "k": 5,
+  "rows": [
+    { "route": "/audit", "events": null, "visitors": null },
+    { "route": "/monitors", "events": 12, "visitors": 12 },
+    { "route": "/processes", "events": 20, "visitors": 20 },
+    { "route": "/settings", "events": null, "visitors": null }
+  ],
+  "suppressed": [
+    { "cell": { "route": "/audit" }, "reason": "below_k" },
+    { "cell": { "route": "/settings" }, "reason": "complementary" }
+  ],
+  "partial": []
+}
+```
+
+## Cells spanning several days
+
+When a question covers several days and no day granularity, each cell is
+the sum of its day-cells, and the check is made on each day on its own. A
+day that was hidden is left out of the sum.
+
+| Day-cells of the cell that were hidden | Result |
+|---|---|
+| All of them, at least one for `below_k` | The cell is suppressed, `below_k` |
+| All of them, all for `complementary` | The cell is suppressed, `complementary` |
+| Some of them | The cell is shown **and listed under `partial`**, because its numbers leave those days out |
+| None | The cell is shown |
+
+A consumer should therefore treat a `partial` cell as "at least this
+much", not as a total.
+
+## Hour buckets
+
+Hour buckets (granularity `hour`) exist only where the profile keeps
+hourly rollups (`public-site` and `product`). Under `internal-betrvg` an
+hourly question is refused with `not_allowed_by_profile`. Hour buckets
+answer `events` only; asking for `visitors` is `invalid_question`.
+
+An hour cell is hidden when its day-cell is hidden, and complementary
+suppression is applied again within each hour. Where k is 1 nothing is
+hidden.
+
+## Filters pick cells after suppression
+
+A filter does not shrink the data before k is checked. Suppression runs
+on the breakdown by all grouped dimensions **including the filtered
+ones**, and the filter then picks cells from that result. A question for
+`route` filtered on `device = mobile` gets the `mobile` slice of the
+`route` by `device` table, which can differ from the plain `route` table.
+This way a filter cannot reveal a cell that its breakdown hides. For
+example, filtering on a hidden route returns a hidden cell, not its
+number.
+
+## The access log and the onAccess hook
+
+Every question is recorded before it is answered: who asked (`actor`,
+a string the host supplies), when, and the question's shape, not its
+answer. Refused questions are recorded too.
+
+- `zw_access_log` gets one row per question: time, app, actor, action
+  (`stats`) and the question as JSON. The table has no outcome column.
+- The host's `onAccess(entry)` hook is called with the same entry plus
+  the **outcome**: `answered`, `not_allowed_by_profile` or
+  `invalid_question`. Steward uses it to write the entry into its own
+  audit chain.
+- If writing the log or the hook throws, the error propagates and the
+  question is not answered.
+- The log is on by default where the profile enables it, required in
+  `product` and `internal-betrvg`, and cannot be switched off there.
+  `internal-betrvg` marks it exportable for works-council review; the
+  export itself is not built yet.
+
+## Known limits
+
+- **Suppression is consistent within one grouping only.** If a reader
+  combines a total, a breakdown and its margins, or a breakdown and the
+  same breakdown with a filter, they can still learn the sum of the
+  hidden cells and in some cases a hidden cell exactly. k is the main
+  protection; a host that needs more raises it.
+- **Distinct visitors are exact per day only.** The daily salt makes
+  people unlinkable on purpose, so there is no multi-day distinct count,
+  only visitor-days.
+- **The access log table has no outcome column.** Only `onAccess` gets
+  the outcome.
+- **No limit on period length yet.** A question may span any number of
+  days.
+- **Closed hours of a day that has not closed yet are reported as
+  `below_k`.** The hour cell has no day-cell to check, so it is hidden
+  until day close has run.
+- **Nothing connects the parts yet.** Until the jobs exist (Z06), nothing
+  writes the rollup tables, nothing deletes raw events, hashes or salts,
+  and the query layer answers only if rollup rows were inserted by
+  hand.
+- `utm_source` is not stored; the access log has no retention job; the
+  works-council exports and generated documents are not built.

@@ -1,0 +1,321 @@
+# Using the TypeScript SDK
+
+> **Status.** The TypeScript SDK is in progress (milestone M1). Ingestion,
+> storage and the query layer exist. The jobs that fill the rollup
+> tables, the Fastify plugin and the dashboard do **not** exist yet, so
+> from a request to a dashboard cannot be done today. This page shows the
+> parts you can call now and marks the rest **planned**. See the
+> [status table](../../README.md#status).
+
+| Part | Status |
+|---|---|
+| `ingest`, `memorySaltSource` | Available |
+| `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
+| `loadProfiles` | Available |
+| `createQuery(...).ask(actor, question)` | Available, in review (PR #16) |
+| Jobs: rollup, day close, retention (Z06) | **Planned** |
+| Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
+| Dashboard web component (Z08) | **Planned** |
+
+Because nothing writes `zw_rollup_*` yet, the query layer answers only
+when rollup rows exist. The repository's tests insert them with SQL, and
+so do the examples below.
+
+## Install from source
+
+Zählwerk is not published to a registry yet. It depends on Laufzettel
+(for its database executors), a private repository that is also not
+published, through a `file:` link to a sibling checkout
+([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
+
+Needs Node.js 24 or newer.
+
+```sh
+mkdir work && cd work
+git clone git@github.com:vxrz/laufzettel.git
+git clone git@github.com:vxrz/zaehlwerk.git
+(cd laufzettel/ts && npm ci && npm run build)
+cd zaehlwerk
+make check            # also builds Laufzettel when needed; runs lint, types, tests
+```
+
+The two checkouts must sit side by side (`../laufzettel/ts` is the link
+target). `make check` runs the SQLite tests; set `ZW_TEST_PG_URL` to a
+PostgreSQL connection string to run the PostgreSQL tests as well.
+
+There is no package build for `zaehlwerk` yet: its `exports` point to
+`dist/`, which nothing produces, and `loadProfiles()` and the migrations
+read `spec/` from the repository checkout. So today you try the API from
+inside the checkout, for example in a vitest file under
+`ts/packages/zaehlwerk/src/`, and import from `./index.js`. The examples
+below write `from 'zaehlwerk'`, which is how an application will import
+it once the package is built.
+
+## Store and migrate
+
+`sqliteStore` takes Laufzettel's `sqliteSync` executor (over
+`node:sqlite`, better-sqlite3 or any compatible handle). `postgresStore`
+takes `pgAsync` over a `pg` pool. Both return the same `Store`.
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+import { sqliteSync } from 'laufzettel/store';
+import { sqliteStore } from 'zaehlwerk';
+
+const db = new DatabaseSync('app.db');
+const executor = sqliteSync(db);
+const store = sqliteStore(executor);          // prefix defaults to 'zw_'
+
+console.log(await store.migrate());           // [ '0001_zw_init' ]
+console.log(await store.migrate());           // []  (idempotent)
+```
+
+PostgreSQL:
+
+```ts
+import pg from 'pg';
+import { pgAsync } from 'laufzettel/store';
+import { postgresStore } from 'zaehlwerk';
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const store = postgresStore(pgAsync(pool), { prefix: 'zw_' });
+await store.migrate();
+```
+
+Use a prefix different from Laufzettel's if both live in one database.
+The prefix must match `[a-z0-9_]{1,16}`.
+
+## Ingest and insert events
+
+`ingest` turns one request or `track()` call into the row to store, or
+`null` when nothing is recorded. It does not write; you call
+`store.insertEvent`. Pass `store.salts` so every process shares the day's
+salt, or `memorySaltSource()` for a process-local salt (tests, or a
+single process that does not care about restarts).
+
+```ts
+import { ingest, loadProfiles } from 'zaehlwerk';
+
+const profiles = loadProfiles();               // reads spec/profiles.yaml
+const profile = profiles['internal-betrvg'];
+const props = { 'process.run_started': ['trigger'] };   // allow-list per event
+
+const ctx = { profile, app: 'steward', props, salts: store.salts };
+
+// A page view: pass the route template your router matched.
+const view = await ingest(
+  {
+    kind: 'view',
+    route: '/processes/:id',                   // null: not recorded
+    ip: '203.0.113.7',
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
+    userId: 'u-anna',
+    referrer: 'https://example.com/some/path', // optional
+    at: Date.now(),
+  },
+  ctx,
+);
+if (view !== null) await store.insertEvent(view);
+
+// A named action. Props not on the allow-list are dropped.
+const run = await ingest(
+  {
+    kind: 'event',
+    name: 'process.run_started',
+    props: { trigger: 'schedule', secret: 'dropped' },
+    userId: 'u-anna',
+    at: Date.now(),
+  },
+  ctx,
+);
+if (run !== null) await store.insertEvent(run);
+```
+
+Under `internal-betrvg` the stored view row looks like this: no IP, no
+user agent, no user id, no path, time cut to the day.
+
+```ts
+{
+  ts: 1796256000000, app: 'steward', kind: 'view', name: '/processes/:id',
+  props: null, visitor: 'bf8ff69dfbf0f1600495b4af61967a70',
+  referrer_host: null, country: null, device: 'desktop',
+}
+```
+
+To enable the country, pass `country: { enabled: true, lookup: (ip) => 'DE' }`
+in the context. It has an effect only where the profile allows it.
+
+## Ask questions
+
+`createQuery` returns the one function every reader should use. It
+validates the question against the profile, reads daily rollups,
+applies [k-anonymity](how-it-works.md#k-anonymity-with-complementary-suppression),
+writes the access log and calls `onAccess`.
+
+The example inserts the four day-cells of scenario Z05 by hand, because
+the day-close job that would write them is planned (Z06). The row shape
+is described in [`spec/schema/README.md`](../../spec/schema/README.md).
+
+```ts
+import { createQuery } from 'zaehlwerk';
+
+const day = '2026-12-01';
+const counts = { '/processes': 20, '/monitors': 12, '/settings': 8, '/audit': 3 };
+for (const [route, n] of Object.entries(counts)) {
+  executor.run(
+    `INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors)
+     VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)`,
+    [day, 'steward', route, n, n],
+  );
+}
+
+const query = createQuery({
+  profileId: 'internal-betrvg',
+  profile,
+  app: 'steward',
+  store,
+  props,                                       // same allow-list as ingestion
+  // k: 10,                                    // optional; at least the profile's minimum
+  onAccess: (entry) => audit(entry),           // optional hook, see below
+});
+
+const answer = await query.ask('admin-1', {
+  metrics: ['events', 'visitors'],
+  dimensions: ['route'],
+  period: { from: day, to: day },
+});
+```
+
+### Answer
+
+```json
+{
+  "profile": "internal-betrvg",
+  "k": 5,
+  "rows": [
+    { "route": "/audit", "events": null, "visitors": null },
+    { "route": "/monitors", "events": 12, "visitors": 12 },
+    { "route": "/processes", "events": 20, "visitors": 20 },
+    { "route": "/settings", "events": null, "visitors": null }
+  ],
+  "suppressed": [
+    { "cell": { "route": "/audit" }, "reason": "below_k" },
+    { "cell": { "route": "/settings" }, "reason": "complementary" }
+  ],
+  "partial": []
+}
+```
+
+- `rows` hold the dimension values, a `bucket` (ISO start of the day or
+  hour) when a granularity was asked, and the metrics. A suppressed cell
+  has `null` for every metric.
+- `suppressed` names every hidden cell and why. `partial` names cells
+  spanning several days whose numbers leave out hidden days.
+- Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
+  property.
+
+### Question
+
+| Field | Meaning |
+|---|---|
+| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
+| `dimensions` | Up to two of `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
+| `filters` | Dimension to a list with exactly one value |
+| `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
+| `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
+
+### Refusal
+
+A question the profile does not allow, or a malformed one, is not
+answered. It is returned, not thrown:
+
+```ts
+const refused = await query.ask('admin-1', {
+  metrics: ['events'],
+  period: { from: day, to: day },
+  granularity: 'hour',            // internal-betrvg answers per day only
+});
+// { error: 'not_allowed_by_profile', detail: 'the profile answers per day at most' }
+
+await query.ask('admin-1', { metrics: ['nope'], period: { from: day, to: day } });
+// { error: 'invalid_question', detail: 'unknown metric "nope"' }
+```
+
+| Code | When |
+|---|---|
+| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
+| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+
+### Access log and onAccess
+
+Every question, including refused ones, is written to `zw_access_log`
+(where the profile enables the log) and passed to `onAccess` first. The
+hook also gets the outcome:
+
+```ts
+onAccess: (entry) => { /* write to your audit trail */ }
+// entry = {
+//   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
+//   question: { metrics: [...], ... },       // the shape, not the answer
+//   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
+// }
+```
+
+If writing the log or the hook throws, the error propagates and the
+question is not answered. Pass `accessLog: false` to skip the table where
+the profile does not require it (`public-site`); `product` and
+`internal-betrvg` refuse to start without it. `createQuery` throws if `k`
+is below the profile's minimum.
+
+## Profiles
+
+`loadProfiles(path?)` reads and validates `spec/profiles.yaml` and returns
+`{ 'public-site': ..., product: ..., 'internal-betrvg': ... }`. Without a
+path it reads the file in the repository checkout. The values are
+compared in [How it works](how-it-works.md#the-three-profiles).
+
+## Planned
+
+Everything in this section is **planned** and does not run today. It is
+the API the spec describes ("SDK integration"), and it may change before
+it is built.
+
+**Fastify plugin** (Z07; `zaehlwerk/fastify` is an empty stub):
+
+```ts
+// PLANNED, not implemented
+import { zaehlwerk } from 'zaehlwerk/fastify';
+import { sqliteSync } from 'laufzettel/store';
+
+await app.register(zaehlwerk, {
+  profile: 'internal-betrvg',
+  store: sqliteSync(db),
+  jobs: lz,                                     // a Laufzettel instance runs the jobs
+  props: { 'process.run_started': ['trigger'] },
+  authorize: (req, action) => req.user?.roles.includes(action === 'view' ? 'auditor' : 'admin'),
+  onAccess: (entry) => audit({ action: 'analytics.queried', details: entry }),
+  dashboard: { path: '/admin/analytics' },
+});
+
+app.zw.track('process.run_started', { trigger: 'schedule' });
+```
+
+The plugin will take the route template from Fastify's route options in
+an `onResponse` hook, so `/api/processes/:id` is recorded and the id
+never is. It will mount an HTTP API (`GET /zw/api/v1/meta`, `/stats`,
+`/access-log`) whose rights come from `authorize(request, action)` with
+the actions `view`, `admin` and `audit`.
+
+**Jobs** (Z06; depends on Laufzettel's L06): `zw.rollup` (hourly),
+`zw.day-close` (after midnight UTC) and `zw.retention` (daily), run as
+Laufzettel workflows. They fill `zw_rollup_hour` and `zw_rollup_day`,
+delete the day's salt and the raw events as the profile says, and delete
+old rollups. Until they exist, nothing removes raw events, visitor hashes
+or salts.
+
+**Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, mounted
+at the plugin's `dashboard.path`. `ts/packages/dashboard` is an empty
+stub.
+
+Later (after M1): an MCP server, CSV export and generated compliance
+documents. See the [spec](../../spec/SPEC.md), "Consumers".
