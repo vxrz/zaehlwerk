@@ -42,6 +42,7 @@ export function pageview(route: string, options: BeaconOptions = {}): boolean {
       method: 'POST',
       body: data,
       keepalive: true,
+      // Like sendBeacon: the session cookie lets identify() see the user.
       credentials: 'same-origin',
       headers: { 'content-type': 'text/plain;charset=UTF-8' },
     }).catch(() => undefined);

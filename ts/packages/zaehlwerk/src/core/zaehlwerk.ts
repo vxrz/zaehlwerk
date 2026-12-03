@@ -232,6 +232,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
               ctx.remoteAddress,
               cfg.trustProxy,
             ) ?? '',
+          trustProxy: cfg.trustProxy !== false,
           fail: (error) => {
             try {
               cfg.onWarning({

@@ -9,7 +9,10 @@ import {
   createRateLimiter,
   isAllowedRoute,
   isRouteTemplate,
+  originOf,
+  ownHosts,
   parseBeacon,
+  readLimited,
 } from './collect.js';
 import type { ZaehlwerkConfig } from './config.js';
 import { createZaehlwerk } from './zaehlwerk.js';
@@ -95,6 +98,86 @@ describe('route validation', () => {
       '{"route":"/a","referrer":5}',
     ])
       expect(parseBeacon(bad), bad).toBe('malformed');
+  });
+
+  it('keeps at most maxKeys windows, the oldest giving way', () => {
+    const l = createRateLimiter(1, 2);
+    expect(l.take('a', 0)).toBeUndefined();
+    expect(l.take('a', 1)).toBeDefined();
+    l.take('b', 2);
+    l.take('c', 3); // evicts a
+    expect(l.take('a', 4)).toBeUndefined();
+    expect(l.take('c', 5)).toBeDefined();
+  });
+
+  it('reads a body without Content-Length only up to the limit', async () => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 1;
+        if (pulled > 100) c.close();
+        else c.enqueue(new Uint8Array(64));
+      },
+    });
+    const req = new Request('https://a.example/zw/collect', {
+      method: 'POST',
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(await readLimited(req, 200)).toBeUndefined();
+    expect(pulled).toBeLessThan(10);
+    const lying = new Request('https://a.example/zw/collect', {
+      method: 'POST',
+      body: 'x'.repeat(300),
+      headers: { 'content-length': 'abc' },
+    });
+    expect(await readLimited(lying, 200)).toBeUndefined();
+  });
+
+  it('decides same-origin by Sec-Fetch-Site, else by host, also behind a proxy', () => {
+    const req = (headers: Record<string, string>) =>
+      new Request('http://app:3000/zw/collect', { method: 'POST', headers });
+    const check = (headers: Record<string, string>, trust = false) => {
+      const r = req(headers);
+      return originOf(r, ['https://partner.example'], ownHosts(r, trust));
+    };
+    const ok = { ok: true };
+    // The browser's verdict wins, whatever the internal host is.
+    expect(
+      check({ origin: 'https://example.com', 'sec-fetch-site': 'same-origin' }),
+    ).toEqual(ok);
+    // Older browsers: Origin against Host (a proxy that keeps Host).
+    expect(
+      check({ origin: 'https://example.com', host: 'example.com' }),
+    ).toEqual(ok);
+    // Against X-Forwarded-Host only behind a trusted proxy.
+    const fwd = {
+      origin: 'https://example.com',
+      'x-forwarded-host': 'example.com',
+    };
+    expect(check(fwd)).toEqual({ ok: false });
+    expect(check(fwd, true)).toEqual(ok);
+    expect(
+      check({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }),
+    ).toEqual({ ok: false });
+    expect(
+      check({
+        origin: 'https://example.com',
+        'sec-fetch-site': 'same-site',
+        host: 'example.com',
+      }),
+    ).toEqual({ ok: false });
+    expect(
+      check({
+        origin: 'https://partner.example',
+        'sec-fetch-site': 'cross-site',
+      }),
+    ).toEqual({ ok: true, cors: 'https://partner.example' });
+    expect(check({ origin: 'null', 'sec-fetch-site': 'cross-site' })).toEqual({
+      ok: false,
+    });
+    expect(check({ origin: 'null' })).toEqual(ok);
+    expect(check({})).toEqual(ok);
   });
 
   it('limits per key within a one-minute window', () => {
