@@ -296,6 +296,48 @@ reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
 
+## Jobs
+
+Two jobs are available as plain functions. Neither starts a scheduler or
+takes a lease: call them yourself, for example once an hour and once a
+day. Both are idempotent and catch up on everything that is due, and
+running them in two processes at once is safe.
+
+```ts
+import { loadProfiles, rollup, retention } from 'zaehlwerk';
+
+const profile = loadProfiles().product;
+
+// Writes zw_rollup_hour for every closed hour not rolled up yet. An hour
+// is closed 5 minutes after it ends (ROLLUP_GRACE_MS).
+const r = await rollup(store, { now: Date.now(), profile });
+// r = { skipped: false, hours: 3, from: 1796115600000, to: 1796122800000 }
+
+// Deletes rollups and raw events older than their lifetime.
+const d = await retention(store, {
+  now: Date.now(),
+  profile,
+  retention: { rollupHourMonths: 6 }, // may only shorten the profile's lifetime
+});
+// d = { rollupHour: 0, rollupDay: 0, events: 120 }
+```
+
+- `rollup` keeps a watermark in `zw_meta` (`job/rollup_hour/last`, the
+  last rolled-up hour) and never recomputes an hour below it. Under
+  `internal-betrvg` there are no hourly rollups and it returns
+  `skipped: true`.
+- `retention` deletes hourly and daily rollups past `rollups.*.retention_months`
+  (calendar months, UTC) and raw events past `raw_retention` days. It
+  keeps raw events of hours not rolled up yet and of days that day close
+  has not closed (`job/day_close/last` in `zw_meta`, written by the day-close
+  job). Until day close exists, no raw events are deleted. `raw_retention:
+  day_close` is left to day close. An override longer than the profile
+  allows throws.
+- Day close, the in-process scheduler with job leases, and `createZaehlwerk`
+  config for jobs are planned (see below).
+- Both take an optional `app` to act on one app only, with its own
+  watermark.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
