@@ -3,6 +3,8 @@ import { migrateAsync, migrateSync } from '../db/migrate.js';
 import { validatePrefix } from '../db/prefix.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
+import { postgresJobs, sqliteJobs } from './jobs-storage.js';
+import type { JobStorage } from './jobs-storage.js';
 import { loadMigrations } from './migrations.js';
 
 export interface StoreOptions {
@@ -31,6 +33,8 @@ export interface Store {
     toMs: number,
   ): Promise<RollupHourRow[]>;
   insertAccess(row: AccessRow): Promise<void>;
+  /** Narrow database access for the jobs (`rollup`, `retention`). */
+  jobs: JobStorage;
 }
 
 /** Dimension columns of a rollup row; `''` means none. */
@@ -137,6 +141,7 @@ export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
   const migrations = loadMigrations('sqlite');
   return {
     migrate: () => Promise.resolve(migrateSync(db, prefix, migrations)),
+    jobs: sqliteJobs(db, prefix),
     salts: {
       saltFor(day) {
         let row = db.get<SaltRow>(q.selectSalt, [day]);
@@ -177,6 +182,7 @@ export function postgresStore(
   const migrations = loadMigrations('postgres');
   return {
     migrate: () => migrateAsync(db, prefix, migrations),
+    jobs: postgresJobs(db, prefix),
     salts: {
       async saltFor(day) {
         let row = await db.get<SaltRow>(q.selectSalt, [day]);

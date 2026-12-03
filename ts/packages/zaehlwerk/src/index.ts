@@ -9,6 +9,7 @@ export type {
   SyncExecutor,
 } from './db/index.js';
 export * from './ingest/index.js';
+export * from './jobs/index.js';
 export * from './query/index.js';
 export * from './store/index.js';
 export { PROFILE_IDS, loadProfiles, parseProfiles } from './profiles.js';
