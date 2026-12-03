@@ -90,7 +90,7 @@ others act on the clock's current time as the spec describes.
 ```
 
 A question has `metrics` (`events`, `visitors`, `visitor_days`), up to
-two `dimensions`, optional `filters` (dimension to list of values), a
+two `dimensions`, optional `filters` (dimension to a list holding one value), a
 `period` with inclusive `from` and `to` dates, and an optional
 `granularity` (`hour` or `day`). Without `granularity` the answer has
 one row per combination of dimension values over the whole period.
@@ -158,7 +158,9 @@ answer:
   a reason: `below_k` (fewer than k distinct visitors) or
   `complementary` (hidden so that a `below_k` cell cannot be computed
   from the total).
-- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`)
+- `partial` lists cells spanning several days whose numbers leave out
+  suppressed days (spec, "Day-cells").
+- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`, `partial`)
   are not compared, and an SDK may add fields such as timings.
 - A refusal is `{ error: <code> }`; the runner compares only the code.
 

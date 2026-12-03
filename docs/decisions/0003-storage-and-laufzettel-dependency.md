@@ -28,8 +28,9 @@ counts cannot be summed from finer cells.
   "none", so the dimensions can form the primary key used for upserts.
   Allow-listed props are one dimension column holding canonical JSON
   (keys sorted).
-- `rollup_day` has a `grouping` column: `''` for full-grain rows, or
-  the names of the dimensions a row groups by. The day-close job (Z06)
+- `rollup_day` has a `grouping` column: the names of the dimensions a
+  row groups by (`''` for the day's total; see `spec/schema/README.md`,
+  settled in #5). The day-close job (Z06)
   can then write exact distinct-visitor counts per breakdown, which the
   query layer (Z05) needs, without a schema change. Hourly rollups only
   count events, which add up, so they need no grouping.

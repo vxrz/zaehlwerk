@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import { loadProfiles } from '../profiles.js';
+import type { ProfileId } from '../profiles.js';
+import { QueryRefusal, plan } from './plan.js';
+import type { PlanRules } from './plan.js';
+import type { Question } from './types.js';
+
+const profiles = loadProfiles();
+const rules = (id: ProfileId, extra: Partial<PlanRules> = {}): PlanRules => ({
+  profile: profiles[id],
+  propKeys: new Set(['trigger']),
+  country: false,
+  ...extra,
+});
+const day = { from: '2026-12-01', to: '2026-12-01' };
+const week = { from: '2026-12-01', to: '2026-12-07' };
+
+function refusal(q: unknown, r: PlanRules): string {
+  try {
+    plan(q as Question, r);
+  } catch (e) {
+    if (e instanceof QueryRefusal) return e.code;
+    throw e;
+  }
+  return 'answered';
+}
+
+describe('plan', () => {
+  it('groups route as kind and name and fixes kind to view', () => {
+    const p = plan(
+      { metrics: ['events'], dimensions: ['route'], period: week },
+      rules('product'),
+    );
+    expect(p.members).toEqual(['kind', 'name']);
+    expect(p.scope).toEqual({ kind: 'view' });
+    expect(p.filters).toEqual({});
+    expect(p.days).toHaveLength(7);
+  });
+
+  it('adds filtered dimensions to the grouping, sorted', () => {
+    const p = plan(
+      {
+        metrics: ['visitor_days'],
+        dimensions: ['prop.trigger'],
+        filters: { route: ['/processes'], device: ['mobile'] },
+        period: week,
+      },
+      rules('product'),
+    );
+    expect(p.members).toEqual(['device', 'kind', 'name', 'prop.trigger']);
+    expect(p.scope).toEqual({ kind: 'view' });
+    expect(p.filters).toEqual({ name: '/processes', device: 'mobile' });
+  });
+
+  it.each<[string, unknown, ProfileId, string]>([
+    [
+      'hour buckets under betrvg',
+      { metrics: ['events'], period: day, granularity: 'hour' },
+      'internal-betrvg',
+      'not_allowed_by_profile',
+    ],
+    [
+      'referrer under betrvg',
+      { metrics: ['events'], dimensions: ['referrer_host'], period: day },
+      'internal-betrvg',
+      'not_allowed_by_profile',
+    ],
+    [
+      'country when not enabled',
+      { metrics: ['events'], dimensions: ['country'], period: day },
+      'product',
+      'not_allowed_by_profile',
+    ],
+    [
+      'a prop not on the allow-list',
+      { metrics: ['events'], dimensions: ['prop.email'], period: day },
+      'product',
+      'not_allowed_by_profile',
+    ],
+    [
+      'a filter on a forbidden dimension',
+      {
+        metrics: ['events'],
+        filters: { referrer_host: ['x.org'] },
+        period: day,
+      },
+      'internal-betrvg',
+      'not_allowed_by_profile',
+    ],
+    [
+      'an unknown metric',
+      { metrics: ['sessions'], period: day },
+      'product',
+      'invalid_question',
+    ],
+    ['no metrics', { metrics: [], period: day }, 'product', 'invalid_question'],
+    [
+      'three dimensions',
+      {
+        metrics: ['events'],
+        dimensions: ['name', 'device', 'route'],
+        period: day,
+      },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'an unknown dimension',
+      { metrics: ['events'], dimensions: ['ip'], period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'two filter values',
+      {
+        metrics: ['events'],
+        filters: { device: ['mobile', 'desktop'] },
+        period: day,
+      },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'an empty filter',
+      { metrics: ['events'], filters: { device: [] }, period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'more than four grouped members',
+      {
+        metrics: ['events'],
+        dimensions: ['route', 'device'],
+        filters: { 'prop.trigger': ['x'], referrer_host: ['x.org'] },
+        period: day,
+      },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'visitors over several days',
+      { metrics: ['visitors'], period: week },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'visitors per hour',
+      { metrics: ['visitors'], period: day, granularity: 'hour' },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a reversed period',
+      { metrics: ['events'], period: { from: '2026-12-02', to: '2026-12-01' } },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a period that is not a date',
+      {
+        metrics: ['events'],
+        period: { from: '2026-12-01T00:00', to: '2026-12-01' },
+      },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'an impossible date',
+      { metrics: ['events'], period: { from: '2026-13-01', to: '2026-13-01' } },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a day the month does not have',
+      { metrics: ['events'], period: { from: '2026-02-30', to: '2026-02-30' } },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'an unknown granularity',
+      { metrics: ['events'], period: day, granularity: 'minute' },
+      'product',
+      'invalid_question',
+    ],
+    ['no question at all', null, 'product', 'invalid_question'],
+    [
+      'a null period',
+      { metrics: ['events'], period: null },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'dimensions that are not a list',
+      { metrics: ['events'], dimensions: 5, period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a dimension that is not a string',
+      { metrics: ['events'], dimensions: [5], period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'filters that are a list',
+      { metrics: ['events'], filters: [['device', 'mobile']], period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a filter value that is not a string',
+      { metrics: ['events'], filters: { device: [1] }, period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'metrics that are a string',
+      { metrics: 'events', period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'conflicting route and name filters',
+      {
+        metrics: ['events'],
+        filters: { route: ['/a'], name: ['/b'] },
+        period: day,
+      },
+      'product',
+      'invalid_question',
+    ],
+  ])('refuses %s', (_label, q, id, code) => {
+    expect(refusal(q, rules(id))).toBe(code);
+  });
+
+  it.each<[string, unknown, ProfileId, Partial<PlanRules>]>([
+    [
+      'hour buckets under product',
+      { metrics: ['events'], period: day, granularity: 'hour' },
+      'product',
+      {},
+    ],
+    [
+      'country once enabled',
+      { metrics: ['events'], dimensions: ['country'], period: day },
+      'product',
+      { country: true },
+    ],
+    [
+      'visitors per day over a week',
+      { metrics: ['visitors'], period: week, granularity: 'day' },
+      'internal-betrvg',
+      {},
+    ],
+    [
+      'visitors for one day',
+      { metrics: ['visitors', 'events'], dimensions: ['route'], period: day },
+      'internal-betrvg',
+      {},
+    ],
+    [
+      'four grouped members',
+      {
+        metrics: ['events'],
+        dimensions: ['route', 'device'],
+        filters: { 'prop.trigger': ['x'] },
+        period: day,
+      },
+      'internal-betrvg',
+      {},
+    ],
+  ])('allows %s', (_label, q, id, extra) => {
+    expect(refusal(q, rules(id, extra))).toBe('answered');
+  });
+});

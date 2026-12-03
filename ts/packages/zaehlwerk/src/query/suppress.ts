@@ -1,0 +1,77 @@
+import type { SuppressionReason } from './types.js';
+
+export interface Cell {
+  /** The values of the question's dimensions, in question order. */
+  values: readonly string[];
+  /** Distinct visitors (the k check); `null` when not known. */
+  visitors: number | null;
+  events: number;
+}
+
+function smaller(a: Cell, b: Cell): boolean {
+  const va = a.visitors ?? 0;
+  const vb = b.visitors ?? 0;
+  if (va !== vb) return va < vb;
+  if (a.events !== b.events) return a.events < b.events;
+  return a.values.join('\u0000') < b.values.join('\u0000');
+}
+
+/**
+ * All cells together and, with two or more dimensions, every line along
+ * one dimension: the cells that share the values of all the others (with
+ * two dimensions, each row and each column).
+ */
+function lines(cells: readonly Cell[]): number[][] {
+  const out = [cells.map((_, i) => i)];
+  const width = cells[0]?.values.length ?? 0;
+  if (width < 2) return out;
+  for (let d = 0; d < width; d++) {
+    const byRest = new Map<string, number[]>();
+    cells.forEach((c, i) => {
+      const key = c.values.filter((_, j) => j !== d).join('\u0000');
+      byRest.set(key, [...(byRest.get(key) ?? []), i]);
+    });
+    out.push(...byRest.values());
+  }
+  return out;
+}
+
+/**
+ * Suppresses the cells of one bucket (spec "Day-cells"): cells with fewer
+ * than k visitors (unless `initial` already decides them), then, in every
+ * line holding exactly one suppressed cell, the smallest other cell, until
+ * no such line is left. Returns the reason per suppressed cell index.
+ */
+export function suppress(
+  cells: readonly Cell[],
+  k: number,
+  initial?: ReadonlyMap<number, SuppressionReason>,
+): Map<number, SuppressionReason> {
+  const hidden = new Map<number, SuppressionReason>(initial ?? []);
+  if (initial === undefined && k > 1) {
+    cells.forEach((c, i) => {
+      if ((c.visitors ?? 0) < k) hidden.set(i, 'below_k');
+    });
+  }
+  if (hidden.size === 0) return hidden;
+  const all = lines(cells);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const line of all) {
+      if (line.length < 2) continue;
+      if (line.filter((i) => hidden.has(i)).length !== 1) continue;
+      let pick: number | undefined;
+      for (const i of line) {
+        if (hidden.has(i)) continue;
+        const c = cells[i];
+        const p = pick === undefined ? undefined : cells[pick];
+        if (c !== undefined && (p === undefined || smaller(c, p))) pick = i;
+      }
+      if (pick !== undefined) {
+        hidden.set(pick, 'complementary');
+        changed = true;
+      }
+    }
+  }
+  return hidden;
+}

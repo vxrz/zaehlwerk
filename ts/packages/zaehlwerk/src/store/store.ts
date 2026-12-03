@@ -21,6 +21,84 @@ export interface Store {
   /** Day salts shared by every process using the same database. */
   salts: SaltSource & { saltFor(day: string): Promise<Uint8Array> };
   insertEvent(row: EventRow): Promise<void>;
+  /** Daily rollup rows of one grouping, days inclusive. */
+  readRollupDay(
+    app: string,
+    fromDay: string,
+    toDay: string,
+    grouping: string,
+  ): Promise<RollupDayRow[]>;
+  /** Hourly rollup rows with `fromMs <= bucket < toMs`. */
+  readRollupHour(
+    app: string,
+    fromMs: number,
+    toMs: number,
+  ): Promise<RollupHourRow[]>;
+  insertAccess(row: AccessRow): Promise<void>;
+}
+
+/** Dimension columns of a rollup row; `''` means none. */
+export interface RollupDims {
+  kind: string;
+  name: string;
+  props: string;
+  referrer_host: string;
+  country: string;
+  device: string;
+}
+
+export interface RollupDayRow extends RollupDims {
+  day: string;
+  events: number;
+  visitors: number | null;
+}
+
+export interface RollupHourRow extends RollupDims {
+  bucket: number;
+  events: number;
+}
+
+export interface AccessRow {
+  at: number;
+  app: string;
+  actor: string;
+  action: string;
+  /** The question's shape as JSON text. */
+  question: string;
+}
+
+const DIMS = 'kind, name, props, referrer_host, country, device';
+
+type Raw = Record<string, unknown>;
+
+// pg returns BIGINT as strings; SQLite returns numbers.
+function num(v: unknown): number {
+  return typeof v === 'number' ? v : Number(v);
+}
+
+function dims(r: Raw): RollupDims {
+  return {
+    kind: String(r.kind),
+    name: String(r.name),
+    props: String(r.props),
+    referrer_host: String(r.referrer_host),
+    country: String(r.country),
+    device: String(r.device),
+  };
+}
+
+function dayRow(r: Raw): RollupDayRow {
+  return {
+    day: String(r.day),
+    ...dims(r),
+    events: num(r.events),
+    visitors:
+      r.visitors === null || r.visitors === undefined ? null : num(r.visitors),
+  };
+}
+
+function hourRow(r: Raw): RollupHourRow {
+  return { bucket: num(r.bucket), ...dims(r), events: num(r.events) };
 }
 
 interface SaltRow {
@@ -50,6 +128,9 @@ function sqls(prefix: string) {
     selectSalt: `SELECT salt FROM ${prefix}salt WHERE day = ?`,
     insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING`,
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
+    readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
+    insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question) VALUES (?, ?, ?, ?, ?)`,
   };
 }
 
@@ -73,6 +154,18 @@ export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
     },
     insertEvent(row) {
       db.run(q.insertEvent, eventParams(row));
+      return Promise.resolve();
+    },
+    readRollupDay(app, fromDay, toDay, grouping) {
+      const rows = db.all<Raw>(q.readDay, [app, grouping, fromDay, toDay]);
+      return Promise.resolve(rows.map(dayRow));
+    },
+    readRollupHour(app, fromMs, toMs) {
+      const rows = db.all<Raw>(q.readHour, [app, fromMs, toMs]);
+      return Promise.resolve(rows.map(hourRow));
+    },
+    insertAccess(r) {
+      db.run(q.insertAccess, [r.at, r.app, r.actor, r.action, r.question]);
       return Promise.resolve();
     },
   };
@@ -101,6 +194,28 @@ export function postgresStore(
     },
     async insertEvent(row) {
       await db.run(q.insertEvent, eventParams(row));
+    },
+    async readRollupDay(app, fromDay, toDay, grouping) {
+      const rows = await db.all<Raw>(q.readDay, [
+        app,
+        grouping,
+        fromDay,
+        toDay,
+      ]);
+      return rows.map(dayRow);
+    },
+    async readRollupHour(app, fromMs, toMs) {
+      const rows = await db.all<Raw>(q.readHour, [app, fromMs, toMs]);
+      return rows.map(hourRow);
+    },
+    async insertAccess(r) {
+      await db.run(q.insertAccess, [
+        r.at,
+        r.app,
+        r.actor,
+        r.action,
+        r.question,
+      ]);
     },
   };
 }

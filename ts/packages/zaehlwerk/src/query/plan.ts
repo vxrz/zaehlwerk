@@ -1,0 +1,191 @@
+import type { Profile } from '../profiles.js';
+import type { Granularity, Metric, Question, RefusalCode } from './types.js';
+
+const METRICS: readonly Metric[] = ['events', 'visitors', 'visitor_days'];
+const BASE_DIMENSIONS = [
+  'name',
+  'route',
+  'referrer_host',
+  'country',
+  'device',
+] as const;
+const MAX_GROUPED = 4;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A grouping member as stored in `rollup_day.grouping`. */
+export type Member =
+  'country' | 'device' | 'kind' | 'name' | 'referrer_host' | `prop.${string}`;
+
+export interface Plan {
+  metrics: Metric[];
+  /** The question's dimensions, in the order asked. */
+  dimensions: string[];
+  granularity: Granularity | undefined;
+  /** Inclusive list of UTC days. */
+  days: string[];
+  /** Sorted members the day-cells group by; joined, the `grouping` key. */
+  members: Member[];
+  /** Rows outside this scope are not part of the breakdown (`kind` = `view` for routes). */
+  scope: Partial<Record<Member, string>>;
+  /** Filter values; they pick cells after suppression. */
+  filters: Partial<Record<Member, string>>;
+}
+
+export class QueryRefusal extends Error {
+  readonly code: RefusalCode;
+  constructor(code: RefusalCode, detail: string) {
+    super(detail);
+    this.code = code;
+  }
+}
+
+const invalid = (detail: string) =>
+  new QueryRefusal('invalid_question', detail);
+const forbidden = (detail: string) =>
+  new QueryRefusal('not_allowed_by_profile', detail);
+
+export interface PlanRules {
+  profile: Profile;
+  /** Prop keys allow-listed for any event. */
+  propKeys: ReadonlySet<string>;
+  country: boolean;
+}
+
+/** The members a question dimension stands for. */
+export function membersOf(dim: string): Member[] {
+  if (dim === 'route') return ['kind', 'name'];
+  return [dim as Member];
+}
+
+function checkDimension(dim: unknown, rules: PlanRules): string {
+  if (typeof dim !== 'string') throw invalid('a dimension must be a string');
+  const prop = /^prop\.(.+)$/.exec(dim);
+  if (prop !== null) {
+    if (!rules.propKeys.has(prop[1] ?? ''))
+      throw forbidden(`${dim} is not an allow-listed prop`);
+    return dim;
+  }
+  if (!(BASE_DIMENSIONS as readonly string[]).includes(dim))
+    throw invalid(`unknown dimension ${dim}`);
+  if (dim === 'referrer_host' && !rules.profile.referrer_host)
+    throw forbidden('the profile keeps no referrer');
+  if (dim === 'country' && !(rules.profile.country.allowed && rules.country))
+    throw forbidden('country is not collected');
+  return dim;
+}
+
+function days(from: string, to: string): string[] {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  const real = (t: number, d: string) =>
+    !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+  if (!real(start, from) || !real(end, to) || start > end)
+    throw invalid('period.from must be a date on or before period.to');
+  const out: string[] = [];
+  for (let t = start; t <= end; t += 86_400_000)
+    out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+/** Validates a question against the shape rules and the profile. */
+export function plan(q: Question, rules: PlanRules): Plan {
+  if (typeof q !== 'object' || (q as unknown) === null)
+    throw invalid('a question must be an object');
+  if (!Array.isArray(q.metrics) || q.metrics.length === 0)
+    throw invalid('metrics must be a non-empty list');
+  const metrics = [...new Set(q.metrics)];
+  for (const m of metrics)
+    if (!METRICS.includes(m))
+      throw invalid(`unknown metric ${JSON.stringify(m)}`);
+
+  const askedDimensions: unknown = q.dimensions ?? [];
+  if (!Array.isArray(askedDimensions))
+    throw invalid('dimensions must be a list');
+  const dimensions = [...new Set(askedDimensions as unknown[])].map((d) =>
+    checkDimension(d, rules),
+  );
+  if (dimensions.length > 2) throw invalid('at most two dimensions');
+
+  // Checked as unknown: questions arrive from HTTP and other untyped callers.
+  const asked: unknown = q.granularity;
+  if (asked !== undefined && asked !== 'hour' && asked !== 'day')
+    throw invalid('granularity must be hour or day');
+  const granularity: Granularity | undefined = asked;
+  if (granularity === 'hour') {
+    if (
+      rules.profile.time_resolution !== 'hour' ||
+      !rules.profile.rollups.hour.enabled
+    )
+      throw forbidden('the profile answers per day at most');
+    if (metrics.some((m) => m !== 'events'))
+      throw invalid('hour buckets answer events only');
+  }
+
+  if (
+    typeof q.period !== 'object' ||
+    (q.period as unknown) === null ||
+    typeof q.period.from !== 'string' ||
+    typeof q.period.to !== 'string' ||
+    !DAY.test(q.period.from) ||
+    !DAY.test(q.period.to)
+  )
+    throw invalid('period needs from and to as YYYY-MM-DD');
+  const dayList = days(q.period.from, q.period.to);
+  if (
+    metrics.includes('visitors') &&
+    granularity !== 'day' &&
+    dayList.length > 1
+  )
+    throw invalid('visitors needs one-day buckets; use visitor_days');
+
+  const scope: Partial<Record<Member, string>> = {};
+  const filters: Partial<Record<Member, string>> = {};
+  const filter = (m: Member, v: string) => {
+    if (filters[m] !== undefined && filters[m] !== v)
+      throw invalid(`conflicting filters on ${m}`);
+    filters[m] = v;
+  };
+  const members = new Set<Member>();
+  for (const d of dimensions) for (const m of membersOf(d)) members.add(m);
+  if (dimensions.includes('route')) scope.kind = 'view';
+  const askedFilters: unknown = q.filters ?? {};
+  if (
+    typeof askedFilters !== 'object' ||
+    askedFilters === null ||
+    Array.isArray(askedFilters)
+  )
+    throw invalid('filters must map dimensions to values');
+  for (const [dim, values] of Object.entries(askedFilters)) {
+    checkDimension(dim, rules);
+    if (
+      !Array.isArray(values) ||
+      values.length !== 1 ||
+      typeof values[0] !== 'string'
+    )
+      throw invalid(`filter ${dim} must hold exactly one value`);
+    const value = values[0];
+    if (dim === 'route') {
+      members.add('kind');
+      members.add('name');
+      scope.kind = 'view';
+      filter('name', value);
+    } else {
+      members.add(dim as Member);
+      filter(dim as Member, value);
+    }
+  }
+  if (members.size > MAX_GROUPED)
+    throw invalid(
+      `a question may group by at most ${String(MAX_GROUPED)} dimensions`,
+    );
+
+  return {
+    metrics,
+    dimensions,
+    granularity,
+    days: dayList,
+    members: [...members].sort(),
+    scope,
+    filters,
+  };
+}

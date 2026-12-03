@@ -190,7 +190,7 @@
         "filters": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/dimension" },
-          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          "additionalProperties": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "string" } }
         },
         "period": {
           "type": "object",
@@ -218,6 +218,15 @@
               "cell": { "type": "object" },
               "reason": { "enum": ["below_k", "complementary"] }
             }
+          }
+        },
+        "partial": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cell"],
+            "additionalProperties": false,
+            "properties": { "cell": { "type": "object" } }
           }
         }
       }
