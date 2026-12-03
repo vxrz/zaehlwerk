@@ -23,11 +23,6 @@ so do the examples below.
 
 ## Install from source
 
-> **Changing.** Until #26 is done, Zählwerk still needs Laufzettel for its
-> database executors, as described here. After that it has its own
-> executors and migrator and no runtime dependencies (decision 0004), and
-> this section and "Store and migrate" will change.
-
 > **Executors are here.** `toExecutor(database)` and the executor types
 > (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
 > `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
@@ -35,27 +30,23 @@ so do the examples below.
 > `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
 > columns come back as a number when the value is a safe integer and as a
 > bigint otherwise (plain `pg` returns strings); this is set per query and
-> does not change your other queries. The store still uses Laufzettel's
-> executors until it moves onto these in #26.
+> does not change your other queries. The store uses these executors and
+> Zählwerk's own migrator; Laufzettel is not needed.
 
-Zählwerk is not published to a registry yet. It depends on Laufzettel
-(for its database executors), a private repository that is also not
-published, through a `file:` link to a sibling checkout
-([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md)).
+Zählwerk is not published to a registry yet. It has no runtime
+dependencies and needs no Laufzettel checkout
+([decision 0004](../decisions/0004-laufzettel-optional.md)).
 
 Needs Node.js 24 or newer.
 
 ```sh
 mkdir work && cd work
-git clone git@github.com:vxrz/laufzettel.git
 git clone git@github.com:vxrz/zaehlwerk.git
-(cd laufzettel/ts && npm ci && npm run build)
 cd zaehlwerk
-make check            # also builds Laufzettel when needed; runs lint, types, tests
+make check            # runs lint, types, tests
 ```
 
-The two checkouts must sit side by side (`../laufzettel/ts` is the link
-target). `make check` runs the SQLite tests; set `ZW_TEST_PG_URL` to a
+`make check` runs the SQLite tests; set `ZW_TEST_PG_URL` to a
 PostgreSQL connection string to run the PostgreSQL tests as well.
 
 `npm test` (and so `make check`) builds the package first. To build it
@@ -68,28 +59,26 @@ the single source; the copy is not committed. `npm pack` in the package
 folder makes a tarball that holds `dist/` and that copy, and
 `loadProfiles()` and the migrations read their own copy, so the installed
 package does not need the checkout. A test installs the tarball into a
-temporary project and runs migrate, ingest and a query. Until Laufzettel
-is published, the installed package still needs `laufzettel` to resolve
-(see above). The package has no YAML parser at run time: `yaml` is a
+temporary project and runs migrate, ingest and a query. The package has no
+runtime dependencies and no YAML parser at run time: `yaml` is a
 build-time and test dependency only.
 
 To use it in your own project today, `npm pack` the package and install
-the tarball next to a Laufzettel checkout, or link both. The examples
-below write `from 'zaehlwerk'`.
+the tarball. The examples below write `from 'zaehlwerk'`.
 
 ## Store and migrate
 
-`sqliteStore` takes Laufzettel's `sqliteSync` executor (over
-`node:sqlite`, better-sqlite3 or any compatible handle). `postgresStore`
-takes `pgAsync` over a `pg` pool. Both return the same `Store`.
+`sqliteStore` takes a synchronous executor and `postgresStore` an
+asynchronous one. `toExecutor(database)` makes either from your database
+handle (`node:sqlite`, better-sqlite3 or a `pg` pool). Both stores return
+the same `Store`.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite';
-import { sqliteSync } from 'laufzettel/store';
-import { sqliteStore } from 'zaehlwerk';
+import { sqliteStore, toExecutor } from 'zaehlwerk';
 
 const db = new DatabaseSync('app.db');
-const executor = sqliteSync(db);
+const executor = toExecutor(db);
 const store = sqliteStore(executor);          // prefix defaults to 'zw_'
 
 console.log(await store.migrate());           // [ '0001_zw_init' ]
@@ -100,11 +89,10 @@ PostgreSQL:
 
 ```ts
 import pg from 'pg';
-import { pgAsync } from 'laufzettel/store';
-import { postgresStore } from 'zaehlwerk';
+import { postgresStore, toExecutor } from 'zaehlwerk';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const store = postgresStore(pgAsync(pool), { prefix: 'zw_' });
+const store = postgresStore(toExecutor(pool), { prefix: 'zw_' });
 await store.migrate();
 ```
 
