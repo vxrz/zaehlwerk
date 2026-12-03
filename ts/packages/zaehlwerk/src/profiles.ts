@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
 
 export type ProfileId = 'public-site' | 'product' | 'internal-betrvg';
 export type IdentitySource = 'user_id' | 'ip_ua';
@@ -135,9 +134,21 @@ function profile(v: unknown, id: string): Profile {
   };
 }
 
-/** Parses and validates the text of `spec/profiles.yaml`. */
-export function parseProfiles(yamlText: string): Record<ProfileId, Profile> {
-  const doc: unknown = parse(yamlText);
+/**
+ * Validates the profiles document. `input` is the object parsed from
+ * `spec/profiles.json`, or the JSON text of that file. The runtime reads JSON
+ * only; `spec/profiles.yaml` is converted to JSON at build time.
+ */
+export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
+  let doc: unknown = input;
+  if (typeof input === 'string') {
+    try {
+      doc = JSON.parse(input);
+    } catch (err) {
+      const detail = err instanceof Error ? ` (${err.message})` : '';
+      fail('document', `valid JSON${detail}`);
+    }
+  }
   const profiles = obj(obj(doc, 'document').profiles, 'profiles');
   const result = {} as Record<ProfileId, Profile>;
   for (const id of PROFILE_IDS) {
@@ -147,11 +158,18 @@ export function parseProfiles(yamlText: string): Record<ProfileId, Profile> {
 }
 
 /**
- * Reads `profiles.yaml`. By default it reads the copy inside the package
- * (`<package>/spec/`, made from the repository's `spec/` at build time),
- * which resolves the same from `src/` and from `dist/`.
+ * Reads and validates `profiles.json`. By default it reads the copy inside
+ * the package (`<package>/spec/profiles.json`, generated from the repository's
+ * `spec/profiles.yaml` at build time), which resolves the same from `src/`
+ * and from `dist/`. A given path must be a JSON file: a `.yaml` or `.yml` path
+ * is refused, because the runtime does not parse YAML.
  */
 export function loadProfiles(path?: string): Record<ProfileId, Profile> {
-  const file = path ?? new URL('../spec/profiles.yaml', import.meta.url);
+  if (path !== undefined && /\.ya?ml$/i.test(path)) {
+    throw new Error(
+      `profiles: ${path} is YAML; the runtime reads JSON only. Convert it to JSON first (the build writes spec/profiles.json from spec/profiles.yaml).`,
+    );
+  }
+  const file = path ?? new URL('../spec/profiles.json', import.meta.url);
   return parseProfiles(readFileSync(file, 'utf8'));
 }

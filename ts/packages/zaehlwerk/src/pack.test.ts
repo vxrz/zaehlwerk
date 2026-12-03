@@ -87,7 +87,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/index.d.ts');
     expect(paths).toContain('dist/fastify/index.js');
     expect(paths).toContain('dist/fastify/index.d.ts');
-    expect(paths).toContain('spec/profiles.yaml');
+    expect(paths).toContain('spec/profiles.json');
+    expect(paths).not.toContain('spec/profiles.yaml');
     expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');
     expect(paths).toContain('spec/schema/postgres/0001_zw_init.sql');
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
@@ -99,7 +100,7 @@ describe('packed package', () => {
     mkdirSync(nm, { recursive: true });
     execFileSync('tar', ['-xzf', join(tmp, info.filename), '-C', tmp]);
     renameSync(join(tmp, 'package'), join(nm, 'zaehlwerk'));
-    for (const dep of ['laufzettel', 'yaml']) {
+    for (const dep of ['laufzettel']) {
       symlinkSync(realpathSync(join(wsModules, dep)), join(nm, dep), 'dir');
     }
     const project = join(tmp, 'project');
@@ -121,6 +122,12 @@ describe('packed package', () => {
       main: string;
     };
 
+    // Only Laufzettel is a runtime dependency. #26 tightens this to none.
+    const shipped = JSON.parse(
+      readFileSync(join(nm, 'zaehlwerk', 'package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    expect(Object.keys(shipped.dependencies ?? {})).toEqual(['laufzettel']);
+
     // The installed copy ran, not the checkout.
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
@@ -129,7 +136,7 @@ describe('packed package', () => {
     expect(result.stored).toBe(1);
     expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
     expect(
-      readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.yaml'), 'utf8'),
+      readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.json'), 'utf8'),
     ).toContain('internal-betrvg');
   }, 60_000);
 });
