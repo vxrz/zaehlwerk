@@ -24,7 +24,8 @@ import {
   type Key,
   type Locale,
 } from './i18n.js';
-import { allowedSections, hasAnyRight } from './sections.js';
+import { allowedSections, canView, hasAnyRight } from './sections.js';
+import { CATALOG_KEYS } from './i18n.js';
 import { styles, tokens } from './styles.js';
 import {
   SECTIONS,
@@ -47,7 +48,11 @@ type Load =
   | { status: 'ready'; meta: Meta }
   | { status: 'failed'; error: ApiError };
 
-/** The day-close job closes a day this long after midnight UTC (core: `ROLLUP_GRACE_MS`). */
+/**
+ * The day-close job closes a day this long after midnight UTC. Copied from
+ * `ROLLUP_GRACE_MS` in `ts/packages/zaehlwerk/src/jobs/keys.ts`, because the
+ * bundle cannot import from the core. Keep the two in step.
+ */
 const GRACE_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 /** The design's breakpoint for the component's own width. */
@@ -97,7 +102,7 @@ export class ZaehlwerkDashboard extends LitElement {
   declare menuOpen: boolean;
   declare menuFocus: number;
   declare customError: string;
-  /** The clock; tests replace it. */
+  /** The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
   #push = false;
@@ -109,7 +114,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.api = '/zw/api/v1';
     this.locale = '';
     this.theme = 'auto';
-    this.heading = 'Analytics';
+    this.heading = '';
     this.sections = '';
     this.period = '30d';
     this.funnel = '';
@@ -156,6 +161,7 @@ export class ZaehlwerkDashboard extends LitElement {
 
   override disconnectedCallback(): void {
     this.#observer?.disconnect();
+    document.removeEventListener('pointerdown', this.#onOutsidePointer);
     window.removeEventListener('hashchange', this.#onHash);
     window.removeEventListener('popstate', this.#onHash);
     super.disconnectedCallback();
@@ -199,6 +205,11 @@ export class ZaehlwerkDashboard extends LitElement {
   }
 
   override updated(changed: PropertyValues<this>): void {
+    if (changed.has('menuOpen')) {
+      document.removeEventListener('pointerdown', this.#onOutsidePointer);
+      if (this.menuOpen)
+        document.addEventListener('pointerdown', this.#onOutsidePointer);
+    }
     if (changed.has('api')) void this.#loadMeta();
     if (changed.has('view')) {
       if (this.syncUrl) {
@@ -303,7 +314,7 @@ export class ZaehlwerkDashboard extends LitElement {
       status = html`<span part="status" class="status">${text}</span>`;
     }
     return html`<header part="header">
-      <h2>${this.heading}</h2>
+      <h2>${this.heading === '' ? this.#t('analytics') : this.heading}</h2>
       ${
         meta === undefined
           ? nothing
@@ -311,8 +322,8 @@ export class ZaehlwerkDashboard extends LitElement {
               type="button"
               part="profile"
               aria-haspopup="dialog"
-              @click=${() => {
-                this.showExplanation();
+              @click=${(e: Event) => {
+                this.showExplanation(e.currentTarget as HTMLElement);
               }}
             >
               ${meta.profile} · k ${meta.k} <span aria-hidden="true">ⓘ</span>
@@ -322,16 +333,21 @@ export class ZaehlwerkDashboard extends LitElement {
     </header>`;
   }
 
-  /** Opens the explanation dialog (the profile badge and every ⓘ use it). */
-  showExplanation(): void {
-    this.#open('#explain');
+  /**
+   * Opens the explanation dialog (the profile badge and every ⓘ use it).
+   * `opener` is the control that gets focus back when the dialog closes;
+   * pass the click's `currentTarget`, since Safari does not focus buttons
+   * on click.
+   */
+  showExplanation(opener?: HTMLElement): void {
+    this.#open('#explain', opener);
   }
 
   #opener: HTMLElement | null = null;
 
-  #open(selector: string): void {
+  #open(selector: string, opener?: HTMLElement): void {
     const active = this.shadowRoot?.activeElement;
-    this.#opener = active instanceof HTMLElement ? active : null;
+    this.#opener = opener ?? (active instanceof HTMLElement ? active : null);
     this.#dialog(selector)?.showModal();
   }
 
@@ -359,7 +375,10 @@ export class ZaehlwerkDashboard extends LitElement {
         </div>`
       : nothing;
     let content: unknown;
-    if (meta.last_day_close === null) {
+    if (!canView(meta)) {
+      // Audit or admin only: the access log, but no period or numbers.
+      content = this.#renderSections(meta);
+    } else if (meta.last_day_close === null) {
       const next = Math.floor(now / DAY_MS) * DAY_MS + DAY_MS + GRACE_MS;
       content = html`<div class="card" part="card">
         <p>${this.#t('empty_install')}</p>
@@ -404,7 +423,7 @@ export class ZaehlwerkDashboard extends LitElement {
       }),
     );
     return html`<div class="filters" part="filters">
-      <div class="menu-wrap" @focusout=${this.#onMenuFocusOut}>
+      <div class="menu-wrap">
         <button
           type="button"
           id="period-button"
@@ -416,43 +435,44 @@ export class ZaehlwerkDashboard extends LitElement {
         >
           ${this.#periodLabel()} <span aria-hidden="true">▾</span>
         </button>
-        <div
-          id="period-menu"
-          role="menu"
-          aria-label=${this.#t('period')}
-          ?hidden=${!this.menuOpen}
-          @keydown=${this.#onMenuKey}
-        >
-          ${items.map(
-            (item, i) =>
-              html`<button
-                type="button"
-                role="menuitemradio"
-                aria-checked=${
-                  this.view.period.preset === item.period?.preset
-                    ? 'true'
-                    : 'false'
-                }
-                tabindex=${this.menuFocus === i ? 0 : -1}
-                @click=${() => {
-                  this.#choose(item.period);
-                }}
-              >
-                ${item.label}
-              </button>`,
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            aria-haspopup="dialog"
-            tabindex=${this.menuFocus === items.length ? 0 : -1}
-            @click=${() => {
-              this.#openCustom();
-            }}
+        <div class="popup" ?hidden=${!this.menuOpen}>
+          <div
+            id="period-menu"
+            role="menu"
+            aria-label=${this.#t('period')}
+            @keydown=${this.#onMenuKey}
           >
-            ${this.#t('period_custom')}
-          </button>
-          <div class="menu-foot" role="none">${this.#t('utc_days')}</div>
+            ${items.map(
+              (item, i) =>
+                html`<button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked=${
+                    this.view.period.preset === item.period?.preset
+                      ? 'true'
+                      : 'false'
+                  }
+                  tabindex=${this.menuFocus === i ? 0 : -1}
+                  @click=${() => {
+                    this.#choose(item.period);
+                  }}
+                >
+                  ${item.label}
+                </button>`,
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              tabindex=${this.menuFocus === items.length ? 0 : -1}
+              @click=${() => {
+                this.#openCustom();
+              }}
+            >
+              ${this.#t('period_custom')}
+            </button>
+          </div>
+          <div class="menu-foot">${this.#t('utc_days')}</div>
         </div>
       </div>
       <label>
@@ -548,9 +568,10 @@ export class ZaehlwerkDashboard extends LitElement {
     }
   };
 
-  readonly #onMenuFocusOut = (e: FocusEvent) => {
-    const wrap = e.currentTarget as HTMLElement;
-    if (this.menuOpen && !wrap.contains(e.relatedTarget as Node | null))
+  /** A press outside the menu closes it (clicks may not move focus in Safari). */
+  readonly #onOutsidePointer = (e: PointerEvent) => {
+    const wrap = this.#q('.menu-wrap');
+    if (wrap !== null && !e.composedPath().includes(wrap))
       this.menuOpen = false;
   };
 
@@ -586,7 +607,8 @@ export class ZaehlwerkDashboard extends LitElement {
   #renderSections(meta: Meta) {
     const all = this.#sections(meta);
     const active = this.#active(meta);
-    if (active === undefined) return nothing;
+    if (active === undefined)
+      return html`<p class="muted">${this.#t('no_sections')}</p>`;
     const nav = this.narrow
       ? html`<div class="select-row" part="sections">
           <label for="section-select">${this.#t('section')}</label>
@@ -667,6 +689,12 @@ export class ZaehlwerkDashboard extends LitElement {
 
   // Dialogs.
 
+  /** A dimension id as a human name; a host's own props stay as they are. */
+  #dimension(id: string): string {
+    const known = `dim_${id}`;
+    return known in CATALOG_KEYS ? this.#t(known as Key) : id;
+  }
+
   #renderExplanation(meta: Meta) {
     const loc = this.#loc;
     return html`<dialog
@@ -678,7 +706,12 @@ export class ZaehlwerkDashboard extends LitElement {
       <h3 id="explain-title">${this.#t('explain_title')}</h3>
       <p>${this.#t('explain_body', { profile: meta.profile, k: meta.k })}</p>
       <p>
-        ${this.#t('explain_collects', { list: formatList(loc, meta.dimensions) })}
+        ${this.#t('explain_collects', {
+          list: formatList(
+            loc,
+            meta.dimensions.map((d) => this.#dimension(d)),
+          ),
+        })}
       </p>
       <p>${this.#t('explain_never')}</p>
       <div class="actions">

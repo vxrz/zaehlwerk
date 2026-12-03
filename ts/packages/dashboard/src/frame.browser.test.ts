@@ -75,7 +75,7 @@ describe('header', () => {
     const dialog = q<HTMLDialogElement>(el, '#explain');
     expect(dialog?.open).toBe(true);
     expect(dialog?.textContent).toContain('fewer than 5 people');
-    expect(dialog?.textContent).toContain('route, name, and device');
+    expect(dialog?.textContent).toContain('pages, events, and devices');
     await userEvent.keyboard('{Escape}');
     expect(dialog?.open).toBe(false);
     expect(focused(el)).toBe(badge);
@@ -189,6 +189,32 @@ describe('period controls', () => {
     });
     expect(button?.getAttribute('aria-expanded')).toBe('false');
     expect(focused(el)).toBe(button);
+  });
+
+  it('closes the menu on a press outside it, not on a press inside', async () => {
+    const el = await mount();
+    const button = q<HTMLButtonElement>(el, '#period-button');
+    button?.click();
+    await vi.waitFor(() => {
+      expect(button?.getAttribute('aria-expanded')).toBe('true');
+    });
+    q(el, '.menu-foot')?.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, composed: true }),
+    );
+    await el.updateComplete;
+    expect(button?.getAttribute('aria-expanded')).toBe('true');
+    document.body.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true }),
+    );
+    await vi.waitFor(() => {
+      expect(button?.getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  it('keeps the "Days in UTC" note out of the menu role', async () => {
+    const el = await mount();
+    expect(q(el, '[role=menu] .menu-foot')).toBeNull();
+    expect(q(el, '.popup > .menu-foot')?.textContent).toBe('Days in UTC');
   });
 
   it('closes the menu on Esc and returns focus to the button', async () => {
@@ -330,6 +356,49 @@ describe('page states', () => {
   });
 });
 
+describe('rights and empty states', () => {
+  it('lets an audit-only person reach the access log on a fresh install, without period filters', async () => {
+    const el = await mount({
+      last_day_close: null,
+      rights: { view: false, admin: false, audit: true },
+    });
+    expect(tabs(el)).toEqual(['Access log']);
+    expect(q(el, '[part=filters]')).toBeNull();
+    expect(el.shadowRoot?.textContent).not.toContain('No numbers yet.');
+  });
+
+  it('shows a message when no section is available', async () => {
+    const el = await mount({ dimensions: [] }, { sections: 'pages' });
+    expect(q(el, '[role=tablist]')).toBeNull();
+    expect(el.shadowRoot?.textContent).toContain('Nothing to show');
+    const de = await mount(
+      { dimensions: [] },
+      { sections: 'pages', locale: 'de' },
+    );
+    expect(de.shadowRoot?.textContent).toContain('Nichts anzuzeigen');
+  });
+
+  it('uses the locale heading unless one is set', async () => {
+    expect(q(await mount(), 'h2')?.textContent).toBe('Analytics');
+    expect(q(await mount({}, { locale: 'de' }), 'h2')?.textContent).toBe(
+      'Analyse',
+    );
+    expect(q(await mount({}, { heading: 'Steward' }), 'h2')?.textContent).toBe(
+      'Steward',
+    );
+  });
+
+  it('names dimensions in the explanation, in German too', async () => {
+    const el = await mount(
+      { dimensions: ['route', 'referrer_host', 'prop.x'] },
+      { locale: 'de' },
+    );
+    expect(q(el, '#explain')?.textContent).toContain(
+      'Seiten, Herkunft und prop.x',
+    );
+  });
+});
+
 describe('theme', () => {
   const token = (el: Element, name: string) =>
     getComputedStyle(el).getPropertyValue(name).trim();
@@ -420,7 +489,14 @@ describe('strict content security policy', () => {
       expect(getComputedStyle(el).getPropertyValue('--zw-surface').trim()).toBe(
         '#242424',
       );
-      await new Promise((r) => setTimeout(r, 50));
+      // Two frames after the last interaction: violations are queued as events.
+      await new Promise<void>((r) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            r();
+          });
+        });
+      });
       expect(violations).toEqual([]);
     } finally {
       document.removeEventListener('securitypolicyviolation', onViolation);
