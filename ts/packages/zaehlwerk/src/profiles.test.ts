@@ -49,6 +49,13 @@ describe('parseProfiles', () => {
     );
   });
 
+  it('loads an explicit JSON path', () => {
+    const built = fileURLToPath(
+      new URL('../spec/profiles.json', import.meta.url),
+    );
+    expect(loadProfiles(built)).toEqual(loadProfiles());
+  });
+
   it('refuses a YAML path with a clear message', () => {
     const yamlPath = fileURLToPath(repoYaml);
     expect(() => loadProfiles(yamlPath)).toThrow(/runtime reads JSON only/);

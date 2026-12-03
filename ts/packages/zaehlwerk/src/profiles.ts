@@ -144,8 +144,9 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
   if (typeof input === 'string') {
     try {
       doc = JSON.parse(input);
-    } catch {
-      fail('document', 'valid JSON');
+    } catch (err) {
+      const detail = err instanceof Error ? ` (${err.message})` : '';
+      fail('document', `valid JSON${detail}`);
     }
   }
   const profiles = obj(obj(doc, 'document').profiles, 'profiles');
