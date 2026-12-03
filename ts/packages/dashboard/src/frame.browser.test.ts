@@ -5,6 +5,7 @@ import type { ZaehlwerkDashboard } from './dashboard.js';
 import type { Meta } from './api/types.js';
 import { expectNoAxeViolations } from './test/axe.js';
 import { META, fakeFetch, jsonResponse } from './test/fakes.js';
+import { answer, fakeApi53 } from './screens/fakes53.js';
 
 const NOW = Date.parse('2026-12-03T10:00:00Z');
 const mounted: Element[] = [];
@@ -485,6 +486,22 @@ describe('strict content security policy', () => {
       q<HTMLButtonElement>(el, '[part=profile]')?.click();
       q<HTMLButtonElement>(el, '[role=tab]:nth-child(2)')?.click();
       await el.updateComplete;
+      // A data screen: the devices card, with its segmented bar and table.
+      el.fetch = fakeApi53({
+        meta: { ...META, day_close_overdue: true },
+        stats: (dims) =>
+          answer(
+            dims.length === 0
+              ? [{ events: 10, visitor_days: 4 }]
+              : [{ device: 'desktop', events: 10, visitor_days: 4 }],
+          ),
+      });
+      el.setView({ section: 'devices' });
+      await vi.waitFor(() => {
+        expect(
+          q(el, 'zw-devices-screen')?.shadowRoot?.querySelector('zw-bar-table'),
+        ).not.toBeNull();
+      });
       // Styles reach the shadow root through adoptedStyleSheets.
       expect(getComputedStyle(el).getPropertyValue('--zw-surface').trim()).toBe(
         '#242424',

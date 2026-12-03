@@ -1,6 +1,9 @@
 import { ZaehlwerkDashboard } from './dashboard.js';
+import { defineUi } from './ui/index.js';
 
 export const DASHBOARD_NAME = '@zaehlwerk/dashboard' as const;
+
+if (typeof customElements !== 'undefined') defineUi();
 
 if (
   typeof customElements !== 'undefined' &&
