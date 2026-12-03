@@ -1,0 +1,133 @@
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const pkgDir = fileURLToPath(new URL('..', import.meta.url));
+const wsModules = fileURLToPath(
+  new URL('../../../node_modules/', import.meta.url),
+);
+
+/** A consumer script: runs only against what the tarball ships. */
+const CONSUMER = `
+import { DatabaseSync } from 'node:sqlite';
+import { sqliteSync } from 'laufzettel/store';
+import {
+  createQuery, ingest, loadMigrations, loadProfiles, sqliteStore,
+} from 'zaehlwerk';
+import * as fastify from 'zaehlwerk/fastify';
+
+const executor = sqliteSync(new DatabaseSync(':memory:'));
+const store = sqliteStore(executor);
+const migrated = await store.migrate();
+
+const profile = loadProfiles()['internal-betrvg'];
+const row = await ingest(
+  { kind: 'view', route: '/home', ip: '203.0.113.7', userAgent: 'Mozilla/5.0',
+    userId: 'u1', at: Date.UTC(2026, 11, 1, 10) },
+  { profile, app: 'demo', props: {}, salts: store.salts },
+);
+await store.insertEvent(row);
+executor.run(
+  "INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors) VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)",
+  ['2026-12-01', 'demo', '/home', 9, 9],
+);
+const query = createQuery({
+  profileId: 'internal-betrvg', profile, app: 'demo', store, props: {},
+});
+const answer = await query.ask('admin', {
+  metrics: ['events'], dimensions: ['route'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+console.log(JSON.stringify({
+  migrated,
+  migrations: loadMigrations('postgres').map((m) => m.name),
+  stored: executor.all('SELECT COUNT(*) AS n FROM zw_events')[0].n,
+  rows: answer.rows,
+  fastify: Object.keys(fastify),
+  main: import.meta.resolve('zaehlwerk'),
+}));
+`;
+
+describe('packed package', () => {
+  let tmp = '';
+
+  beforeAll(() => {
+    // Resolve through the temp dir's own symlinks (macOS /var -> /private/var).
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'zw-pack-')));
+  });
+  afterAll(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('installs outside the checkout and runs migrate, ingest and a query', () => {
+    const packOut = execFileSync(
+      'npm',
+      ['pack', '--json', '--pack-destination', tmp],
+      { cwd: pkgDir, encoding: 'utf8' },
+    );
+    const [info] = JSON.parse(packOut) as [
+      { filename: string; files: { path: string }[] },
+    ];
+    const paths = info.files.map((f) => f.path);
+    expect(paths).toContain('dist/index.js');
+    expect(paths).toContain('dist/index.d.ts');
+    expect(paths).toContain('dist/fastify/index.js');
+    expect(paths).toContain('dist/fastify/index.d.ts');
+    expect(paths).toContain('spec/profiles.yaml');
+    expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');
+    expect(paths).toContain('spec/schema/postgres/0001_zw_init.sql');
+    expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
+    expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
+
+    // Install: extract the tarball into node_modules and link the runtime
+    // dependencies from the workspace (offline; Laufzettel is a file: link).
+    const nm = join(tmp, 'project', 'node_modules');
+    mkdirSync(nm, { recursive: true });
+    execFileSync('tar', ['-xzf', join(tmp, info.filename), '-C', tmp]);
+    execFileSync('mv', [join(tmp, 'package'), join(nm, 'zaehlwerk')]);
+    for (const dep of ['laufzettel', 'yaml']) {
+      symlinkSync(realpathSync(join(wsModules, dep)), join(nm, dep), 'dir');
+    }
+    const project = join(tmp, 'project');
+    writeFileSync(
+      join(project, 'package.json'),
+      '{"name":"consumer","type":"module","private":true}',
+    );
+    writeFileSync(join(project, 'consumer.mjs'), CONSUMER);
+
+    const out = execFileSync('node', ['consumer.mjs'], {
+      cwd: project,
+      encoding: 'utf8',
+    });
+    const result = JSON.parse(out) as {
+      migrated: string[];
+      migrations: string[];
+      stored: number;
+      rows: unknown[];
+      main: string;
+    };
+
+    // The installed copy ran, not the checkout.
+    expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
+    expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
+    expect(result.migrated).toEqual(['0001_zw_init']);
+    expect(result.migrations).toEqual(['0001_zw_init']);
+    expect(result.stored).toBe(1);
+    expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
+    expect(
+      readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.yaml'), 'utf8'),
+    ).toContain('internal-betrvg');
+  });
+});

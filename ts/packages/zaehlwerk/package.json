@@ -5,8 +5,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "spec"
   ],
+  "scripts": {
+    "prebuild": "node scripts/copy-spec.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "copy-spec": "node scripts/copy-spec.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

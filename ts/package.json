@@ -13,6 +13,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run build -w zaehlwerk",
     "test": "vitest run"
   },
   "devDependencies": {

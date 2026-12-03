@@ -147,11 +147,11 @@ export function parseProfiles(yamlText: string): Record<ProfileId, Profile> {
 }
 
 /**
- * Reads `spec/profiles.yaml`. The default path points into the repository
- * checkout; packaging the file for publishing is a later build task.
+ * Reads `profiles.yaml`. By default it reads the copy inside the package
+ * (`<package>/spec/`, made from the repository's `spec/` at build time),
+ * which resolves the same from `src/` and from `dist/`.
  */
 export function loadProfiles(path?: string): Record<ProfileId, Profile> {
-  const file =
-    path ?? new URL('../../../../spec/profiles.yaml', import.meta.url);
+  const file = path ?? new URL('../spec/profiles.yaml', import.meta.url);
   return parseProfiles(readFileSync(file, 'utf8'));
 }

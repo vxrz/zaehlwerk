@@ -4,15 +4,12 @@ import type { Migration } from 'laufzettel/store';
 export type Dialect = 'sqlite' | 'postgres';
 
 /**
- * Reads `spec/schema/<dialect>/*.sql`. The default path points into the
- * repository checkout; packaging the files for publishing is a later
- * build task.
+ * Reads `schema/<dialect>/*.sql` from the copy inside the package
+ * (`<package>/spec/`, made from the repository's `spec/` at build time),
+ * which resolves the same from `src/` and from `dist/`.
  */
 export function loadMigrations(dialect: Dialect): Migration[] {
-  const dir = new URL(
-    `../../../../../spec/schema/${dialect}/`,
-    import.meta.url,
-  );
+  const dir = new URL(`../../spec/schema/${dialect}/`, import.meta.url);
   return readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .sort()
