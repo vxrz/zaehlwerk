@@ -29,7 +29,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`. The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `collector` (turns the collector on: `routes`, `origins`) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -66,7 +66,22 @@ from the given identity.
   user_id: u-anna-3c1f
 ```
 
-**Identity fields** on `view` and `track`: `ip`, `user_agent`, `user_id`.
+**`collect`**: the browser beacon posts `{ route, referrer }` to
+`<basePath>/collect`, from the page's own origin unless `origin` is given.
+
+```yaml
+- collect: { route: "/processes/:id", referrer: "https://example.org/a" }
+  user_id: u-anna-3c1f
+  expect: { rejected: invalid_route }   # optional; default: accepted
+```
+
+Without `expect` the beacon must be accepted (whether a view is then
+recorded follows the view rules: excluded routes and bots are not). With
+`expect: { rejected: <reason> }` it must be dropped for that reason
+(`malformed`, `invalid_route`, `unknown_route`) before anything is
+stored; dropped beacons count in meta's `collector_rejected`.
+
+**Identity fields** on `view`, `track` and `collect`: `ip`, `user_agent`, `user_id`.
 `ip` and `user_agent` fall back to `defaults`. Instead of `user_id`, a
 step may give `as_users: { prefix: z05-u, count: 20 }`: the step then
 runs once per user, with `user_id` set to the prefix and a two-digit
@@ -126,8 +141,8 @@ least one of `tables`, `warnings` and `meta` is required.
 `warnings` lists the codes of the warnings `onWarning` received since the
 previous `expect` step (or the start), compared as a multiset; an empty
 list means none. `meta` holds keys of the meta endpoint's answer
-(`last_day_close`, `day_close_overdue`); only the listed keys are
-compared.
+(`last_day_close`, `day_close_overdue`, `collector_rejected`); only the
+listed keys are compared.
 
 Work that a step starts in the background (the day close that a request
 starts, or the scheduler's runs) is allowed to finish before the next

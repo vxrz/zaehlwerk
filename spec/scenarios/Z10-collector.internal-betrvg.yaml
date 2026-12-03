@@ -1,0 +1,62 @@
+id: Z10
+title: Under internal-betrvg the collector drops beacons with a raw path, an id, an email or an unknown route, counts them and stores nothing of them
+profiles: [internal-betrvg]
+config:
+  app: steward
+  collector: { routes: ["/processes", "/processes/:id"] }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z10-ua-3f8a
+steps:
+  # A route template on the allow-list is recorded like a server view; the
+  # external referrer is dropped unread under this profile.
+  - at: "2026-12-01T09:00:00Z"
+    collect:
+      route: "/processes/:id"
+      referrer: https://z10-ref-host.example
+    user_id: u-dora-5e21
+    ip: 203.0.113.21
+  - collect: { route: "/processes" }
+    user_id: u-emil-8c40
+    ip: 203.0.113.22
+  # Dropped before storage: a raw id, a UUID, an email, a query and a route
+  # that is not on the allow-list.
+  - collect: { route: "/processes/4711" }
+    user_id: u-dora-5e21
+    ip: 203.0.113.21
+    expect: { rejected: invalid_route }
+  - collect: { route: "/processes/550e8400-e29b-41d4-a716-446655440000" }
+    user_id: u-dora-5e21
+    ip: 203.0.113.21
+    expect: { rejected: invalid_route }
+  - collect: { route: "/people/z10.mail@example.com" }
+    user_id: u-dora-5e21
+    ip: 203.0.113.21
+    expect: { rejected: invalid_route }
+  - collect: { route: "/processes/:id?tab=z10-q-77" }
+    user_id: u-emil-8c40
+    ip: 203.0.113.22
+    expect: { rejected: invalid_route }
+  - collect: { route: "/z10-hidden/payroll" }
+    user_id: u-emil-8c40
+    ip: 203.0.113.22
+    expect: { rejected: unknown_route }
+  - expect:
+      meta: { collector_rejected: 5 }
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id", referrer_host: null }
+          - { kind: view, name: "/processes", referrer_host: null }
+  - scan:
+      forbid:
+        - 203.0.113.21
+        - 203.0.113.22
+        - ZwConformance
+        - Z10-ua-3f8a
+        - u-dora-5e21
+        - u-emil-8c40
+        - "4711"
+        - "550e8400"
+        - z10.mail
+        - z10-q-77
+        - z10-hidden
+        - z10-ref-host

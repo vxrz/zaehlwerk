@@ -22,6 +22,14 @@
         "app": { "type": "string", "minLength": 1 },
         "k": { "type": "integer", "minimum": 1 },
         "jobs": { "enum": ["auto", "manual"] },
+        "collector": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routes": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+            "origins": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+          }
+        },
         "props": {
           "type": "object",
           "additionalProperties": {
@@ -84,6 +92,7 @@
       "oneOf": [
         { "$ref": "#/$defs/viewStep" },
         { "$ref": "#/$defs/trackStep" },
+        { "$ref": "#/$defs/collectStep" },
         { "$ref": "#/$defs/runStep" },
         { "$ref": "#/$defs/queryStep" },
         { "$ref": "#/$defs/expectStep" },
@@ -148,6 +157,33 @@
           "properties": {
             "name": { "type": "string", "minLength": 1 },
             "props": { "type": "object" }
+          }
+        }
+      }
+    },
+    "collectStep": {
+      "type": "object",
+      "required": ["collect"],
+      "$ref": "#/$defs/identity",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": true,
+        "collect": {
+          "type": "object",
+          "required": ["route"],
+          "additionalProperties": false,
+          "properties": {
+            "route": { "type": "string" },
+            "referrer": { "type": "string" },
+            "origin": { "type": "string" }
+          }
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rejected"],
+          "properties": {
+            "rejected": { "enum": ["malformed", "invalid_route", "unknown_route"] }
           }
         }
       }
@@ -273,13 +309,14 @@
             },
             "warnings": {
               "type": "array",
-              "items": { "enum": ["day_close_overdue", "forwarded_for_ignored", "job_failed"] }
+              "items": { "enum": ["day_close_overdue", "forwarded_for_ignored", "job_failed", "record_failed"] }
             },
             "meta": {
               "type": "object",
               "properties": {
                 "last_day_close": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
-                "day_close_overdue": { "type": "boolean" }
+                "day_close_overdue": { "type": "boolean" },
+                "collector_rejected": { "type": "integer", "minimum": 0 }
               },
               "additionalProperties": true
             }
