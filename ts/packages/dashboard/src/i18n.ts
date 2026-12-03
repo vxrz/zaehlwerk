@@ -5,6 +5,14 @@ type Message = string | { one: string; other: string };
 type Catalog = Record<string, Message>;
 
 const en = {
+  analytics: 'Analytics',
+  no_sections: 'Nothing to show: no section is available for this profile.',
+  dim_route: 'pages',
+  dim_name: 'events',
+  dim_referrer_host: 'sources',
+  dim_country: 'countries',
+  dim_device: 'devices',
+  dim_module: 'modules',
   overview: 'Overview',
   pages: 'Pages',
   events: 'Events',
@@ -74,6 +82,15 @@ const en = {
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
+  analytics: 'Analyse',
+  no_sections:
+    'Nichts anzuzeigen: Für dieses Profil ist kein Bereich verfügbar.',
+  dim_route: 'Seiten',
+  dim_name: 'Ereignisse',
+  dim_referrer_host: 'Herkunft',
+  dim_country: 'Länder',
+  dim_device: 'Geräte',
+  dim_module: 'Module',
   overview: 'Überblick',
   pages: 'Seiten',
   events: 'Ereignisse',
@@ -140,13 +157,17 @@ const de: Record<keyof typeof en, Message> = {
     'Der Beginn liegt weiter zurück, als Zahlen aufbewahrt werden.',
   explain_title: 'Warum manche Zahlen ausgeblendet sind',
   explain_body:
-    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage" zählt deshalb die Personen jedes Tages zusammen. Summen enthalten die ausgeblendeten Zahlen.',
+    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage“ zählt deshalb die Personen jedes Tages zusammen. Summen enthalten die ausgeblendeten Zahlen.',
   explain_collects: 'Danach kann dieses Profil Zahlen aufschlüsseln: {list}.',
   explain_never:
     'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',
 };
 
 export type Key = keyof typeof en;
+/** The catalog's keys, to look up a key built from data. */
+export const CATALOG_KEYS: Record<string, true> = Object.fromEntries(
+  Object.keys(en).map((k) => [k, true]),
+);
 const catalogs: Record<Locale, Record<Key, Message>> = { en, de };
 
 /** `de`, `de-AT` and so on give `de`; anything else gives `en`. */

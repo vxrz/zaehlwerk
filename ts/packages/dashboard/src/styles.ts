@@ -35,6 +35,7 @@ export const tokens = css`
     --zw-warning: #fbb315;
     color-scheme: dark;
   }
+  /* The dark values below repeat the theme=dark block above; keep the two in sync. */
   @media (prefers-color-scheme: dark) {
     :host(:not([theme='light']):not([theme='dark'])),
     :host([theme='auto']) {
@@ -154,7 +155,7 @@ export const styles = css`
   .menu-wrap {
     position: relative;
   }
-  [role='menu'] {
+  .popup {
     position: absolute;
     z-index: 2;
     top: 100%;
@@ -166,7 +167,7 @@ export const styles = css`
     border: 1px solid var(--zw-border);
     border-radius: var(--zw-radius);
   }
-  [role='menu'][hidden] {
+  .popup[hidden] {
     display: none;
   }
   [role='menu'] button {
@@ -255,7 +256,7 @@ export const styles = css`
     input,
     .card,
     dialog,
-    [role='menu'] {
+    .popup {
       border-color: CanvasText;
     }
     [role='tab'][aria-selected='true'] {
