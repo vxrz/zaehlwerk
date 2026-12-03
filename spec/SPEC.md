@@ -191,6 +191,15 @@ Everything else has a default: migrations run on start, jobs run in-process, and
 | `zaehlwerk/browser` | Cookieless beacon for client-side route changes | Given by the integration or a `data-route` attribute |
 | `zaehlwerk/laufzettel` | Runs the jobs as Laufzettel workflows | – |
 
+**Fastify.** `await app.register(zaehlwerk, { zw })` from `zaehlwerk/fastify` (Fastify 5, an optional peer dependency that the package never loads for importers of `zaehlwerk` alone). It behaves like a `fastify-plugin` plugin, so hooks and the decorator apply to the whole app wherever it is registered; routes registered before it are covered too. It:
+
+- decorates the app as `app.zw` (typed through module augmentation);
+- mounts `zw.handler` on `<basePath>` and `<basePath>/*` (GET, POST, OPTIONS, PUT, PATCH, DELETE; `HEAD` follows `GET`), passing the Fastify request as `ctx.request` (so `authorize` and `identify` receive it) and the socket's address as `ctx.remoteAddress`. These routes read their body as raw bytes limited to 8 kB, in their own scope, so Fastify's JSON parser never rejects a beacon before the collector's own checks and limit (413, 415 and 400 come from the core); the host's routes keep their parsers. They are never recorded as views;
+- wraps each request in `withRequest` (`onRequest`), so `zw.track()` in a handler finds its visitor;
+- in `onResponse`, calls `zw.record` with `method`, `routeOptions.url` as the route, the status, the response's `Content-Type`, the request's headers and socket address and the Fastify request. It does not wait for the result; a rejection goes to `zw.warn({ code: 'record_failed' })`, so analytics never fail or delay the host's response. A request with no matched route (404) has `route: null`.
+
+The route template is Fastify's `routeOptions.url` with regex constraints and optional markers removed: `/runs/:id(^\\d+)` is `/runs/:id`, `/x/:id?` is `/x/:id`; `*` stays. The adapter applies none of the rules below; `record` does.
+
 **Which requests are views.** Server adapters record a request as a `view` only when it is a `GET`, is not a prefetch (`Sec-Purpose` or `Purpose: prefetch`, `Next-Router-Prefetch`) and is answered with a 2xx page, by default an HTML response. The API calls of a single-page app are therefore not page views; `views: 'all'`, `'none'` or a predicate changes the last condition. Adapters write every template with `:name` parameters. A route that is only a catch-all (`*`, `/*`, `/{*splat}`, `/:path(*)`, `[...slug]`, `[[...slug]]`) is never recorded, because its template says nothing about the page; a wildcard after a fixed prefix is recorded as the prefix and `*`, for example `/docs/*`.
 
 A page must be counted either by the server or by the beacon, not both, or it counts twice. A backend that serves a single-page app's shell for every path, as Steward's does, sets `views: 'none'` and records page views with the beacon.
@@ -217,6 +226,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `ready`: a promise that resolves once migrations ran and, with `jobs: 'auto'`, the job runner started; every other function waits for it.
 - `record(request)`: the one entry for server views. The adapter passes `{ method, route, status, contentType, headers, remoteAddress, request }`, where `route` is the matched template with `:name` parameters or `null`, `headers` are the request's headers and `request` is the framework's own request, handed to `identify`. `record` applies the rules below and resolves to `{ recorded: true }` or `{ recorded: false, reason }` with `reason` one of `not_a_view`, `no_route`, `catch_all`, `excluded`, `bot`.
 - `track(name, props?, { request? })`: a custom event. Without `request` it uses the request of the surrounding `withRequest`, and without either the event has no visitor.
+- `basePath` and `warn(warning)`: the validated base path, and a way for an adapter to pass a warning to the configured `onWarning` (it never throws).
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
@@ -306,7 +316,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 
-Z10 and Z11 are planned with the issues that build them (#30 and #31).
+Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 
 **Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 

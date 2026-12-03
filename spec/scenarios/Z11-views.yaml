@@ -1,0 +1,48 @@
+id: Z11
+title: Of an API call, a prefetch, a HEAD, a 404, a catch-all route and an HTML page, only the HTML page is a view
+profiles: [public-site, product, internal-betrvg]
+config: { app: steward }
+defaults:
+  ip: 203.0.113.11
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z11-ua-6d2b
+steps:
+  # The API call of a single-page app answers JSON: not a page.
+  - at: "2026-12-01T09:00:00Z"
+    view:
+      path: "/api/processes/4711"
+      route: "/api/processes/:id"
+      content_type: application/json
+  # A browser prefetch is not a visit.
+  - view: { path: "/processes/4711", route: "/processes/:id", prefetch: true }
+  # HEAD is not GET.
+  - view: { path: "/processes/4711", route: "/processes/:id", method: HEAD }
+  # No route matched: nothing to record, and the raw path is never a name.
+  - view:
+      {
+        path: "/no/such/page",
+        route: null,
+        status: 404,
+        content_type: application/json,
+      }
+  # A route that is only a catch-all says nothing about the page.
+  - view: { path: "/anything/else", route: "/*" }
+  # An error page is not a page view.
+  - view: { path: "/processes/4712", route: "/processes/:id", status: 500 }
+  # The one page view.
+  - at: "2026-12-01T09:05:00Z"
+    view: { path: "/processes/4711?tab=runs", route: "/processes/:id" }
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id" }
+  - scan:
+      forbid:
+        [
+          /processes/4711,
+          /processes/4712,
+          /no/such/page,
+          /anything/else,
+          tab=runs,
+          203.0.113.11,
+          Z11-ua-6d2b,
+        ]

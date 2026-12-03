@@ -22,6 +22,7 @@
         "app": { "type": "string", "minLength": 1 },
         "k": { "type": "integer", "minimum": 1 },
         "jobs": { "enum": ["auto", "manual"] },
+        "views": { "enum": ["html", "all", "none"] },
         "collector": {
           "type": "object",
           "additionalProperties": false,
@@ -138,7 +139,9 @@
             "route": { "type": ["string", "null"], "pattern": "^/" },
             "method": { "type": "string" },
             "status": { "type": "integer", "minimum": 100, "maximum": 599 },
-            "referrer": { "type": "string" }
+            "referrer": { "type": "string" },
+            "content_type": { "type": "string", "minLength": 1 },
+            "prefetch": { "type": "boolean" }
           }
         }
       }
