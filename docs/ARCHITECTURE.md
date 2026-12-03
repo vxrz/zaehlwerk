@@ -17,6 +17,7 @@ all read through that layer.
 | Scenarios | `spec/scenarios/` | Conformance cases Z01-Z09 |
 | Schema | `spec/schema/` | Migrations per dialect |
 | Ingestion | `ts/packages/zaehlwerk/src/ingest/` | Normalise, hash, filter, truncate |
+| Store | `ts/packages/zaehlwerk/src/store/` | Migrations, event inserts, daily salt, over Laufzettel's executors |
 | Query layer | `ts/packages/zaehlwerk/src/query/` | Profile enforcement, k-anonymity, access log |
 | Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as Laufzettel workflows |
 | Fastify plugin | `ts/packages/zaehlwerk/src/fastify/` (export `zaehlwerk/fastify`) | Hook, `track()`, HTTP API, dashboard mount |
@@ -31,7 +32,7 @@ template, allow-listed props, daily visitor hash, truncated time) →
 ## Boundaries
 - Nothing reads `zw_*` tables except the query layer and the jobs.
 - IP address and user agent never leave the ingestion function.
-- Depends on Laufzettel for jobs and executors; no other runtime services.
+- Depends on Laufzettel for jobs and executors (`laufzettel/store`, linked from a sibling checkout until it is published, see decision 0003); no other runtime services.
 
 ## Known issues
 - Distinct visitors are exact per day only (by design: daily salt).
