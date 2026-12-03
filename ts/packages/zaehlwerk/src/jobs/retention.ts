@@ -71,7 +71,7 @@ export function subtractMonths(ms: number, n: number): number {
 /**
  * Deletes rollups and raw events older than their lifetime. Raw events are
  * also kept while an hour is not rolled up (after the rollup
- * watermark) or a day is not closed by day close (#27); a missing marker
+ * watermark) or a day is not closed by day close; a missing marker
  * means nothing is rolled up or closed yet. `raw_retention: day_close` is
  * day close's job and is left alone here.
  */

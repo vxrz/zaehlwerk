@@ -8,7 +8,7 @@ export const ROLLUP_GRACE_MS = 5 * 60_000;
 export const META_ROLLUP_HOUR_LAST = 'job/rollup_hour/last';
 
 /**
- * `{{prefix}}meta` key day close (#27) writes: the last closed day as
+ * `{{prefix}}meta` key day close writes: the last closed day as
  * `YYYY-MM-DD`. Retention keeps the raw events of every later day, and of
  * all days while the key is absent.
  */

@@ -10,7 +10,7 @@ const BASE_DIMENSIONS = [
   'country',
   'device',
 ] as const;
-const MAX_GROUPED = 4;
+export const MAX_GROUPED = 4;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A grouping member as stored in `rollup_day.grouping`. */
