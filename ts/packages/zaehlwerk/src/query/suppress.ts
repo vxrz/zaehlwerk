@@ -8,12 +8,30 @@ export interface Cell {
   events: number;
 }
 
+/** Compares two strings by their UTF-8 bytes (spec "Day-cells"). */
+export function compareBytes(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
+/** Compares value lists member by member in byte order; a prefix sorts first. */
+export function compareMembers(
+  a: readonly string[],
+  b: readonly string[],
+): number {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const c = compareBytes(a[i] ?? '', b[i] ?? '');
+    if (c !== 0) return c;
+  }
+  return a.length - b.length;
+}
+
 function smaller(a: Cell, b: Cell): boolean {
   const va = a.visitors ?? 0;
   const vb = b.visitors ?? 0;
   if (va !== vb) return va < vb;
   if (a.events !== b.events) return a.events < b.events;
-  return a.values.join('\u0000') < b.values.join('\u0000');
+  return compareMembers(a.values, b.values) < 0;
 }
 
 /**

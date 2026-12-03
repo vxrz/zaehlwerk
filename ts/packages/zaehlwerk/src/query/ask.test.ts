@@ -201,6 +201,28 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       },
     );
 
+    it('breaks a tie between equal cells in UTF-8 byte order', async () => {
+      const db = await fresh();
+      await z05(db, D1, {
+        '/big': 20,
+        '/\u{1F600}': 8,
+        '/\uFF01': 8,
+        '/small': 3,
+      });
+      const a = answer(await query(db, 'product').ask('admin', byRoute));
+      expect(a.suppressed).toEqual([
+        { cell: { route: '/small' }, reason: 'below_k' },
+        { cell: { route: '/\uFF01' }, reason: 'complementary' },
+      ]);
+      // Rows come in the same byte order: U+FF01 before U+1F600.
+      expect(a.rows.map((r) => r.route)).toEqual([
+        '/big',
+        '/small',
+        '/\uFF01',
+        '/\u{1F600}',
+      ]);
+    });
+
     it('shows every cell under public-site, where k is 1', async () => {
       const db = await fresh();
       await z05(db);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suppress } from './suppress.js';
+import { compareBytes, compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
 import type { SuppressionReason } from './types.js';
 
@@ -128,5 +128,38 @@ describe('suppress', () => {
       [0, 'below_k'],
       [2, 'complementary'],
     ]);
+  });
+
+  it('breaks a tie in UTF-8 byte order, not UTF-16 order', () => {
+    // U+1F600 is UTF-16 D83D DE00 but UTF-8 F0 9F 98 80; U+FF01 is
+    // UTF-16 FF01 but UTF-8 EF BC 81. UTF-16 order puts the emoji first,
+    // byte order puts U+FF01 first.
+    const cells = [
+      cell(['/big'], 20),
+      cell(['/\u{1F600}'], 8),
+      cell(['/\uFF01'], 8),
+      cell(['/small'], 3),
+    ];
+    expect(reasons(cells, 5)).toEqual({
+      '/small': 'below_k',
+      '/\uFF01': 'complementary',
+    });
+  });
+});
+
+describe('compareBytes and compareMembers', () => {
+  it('orders strings by their UTF-8 bytes', () => {
+    expect(compareBytes('\u{1F600}', '\uFF01')).toBeGreaterThan(0);
+    expect(compareBytes('\uFF01', '\u{1F600}')).toBeLessThan(0);
+    expect(compareBytes('a', 'a')).toBe(0);
+    expect(compareBytes('a', 'ab')).toBeLessThan(0);
+  });
+
+  it('compares member by member, a shorter prefix first', () => {
+    expect(compareMembers(['a'], ['a', ''])).toBeLessThan(0);
+    expect(compareMembers(['a', 'z'], ['b', 'a'])).toBeLessThan(0);
+    // A joined string would put 'a\u0000b' before 'a' + 'b' differently.
+    expect(compareMembers(['ab', 'a'], ['a', 'z'])).toBeGreaterThan(0);
+    expect(compareMembers(['x', 'y'], ['x', 'y'])).toBe(0);
   });
 });

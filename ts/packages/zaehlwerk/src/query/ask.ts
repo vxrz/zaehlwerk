@@ -1,7 +1,7 @@
 import type { RollupDims } from '../store/store.js';
 import { QueryRefusal, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
-import { suppress } from './suppress.js';
+import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
 import type {
   AccessEntry,
@@ -185,9 +185,10 @@ function iso(ms: number): string {
 }
 
 function byBucketThenValues(a: CellValues, b: CellValues, p: Plan): number {
-  const ka = [a.bucket ?? '', ...p.dimensions.map((d) => a[d] ?? '')].join(SEP);
-  const kb = [b.bucket ?? '', ...p.dimensions.map((d) => b[d] ?? '')].join(SEP);
-  return ka < kb ? -1 : ka > kb ? 1 : 0;
+  return compareMembers(
+    [String(a.bucket ?? ''), ...p.dimensions.map((d) => String(a[d] ?? ''))],
+    [String(b.bucket ?? ''), ...p.dimensions.map((d) => String(b[d] ?? ''))],
+  );
 }
 
 function sortBody(body: Body, p: Plan): void {
