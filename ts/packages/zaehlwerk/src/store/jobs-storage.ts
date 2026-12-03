@@ -67,6 +67,8 @@ export interface JobStorage {
     now: number,
     app?: string,
   ): Promise<number>;
+  /** Adds `by` to a numeric meta value, starting from 0; one statement. */
+  bumpMeta(name: string, by: number, now: number): Promise<void>;
   /** Moves a numeric meta value forward only (`max`). */
   advanceMeta(name: string, value: number, now: number): Promise<void>;
   deleteRollupHourBefore(ms: number, app?: string): Promise<number>;
@@ -188,6 +190,7 @@ function sqls(prefix: string) {
       `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ?${appClause(app)} GROUP BY app, kind, name, props, referrer_host, country, device`,
     upsertHour: `INSERT INTO ${prefix}rollup_hour (bucket, app, ${DIMS}, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, bucket, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events`,
     advance: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN CAST(${prefix}meta.value AS BIGINT) < CAST(excluded.value AS BIGINT) THEN excluded.value ELSE ${prefix}meta.value END, updated_at = excluded.updated_at`,
+    bump: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CAST(CAST(${prefix}meta.value AS BIGINT) + CAST(excluded.value AS BIGINT) AS TEXT), updated_at = excluded.updated_at`,
     deleteHour: (app?: string) =>
       `DELETE FROM ${prefix}rollup_hour WHERE bucket < ?${appClause(app)}`,
     deleteDay: (app?: string) =>
@@ -298,6 +301,10 @@ export function sqliteJobs(db: SyncExecutor, prefix: string): JobStorage {
         }),
       );
     },
+    bumpMeta(name, by, now) {
+      db.run(q.bump, [name, String(by), now]);
+      return Promise.resolve();
+    },
     advanceMeta(name, value, now) {
       db.run(q.advance, [name, String(value), now]);
       return Promise.resolve();
@@ -376,6 +383,9 @@ export function postgresJobs(db: AsyncExecutor, prefix: string): JobStorage {
         await tx.run(q.advance, [watermark, String(bucket), now]);
         return rows.length;
       });
+    },
+    async bumpMeta(name, by, now) {
+      await db.run(q.bump, [name, String(by), now]);
     },
     async advanceMeta(name, value, now) {
       await db.run(q.advance, [name, String(value), now]);

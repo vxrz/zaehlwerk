@@ -10,6 +10,8 @@ export interface HandlerContext {
   request?: unknown;
   /** The actor for the access log; default `identify(...)`, else `'anonymous'`. */
   actor?: string;
+  /** The connection's address; the collector needs it (with `trustProxy`). */
+  remoteAddress?: string;
 }
 
 export interface HttpDeps {
@@ -20,6 +22,10 @@ export interface HttpDeps {
   /** Waits until ready and nudges the job runner; throws once closed. */
   begin(): Promise<void>;
   isClosed(): boolean;
+  /** `POST <basePath>/collect`, when the collector is on. */
+  collect?: (request: Request, ctx: HandlerContext) => Promise<Response>;
+  /** Beacons dropped by the collector so far (`collector_rejected`). */
+  rejected(): Promise<number>;
   /** Clock, ms UTC. */
   now?: () => number;
 }
@@ -236,6 +242,8 @@ export function createHandler(deps: HttpDeps) {
       rights,
       access_log: cfg.accessLog,
       access_log_exportable: cfg.accessLog && profile.access_log.exportable,
+      collector: cfg.collector !== false,
+      collector_rejected: await deps.rejected(),
       routes: Array.isArray(routes) ? routes : [],
       events: [...new Set([...Object.keys(cfg.props), ...cfg.events])].sort(),
     });
@@ -304,7 +312,13 @@ export function createHandler(deps: HttpDeps) {
     ctx: HandlerContext = {},
   ): Promise<Response> {
     try {
-      const endpoint = paths.get(new URL(request.url).pathname);
+      const path = new URL(request.url).pathname;
+      if (path === `${prefix}/collect` && deps.collect !== undefined) {
+        if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
+        await deps.begin();
+        return await deps.collect(request, ctx);
+      }
+      const endpoint = paths.get(path);
       if (endpoint === undefined) return json({ error: 'not_found' }, 404);
       if (request.method !== 'GET')
         return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
