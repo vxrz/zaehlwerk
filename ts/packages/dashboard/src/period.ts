@@ -54,7 +54,7 @@ function subtractMonths(t: number, n: number): number {
 }
 
 /** The first day the day rollups still hold, as `YYYY-MM-DD`. */
-const retentionCutoff = (now: number, months: number) =>
+export const retentionCutoff = (now: number, months: number) =>
   iso(subtractMonths(startOfDay(now), months));
 
 const addMonths = (t: number, n: number) => {
@@ -141,22 +141,49 @@ export function comparisonFor(
   return { on: true, comparison };
 }
 
+export type CustomProblem =
+  | { code: 'not-a-date' | 'order' | 'today' | 'retention' }
+  | { code: 'long'; max: number };
+
+/** What is wrong with a custom range, as a code, or `undefined`. */
+export function customProblem(
+  range: DayRange,
+  meta: Retention & { max_period_days: number },
+  now: number,
+): CustomProblem | undefined {
+  if (!isDay(range.from) || !isDay(range.to)) return { code: 'not-a-date' };
+  if (range.to < range.from) return { code: 'order' };
+  if (range.to >= iso(startOfDay(now))) return { code: 'today' };
+  if (days(range) > meta.max_period_days)
+    return { code: 'long', max: meta.max_period_days };
+  if (range.from < retentionCutoff(now, meta.retention.rollup_day_months))
+    return { code: 'retention' };
+  return undefined;
+}
+
 /**
  * Checks a custom range against what meta allows: real days, in order,
  * within `max_period_days`, and not before the day rollups' retention.
- * Returns an error text, or `undefined` when the range is fine.
+ * Returns an English error text, or `undefined` when the range is fine.
  */
 export function checkCustom(
   range: DayRange,
   meta: Retention & { max_period_days: number },
   now: number,
 ): string | undefined {
-  if (!isDay(range.from) || !isDay(range.to)) return 'not a date';
-  if (range.to < range.from) return 'the end is before the start';
-  if (range.to >= iso(startOfDay(now))) return 'today is not closed yet';
-  if (days(range) > meta.max_period_days)
-    return `longer than ${String(meta.max_period_days)} days`;
-  if (range.from < retentionCutoff(now, meta.retention.rollup_day_months))
-    return 'beyond what is kept';
-  return undefined;
+  const p = customProblem(range, meta, now);
+  switch (p?.code) {
+    case undefined:
+      return undefined;
+    case 'not-a-date':
+      return 'not a date';
+    case 'order':
+      return 'the end is before the start';
+    case 'today':
+      return 'today is not closed yet';
+    case 'long':
+      return `longer than ${String(p.max)} days`;
+    case 'retention':
+      return 'beyond what is kept';
+  }
 }
