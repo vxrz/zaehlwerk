@@ -32,7 +32,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
-| Jobs: rollup, day close, retention | Planned (Z06); in-process, Laufzettel optional | `src/jobs/` (does not exist yet) |
+| Jobs: rollup, day close, retention | Rollup and retention available (Z06); day close planned (#27); in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`, HTTP API, framework adapters, page-view beacon | Planned (Z07, #29–#34); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
@@ -58,7 +58,7 @@ flowchart LR
     hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     req --> ing
     ing -->|"store.insertEvent"| ev[("zw_events")]
-    ev --> jobs["Rollup, day close, retention<br/>(planned, Z06)"]
+    ev --> jobs["Hourly rollup, retention;<br/>day close (planned, #27)"]
     jobs -.-> ro[("zw_rollup_hour<br/>zw_rollup_day")]
     ro --> q["Query layer<br/>profile rules, k-anonymity,<br/>access log"]
     q --> api["HTTP API and dashboard<br/>(planned, Z07, Z08)"]
@@ -77,7 +77,7 @@ the tables themselves are not limited, so the dashboard, API and MCP
 server are built on the query layer, and host code should be too.
 
 **Privacy guarantees that depend on planned jobs.** Until the day-close
-and retention jobs exist (task Z06), raw events with their daily visitor
+job exists (#27), raw events with their daily visitor
 hashes and the daily salts stay in the database. While they are there, a
 person with database access can follow one visitor's events within a day
 and, knowing a user id or IP address and user agent, recompute their

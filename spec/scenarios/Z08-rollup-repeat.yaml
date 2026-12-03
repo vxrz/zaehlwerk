@@ -1,0 +1,50 @@
+id: Z08
+title: A repeated hourly rollup changes nothing; open hours wait for their grace period
+# The scenario format has no way to crash a job between two hours, so this
+# file holds the closest form: the job runs again over finished work, and
+# over a later open hour. The crash itself (a run that dies after some
+# hours, then a repeat gives the same rows as an uninterrupted run, and two
+# runs at once give the same rows) is covered by the TypeScript test
+# ts/packages/zaehlwerk/src/jobs/jobs.test.ts until the format gains a
+# crash step (a later task adds optional keys, see README "Versioning").
+profiles: [public-site, product]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T09:05:00Z"
+    view: { path: "/processes/4711", route: "/processes/:id" }
+    as_users: { prefix: z08-a, count: 3 }
+  - at: "2026-12-01T09:40:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z08-b, count: 2 }
+  - at: "2026-12-01T10:20:00Z"
+    view: { path: "/processes/4712", route: "/processes/:id" }
+    as_users: { prefix: z08-c, count: 1 }
+  # Hour 10 ended at 11:00 and its grace period (5 minutes) is not over.
+  - at: "2026-12-01T11:04:00Z"
+    run: rollup
+  - expect:
+      tables:
+        zw_rollup_hour:
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/processes/:id", events: 3 }
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/audit", events: 2 }
+  # Grace period over: hour 10 is rolled up.
+  - at: "2026-12-01T11:05:00Z"
+    run: rollup
+  - expect:
+      tables:
+        zw_rollup_hour:
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/processes/:id", events: 3 }
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/audit", events: 2 }
+          - { bucket: "2026-12-01T10:00:00Z", kind: view, name: "/processes/:id", events: 1 }
+  # The same run again, now and later: same rows.
+  - run: rollup
+  - at: "2026-12-01T11:30:00Z"
+    run: rollup
+  - expect:
+      tables:
+        zw_rollup_hour:
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/processes/:id", events: 3 }
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/audit", events: 2 }
+          - { bucket: "2026-12-01T10:00:00Z", kind: view, name: "/processes/:id", events: 1 }

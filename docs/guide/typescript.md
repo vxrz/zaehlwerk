@@ -13,7 +13,8 @@
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
-| Jobs: rollup, day close, retention (Z06) | **Planned** |
+| Jobs: `rollup`, `retention` (Z06) | Available; called by the host until the scheduler (#28) |
+| Job: day close (#27) | **Planned** |
 | Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
 | Dashboard web component (Z08) | **Planned** |
 
@@ -167,7 +168,7 @@ applies [k-anonymity](how-it-works.md#k-anonymity-with-complementary-suppression
 writes the access log and calls `onAccess`.
 
 The example inserts the four day-cells of scenario Z05 by hand, because
-the day-close job that would write them is planned (Z06). The row shape
+the day-close job that would write them is planned (#27). The row shape
 is described in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 ```ts
@@ -296,6 +297,49 @@ reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
 
+## Jobs
+
+Two jobs are available as plain functions. Neither starts a scheduler or
+takes a lease: call them yourself, for example once an hour and once a
+day. Both are idempotent and catch up on everything that is due, and
+running them in two processes at once is safe.
+
+```ts
+import { loadProfiles, rollup, retention } from 'zaehlwerk';
+
+const profile = loadProfiles().product;
+
+// Writes zw_rollup_hour for every closed hour not rolled up yet. An hour
+// is closed 5 minutes after it ends (ROLLUP_GRACE_MS).
+const r = await rollup(store, { now: Date.now(), profile });
+// r = { skipped: false, hours: 3, from: 1796115600000, to: 1796122800000 }
+
+// Deletes rollups and raw events older than their lifetime.
+const d = await retention(store, {
+  now: Date.now(),
+  profile,
+  retention: { rollupHourMonths: 6 }, // may only shorten the profile's lifetime
+});
+// d = { rollupHour: 0, rollupDay: 0, events: 120 }
+```
+
+- `rollup` keeps a watermark in `zw_meta` (`job/rollup_hour/last`, the
+  last rolled-up hour) and never recomputes an hour below it. Under
+  `internal-betrvg` there are no hourly rollups and it returns
+  `skipped: true`.
+- `retention` deletes hourly and daily rollups past `rollups.*.retention_months`
+  (calendar months, UTC, clamped to the last day of the month: 31 Mar minus 1 month is 28 Feb) and raw events past `raw_retention` days. It
+  keeps raw events of hours not rolled up yet and of days that day close
+  has not closed (`job/day_close/last` in `zw_meta`, written by the day-close
+  job). Until day close exists, no raw events are deleted. `raw_retention:
+  day_close` is left to day close. An override longer than the profile
+  allows throws.
+- Day close, the in-process scheduler with job leases, and `createZaehlwerk`
+  config for jobs are planned (see below).
+- An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
+- Both take an optional `app` to act on one app only, with its own
+  watermark.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
@@ -335,15 +379,16 @@ routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
 
-**Jobs** (Z06): `zw.rollup` (hourly), `zw.day-close` (after midnight UTC)
-and `zw.retention` (daily), as idempotent functions. By default they run
+**Jobs** (scheduling planned, #28): `zw.rollup` (hourly), `zw.day-close`
+(after midnight UTC, #27) and `zw.retention` (daily), as idempotent
+functions; `rollup()` and `retention()` exist today (see "Jobs" above). By default they run
 in-process. They can also run from the host's cron (`jobs: 'manual'`) or
 as Laufzettel workflows (`zaehlwerk/laufzettel`). Whatever the
 setting, a request that finds day close more than two hours overdue
 starts it in the background and calls `onWarning`. They fill
 `zw_rollup_hour` and `zw_rollup_day`, delete the day's salt and the raw
-events as the profile says, and delete old rollups. Until they exist,
-nothing removes raw events, visitor hashes or salts.
+events as the profile says, and delete old rollups. Until day close
+exists, nothing removes raw events, visitor hashes or salts.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty
