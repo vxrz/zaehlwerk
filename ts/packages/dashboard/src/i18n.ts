@@ -13,6 +13,7 @@ const en = {
   dim_country: 'countries',
   dim_device: 'devices',
   dim_module: 'modules',
+  dim_kind: 'kind (view or event)',
   overview: 'Overview',
   pages: 'Pages',
   events: 'Events',
@@ -119,6 +120,10 @@ const en = {
   search_events: 'Search events',
   col_route: 'Route',
   list_routes: 'Routes',
+  too_many_filters:
+    'Not shown: too many filters for this breakdown. Remove a filter to see it.',
+  filter_limit:
+    'No more filters can be added to this view. Remove a filter to add another.',
   list_events: 'Event names',
   col_module: 'Module',
   col_event: 'Event',
@@ -178,6 +183,7 @@ const de: Record<keyof typeof en, Message> = {
   dim_country: 'Länder',
   dim_device: 'Geräte',
   dim_module: 'Module',
+  dim_kind: 'Art (Aufruf oder Ereignis)',
   overview: 'Überblick',
   pages: 'Seiten',
   events: 'Ereignisse',
@@ -288,6 +294,10 @@ const de: Record<keyof typeof en, Message> = {
   search_events: 'Ereignisse suchen',
   col_route: 'Seite',
   list_routes: 'Routen',
+  too_many_filters:
+    'Nicht angezeigt: zu viele Filter für diese Aufschlüsselung. Entfernen Sie einen Filter, um sie zu sehen.',
+  filter_limit:
+    'Es können keine weiteren Filter hinzugefügt werden. Entfernen Sie einen Filter, um einen anderen zu setzen.',
   list_events: 'Ereignisnamen',
   col_module: 'Modul',
   col_event: 'Ereignis',

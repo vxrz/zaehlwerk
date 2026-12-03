@@ -8,12 +8,13 @@ import {
   type TemplateResult,
 } from 'lit';
 import type { ApiClient } from '../api/client.js';
+import { roomFor } from '../api/members.js';
 import { ApiError } from '../api/errors.js';
 import type { Meta, Metric, StatsAnswer, StatsQuestion } from '../api/types.js';
 import { t, type Key, type Locale } from '../i18n.js';
 import { comparisonFor, resolve, type DayRange } from '../period.js';
 import { styles } from '../styles.js';
-import type { BarRow, BarText } from '../ui/bar-table.js';
+import type { BarRow, BarText, ZwBarTable } from '../ui/bar-table.js';
 import type { Num } from '../ui/base.js';
 import type { CardState } from '../ui/card.js';
 import type { ChartPoint } from '../ui/line-chart.js';
@@ -84,8 +85,17 @@ export function question(
 ): StatsQuestion {
   const q: StatsQuestion = { metrics, period: periodOf(period) };
   if (options.dimensions !== undefined) q.dimensions = options.dimensions;
-  if (options.filters !== undefined && Object.keys(options.filters).length > 0)
+  if (
+    options.filters !== undefined &&
+    Object.keys(options.filters).length > 0
+  ) {
     q.filters = options.filters;
+    // A route already means views: with it, `kind` would be refused.
+    if ('route' in q.filters || q.dimensions?.includes('route') === true)
+      q.filters = Object.fromEntries(
+        Object.entries(q.filters).filter(([d]) => d !== 'kind'),
+      );
+  }
   if (options.granularity !== undefined) q.granularity = options.granularity;
   return q;
 }
@@ -395,6 +405,111 @@ export abstract class ScreenElement extends LitElement {
   static override properties = { ctx: { attribute: false } };
   static override styles = [styles, screenStyles];
   declare ctx: ScreenContext | undefined;
+
+  /** Where `Esc` closes a detail: the filter that is the detail. */
+  protected readonly detailFilter: string | undefined = undefined;
+  #host: EventTarget | undefined;
+  #focusDetail = false;
+  #restore = false;
+  #opened: string | undefined;
+  #room = -1;
+
+  /** The questions that make the screen; they limit how many filters fit. */
+  protected mainQuestions(): StatsQuestion[] {
+    return [];
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    // `Esc` works from anywhere in the dashboard, the filter row included.
+    const root = this.getRootNode();
+    this.#host = root instanceof ShadowRoot ? root.host : undefined;
+    this.#host?.addEventListener('keydown', this.#onKey as EventListener);
+  }
+
+  override disconnectedCallback(): void {
+    this.#host?.removeEventListener('keydown', this.#onKey as EventListener);
+    super.disconnectedCallback();
+  }
+
+  readonly #onKey = (e: KeyboardEvent) => {
+    const d = this.detailFilter;
+    if (
+      e.key !== 'Escape' ||
+      e.defaultPrevented ||
+      d === undefined ||
+      this.ctx?.view.filters[d] === undefined ||
+      (this.#host as Element | undefined)?.shadowRoot?.querySelector(
+        'dialog[open]',
+      ) != null
+    )
+      return;
+    e.preventDefault();
+    this.closeDetail();
+  };
+
+  /** A row opens its detail, which is a filter; focus moves to its heading. */
+  protected openDetail(key: string, value: string): void {
+    const d = this.detailFilter;
+    if (d === undefined || this.ctx === undefined) return;
+    this.#opened = key;
+    this.#focusDetail = true;
+    this.setView({ filters: { ...this.ctx.view.filters, [d]: value } });
+  }
+
+  /** Removes the detail filter; focus goes back to the row that opened it. */
+  protected closeDetail(): void {
+    const d = this.detailFilter;
+    if (d === undefined || this.ctx === undefined) return;
+    this.#restore = true;
+    this.setView({
+      filters: Object.fromEntries(
+        Object.entries(this.ctx.view.filters).filter(([f]) => f !== d),
+      ),
+    });
+  }
+
+  protected override updated(): void {
+    const room = roomFor(this.mainQuestions());
+    if (this.mainQuestions().length > 0 && room !== this.#room) {
+      this.#room = room;
+      this.dispatchEvent(
+        new CustomEvent('zw-room', {
+          detail: room,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+    const d = this.detailFilter;
+    if (d === undefined) return;
+    const open = this.ctx?.view.filters[d] !== undefined;
+    if (open && this.#focusDetail) {
+      this.#focusDetail = false;
+      this.renderRoot.querySelector<HTMLElement>('h3[tabindex="-1"]')?.focus();
+    } else if (!open && this.#restore) {
+      this.#restore = false;
+      void this.#focusRow();
+    }
+  }
+
+  async #focusRow(): Promise<void> {
+    await this.updateComplete;
+    for (const table of this.renderRoot.querySelectorAll<ZwBarTable>(
+      'zw-bar-table',
+    )) {
+      await table.updateComplete;
+      const rows =
+        table.shadowRoot?.querySelectorAll<HTMLElement>('button.rowlink');
+      const row = [...(rows ?? [])].find(
+        (b) => b.dataset['key'] === this.#opened,
+      );
+      if (row !== undefined) {
+        row.focus();
+        return;
+      }
+    }
+  }
 
   protected tr(key: Key, params: Record<string, string | number> = {}): string {
     return t(this.loc, key, params);

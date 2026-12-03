@@ -1,11 +1,13 @@
 import { html, nothing } from 'lit';
 import type { StatsAnswer } from '../api/types.js';
+import { fitsMembers } from '../api/members.js';
 import type { BarColumn, BarRow } from '../ui/bar-table.js';
 import type { Num } from '../ui/base.js';
 import type { ChartPoint } from '../ui/line-chart.js';
 import {
   Cells,
   ScreenElement,
+  anyHidden,
   changeCell,
   comparisonOf,
   dayList,
@@ -32,6 +34,8 @@ interface Props {
   /** One breakdown for each allow-listed prop the event has. */
   props: { prop: string; rows: BarRow[] }[];
   total: Num;
+  /** Some prop was not asked: too many filters for its question. */
+  skipped: boolean;
 }
 
 const COLUMNS = (tr: (k: 'events' | 'visitor_days') => string): BarColumn[] => [
@@ -50,6 +54,7 @@ export class ZwEvents extends ScreenElement {
     search: { state: true },
   };
   declare search: string;
+  protected override readonly detailFilter = 'name';
 
   constructor() {
     super();
@@ -71,6 +76,15 @@ export class ZwEvents extends ScreenElement {
   /** Events have no route; with a route filter there is nothing to ask. */
   get #filters(): Record<string, string> | undefined {
     return kindFilters(this.#c.view.filters, 'event');
+  }
+
+  protected override mainQuestions() {
+    return [
+      ...(this.#listPlan()?.questions ?? []),
+      ...(this.#trendPlan()?.questions ?? []),
+      // The total of the props card is a main question of the detail.
+      ...(this.#propsPlan()?.questions.slice(0, 1) ?? []),
+    ];
   }
 
   #listPlan(): Plan<List> | undefined {
@@ -161,19 +175,22 @@ export class ZwEvents extends ScreenElement {
     const filters = this.#filters;
     if (this.#name === undefined || filters === undefined) return undefined;
     const period = periodOfView(this.#c);
-    const dims = this.#propDimensions;
+    const all = this.#propDimensions;
+    const by = (d: string) =>
+      question(['events', 'visitor_days'], period, {
+        dimensions: [d],
+        filters,
+      });
+    // Optional cards: a prop that does not fit the filters is a note, not an error.
+    const dims = all.filter((d) => fitsMembers(by(d)));
     const unset = this.tr('value_unset');
     return {
       questions: [
         question(['events', 'visitor_days'], period, { filters }),
-        ...dims.map((d) =>
-          question(['events', 'visitor_days'], period, {
-            dimensions: [d],
-            filters,
-          }),
-        ),
+        ...dims.map(by),
       ],
       build: ([total, ...answers]) => ({
+        skipped: dims.length < all.length,
         total: new Cells(total as StatsAnswer).total('events'),
         props: dims
           .map((d, i) => ({
@@ -189,19 +206,6 @@ export class ZwEvents extends ScreenElement {
       }),
     };
   }
-
-  #removeName() {
-    const filters = { ...this.#c.view.filters };
-    delete filters['name'];
-    this.setView({ filters });
-  }
-
-  #onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && this.#name !== undefined) {
-      e.preventDefault();
-      this.#removeName();
-    }
-  };
 
   #renderList() {
     if (this.#filters === undefined)
@@ -246,10 +250,9 @@ export class ZwEvents extends ScreenElement {
               .columns=${columns}
               .rows=${rows}
               .total=${d.total.total('events')}
+              .hiddenRows=${anyHidden(d.rows)}
               @zw-open=${(e: CustomEvent<string>) => {
-                this.setView({
-                  filters: { ...this.#c.view.filters, name: e.detail },
-                });
+                this.openDetail(e.detail, e.detail);
               }}
             ></zw-bar-table>
             ${this.explainLink(d.rows)}`;
@@ -264,12 +267,12 @@ export class ZwEvents extends ScreenElement {
         <button
           type="button"
           @click=${() => {
-            this.#removeName();
+            this.closeDetail();
           }}
         >
           ← ${this.tr('all_events')}
         </button>
-        <h3>${name}</h3>
+        <h3 tabindex="-1">${name}</h3>
       </div>
       <div class="grid two">
         ${this.card(
@@ -292,8 +295,8 @@ export class ZwEvents extends ScreenElement {
 
   #renderProps() {
     const s = this.props.state;
-    if (s.status === 'ready')
-      return s.data.props.map((p) => {
+    if (s.status === 'ready') {
+      const cards = s.data.props.map((p) => {
         const heading = this.tr('by_prop', { prop: p.prop });
         return html`<zw-card
           heading=${heading}
@@ -312,6 +315,19 @@ export class ZwEvents extends ScreenElement {
           >${this.explainLink(p.rows)}</zw-card
         >`;
       });
+      return s.data.skipped
+        ? [
+            ...cards,
+            html`<zw-card
+              part="card"
+              heading=${this.tr('by_prop', { prop: '…' })}
+              .locale=${this.loc}
+              .k=${this.k}
+              ><p class="muted">${this.tr('too_many_filters')}</p></zw-card
+            >`,
+          ]
+        : cards;
+    }
     if (this.#propDimensions.length === 0) return nothing;
     return this.card(
       this.tr('by_prop', { prop: '…' }),
@@ -323,9 +339,9 @@ export class ZwEvents extends ScreenElement {
   protected override render() {
     if (this.ctx === undefined) return nothing;
     const name = this.#name;
-    return html`<div @keydown=${this.#onKey}>
-      ${name === undefined || this.#filters === undefined ? this.#renderList() : this.#renderDetail(name)}
-    </div>`;
+    return name === undefined || this.#filters === undefined
+      ? this.#renderList()
+      : this.#renderDetail(name);
   }
 }
 

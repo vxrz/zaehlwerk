@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit';
 import type { StatsAnswer } from '../api/types.js';
+import { fitsMembers } from '../api/members.js';
 import { canGroupByModule } from '../sections.js';
 import type { BarColumn, BarRow } from '../ui/bar-table.js';
 import type { Num } from '../ui/base.js';
@@ -7,6 +8,7 @@ import type { ChartPoint } from '../ui/line-chart.js';
 import {
   Cells,
   ScreenElement,
+  anyHidden,
   changeCell,
   comparisonOf,
   dayList,
@@ -46,6 +48,7 @@ export class ZwPages extends ScreenElement {
   };
   declare group: 'route' | 'module';
   declare search: string;
+  protected override readonly detailFilter = 'route';
 
   constructor() {
     super();
@@ -148,23 +151,37 @@ export class ZwPages extends ScreenElement {
     };
   }
 
+  get #wantsDevices(): boolean {
+    const c = this.#c;
+    return (
+      this.#route !== undefined &&
+      c.meta.dimensions.includes('device') &&
+      !('device' in c.view.filters)
+    );
+  }
+
+  protected override mainQuestions() {
+    return [
+      ...(this.#listPlan()?.questions ?? []),
+      ...(this.#trendPlan()?.questions ?? []),
+    ];
+  }
+
   #devicesPlan(): Plan<Devices> | undefined {
     const c = this.#c;
-    if (
-      this.#route === undefined ||
-      !c.meta.dimensions.includes('device') ||
-      'device' in c.view.filters
-    )
-      return undefined;
+    if (!this.#wantsDevices) return undefined;
     const period = periodOfView(c);
     const filters = c.view.filters;
     const unset = this.tr('value_unset');
+    const by = question(['events', 'visitor_days'], period, {
+      dimensions: ['device'],
+      filters,
+    });
+    // An optional card: too many filters for it is a note, not an error.
+    if (!fitsMembers(by)) return undefined;
     return {
       questions: [
-        question(['events', 'visitor_days'], period, {
-          dimensions: ['device'],
-          filters,
-        }),
+        by,
         question(['events', 'visitor_days'], period, { filters }),
       ],
       build: ([now, total]) => ({
@@ -187,23 +204,6 @@ export class ZwPages extends ScreenElement {
       cols.push({ key: 'change', label: this.tr('change'), text: true });
     return cols;
   }
-
-  #removeRoute() {
-    const filters = { ...this.#c.view.filters };
-    delete filters['route'];
-    this.setView({ filters });
-  }
-
-  #onKey = (e: KeyboardEvent) => {
-    if (
-      e.key === 'Escape' &&
-      !e.defaultPrevented &&
-      this.#route !== undefined
-    ) {
-      e.preventDefault();
-      this.#removeRoute();
-    }
-  };
 
   #renderList() {
     const group = canGroupByModule(this.#c.meta)
@@ -255,10 +255,9 @@ export class ZwPages extends ScreenElement {
               .columns=${this.#columns()}
               .rows=${rows}
               .total=${d.total.total('events')}
+              .hiddenRows=${anyHidden(d.rows)}
               @zw-open=${(e: CustomEvent<string>) => {
-                this.setView({
-                  filters: { ...this.#c.view.filters, route: e.detail },
-                });
+                this.openDetail(e.detail, e.detail);
               }}
             ></zw-bar-table>
             ${this.explainLink(d.rows)}`;
@@ -273,12 +272,12 @@ export class ZwPages extends ScreenElement {
         <button
           type="button"
           @click=${() => {
-            this.#removeRoute();
+            this.closeDetail();
           }}
         >
           ← ${this.tr('all_pages')}
         </button>
-        <h3>${route}</h3>
+        <h3 tabindex="-1">${route}</h3>
       </div>
       <div class="grid two">
         ${this.card(
@@ -296,26 +295,37 @@ export class ZwPages extends ScreenElement {
           (d) => d.shape,
         )}
         ${
-          this.#devicesPlan() === undefined
+          !this.#wantsDevices
             ? nothing
-            : this.card(
-                this.tr('by_device'),
-                this.devices,
-                (d) =>
-                  html`<zw-bar-table
-                      .locale=${this.loc}
-                      .k=${this.k}
-                      caption=${this.tr('by_device')}
-                      label-heading=${this.tr('filter_device')}
-                      .columns=${[
-                        { key: 'events', label: this.tr('views') },
-                        { key: 'visitor_days', label: this.tr('visitor_days') },
-                      ]}
-                      .rows=${d.rows}
-                      .total=${d.total}
-                    ></zw-bar-table>
-                    ${this.explainLink(d.rows)}`,
-              )
+            : this.#devicesPlan() === undefined
+              ? html`<zw-card
+                  part="card"
+                  heading=${this.tr('by_device')}
+                  .locale=${this.loc}
+                  .k=${this.k}
+                  ><p class="muted">${this.tr('too_many_filters')}</p></zw-card
+                >`
+              : this.card(
+                  this.tr('by_device'),
+                  this.devices,
+                  (d) =>
+                    html`<zw-bar-table
+                        .locale=${this.loc}
+                        .k=${this.k}
+                        caption=${this.tr('by_device')}
+                        label-heading=${this.tr('filter_device')}
+                        .columns=${[
+                          { key: 'events', label: this.tr('views') },
+                          {
+                            key: 'visitor_days',
+                            label: this.tr('visitor_days'),
+                          },
+                        ]}
+                        .rows=${d.rows}
+                        .total=${d.total}
+                      ></zw-bar-table>
+                      ${this.explainLink(d.rows)}`,
+                )
         }
       </div>`;
   }
@@ -323,9 +333,7 @@ export class ZwPages extends ScreenElement {
   protected override render() {
     if (this.ctx === undefined) return nothing;
     const route = this.#route;
-    return html`<div @keydown=${this.#onKey}>
-      ${route === undefined ? this.#renderList() : this.#renderDetail(route)}
-    </div>`;
+    return route === undefined ? this.#renderList() : this.#renderDetail(route);
   }
 }
 

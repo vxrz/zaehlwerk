@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { MAX_MEMBERS } from './api/members.js';
 import { CATALOG_KEYS, t, type Key, type Locale } from './i18n.js';
 import {
   question,
@@ -26,6 +27,7 @@ type Values =
 export class ZwFilterBar extends LitElement {
   static override properties = {
     ctx: { attribute: false },
+    room: { attribute: false },
     menu: { state: true },
     menuFocus: { state: true },
     picking: { state: true },
@@ -80,6 +82,8 @@ export class ZwFilterBar extends LitElement {
     `,
   ];
   declare ctx: ScreenContext | undefined;
+  /** How many more members the screen's questions allow (see `roomFor`). */
+  declare room: number;
   declare menu: boolean;
   declare menuFocus: number;
   /** The dimension whose values are being picked. */
@@ -91,6 +95,7 @@ export class ZwFilterBar extends LitElement {
 
   constructor() {
     super();
+    this.room = MAX_MEMBERS;
     this.menu = false;
     this.menuFocus = 0;
     this.values = { status: 'loading' };
@@ -118,8 +123,13 @@ export class ZwFilterBar extends LitElement {
   get #dimensions(): string[] {
     const c = this.ctx;
     if (c === undefined) return [];
+    // The screens own `kind`; a route costs two members (`kind` and `name`).
     return c.meta.dimensions.filter(
-      (d) => d !== 'module' && !(d in c.view.filters),
+      (d) =>
+        d !== 'module' &&
+        d !== 'kind' &&
+        !(d in c.view.filters) &&
+        !(d === 'route' && this.room < 2),
     );
   }
 
@@ -167,6 +177,7 @@ export class ZwFilterBar extends LitElement {
   }
 
   async #openMenu(): Promise<void> {
+    if (this.room <= 0) return;
     this.picking = undefined;
     this.menu = true;
     this.menuFocus = 0;
@@ -283,6 +294,17 @@ export class ZwFilterBar extends LitElement {
         if (value !== undefined) this.#choose(value);
         return;
       }
+      case 'Home':
+        e.preventDefault();
+        this.active = 0;
+        return;
+      case 'End':
+        e.preventDefault();
+        this.active = Math.max(options.length - 1, 0);
+        return;
+      case 'Tab':
+        this.picking = undefined;
+        return;
       case 'Escape':
         e.preventDefault();
         e.stopPropagation();
@@ -321,6 +343,8 @@ export class ZwFilterBar extends LitElement {
   #combo(dim: string) {
     const options = this.#options;
     const name = this.#name(dim);
+    // The listbox exists, and the combobox is expanded, only with options.
+    const shown = options.length > 0;
     return html`<div class="popup combo">
       <label for="filter-combo">${this.#t('filter_values', { name })}</label>
       <input
@@ -328,9 +352,9 @@ export class ZwFilterBar extends LitElement {
         type="text"
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded="true"
-        aria-controls="filter-list"
-        aria-activedescendant=${options.length > 0 ? `opt-${String(this.active)}` : nothing}
+        aria-expanded=${shown ? 'true' : 'false'}
+        aria-controls=${shown ? 'filter-list' : nothing}
+        aria-activedescendant=${shown ? `opt-${String(this.active)}` : nothing}
         autocomplete="off"
         .value=${this.text}
         @input=${(e: Event) => {
@@ -344,27 +368,31 @@ export class ZwFilterBar extends LitElement {
           ? html`<p role="status" class="muted">${this.#t('loading')}</p>`
           : this.values.status === 'error'
             ? html`<p role="alert">${this.#t('load_failed')}</p>`
-            : options.length === 0
-              ? html`<p role="status" class="muted">
+            : shown
+              ? nothing
+              : html`<p role="status" class="muted">
                   ${this.#t('filter_none')}
                 </p>`
-              : nothing
       }
-      <ul id="filter-list" role="listbox" aria-label=${name}>
-        ${options.map(
-          (v, i) =>
-            html`<li
-              id="opt-${i}"
-              role="option"
-              aria-selected=${i === this.active ? 'true' : 'false'}
-              @click=${() => {
-                this.#choose(v);
-              }}
-            >
-              ${v}
-            </li>`,
-        )}
-      </ul>
+      ${
+        shown
+          ? html`<ul id="filter-list" role="listbox" aria-label=${name}>
+              ${options.map(
+                (v, i) =>
+                  html`<li
+                    id="opt-${i}"
+                    role="option"
+                    aria-selected=${i === this.active ? 'true' : 'false'}
+                    @click=${() => {
+                      this.#choose(v);
+                    }}
+                  >
+                    ${v}
+                  </li>`,
+              )}
+            </ul>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -382,10 +410,19 @@ export class ZwFilterBar extends LitElement {
               aria-haspopup="menu"
               aria-expanded=${this.menu ? 'true' : 'false'}
               aria-controls="filter-menu"
+              aria-disabled=${this.room <= 0 ? 'true' : nothing}
+              aria-describedby=${this.room <= 0 ? 'filter-limit' : nothing}
               @click=${() => void (this.menu ? (this.menu = false) : this.#openMenu())}
             >
               ${this.#t('add_filter')}
             </button>
+            ${
+              this.room <= 0
+                ? html`<span id="filter-limit" class="muted"
+                    >${this.#t('filter_limit')}</span
+                  >`
+                : nothing
+            }
             <div class="popup" ?hidden=${!this.menu}>
               <div
                 id="filter-menu"

@@ -3,7 +3,7 @@ import type { LitElement } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../index.js';
 import type { ZaehlwerkDashboard } from '../dashboard.js';
-import type { Meta } from '../api/types.js';
+import type { Meta, Metric } from '../api/types.js';
 import type { ZwBarTable } from '../ui/bar-table.js';
 import type { ZwCard } from '../ui/card.js';
 import type { ZwLineChart } from '../ui/line-chart.js';
@@ -17,6 +17,7 @@ import {
   type FakeApi,
 } from '../test/api-fake.js';
 import { jsonResponse } from '../test/fakes.js';
+import { memberCount } from '../api/members.js';
 
 const NOW = Date.parse('2026-12-03T10:00:00Z');
 const mounted: Element[] = [];
@@ -124,6 +125,12 @@ const shape = (a: Asked) =>
   `${a.metrics.join('+')}|${a.dimensions.join('+')}|${Object.entries(a.filters)
     .map(([k, v]) => `${k}=${v}`)
     .join('&')}|${a.granularity ?? ''}|${a.from}..${a.to}`;
+const askedQuestion = (a: Asked) => ({
+  metrics: a.metrics as Metric[],
+  dimensions: a.dimensions,
+  filters: a.filters,
+  period: { from: a.from, to: a.to },
+});
 const THIS = '2026-11-03..2026-12-02';
 const PREV = '2026-10-04..2026-11-02';
 
@@ -864,6 +871,253 @@ describe('accessibility', () => {
     await userEvent.keyboard('{Enter}');
     await vi.waitFor(() => {
       expect(el.currentView.filters).toEqual({ route: '/processes' });
+    });
+  });
+});
+
+/** The focused element, following shadow roots down. */
+function deepActive(el: Element): Element | null {
+  let a: Element | null = el.shadowRoot?.activeElement ?? null;
+  while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+  return a;
+}
+const MORE = [
+  'kind',
+  'route',
+  'name',
+  'device',
+  'country',
+  'referrer_host',
+  'prop.trigger',
+];
+
+describe('kind and the member limit', () => {
+  it('never offers kind, and a kind in the URL never reaches a question', async () => {
+    const { el, api } = await mount({
+      hash: '#section=pages&filter.kind=event',
+      meta: { dimensions: MORE },
+    });
+    expect(api.asked.length).toBeGreaterThan(0);
+    // The list asks by route, so it has no kind; no question asks events.
+    expect(
+      api.asked.every(
+        (a) =>
+          a.filters['kind'] !== 'event' &&
+          !(a.dimensions.includes('route') && 'kind' in a.filters),
+      ),
+    ).toBe(true);
+    expect(bar(el, '.chip')).toBeNull();
+    bar<HTMLButtonElement>(el, '#add-filter')?.click();
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-menu button')).not.toBeNull();
+    });
+    const items = [
+      ...(el.shadowRoot
+        ?.querySelector('zw-filter-bar')
+        ?.shadowRoot?.querySelectorAll('#filter-menu button') ?? []),
+    ].map((b) => b.textContent.trim());
+    expect(items).not.toContain('kind');
+    expect(items).toContain('Route');
+    expect(cards(el)[0]?.state).toBe('ready');
+  });
+
+  it('disables "+ Filter" at the limit, with a visible reason', async () => {
+    const { el } = await mount({
+      hash: '#section=pages&filter.device=d&filter.country=DE',
+      meta: { dimensions: MORE },
+    });
+    await vi.waitFor(() => {
+      expect(bar(el, '#add-filter')?.getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+    });
+    expect(text(bar(el, '#filter-limit'))).toContain('No more filters');
+    expect(bar(el, '#add-filter')?.getAttribute('aria-describedby')).toBe(
+      'filter-limit',
+    );
+    bar<HTMLButtonElement>(el, '#add-filter')?.click();
+    await el.updateComplete;
+    expect(bar(el, '#add-filter')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('offers no route when it would not fit', async () => {
+    const { el } = await mount({
+      hash: '#section=events&filter.device=d',
+      meta: { dimensions: MORE },
+    });
+    // Events: name + kind + device leaves one member: no route (two).
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector('zw-filter-bar')).not.toBeNull();
+    });
+    bar<HTMLButtonElement>(el, '#add-filter')?.click();
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-menu button')).not.toBeNull();
+    });
+    const items = [
+      ...(el.shadowRoot
+        ?.querySelector('zw-filter-bar')
+        ?.shadowRoot?.querySelectorAll('#filter-menu button') ?? []),
+    ].map((b) => b.textContent.trim());
+    expect(items).not.toContain('Route');
+  });
+
+  it('shows a note, not an error, for a device card that would not fit', async () => {
+    const { el, api } = await mount({
+      hash: '#section=pages&filter.route=%2Fa&filter.country=DE&filter.referrer_host=x',
+      meta: { dimensions: MORE },
+    });
+    expect(api.asked.every((a) => memberCount(askedQuestion(a)) <= 4)).toBe(
+      true,
+    );
+    const device = cards(el).find((c) => c.heading === 'By device');
+    expect(device?.state).toBe('ready');
+    expect(device?.textContent).toContain('too many filters');
+    expect(
+      cards(el).some((c) => c.state === 'error' || c.state === 'refused'),
+    ).toBe(false);
+  });
+
+  it('shows a note for props that would not fit, and does not ask them', async () => {
+    const { el, api } = await mount({
+      hash: '#section=events&filter.name=process.run_started&filter.country=DE&filter.device=d',
+      meta: { dimensions: MORE },
+    });
+    expect(api.asked.some((a) => a.dimensions[0] === 'prop.trigger')).toBe(
+      false,
+    );
+    expect(api.asked.every((a) => memberCount(askedQuestion(a)) <= 4)).toBe(
+      true,
+    );
+    expect(text(screen(el))).toContain('too many filters');
+  });
+});
+
+describe('focus and Esc', () => {
+  it('opens a row with Enter, closes with Esc, and puts focus back on the row', async () => {
+    const { el } = await mount({ hash: '#section=pages' });
+    table(el, 'Pages')
+      .shadowRoot?.querySelectorAll<HTMLButtonElement>('button.rowlink')[1]
+      ?.focus();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(el.currentView.filters).toEqual({ route: '/monitors' });
+    });
+    // Focus moved to the detail heading, not lost.
+    await vi.waitFor(() => {
+      expect(deepActive(el)?.tagName).toBe('H3');
+    });
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(el.currentView.filters).toEqual({});
+    });
+    await vi.waitFor(() => {
+      const a = deepActive(el);
+      expect(a?.getAttribute('data-key')).toBe('/monitors');
+    });
+  });
+
+  it('puts focus back on the row from the back button too', async () => {
+    const { el } = await mount({ hash: '#section=events' });
+    table(el, 'Events')
+      .shadowRoot?.querySelector<HTMLButtonElement>('button.rowlink')
+      ?.click();
+    await vi.waitFor(() => {
+      expect(el.currentView.filters['name']).toBe('process.run_started');
+    });
+    await vi.waitFor(() => {
+      expect(deepActive(el)?.tagName).toBe('H3');
+    });
+    inScreen<HTMLButtonElement>(el, '.toolbar button')?.click();
+    await vi.waitFor(() => {
+      expect(deepActive(el)?.getAttribute('data-key')).toBe(
+        'process.run_started',
+      );
+    });
+  });
+
+  it('closes a detail with Esc from the filter row, but the open combobox first', async () => {
+    const { el } = await mount({
+      hash: '#section=pages&filter.route=%2Fprocesses',
+    });
+    bar<HTMLButtonElement>(el, '#add-filter')?.focus();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-menu button')).not.toBeNull();
+    });
+    await userEvent.keyboard('{Escape}');
+    expect(el.currentView.filters).toEqual({ route: '/processes' });
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(el.currentView.filters).toEqual({});
+    });
+  });
+});
+
+describe('independent cards', () => {
+  it('lets one refused question fail only its own tile and list', async () => {
+    const { el } = await mount({
+      stats: (a) =>
+        a.filters['kind'] === 'event' &&
+        a.dimensions.length === 0 &&
+        a.granularity === undefined
+          ? jsonResponse(
+              { error: 'invalid_question', message: 'Refused.' },
+              400,
+            )
+          : world(a),
+    });
+    const by = (h: string) => cards(el).find((c) => c.heading === h)?.state;
+    expect(by('Views')).toBe('ready');
+    expect(by('Visitor-days')).toBe('ready');
+    expect(by('Events')).toBe('refused');
+    expect(by('Top pages')).toBe('ready');
+    expect(by('Top events')).toBe('refused');
+    expect(by('Views per day')).toBe('ready');
+  });
+});
+
+describe('small fixes', () => {
+  it('keeps "the total includes hidden rows" while searching', async () => {
+    const { el } = await mount({ hash: '#section=pages' });
+    const input = inScreen<HTMLInputElement>(el, 'input[type=search]');
+    if (input === null) throw new Error('no search');
+    input.value = 'proc';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await screen(el).updateComplete;
+    const t = table(el, 'Pages');
+    await t.updateComplete;
+    expect(t.rows.map((r) => r.key)).toEqual(['/processes']);
+    expect(text(t)).toContain('The total includes hidden rows.');
+  });
+
+  it('keeps aria-expanded true only while the listbox is shown, and Tab closes', async () => {
+    const { el } = await mount({ hash: '#section=overview' });
+    bar<HTMLButtonElement>(el, '#add-filter')?.click();
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-menu button')).not.toBeNull();
+    });
+    bar<HTMLButtonElement>(el, '#filter-menu button:nth-child(3)')?.click();
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-combo')).not.toBeNull();
+    });
+    await vi.waitFor(() => {
+      expect(bar(el, '[role=option]')).not.toBeNull();
+    });
+    const combo = bar<HTMLInputElement>(el, '#filter-combo');
+    expect(combo?.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.keyboard('{End}');
+    expect(combo?.getAttribute('aria-activedescendant')).toBe('opt-1');
+    await userEvent.keyboard('{Home}');
+    expect(combo?.getAttribute('aria-activedescendant')).toBe('opt-0');
+    await userEvent.keyboard('zzz');
+    await vi.waitFor(() => {
+      expect(combo?.getAttribute('aria-expanded')).toBe('false');
+    });
+    expect(bar(el, '[role=listbox]')).toBeNull();
+    expect(combo?.hasAttribute('aria-controls')).toBe(false);
+    await userEvent.keyboard('{Tab}');
+    await vi.waitFor(() => {
+      expect(bar(el, '#filter-combo')).toBeNull();
     });
   });
 });

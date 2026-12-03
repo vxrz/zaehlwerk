@@ -1,11 +1,12 @@
 import { html, nothing } from 'lit';
-import type { Metric, StatsAnswer, StatsQuestion } from '../api/types.js';
+import type { Metric, StatsAnswer } from '../api/types.js';
 import type { BarRow } from '../ui/bar-table.js';
 import { visible, type Num } from '../ui/base.js';
 import type { ChartPoint } from '../ui/line-chart.js';
 import {
   Cells,
   ScreenElement,
+  anyHidden,
   comparisonOf,
   dayList,
   define,
@@ -21,12 +22,10 @@ type Trend = 'views' | 'events' | 'visitors';
 const TRENDS: Trend[] = ['views', 'events', 'visitors'];
 const TOP = 5;
 
-interface Totals {
-  views: Num;
-  events: Num | undefined;
-  people: Num;
-  previous: { views: Num; events: Num | undefined; people: Num } | undefined;
-  empty: boolean;
+interface Total {
+  value: Num;
+  previous: Num | undefined;
+  shape: 'empty' | 'all-hidden' | 'data';
 }
 
 interface Series {
@@ -35,24 +34,9 @@ interface Series {
   shape: 'empty' | 'all-hidden' | 'data';
 }
 
-interface Tops {
-  pages: BarRow[];
-  events: BarRow[] | undefined;
-  views: Num;
-  eventsTotal: Num | undefined;
-}
-
-/** Collects questions and remembers where each answer will be. */
-class Asks {
-  readonly list: StatsQuestion[] = [];
-  add(q: StatsQuestion): number {
-    const at = this.list.findIndex(
-      (o) => JSON.stringify(o) === JSON.stringify(q),
-    );
-    if (at >= 0) return at;
-    this.list.push(q);
-    return this.list.length - 1;
-  }
+interface Top {
+  rows: BarRow[];
+  total: Num;
 }
 
 /** The best five by their main number; hidden rows come after the visible ones. */
@@ -69,8 +53,9 @@ function top(rows: BarRow[], metric: Metric): BarRow[] {
 
 /**
  * The overview: three KPI tiles, the trend chart and the top lists. Every
- * number is the answer to a question of its own; the only arithmetic is the
- * change against the previous period, in the stat tile.
+ * number is the answer to a question of its own, and each tile, series and
+ * list loads (and fails) on its own. The only arithmetic is the change
+ * against the previous period, in the stat tile.
  */
 export class ZwOverview extends ScreenElement {
   static override properties = {
@@ -84,341 +69,255 @@ export class ZwOverview extends ScreenElement {
     this.trend = 'views';
   }
 
-  readonly totals = this.resource<Totals>(() => this.#totalsPlan());
-  readonly series = this.resource<Record<Trend, Series>>(() =>
-    this.#seriesPlan(),
-  );
-  readonly tops = this.resource<Tops>(() => this.#topsPlan());
+  readonly totals: Record<Trend, ReturnType<typeof this.total>> = {
+    views: this.total('views'),
+    events: this.total('events'),
+    visitors: this.total('visitors'),
+  };
+  readonly series: Record<Trend, ReturnType<typeof this.line>> = {
+    views: this.line('views'),
+    events: this.line('events'),
+    visitors: this.line('visitors'),
+  };
+  readonly pages = this.list('pages');
+  readonly events = this.list('events');
 
   get #c(): ScreenContext {
     return this.ctx as ScreenContext;
   }
 
-  /** Filters of the questions about views, events and people. */
-  #filters() {
+  /** The filters of the questions about a trend; none for events under a route filter. */
+  #filters(t: Trend): Record<string, string> | undefined {
     const f = this.#c.view.filters;
-    return {
-      views: kindFilters(f, 'view'),
-      events: kindFilters(f, 'event'),
-      people: f,
-    };
+    return t === 'views'
+      ? kindFilters(f, 'view')
+      : t === 'events'
+        ? kindFilters(f, 'event')
+        : f;
   }
 
-  #totalsPlan(): Plan<Totals> {
+  protected override mainQuestions() {
+    return [
+      ...TRENDS.flatMap((t) => this.#totalPlan(t)?.questions ?? []),
+      ...TRENDS.flatMap((t) => this.#linePlan(t)?.questions ?? []),
+      ...(this.#listPlan('pages')?.questions ?? []),
+      ...(this.#listPlan('events')?.questions ?? []),
+    ];
+  }
+
+  total(t: Trend) {
+    return this.resource<Total>(() => this.#totalPlan(t));
+  }
+  line(t: Trend) {
+    return this.resource<Series>(() => this.#linePlan(t));
+  }
+  list(l: 'pages' | 'events') {
+    return this.resource<Top>(() => this.#listPlan(l));
+  }
+
+  #totalPlan(t: Trend): Plan<Total> | undefined {
+    const filters = this.#filters(t);
+    if (filters === undefined) return undefined;
     const period = periodOfView(this.#c);
     const before = comparisonOf(this.#c);
-    const f = this.#filters();
-    const metric = peopleMetric(period);
-    const asks = new Asks();
-    const set = (range: typeof period) => ({
-      views: asks.add(question(['events'], range, { filters: f.views })),
-      events:
-        f.events === undefined
-          ? undefined
-          : asks.add(question(['events'], range, { filters: f.events })),
-      people: asks.add(question([metric], range, { filters: f.people })),
-    });
-    const now = set(period);
-    const prev = before === undefined ? undefined : set(before);
+    const metric: Metric = t === 'visitors' ? peopleMetric(period) : 'events';
     return {
-      questions: asks.list,
-      build: (a: StatsAnswer[]): Totals => {
-        const at = (i: number) => new Cells(a[i] as StatsAnswer);
-        const read = (s: ReturnType<typeof set>) => ({
-          views: at(s.views).total('events'),
-          events:
-            s.events === undefined ? undefined : at(s.events).total('events'),
-          people: at(s.people).total(metric),
-        });
-        const shapes = [
-          at(now.views).shape('events'),
-          ...(now.events === undefined ? [] : [at(now.events).shape('events')]),
-          at(now.people).shape(metric),
-        ];
+      questions: [
+        question([metric], period, { filters }),
+        ...(before === undefined
+          ? []
+          : [question([metric], before, { filters })]),
+      ],
+      build: ([now, prev]) => {
+        const cells = new Cells(now as StatsAnswer);
         return {
-          ...read(now),
-          previous: prev === undefined ? undefined : read(prev),
-          empty: shapes.every((s) => s === 'empty'),
+          value: cells.total(metric),
+          previous:
+            prev === undefined ? undefined : new Cells(prev).total(metric),
+          shape: cells.shape(metric),
         };
       },
     };
   }
 
-  #seriesPlan(): Plan<Record<Trend, Series>> {
+  #linePlan(t: Trend): Plan<Series> | undefined {
+    const filters = this.#filters(t);
+    if (filters === undefined) return undefined;
     const period = periodOfView(this.#c);
     const before = comparisonOf(this.#c);
-    const f = this.#filters();
-    const asks = new Asks();
-    const set = (range: typeof period) => ({
-      views: asks.add(
-        question(['events'], range, { filters: f.views, granularity: 'day' }),
-      ),
-      events:
-        f.events === undefined
-          ? undefined
-          : asks.add(
-              question(['events'], range, {
-                filters: f.events,
-                granularity: 'day',
-              }),
-            ),
-      // One day at a time, so the metric is visitors even for a long period.
-      visitors: asks.add(
-        question(['visitors'], range, {
-          filters: f.people,
-          granularity: 'day',
-        }),
-      ),
-    });
-    const now = set(period);
-    const prev = before === undefined ? undefined : set(before);
+    // One day at a time, so the metric is visitors even for a long period.
+    const metric: Metric = t === 'visitors' ? 'visitors' : 'events';
     const days = dayList(period);
     const prevDays = before === undefined ? [] : dayList(before);
+    const ask = (range: typeof period) =>
+      question([metric], range, { filters, granularity: 'day' });
     return {
-      questions: asks.list,
-      build: (a) => {
-        const one = (
-          metric: Metric,
-          index: number | undefined,
-          prevIndex: number | undefined,
-        ): Series => {
-          if (index === undefined)
-            return { current: [], previous: undefined, shape: 'empty' };
-          const cells = new Cells(a[index] as StatsAnswer);
-          return {
-            current: cells.series(metric, days),
-            previous:
-              prevIndex === undefined
-                ? undefined
-                : new Cells(a[prevIndex] as StatsAnswer).series(
-                    metric,
-                    prevDays,
-                  ),
-            shape: cells.shape(metric),
-          };
-        };
+      questions: [ask(period), ...(before === undefined ? [] : [ask(before)])],
+      build: ([now, prev]) => {
+        const cells = new Cells(now as StatsAnswer);
         return {
-          views: one('events', now.views, prev?.views),
-          events: one('events', now.events, prev?.events),
-          visitors: one('visitors', now.visitors, prev?.visitors),
+          current: cells.series(metric, days),
+          previous:
+            prev === undefined
+              ? undefined
+              : new Cells(prev).series(metric, prevDays),
+          shape: cells.shape(metric),
         };
       },
     };
   }
 
-  #topsPlan(): Plan<Tops> {
+  #listPlan(l: 'pages' | 'events'): Plan<Top> | undefined {
+    const filters = this.#filters(l === 'pages' ? 'views' : 'events');
+    if (filters === undefined) return undefined;
     const period = periodOfView(this.#c);
-    const f = this.#filters();
-    const asks = new Asks();
-    const pages = asks.add(
-      question(['events'], period, {
-        dimensions: ['route'],
-        filters: f.people,
-      }),
-    );
-    const events =
-      f.events === undefined
-        ? undefined
-        : asks.add(
-            question(['events'], period, {
-              dimensions: ['name'],
-              filters: f.events,
-            }),
-          );
-    // The totals are their own questions, the same as the tiles'.
-    const views = asks.add(question(['events'], period, { filters: f.views }));
-    const eventsTotal =
-      f.events === undefined
-        ? undefined
-        : asks.add(question(['events'], period, { filters: f.events }));
+    const dim = l === 'pages' ? 'route' : 'name';
     const unset = this.tr('value_unset');
     return {
-      questions: asks.list,
-      build: (a) => ({
-        pages: top(
-          new Cells(a[pages] as StatsAnswer, ['route']).rows(
-            'route',
-            ['events'],
-            unset,
-          ),
+      questions: [
+        question(['events'], period, { dimensions: [dim], filters }),
+        // The total is its own question, the same as the tile's.
+        question(['events'], period, { filters }),
+      ],
+      build: ([rows, total]) => ({
+        rows: top(
+          new Cells(rows as StatsAnswer, [dim]).rows(dim, ['events'], unset),
           'events',
         ),
-        events:
-          events === undefined
-            ? undefined
-            : top(
-                new Cells(a[events] as StatsAnswer, ['name']).rows(
-                  'name',
-                  ['events'],
-                  unset,
-                ),
-                'events',
-              ),
-        views: new Cells(a[views] as StatsAnswer).total('events'),
-        eventsTotal:
-          eventsTotal === undefined
-            ? undefined
-            : new Cells(a[eventsTotal] as StatsAnswer).total('events'),
+        total: new Cells(total as StatsAnswer).total('events'),
       }),
     };
-  }
-
-  #spark(points: ChartPoint[] | undefined, value: Num) {
-    if (points === undefined || points.length < 2 || value.hidden)
-      return nothing;
-    return html`<zw-sparkline
-      .values=${points.map((p) => p.value)}
-    ></zw-sparkline>`;
-  }
-
-  #tile(
-    value: Num,
-    previous: Num | undefined,
-    points: ChartPoint[] | undefined,
-  ) {
-    return html`<zw-stat-tile
-      .locale=${this.loc}
-      .k=${this.k}
-      .value=${value}
-      .previous=${previous}
-      >${this.#spark(points, value)}</zw-stat-tile
-    >`;
   }
 
   #kpis() {
-    const load = this.totals;
-    const s = this.series.state;
-    const points = (t: Trend) =>
-      s.status === 'ready' ? s.data[t].current : undefined;
-    const peopleLabel =
-      this.ctx !== undefined &&
-      peopleMetric(periodOfView(this.ctx)) === 'visitors'
+    const points = (t: Trend) => {
+      const s = this.series[t].state;
+      return s.status === 'ready' ? s.data.current : undefined;
+    };
+    const people =
+      peopleMetric(periodOfView(this.#c)) === 'visitors'
         ? this.tr('visitors')
         : this.tr('visitor_days');
-    const tile = (
-      heading: string,
-      pick: (t: Totals) => [Num | undefined, Num | undefined],
-      trend: Trend,
-    ) =>
-      this.card(heading, load, (t) => {
-        const [value, previous] = pick(t);
-        return value === undefined
-          ? nothing
-          : this.#tile(value, previous, points(trend));
-      });
-    const events =
-      load.state.status === 'ready' && load.state.data.events === undefined
+    const tile = (t: Trend, heading: string) =>
+      this.#filters(t) === undefined
         ? nothing
-        : tile(
-            this.tr('events'),
-            (t) => [t.events, t.previous?.events],
-            'events',
-          );
+        : this.card(heading, this.totals[t], (d) => {
+            const spark = points(t);
+            return html`<zw-stat-tile
+              .locale=${this.loc}
+              .k=${this.k}
+              .value=${d.value}
+              .previous=${d.previous}
+              >${
+                spark === undefined || spark.length < 2 || d.value.hidden
+                  ? nothing
+                  : html`<zw-sparkline
+                      .values=${spark.map((p) => p.value)}
+                    ></zw-sparkline>`
+              }</zw-stat-tile
+            >`;
+          });
     return html`<div class="grid three">
-      ${tile(this.tr('views'), (t) => [t.views, t.previous?.views], 'views')}
-      ${events}
-      ${tile(peopleLabel, (t) => [t.people, t.previous?.people], 'visitors')}
+      ${tile('views', this.tr('views'))} ${tile('events', this.tr('events'))}
+      ${tile('visitors', people)}
     </div>`;
   }
 
   #chart() {
-    const label = this.tr(`${this.trend}_per_day`);
+    const t = this.trend;
+    const label = this.tr(`${t}_per_day`);
     const picker = html`<div
       class="segmented toolbar"
       role="group"
       aria-label=${this.tr('trend_metric')}
     >
-      ${TRENDS.filter((t) => t !== 'events' || this.#hasEvents()).map(
-        (t) =>
+      ${TRENDS.filter((x) => this.#filters(x) !== undefined).map(
+        (x) =>
           html`<button
             type="button"
-            aria-pressed=${t === this.trend ? 'true' : 'false'}
+            aria-pressed=${x === t ? 'true' : 'false'}
             @click=${() => {
-              this.trend = t;
+              this.trend = x;
             }}
           >
-            ${this.tr(t)}
+            ${this.tr(x)}
           </button>`,
       )}
     </div>`;
     return this.card(
       label,
-      this.series,
-      (all) => {
-        const s = all[this.trend];
-        return html`<zw-line-chart
+      this.series[t],
+      (s) =>
+        html`<zw-line-chart
           .locale=${this.loc}
           .k=${this.k}
           label=${label}
-          unit=${this.tr(`unit_${this.trend}`)}
+          unit=${this.tr(`unit_${t}`)}
           .series=${s.current}
           .comparison=${s.previous}
-        ></zw-line-chart>`;
-      },
-      (all) => all[this.trend].shape,
+        ></zw-line-chart>`,
+      (s) => s.shape,
       picker,
     );
   }
 
-  #hasEvents(): boolean {
-    return (
-      this.ctx !== undefined &&
-      kindFilters(this.ctx.view.filters, 'event') !== undefined
-    );
-  }
-
-  #list(
-    heading: string,
-    rows: (t: Tops) => BarRow[] | undefined,
-    total: (t: Tops) => Num | undefined,
-    more: 'pages' | 'events',
-    link: string,
-    labelHeading: string,
-  ) {
+  #top(l: 'pages' | 'events') {
+    const heading = this.tr(l === 'pages' ? 'top_pages' : 'top_events');
     return this.card(
       heading,
-      this.tops,
-      (t) => {
-        const r = rows(t);
-        if (r === undefined) return nothing;
-        return html`<zw-bar-table
+      this[l],
+      (d) =>
+        html`<zw-bar-table
             .locale=${this.loc}
             .k=${this.k}
             caption=${heading}
-            label-heading=${labelHeading}
-            .columns=${[{ key: 'events', label: this.tr(more === 'pages' ? 'views' : 'events') }]}
-            .rows=${r}
-            .total=${total(t)}
+            label-heading=${this.tr(l === 'pages' ? 'col_route' : 'col_event')}
+            .columns=${[
+              {
+                key: 'events',
+                label: this.tr(l === 'pages' ? 'views' : 'events'),
+              },
+            ]}
+            .rows=${d.rows}
+            .total=${d.total}
+            .hiddenRows=${anyHidden(d.rows)}
             @zw-open=${(e: CustomEvent<string>) => {
-              this.#open(more, e.detail);
+              this.#open(l, e.detail);
             }}
           ></zw-bar-table>
           <button
             type="button"
             class="link"
             @click=${() => {
-              this.setView({ section: more });
+              this.setView({ section: l });
             }}
           >
-            ${link} →
-          </button>`;
-      },
-      (t) => (rows(t)?.length === 0 ? 'empty' : 'data'),
+            ${this.tr(l === 'pages' ? 'all_pages' : 'all_events')} →
+          </button>`,
+      (d) => (d.rows.length === 0 ? 'empty' : 'data'),
     );
   }
 
   /** A row opens its detail, which is a filter. */
-  #open(section: 'pages' | 'events', value: string) {
-    const filters = { ...this.#c.view.filters };
-    filters[section === 'pages' ? 'route' : 'name'] = value;
-    this.setView({ section, filters });
+  #open(l: 'pages' | 'events', value: string) {
+    this.setView({
+      section: l,
+      filters: {
+        ...this.#c.view.filters,
+        [l === 'pages' ? 'route' : 'name']: value,
+      },
+    });
   }
 
   protected override render() {
     if (this.ctx === undefined) return nothing;
-    const t = this.totals.state;
-    if (t.status === 'ready' && t.data.empty)
+    // No day has data in any of the totals: one empty state, not many.
+    const states = TRENDS.filter((t) => this.#filters(t) !== undefined).map(
+      (t) => this.totals[t].state,
+    );
+    if (states.every((s) => s.status === 'ready' && s.data.shape === 'empty'))
       return html`<zw-card
+        part="card"
         heading=${this.tr('views')}
         .locale=${this.loc}
         .k=${this.k}
@@ -427,26 +326,8 @@ export class ZwOverview extends ScreenElement {
     return html`${this.#kpis()}
       <div class="stack">${this.#chart()}</div>
       <div class="grid two">
-        ${this.#list(
-          this.tr('top_pages'),
-          (x) => x.pages,
-          (x) => x.views,
-          'pages',
-          this.tr('all_pages'),
-          this.tr('col_route'),
-        )}
-        ${
-          this.#hasEvents()
-            ? this.#list(
-                this.tr('top_events'),
-                (x) => x.events,
-                (x) => x.eventsTotal,
-                'events',
-                this.tr('all_events'),
-                this.tr('col_event'),
-              )
-            : nothing
-        }
+        ${this.#top('pages')}
+        ${this.#filters('events') === undefined ? nothing : this.#top('events')}
       </div>`;
   }
 }

@@ -242,6 +242,18 @@ are formatted for the locale; the examples use English. Symbols:
   about views drop `kind`, and there are no questions about events (the
   Events tile and list are left out, and Events says "Events have no
   route").
+- **Cost.** Opening Overview sends about 16 `/stats` questions, each in
+  parallel and each written to the access log. Each tile, series and list
+  loads and fails on its own.
+- **Limits on filters.** A question may group by at most four members (the
+  core's rule; `route` counts as two). The screen tells the filter row how
+  many more fit; at zero "+ Filter" is disabled and says why. A card whose
+  own question would not fit (devices of a route, the props of an event) is
+  not asked and shows a note. The screens own `kind`: it is never offered
+  as a filter, and one in the URL is ignored.
+- **Focus.** Opening a row moves focus to the detail heading; `Esc` (also
+  from the filter row, unless a menu or the combobox is open) and the back
+  button remove the filter and put focus back on the row.
 - **People.** The tile asks `visitors` for a one-day period and
   `visitor_days` for a longer one. The "Visitors per day" series asks
   `visitors` with `granularity=day`, which is always one day per bucket.

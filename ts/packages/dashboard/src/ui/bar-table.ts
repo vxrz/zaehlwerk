@@ -41,6 +41,7 @@ export class ZwBarTable extends UiElement {
     columns: { attribute: false },
     rows: { attribute: false },
     total: { attribute: false },
+    hiddenRows: { type: Boolean },
     sortKey: { state: true },
     dir: { state: true },
     open: { state: true },
@@ -51,6 +52,8 @@ export class ZwBarTable extends UiElement {
   declare columns: BarColumn[];
   declare rows: BarRow[];
   declare total: Num | undefined;
+  /** Some row is hidden in the full list, though `rows` was narrowed. */
+  declare hiddenRows: boolean;
   declare sortKey: string;
   declare dir: Dir;
   declare open: Set<string>;
@@ -61,6 +64,7 @@ export class ZwBarTable extends UiElement {
     this.labelHeading = '';
     this.columns = [];
     this.rows = [];
+    this.hiddenRows = false;
     this.sortKey = '';
     this.dir = 'descending';
     this.open = new Set();
@@ -268,6 +272,7 @@ export class ZwBarTable extends UiElement {
     return html`<button
       type="button"
       class="rowlink"
+      data-key=${row.key}
       @click=${() => {
         this.dispatchEvent(
           new CustomEvent('zw-open', {
@@ -399,7 +404,7 @@ export class ZwBarTable extends UiElement {
         }
       </table>
       ${
-        anyHidden && this.total !== undefined
+        (anyHidden || this.hiddenRows) && this.total !== undefined
           ? html`<p class="foot">${this.tr('totals_include_hidden')}</p>`
           : nothing
       }`;
