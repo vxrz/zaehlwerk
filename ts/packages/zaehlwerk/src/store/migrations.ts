@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import type { Migration } from 'laufzettel/store';
+import type { Migration } from '../db/migrate.js';
 
 export type Dialect = 'sqlite' | 'postgres';
 

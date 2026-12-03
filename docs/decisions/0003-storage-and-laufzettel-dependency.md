@@ -3,6 +3,7 @@
 - Date: 2026-12-02
 - Issue: #4
 - Superseded in part by [0004](0004-laufzettel-optional.md): Laufzettel becomes optional. The schema conventions here still hold.
+- #26 removed the dependency: the store uses Zählwerk's own executors and migrator, and `LAUFZETTEL_TOKEN` and the sibling checkout are no longer needed.
 
 ## Context
 Z04 must store events through Laufzettel's executors

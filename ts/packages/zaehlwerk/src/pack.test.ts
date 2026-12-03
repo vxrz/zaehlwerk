@@ -7,7 +7,6 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,20 +15,16 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const pkgDir = fileURLToPath(new URL('..', import.meta.url));
-const wsModules = fileURLToPath(
-  new URL('../../../node_modules/', import.meta.url),
-);
 
 /** A consumer script: runs only against what the tarball ships. */
 const CONSUMER = `
 import { DatabaseSync } from 'node:sqlite';
-import { sqliteSync } from 'laufzettel/store';
 import {
-  createQuery, ingest, loadMigrations, loadProfiles, sqliteStore,
+  createQuery, ingest, loadMigrations, loadProfiles, sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
 
-const executor = sqliteSync(new DatabaseSync(':memory:'));
+const executor = toExecutor(new DatabaseSync(':memory:'));
 const store = sqliteStore(executor);
 const migrated = await store.migrate();
 
@@ -94,15 +89,12 @@ describe('packed package', () => {
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
 
-    // Install: extract the tarball into node_modules and link the runtime
-    // dependencies from the workspace (offline; Laufzettel is a file: link).
+    // Install: extract the tarball into node_modules; nothing else is
+    // linked, because the package has no runtime dependencies.
     const nm = join(tmp, 'project', 'node_modules');
     mkdirSync(nm, { recursive: true });
     execFileSync('tar', ['-xzf', join(tmp, info.filename), '-C', tmp]);
     renameSync(join(tmp, 'package'), join(nm, 'zaehlwerk'));
-    for (const dep of ['laufzettel']) {
-      symlinkSync(realpathSync(join(wsModules, dep)), join(nm, dep), 'dir');
-    }
     const project = join(tmp, 'project');
     writeFileSync(
       join(project, 'package.json'),
@@ -122,11 +114,11 @@ describe('packed package', () => {
       main: string;
     };
 
-    // Only Laufzettel is a runtime dependency. #26 tightens this to none.
+    // No runtime dependencies at all (optional peerDependencies are fine).
     const shipped = JSON.parse(
       readFileSync(join(nm, 'zaehlwerk', 'package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> };
-    expect(Object.keys(shipped.dependencies ?? {})).toEqual(['laufzettel']);
+    expect(Object.keys(shipped.dependencies ?? {})).toEqual([]);
 
     // The installed copy ran, not the checkout.
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);

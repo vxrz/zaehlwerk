@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { pgAsync, sqliteSync } from 'laufzettel/store';
-import type { Param } from 'laufzettel/store';
+import { pgAsync } from '../db/pg.js';
+import { sqliteSync } from '../db/sqlite.js';
+import type { Param } from '../db/types.js';
 import pg from 'pg';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadProfiles } from '../profiles.js';

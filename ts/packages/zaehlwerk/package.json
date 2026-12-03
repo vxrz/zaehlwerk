@@ -35,8 +35,5 @@
     "pg": {
       "optional": true
     }
-  },
-  "dependencies": {
-    "laufzettel": "file:../../../../laufzettel/ts"
   }
 }

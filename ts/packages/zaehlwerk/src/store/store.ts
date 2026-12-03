@@ -1,11 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import {
-  migrateAsync,
-  migrateSync,
-  validatePrefix,
-  type AsyncExecutor,
-  type SyncExecutor,
-} from 'laufzettel/store';
+import { migrateAsync, migrateSync } from '../db/migrate.js';
+import { validatePrefix } from '../db/prefix.js';
+import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
 import { loadMigrations } from './migrations.js';
 

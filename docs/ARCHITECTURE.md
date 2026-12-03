@@ -36,7 +36,7 @@ visitor hash, truncated time) →
 ## Boundaries
 - Nothing reads `zw_*` tables except the query layer and the jobs.
 - IP address and user agent never leave the ingestion function.
-- No required runtime dependencies or services (decision 0004). Today the store still imports `laufzettel/store` (decision 0003); the own executor layer removes that. Laufzettel stays available as an optional integration.
+- No required runtime dependencies or services (decision 0004). The store uses Zählwerk's own executors and migrator (`src/db/`). Laufzettel stays available as an optional integration.
 - Adapters hold no behaviour; every privacy rule lives in the core (decision 0005).
 
 ## Known issues

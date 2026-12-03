@@ -1,0 +1,257 @@
+import { randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadProfiles } from '../profiles.js';
+import { createQuery } from '../query/index.js';
+import { loadMigrations } from '../store/migrations.js';
+import { sqliteStore } from '../store/store.js';
+import { toExecutor } from './index.js';
+import { migrateAsync, migrateSync, splitStatements } from './migrate.js';
+import { pgAsync } from './pg.js';
+import { StoreError, validatePrefix } from './prefix.js';
+import { sqliteSync } from './sqlite.js';
+import type { Param, RunResult, SyncExecutor } from './types.js';
+
+const pgUrl = process.env.ZW_TEST_PG_URL;
+const pool =
+  pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
+afterAll(async () => {
+  await pool?.end();
+});
+
+interface MetaRow {
+  name: string;
+  value: string | null;
+  expires_at: number | null;
+  updated_at: number | string;
+}
+
+/** The row Laufzettel's migrator left for 0001_zw_init (verified against it). */
+function expectInitRow(rows: MetaRow[], before: number, after: number) {
+  expect(rows).toHaveLength(1);
+  const [row] = rows;
+  expect(Object.keys(row ?? {}).sort()).toEqual([
+    'expires_at',
+    'name',
+    'updated_at',
+    'value',
+  ]);
+  expect(row?.name).toBe('migration/0001_zw_init');
+  expect(row?.value).toBe('applied');
+  expect(row?.expires_at).toBeNull();
+  const at = Number(row?.updated_at); // BIGINT is a string in pg
+  expect(Number.isInteger(at)).toBe(true);
+  expect(at).toBeGreaterThanOrEqual(before);
+  expect(at).toBeLessThanOrEqual(after);
+}
+
+describe('migrator meta rows', () => {
+  it('sqlite: writes migration/<name> = applied with integer ms', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    const before = Date.now();
+    expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([
+      '0001_zw_init',
+    ]);
+    expectInitRow(ex.all<MetaRow>('SELECT * FROM zw_meta'), before, Date.now());
+  });
+
+  it('sqlite: a database migrated before is left alone', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    const migrations = loadMigrations('sqlite');
+    migrateSync(ex, 'zw_', migrations);
+    const first = ex.all('SELECT * FROM zw_meta');
+    expect(migrateSync(ex, 'zw_', migrations)).toEqual([]);
+    expect(ex.all('SELECT * FROM zw_meta')).toEqual(first);
+  });
+
+  it('sqlite: a hand-made meta row (old code) means nothing re-runs', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    ex.run(
+      'CREATE TABLE zw_meta (name TEXT NOT NULL PRIMARY KEY, value TEXT, expires_at INTEGER, updated_at INTEGER NOT NULL)',
+    );
+    ex.run(
+      "INSERT INTO zw_meta (name, value, updated_at) VALUES ('migration/0001_zw_init', 'applied', 1)",
+    );
+    expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([]);
+    expect(
+      ex.all<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE name = 'zw_events'",
+      ),
+    ).toEqual([]);
+  });
+
+  it.skipIf(pool === undefined)(
+    'postgres: writes migration/<name> = applied with integer ms',
+    async () => {
+      if (pool === undefined) return;
+      const ex = pgAsync(pool);
+      const prefix = `t${randomBytes(6).toString('hex')}_`;
+      const before = Date.now();
+      try {
+        expect(
+          await migrateAsync(ex, prefix, loadMigrations('postgres')),
+        ).toEqual(['0001_zw_init']);
+        expectInitRow(
+          await ex.all<MetaRow>(`SELECT * FROM ${prefix}meta`),
+          before,
+          Date.now(),
+        );
+        expect(
+          await migrateAsync(ex, prefix, loadMigrations('postgres')),
+        ).toEqual([]);
+      } finally {
+        for (const t of [
+          'events',
+          'salt',
+          'rollup_hour',
+          'rollup_day',
+          'access_log',
+          'meta',
+        ]) {
+          await ex.run(`DROP TABLE IF EXISTS ${prefix}${t}`);
+        }
+      }
+    },
+  );
+
+  it('applies migrations in name order and skips applied ones', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    const make = (name: string) => ({
+      name,
+      sql: `CREATE TABLE IF NOT EXISTS {{prefix}}meta (name TEXT NOT NULL PRIMARY KEY, value TEXT, expires_at INTEGER, updated_at INTEGER NOT NULL);
+INSERT INTO {{prefix}}meta (name, value, updated_at) VALUES ('migration/${name}', 'applied', 1);
+`,
+    });
+    const all = [make('0002_b'), make('0001_a')];
+    expect(migrateSync(ex, 'x_', all)).toEqual(['0001_a', '0002_b']);
+    expect(migrateSync(ex, 'x_', all)).toEqual([]);
+  });
+
+  it('rolls a failing migration back', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    const bad = {
+      name: '0001_bad',
+      sql: 'CREATE TABLE {{prefix}}a (x);\nBOOM;\n',
+    };
+    expect(() => migrateSync(ex, 'x_', [bad])).toThrow();
+    expect(ex.all("SELECT name FROM sqlite_master WHERE name = 'x_a'")).toEqual(
+      [],
+    );
+  });
+
+  it('rejects bad prefixes and migration names', () => {
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    expect(() => migrateSync(ex, 'Bad; DROP', [])).toThrow(StoreError);
+    expect(() => validatePrefix('')).toThrow(/prefix/);
+    expect(() => validatePrefix('x'.repeat(17))).toThrow(/prefix/);
+    expect(validatePrefix('zw_')).toBe('zw_');
+    expect(() => migrateSync(ex, 'zw_', [{ name: '../x', sql: '' }])).toThrow(
+      /bad migration name/,
+    );
+  });
+
+  it('splits statements at line-ending semicolons, dropping comments', () => {
+    expect(splitStatements('A;\nB (x;y);\n-- end\n')).toEqual(['A', 'B (x;y)']);
+  });
+});
+
+/**
+ * Structurally the same as Laufzettel's SyncExecutor, written by hand over
+ * node:sqlite the way a host application would.
+ */
+function handWritten(db: DatabaseSync): SyncExecutor {
+  let depth = 0;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- caller-chosen row type
+  const plain = <T>(r: unknown) => ({ ...(r as object) }) as T;
+  return {
+    run(sql: string, params: readonly Param[] = []): RunResult {
+      const r = db.prepare(sql).run(...(params as never[]));
+      return { changes: Number(r.changes) };
+    },
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- implements the generic SyncExecutor
+    get<T>(sql: string, params: readonly Param[] = []) {
+      const r = db.prepare(sql).get(...(params as never[]));
+      return r === undefined ? undefined : plain<T>(r);
+    },
+    all<T>(sql: string, params: readonly Param[] = []) {
+      return db
+        .prepare(sql)
+        .all(...(params as never[]))
+        .map((r) => plain<T>(r));
+    },
+    tx<T>(fn: () => T): T {
+      const sp = `hw_${String(depth)}`;
+      db.exec(depth === 0 ? 'BEGIN' : `SAVEPOINT ${sp}`);
+      depth++;
+      try {
+        const out = fn();
+        depth--;
+        db.exec(depth === 0 ? 'COMMIT' : `RELEASE ${sp}`);
+        return out;
+      } catch (err) {
+        depth--;
+        db.exec(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}`);
+        throw err;
+      }
+    },
+  };
+}
+
+describe('a hand-written executor of Laufzettel shape', () => {
+  async function run(ex: SyncExecutor) {
+    const store = sqliteStore(ex);
+    const migrated = await store.migrate();
+    await store.insertEvent({
+      ts: Date.UTC(2026, 11, 1, 10),
+      app: 'demo',
+      kind: 'view',
+      name: '/home',
+      props: null,
+      visitor: null,
+      referrer_host: null,
+      country: null,
+      device: 'desktop',
+    });
+    ex.run(
+      "INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors) VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)",
+      ['2026-12-01', 'demo', '/home', 9, 9],
+    );
+    const profile = loadProfiles()['internal-betrvg'];
+    const answer = await createQuery({
+      profileId: 'internal-betrvg',
+      profile,
+      app: 'demo',
+      store,
+      props: {},
+    }).ask('admin', {
+      metrics: ['events'],
+      dimensions: ['route'],
+      period: { from: '2026-12-01', to: '2026-12-01' },
+    });
+    return {
+      migrated,
+      meta: ex
+        .all<MetaRow>('SELECT name, value, expires_at FROM zw_meta')
+        .map((r) => ({ ...r })),
+      events: ex.all('SELECT app, kind, name FROM zw_events'),
+      rows: 'rows' in answer ? answer.rows : answer,
+    };
+  }
+
+  it('gives the same results as the built-in driver', async () => {
+    const builtIn = await run(sqliteSync(new DatabaseSync(':memory:')));
+    const custom = await run(handWritten(new DatabaseSync(':memory:')));
+    expect(custom).toEqual(builtIn);
+    expect(custom.migrated).toEqual(['0001_zw_init']);
+    expect(custom.events).toEqual([
+      { app: 'demo', kind: 'view', name: '/home' },
+    ]);
+    expect(custom.rows).toEqual([{ route: '/home', events: 9 }]);
+  });
+
+  it('is accepted by toExecutor as { sync }', () => {
+    const ex = handWritten(new DatabaseSync(':memory:'));
+    expect(toExecutor({ sync: ex })).toBe(ex);
+  });
+});
