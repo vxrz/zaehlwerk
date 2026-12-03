@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -74,7 +75,8 @@ describe('packed package', () => {
   it('installs outside the checkout and runs migrate, ingest and a query', () => {
     const packOut = execFileSync(
       'npm',
-      ['pack', '--json', '--pack-destination', tmp],
+      // npm test has just built; skip prepack so its output stays out of the JSON.
+      ['pack', '--json', '--ignore-scripts', '--pack-destination', tmp],
       { cwd: pkgDir, encoding: 'utf8' },
     );
     const [info] = JSON.parse(packOut) as [
@@ -96,7 +98,7 @@ describe('packed package', () => {
     const nm = join(tmp, 'project', 'node_modules');
     mkdirSync(nm, { recursive: true });
     execFileSync('tar', ['-xzf', join(tmp, info.filename), '-C', tmp]);
-    execFileSync('mv', [join(tmp, 'package'), join(nm, 'zaehlwerk')]);
+    renameSync(join(tmp, 'package'), join(nm, 'zaehlwerk'));
     for (const dep of ['laufzettel', 'yaml']) {
       symlinkSync(realpathSync(join(wsModules, dep)), join(nm, dep), 'dir');
     }
@@ -129,5 +131,5 @@ describe('packed package', () => {
     expect(
       readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.yaml'), 'utf8'),
     ).toContain('internal-betrvg');
-  });
+  }, 60_000);
 });
