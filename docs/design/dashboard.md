@@ -261,12 +261,12 @@ are formatted for the locale; the examples use English. Symbols:
   to area, not count.
 - **Counts and totals:** each card asks two questions, the breakdown
   and the same question without the dimension, and the bar table's total
-  is the second answer. No share or sum is computed from visible rows, so
-  the devices bar and table show counts only, no percentages and no
-  change column. Sources count views (a referrer is stored only on
-  views); devices and countries count events of every kind.
-- **Direct or unknown** is the `referrer_host` value `''`. Events that are
-  not views have no referrer, so they count there too.
+  is the second answer. Both carry the filter `kind` = `view`, so every
+  number counts views (events of other kinds are left out). No share or
+  sum is computed from visible rows, so the devices bar and table show
+  counts only, no percentages and no change column.
+- **Direct or unknown** is the `referrer_host` value `''`: views with no
+  referrer, or one the profile does not keep.
 - **Devices bar:** it is also left out when a row is none of the three
   devices (for example no device at all), because the three would then
   not be the whole.
@@ -326,16 +326,17 @@ This answers Steward's question "which features are never used".
 - **Question:** each question is written out in plain words from its
   shape. The raw JSON is in a disclosure on the row.
 - **Outcome:** an icon and a word, never colour alone.
-- **Filters:** the API takes no filter (`limit`, `before` and `format`
-  only), so actor and outcome narrow the entries loaded so far, and the
-  screen says so. The outcome column and filter appear once the API
-  reports an outcome.
-- **CSV export** of the whole log, only where the profile marks the log
+- **Filters:** actor (an exact name, typed) and outcome are sent to the
+  API. A change of either restarts paging from the newest entry. The
+  outcome column is always shown; an entry from before the column existed
+  reads "– Unknown".
+- **CSV export** of the filtered log, only where the profile marks the log
   exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
   a tab or a carriage return get a leading `'`, so spreadsheet programs
   do not run them as formulas. The server writes the CSV and that guard;
-  the screen follows the pages until `next` ends and downloads one file
-  through the host's `fetch`.
+  the screen passes the same filters, follows the pages until `next` ends
+  and downloads one file through the host's `fetch`, so the file matches
+  what is shown.
 
 ## States
 
