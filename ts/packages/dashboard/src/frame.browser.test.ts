@@ -396,3 +396,35 @@ describe('accessibility', () => {
     expect(style.outlineOffset).toBe('2px');
   });
 });
+
+describe('strict content security policy', () => {
+  it('raises no securitypolicyviolation under the policy the core serves', async () => {
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content =
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+    document.head.append(meta);
+    const violations: string[] = [];
+    const onViolation = (e: SecurityPolicyViolationEvent) => {
+      violations.push(`${e.violatedDirective}: ${e.blockedURI}`);
+    };
+    document.addEventListener('securitypolicyviolation', onViolation);
+    try {
+      const el = await mount({ day_close_overdue: true }, { theme: 'dark' });
+      q<HTMLButtonElement>(el, '#period-button')?.click();
+      await el.updateComplete;
+      q<HTMLButtonElement>(el, '[part=profile]')?.click();
+      q<HTMLButtonElement>(el, '[role=tab]:nth-child(2)')?.click();
+      await el.updateComplete;
+      // Styles reach the shadow root through adoptedStyleSheets.
+      expect(getComputedStyle(el).getPropertyValue('--zw-surface').trim()).toBe(
+        '#242424',
+      );
+      await new Promise((r) => setTimeout(r, 50));
+      expect(violations).toEqual([]);
+    } finally {
+      document.removeEventListener('securitypolicyviolation', onViolation);
+      meta.remove();
+    }
+  });
+});
