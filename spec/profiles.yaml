@@ -34,6 +34,8 @@
 #   access_log        enabled: on when the host says nothing; required:
 #                     the host cannot turn it off; exportable: the
 #                     access-log export is offered (works council review).
+#   collector         routes_required: the page-view collector can be
+#                     turned on only with its allow-list of routes.
 
 version: 1
 
@@ -55,6 +57,7 @@ profiles:
     k: { default: 1, min: 1 }
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
+    collector: { routes_required: false }
 
   product:
     for: Customer-facing apps
@@ -75,6 +78,7 @@ profiles:
     k: { default: 5, min: 1 }
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
+    collector: { routes_required: false }
 
   internal-betrvg:
     for: Tools used by employees
@@ -98,3 +102,4 @@ profiles:
     k: { default: 5, min: 5 }
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: true }
+    collector: { routes_required: true }

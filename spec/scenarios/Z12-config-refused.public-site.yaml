@@ -1,0 +1,9 @@
+id: Z12
+title: Under public-site, user ids are refused at startup
+profiles: [public-site]
+config: { app: site }
+steps:
+  - configure: { identify: function }
+    expect: { error: invalid_config, setting: identify }
+  - configure: { k: 1 }
+    expect: { started: true }

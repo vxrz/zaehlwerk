@@ -683,8 +683,9 @@ fragment.
 ## Data the dashboard needs
 
 Most of this comes from the API that exists or is planned. Three
-additions are needed; the first two are open questions in the spec, for
-#7 and #29:
+additions are needed; the spec decided all three (#29): known names
+come from configuration and nothing is stored, module grouping is the
+`module` dimension (#44), and meta reports the caller's rights (#7):
 
 1. **Known routes and event names for "Unused."** Rollups only hold what
    happened, so a route nobody visited does not appear in them.

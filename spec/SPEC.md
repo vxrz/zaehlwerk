@@ -192,14 +192,24 @@ A page must be counted either by the server or by the beacon, not both, or it co
 **Collector.** `POST <basePath>/collect` takes `{ route, referrer }` from the beacon. Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
 
 - `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content. These checks cannot catch every identifier (a user name as a segment, such as `/u/jdoe`, looks like a template), so `collector.routes` is recommended for every profile.
-- `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
+- `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` (`collector.routes_required` in `spec/profiles.yaml`) the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
 - `routes.exclude` applies to beacon views as to server views.
 - `referrer` is reduced to its host, and only where the profile keeps referrers; under `internal-betrvg` it is dropped unread.
 - Body limit (1 kB), a rate limit per client IP within each process (behind a reverse proxy without `trustProxy`, all clients share the proxy's IP and therefore one limit), same-origin by `Origin` and `Sec-Fetch-Site` unless a CORS allow-list is set, and bot filtering as configured.
 
 **Identity is the same on every path.** Server views, `track()` and the collector compute the visitor the same way: IP address and user agent from the request (through `trustProxy`), and the user id from `identify(request)` where the profile allows one. A person therefore counts once per day whether a view came from the server or the beacon. `track()` inside a request handled by an adapter uses that request (the adapters keep it in an `AsyncLocalStorage`); `track(name, props, { request })` passes it explicitly; without a request the event has no visitor and counts toward `events` only.
 
-**Configuration.** One object, typed, validated when `createZaehlwerk()` runs; an invalid or profile-weakening value stops startup with a message naming the setting.
+**Configuration.** One object, typed, validated when `createZaehlwerk()` runs; an invalid or profile-weakening value, or an unknown setting, stops startup with an error that names the setting (`code: 'invalid_config'`, `setting`).
+
+**Core.** `createZaehlwerk(config)` returns:
+
+- `ready`: a promise that resolves once migrations ran and, with `jobs: 'auto'`, the job runner started; every other function waits for it.
+- `record(request)`: the one entry for server views. The adapter passes `{ method, route, status, contentType, headers, remoteAddress, request }`, where `route` is the matched template with `:name` parameters or `null`, `headers` are the request's headers and `request` is the framework's own request, handed to `identify`. `record` applies the rules below and resolves to `{ recorded: true }` or `{ recorded: false, reason }` with `reason` one of `not_a_view`, `no_route`, `catch_all`, `excluded`, `bot`.
+- `track(name, props?, { request? })`: a custom event. Without `request` it uses the request of the surrounding `withRequest`, and without either the event has no visitor.
+- `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
+- `ask(actor, question)`, `runJobs()`, `handler` (the web-standard handler, #7) and `close()`, which stops the job runner and leaves the host's database open.
+
+`record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
@@ -211,12 +221,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `k` | profile default | At least the profile's minimum |
 | `retention` | profile defaults | Raw events and rollups; never longer than the profile allows |
 | `props` | none | Allow-listed prop keys per event name |
-| `routes` | all | `exclude` patterns, for example health checks |
+| `events` | none | Further known event names, listed in meta so the dashboard can show names that were never used |
+| `modules` | `{ depth: 1 }` | Leading route segments that form a module (#44) |
+| `routes` | all | `exclude` patterns, for example health checks: a template, or a prefix ending in `*` (`/health*`) |
 | `views` | `'html'` | Which requests count as page views: `'html'`, `'all'`, `'none'` (beacon only) or a predicate |
-| `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart |
+| `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart (planned; refused at startup until then) |
 | `identify` | none | `(request) => userId`; refused at startup under `public-site`, which uses no user ids |
 | `country` | off | A local lookup function, where the profile allows country |
-| `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`; if the header arrives while this is off, `onWarning` is called once |
+| `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
 | `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }`; under `internal-betrvg` only with `routes` |
 | `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
@@ -311,6 +323,6 @@ Steward gets analytics in M1, Python dashboards follow in M2. Gates are test res
 - [x] Name and home of the shared adapter package? Decided (#23): none for now. Zählwerk defines executor interfaces with the same shape as Laufzettel's, so either library's executors work in the other (decision 0004).
 - [ ] Should `product` allow same-day funnels, using the daily hash across steps?
 - [x] Dashboard charts: uPlot (small) or ECharts (also native in NiceGUI and Streamlit)? Decided (#36): neither; own SVG marks and HTML bar tables in the web component, native charts in Python (decision 0006).
-- [ ] "Unused" needs known names: should meta list the known routes (from the adapter's route table and `collector.routes`) and event names (from `props` and an optional `events` list), so the dashboard can show names with no events at all? (design: `docs/design/dashboard.md`, for #7 and #29)
-- [ ] Module grouping: should the query layer accept a route-prefix dimension (`route_prefix`, depth set in configuration and stored by day close) checked for k like any other, so modules are not summed from visible rows only? (for #7 and #29)
-- [ ] Should meta report the caller's rights and the profile's access-log settings (`rights`, `access_log`, `access_log_exportable`), so the dashboard offers only what the person may open? (for #7)
+- [x] "Unused" needs known names: should meta list the known routes and event names? Decided (#29): yes, built from configuration on each request (the adapter's route table, `collector.routes`, the event names in `props` and the `events` setting); nothing is stored.
+- [x] Module grouping: should the query layer accept a route-prefix dimension? Decided (#29): yes, a `module` dimension at the depth set in `modules`, stored by day close and checked for k like any other (#44).
+- [x] Should meta report the caller's rights and the profile's access-log settings (`rights`, `access_log`, `access_log_exportable`)? Decided (#29): yes; the server still checks every request (for #7).
