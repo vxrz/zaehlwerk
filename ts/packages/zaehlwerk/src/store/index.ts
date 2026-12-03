@@ -8,4 +8,5 @@ export {
   type RollupHourRow,
   type Store,
   type StoreOptions,
+  type StoredAccessRow,
 } from './store.js';

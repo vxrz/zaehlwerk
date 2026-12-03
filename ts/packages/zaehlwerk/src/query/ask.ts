@@ -26,6 +26,11 @@ export interface Query {
    * answered.
    */
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
+  /**
+   * Records a read of the access log itself (`action` `access_log`) the same
+   * way as a question: written to the log when it is on, handed to `onAccess`.
+   */
+  logRead(actor: string, shape: unknown): Promise<void>;
 }
 
 /** Creates the one query function every consumer goes through. */
@@ -51,13 +56,14 @@ export function createQuery(config: QueryConfig): Query {
     actor: string,
     question: unknown,
     outcome: AccessEntry['outcome'],
+    action: AccessEntry['action'] = 'stats',
   ): Promise<void> {
     const shape = shapeOf(question);
     const entry: AccessEntry = {
       at: now(),
       app,
       actor,
-      action: 'stats',
+      action,
       question: shape,
       outcome,
     };
@@ -74,6 +80,7 @@ export function createQuery(config: QueryConfig): Query {
 
   return {
     k,
+    logRead: (actor, shape) => record(actor, shape, 'answered', 'access_log'),
     async ask(actor, question) {
       if (typeof actor !== 'string' || actor === '')
         throw new TypeError('actor must be a non-empty string');

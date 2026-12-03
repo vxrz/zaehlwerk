@@ -45,7 +45,7 @@ export interface AccessEntry {
   at: number;
   app: string;
   actor: string;
-  action: 'stats';
+  action: 'stats' | 'access_log';
   question: unknown;
   outcome: 'answered' | RefusalCode;
 }
