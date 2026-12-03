@@ -321,6 +321,32 @@ describe('createZaehlwerk startup', () => {
     }
   });
 
+  it('exposes basePath and passes warnings on, even to a throwing hook', () => {
+    const seen: string[] = [];
+    const a = createZaehlwerk({
+      profile: 'product',
+      database: new DatabaseSync(':memory:'),
+      basePath: '/admin/analytics/',
+      onWarning: (w) => seen.push(w.code),
+    });
+    open.push(a);
+    expect(a.basePath).toBe('/admin/analytics');
+    a.warn({ code: 'record_failed', message: 'x' });
+    expect(seen).toEqual(['record_failed']);
+    const b = createZaehlwerk({
+      profile: 'product',
+      database: new DatabaseSync(':memory:'),
+      onWarning: () => {
+        throw new Error('hook down');
+      },
+    });
+    open.push(b);
+    expect(b.basePath).toBe('/zw');
+    expect(() => {
+      b.warn({ code: 'record_failed', message: 'x' });
+    }).not.toThrow();
+  });
+
   // Scenario Z12, run from its YAML files: each `configure` step starts a
   // second instance on the same database.
   const dir = new URL('../../../../../spec/scenarios/', import.meta.url);
