@@ -10,8 +10,8 @@ agreements in Germany, and administrators will get a built-in dashboard
   PostgreSQL database. No separate service.
 - **Server-side.** Events are recorded on the server by route template,
   not URL: today through the `ingest` function, later through framework
-  middleware (planned). No cookies, no browser script, nothing stored on
-  the user's device.
+  adapters (planned). Single-page apps can add a cookieless beacon
+  (planned). No cookies, nothing stored on the user's device.
 - **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
   are data (`spec/profiles.yaml`), enforced in ingestion and in one query
   layer that every consumer goes through.
@@ -33,9 +33,9 @@ a dashboard has nothing to show.** The table says what runs today.
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Planned (Z06); in-process, Laufzettel optional | `src/jobs/` (does not exist yet) |
-| Fastify plugin and HTTP API | Planned (Z07); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
+| `createZaehlwerk()`, HTTP API, framework adapters, page-view beacon | Planned (Z07, #29–#34); `zaehlwerk/fastify` is an empty stub | `src/fastify/` |
 | Dashboard web component | Planned (Z08); package is an empty stub | `ts/packages/dashboard/` |
-| MCP server, compliance documents, browser script | Planned, after M1 | `spec/SPEC.md` |
+| MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
 
 | SDK | Status |
 |---|---|

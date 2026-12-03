@@ -38,8 +38,9 @@ wants durable workflows explicitly.
 - **Jobs are plain idempotent functions.** `rollup`, `dayClose` and
   `retention` catch up on everything due, keyed by hour and day as before.
   Three ways to run them:
-  - `jobs: 'auto'` (default): an in-process scheduler with a lease in
-    `{{prefix}}meta`, so several processes do not run the same job at once.
+  - `jobs: 'auto'` (default): an in-process scheduler with one lease per
+    job in `{{prefix}}meta`, so several processes do not run the same job
+    at once.
   - `jobs: 'manual'`: the host calls `zw.runJobs()` from its own cron or a
     scheduled function. This suits serverless hosts.
   - `jobs: laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as
@@ -61,10 +62,13 @@ wants durable workflows explicitly.
 ## Consequences
 - `npm install zaehlwerk` works on its own, and the default install has no
   runtime dependencies.
-- **Privacy depends on day close running.** With `jobs: 'manual'`, the host
-  is responsible for it. The meta endpoint and the dashboard show when day
-  close last ran, and warn when it is overdue, because `internal-betrvg`'s
-  guarantees depend on it.
+- **Privacy depends on day close running.** Day close is overdue two hours
+  after a UTC day ends. Whatever the `jobs` setting, ingestion and questions
+  notice an overdue day close and start it in the background, so any
+  traffic closes the day; `onWarning`, the meta endpoint and the dashboard
+  report it. An app with no traffic and no scheduler keeps the last day's
+  salt and raw events until it runs again, so with `jobs: 'manual'` the host
+  must run the jobs at least daily.
 - Zählwerk maintains its own small migrator and job runner (a few hundred
   lines), tested by the same scenarios.
 - CI no longer needs the Laufzettel checkout or `LAUFZETTEL_TOKEN`, except

@@ -23,6 +23,11 @@ so do the examples below.
 
 ## Install from source
 
+> **Changing.** Until #26 is done, Zählwerk still needs Laufzettel for its
+> database executors, as described here. After that it has its own
+> executors and migrator and no runtime dependencies (decision 0004), and
+> this section and "Store and migrate" will change.
+
 Zählwerk is not published to a registry yet. It depends on Laufzettel
 (for its database executors), a private repository that is also not
 published, through a `file:` link to a sibling checkout
@@ -306,12 +311,13 @@ import { zaehlwerk } from 'zaehlwerk/fastify';
 const zw = createZaehlwerk({
   profile: 'internal-betrvg',
   database: new DatabaseSync('app.db'),         // or a pg Pool, better-sqlite3
+  basePath: '/admin/analytics',                 // API, collector, dashboard; default '/zw'
   props: { 'process.run_started': ['trigger'] },
   authorize: (req, action) => req.user?.roles.includes(action === 'view' ? 'auditor' : 'admin'),
   onAccess: (entry) => audit({ action: 'analytics.queried', details: entry }),
 });
 
-await app.register(zaehlwerk, { zw, path: '/admin/analytics' });
+await app.register(zaehlwerk, { zw });
 zw.track('process.run_started', { trigger: 'schedule' });
 ```
 
@@ -319,22 +325,26 @@ Adapters for Express, Hono, Next.js (route handler and a client
 `<Pageview />`), plain Node and fetch-style runtimes follow the same
 pattern. Each takes the route template from its router, so
 `/api/processes/:id` is recorded and the id never is. The core serves the
-HTTP API (`GET /zw/api/v1/meta`, `/stats`, `/access-log`) and the
-page-view collector (`POST /zw/collect`). Rights come from
+HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
+page-view collector (`POST <basePath>/collect`). Rights come from
 `authorize(request, action)` with the actions `view`, `admin` and
-`audit`. See the spec section "SDK integration" for the full list of
+`audit`. The collector is public, off by default, and accepts only
+routes that look like templates; under `internal-betrvg` it needs an
+allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
 
 **Jobs** (Z06): `zw.rollup` (hourly), `zw.day-close` (after midnight UTC)
 and `zw.retention` (daily), as idempotent functions. By default they run
 in-process. They can also run from the host's cron (`jobs: 'manual'`) or
-as Laufzettel workflows (`zaehlwerk/laufzettel`). They fill
+as Laufzettel workflows (`zaehlwerk/laufzettel`). Whatever the
+setting, a request that finds day close more than two hours overdue
+starts it in the background and calls `onWarning`. They fill
 `zw_rollup_hour` and `zw_rollup_day`, delete the day's salt and the raw
 events as the profile says, and delete old rollups. Until they exist,
 nothing removes raw events, visitor hashes or salts.
 
-**Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, mounted
-at the adapter's `path`, or embedded in any page. `ts/packages/dashboard` is an empty
+**Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
+under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty
 stub.
 
 Later (after M1): an MCP server, CSV export and generated compliance
