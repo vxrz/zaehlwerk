@@ -41,8 +41,10 @@ describe('<zaehlwerk-dashboard>', () => {
       heading: 'Steward analytics',
     });
     const root = el.shadowRoot;
-    expect(root?.querySelector('h1')?.textContent).toBe('Steward analytics');
-    expect(root?.querySelector('h2')?.textContent).toContain('internal-betrvg');
+    expect(root?.querySelector('h2')?.textContent).toBe('Steward analytics');
+    expect(root?.querySelector('[part=profile]')?.textContent).toContain(
+      'internal-betrvg · k 5',
+    );
     expect(f.calls).toEqual(['/zw/api/v1/meta']);
     await expectNoAxeViolations(el);
   });
@@ -72,11 +74,11 @@ describe('<zaehlwerk-dashboard>', () => {
     );
     expect(el.shadowRoot?.textContent).toContain('Could not load the numbers.');
     fail = false;
-    el.shadowRoot?.querySelector('button')?.click();
+    el.shadowRoot?.querySelector<HTMLButtonElement>('main > button')?.click();
     await settled(el);
-    expect(el.shadowRoot?.querySelector('h2')?.textContent).toContain(
-      'internal-betrvg',
-    );
+    expect(
+      el.shadowRoot?.querySelector('[part=profile]')?.textContent,
+    ).toContain('internal-betrvg');
   });
 
   it('keeps the view in the URL fragment with sync-url and fires zw-view', async () => {
