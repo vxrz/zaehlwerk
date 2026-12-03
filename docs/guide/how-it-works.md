@@ -274,7 +274,8 @@ a string the host supplies), when, and the question's shape, not its
 answer. Refused questions are recorded too.
 
 - `zw_access_log` gets one row per question: time, app, actor, action
-  (`stats`) and the question as JSON. The table has no outcome column.
+  (`stats`), the question as JSON and the **outcome** (`answered` or the
+  refusal code; `null` for rows written before migration 0002).
 - The host's `onAccess(entry)` hook is called with the same entry plus
   the **outcome**: `answered`, `not_allowed_by_profile` or
   `invalid_question`. Steward uses it to write the entry into its own
