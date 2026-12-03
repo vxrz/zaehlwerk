@@ -82,7 +82,7 @@ Raw events are short-lived; what stays are hourly and daily aggregates, computed
 | `zw_salt` | The current day's salt | Deleted at day close |
 | `zw_rollup_hour` | Counts per hour by name, route, referrer host, country, device | Not in `internal-betrvg`; configurable, default 13 months |
 | `zw_rollup_day` | The same per day, plus distinct visitors of that day | Configurable, default 25 months |
-| `zw_access_log` | Who asked which question, when | Per host policy |
+| `zw_access_log` | Who asked which question, when, and with which outcome | Per host policy |
 
 **Jobs.** Three idempotent jobs; each catches up on everything that is due, so a host that was down runs the missed hours and days on its next run.
 
@@ -110,7 +110,7 @@ SQLite is the default store and PostgreSQL the shared one, both through Zählwer
 
 Every reader (dashboard, API, MCP server, exports) goes through one query function, and the profile's rules are applied there, so no consumer can ask for more than the profile allows.
 
-**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`name`, `route`, `referrer_host`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
+**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`kind`, `name`, `route`, `referrer_host`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
 
 **Rules applied to every answer**
 
@@ -118,6 +118,8 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - **k-anonymity:** a cell with fewer than k distinct visitors is suppressed: the answer gives no value for it and lists it as suppressed, and displays show it as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
 - Time buckets never go below the profile's resolution.
 - Each answer carries the profile name and the list of suppressed cells, so a consumer can say why a number is missing.
+
+**`kind` and `route`.** `kind` (`view` or `event`) is a dimension and a filter like any other and counts among the four grouped members. `name` stays the name of any event, views included; `route` stands for `kind` = `view` and `name`. A question that has `route` and `kind` (each as a dimension or as a filter) is refused with `invalid_question`, because `route` already means `kind` = `view`. Questions with `kind` are answered with the same day-cell suppression. Hour buckets work with `kind` the same way: the hourly rollups store `kind`, and an hour cell is suppressed when its day-cell is. Day close writes `kind` also without `name` (every subset of up to four members); days closed before that change have no `kind`-only cells, and a question that groups by `kind` without `name` answers those days as empty (pre-release: no backfill).
 
 **Day-cells.** Distinct visitors are exact only within one UTC day, so k is checked on *day-cells*: one day and one combination of the values of the dimensions a question groups by. Those are its dimensions plus every filtered dimension, where `route` stands for `kind` = `view` and `name`; at most four. The day-close job stores events and distinct visitors for every such combination of up to four dimensions the profile allows. Questions that need more are refused with `invalid_question`, and so are filters with more than one value.
 
@@ -129,7 +131,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
 - Known limit: suppression is consistent within one grouping. Across groupings (a total, a breakdown and its margins, or a breakdown and the same breakdown with a filter added) a reader can still learn the sum of the hidden cells, and in some cases a hidden cell exactly. k is the main protection; a host that needs more raises it.
 
-**Access log.** Every question is recorded with the actor, the time and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
+**Access log.** Every question is recorded with the actor, the time, its outcome (`answered` or the refusal code) and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
 
 **HTTP API** (served under `basePath`, default `/zw`)
 
@@ -148,7 +150,7 @@ Rights come from the host through `authorize(request, action)` with the actions 
 
 **`/stats`** parameters: `metrics` (required, comma-separated), `dimension` (repeatable or comma-separated, at most two), `filter.<dimension>=<value>` (one value per dimension), `granularity` (`day` or `hour`) and the period, given as exactly one of `period=<N>d` (the N whole UTC days before today, ending yesterday), `period=<YYYY-MM-DD>..<YYYY-MM-DD>` or `from` and `to`. An unknown or repeated parameter, a malformed value or a period longer than `maxPeriodDays` (default 366, HTTP API only; `ask` has no cap) is `400 { "error": "invalid_question", "message" }`, and is not written to the access log because no question was asked. Otherwise the answer of `ask` is returned: `200` with the answer, `403 { "error": "not_allowed_by_profile", "message" }` or `400 { "error": "invalid_question", "message" }` for a refusal.
 
-**`/access-log`** takes `limit` (1 to 1000, default 100), `before` (an entry id: only older entries) and `format` (`json`, default, or `csv`). It answers `{ entries: [{ at, actor, action, question }], next }`, newest first, with `at` an ISO time and `question` the shape as JSON text; `next` is the id to pass as `before` for the following page, or `null`. With `format=csv` (only where the profile has `access_log.exportable`, else `403 not_allowed_by_profile`) the page is returned as `text/csv; charset=utf-8` with a header row `at,actor,action,question`, RFC 4180 quoting, `content-disposition: attachment; filename="zaehlwerk-access-log.csv"`, the next id in the `x-zaehlwerk-next` header, and every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return prefixed with `'` so a spreadsheet does not run it as a formula. If the access log is off for this instance the endpoint answers `403 not_allowed_by_profile`. Reading the access log is itself recorded in it (`action` `access_log`, the request's `format`, `limit` and `before` as its shape) and handed to `onAccess`; a read refused with `not_allowed_by_profile` is recorded the same way with that outcome, like a refused question.
+**`/access-log`** takes `limit` (1 to 1000, default 100), `before` (an entry id: only older entries), `format` (`json`, default, or `csv`) and the optional filters `actor` (an exact match) and `outcome` (`answered`, `not_allowed_by_profile` or `invalid_question`, an exact match); each parameter may be given once and a bad value is `400 invalid_question`, like the parameters of `/stats`. It answers `{ entries: [{ at, actor, action, outcome, question }], next }`, newest first, with `at` an ISO time, `outcome` `answered` or the refusal code of the entry (`null` for entries written before the column existed) and `question` the shape as JSON text; `next` is the id to pass as `before` for the following page, or `null`. With `format=csv` (only where the profile has `access_log.exportable`, else `403 not_allowed_by_profile`) the page is returned as `text/csv; charset=utf-8` with a header row `at,actor,action,outcome,question`, RFC 4180 quoting, `content-disposition: attachment; filename="zaehlwerk-access-log.csv"`, the next id in the `x-zaehlwerk-next` header, and every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return prefixed with `'` so a spreadsheet does not run it as a formula. If the access log is off for this instance the endpoint answers `403 not_allowed_by_profile`. Reading the access log is itself recorded in it (`action` `access_log`, the request's `format`, `limit`, `before` and the filters `actor` and `outcome` it was given as its shape) and handed to `onAccess`; a read refused with `not_allowed_by_profile` is recorded the same way with that outcome, like a refused question.
 
 ## SDK integration
 
@@ -306,7 +308,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z02 | Request to `/processes/4711` | Stored as `/processes/:id` |
 | Z03 | `internal-betrvg`, then scan every table | No IP, user agent, user id or raw URL anywhere |
 | Z04 | Hourly question under `internal-betrvg` | Refused `not_allowed_by_profile` |
-| Z05 | Breakdown with one group of 3 users, k = 5 | That cell and the next smallest suppressed |
+| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension |
 | Z06 | Same visitor on two days | Counted as 2 visitor-days, not linkable |
 | Z07 | Day close | Salt deleted, raw events purged as the profile says |
 | Z08 | Rollup job crashes and repeats | Same rows, no double counts |
