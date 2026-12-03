@@ -59,14 +59,14 @@ visitor = first 16 bytes of sha256(salt ‖ app ‖ 0x00 ‖ identity), as 32 he
 identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
 ```
 
-- The salt is 32 random bytes, one per UTC day, so the same person gets a
-  different hash on each day. The design goal is that nobody, not even
+- The salt is 32 random bytes, one per UTC day, so the same person gets
+  a different hash on each day. The design goal is that nobody, not even
   the operator, can link those hashes across days: that holds once the
   day-close job deletes each day's salt. **Until `dayClose()` has run
   for a day, its salt is kept** (the job runner calls it after midnight
-  UTC, and `createZaehlwerk` (#29) will create the runner), so anyone with database access who knows a user id, or
-  an IP address and user agent, can recompute that person's hash for
-  that day.
+  UTC, and `createZaehlwerk` (#29) will create the runner), so anyone
+  with database access who knows a user id, or an IP address and user
+  agent, can recompute that person's hash for that day.
 - The profile says which identity is used, in order of preference.
   `public-site` uses IP and user agent only. `product` and
   `internal-betrvg` use the host's user id when one is passed and fall
@@ -106,14 +106,15 @@ that per-person evaluation is technically impossible: no user id is
 stored, nothing under five users is shown, answers are per day, and
 visitor hashes and salts are deleted at day close.
 
-> **Only once day close runs.** `dayClose()` deletes hashes, raw events
-> and salts. The job runner calls it after midnight UTC, or when a request
-> finds it overdue; you create the runner yourself until `createZaehlwerk`
-> (#29) does, and with `jobs: 'manual'` you must call `runJobs()`. Until it has run for a day, `zw_events` keeps each
-> event's visitor hash with its route and device, so one visitor's
-> actions within that day can be read from the table by anyone with
-> database access, and the salt allows recomputing hashes (see
-> [Known limits](#known-limits)).
+> **Only once day close runs.** `dayClose()` deletes hashes, raw
+> events and salts. The job runner calls it after midnight UTC, or
+> when a request finds it overdue; you create the runner yourself
+> until `createZaehlwerk` (#29) does, and with `jobs: 'manual'` you
+> must call `runJobs()`. Until it has run for a day, `zw_events` keeps
+> each event's visitor hash with its route and device, so one
+> visitor's actions within that day can be read from the table by
+> anyone with database access, and the salt allows recomputing hashes
+> (see [Known limits](#known-limits)).
 
 The retention times in the table are the profile defaults. `retention()`
 applies them (Z06); it deletes raw events only once day close
@@ -304,12 +305,13 @@ answer. Refused questions are recorded too.
   until day close has run.
 - **Hashes and salts are deleted only when day close runs (privacy).**
   The job runner calls `dayClose()`; until `createZaehlwerk` (#29)
-  creates it, you create it yourself. Until day close has run for a day, `zw_events` keeps that day's events with
-  their daily visitor hash, and `zw_salt` keeps its salt. Anyone with
-  database access can follow one visitor's events within such a day,
-  and recompute a known person's hash for it. The profile promises (hash
-  deleted at day close, no linking across days, raw retention) hold for
-  every day `dayClose()` has closed.
+  creates it, you create it yourself. Until day close has run for a day,
+  `zw_events` keeps that day's events with their daily visitor hash, and
+  `zw_salt` keeps its salt. Anyone with database access can follow one
+  visitor's events within such a day, and recompute a known person's
+  hash for it. The profile promises (hash deleted at day close, no
+  linking across days, raw retention) hold for every day `dayClose()`
+  has closed.
 - **Nothing connects the parts yet.** `createJobRunner` schedules
   `rollup()`, `dayClose()` and `retention()`, but ingestion and questions
   do not call its `nudge()` yet, and `createZaehlwerk` does not exist

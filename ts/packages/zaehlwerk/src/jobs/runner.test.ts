@@ -451,6 +451,40 @@ describe.each(backends)('job runner on %s', (_label, fresh, skip) => {
       expect(await meta(db, META_DAY_CLOSE_LAST)).toBe('2026-12-01');
     });
 
+    it('a wake-up during a run runs the jobs once more afterwards', async () => {
+      const db = await fresh();
+      await add(db, T('2026-12-01T09:10:00Z'));
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      const acquire = db.store.jobs.acquireLease.bind(db.store.jobs);
+      let rollups = 0;
+      vi.spyOn(db.store.jobs, 'acquireLease').mockImplementation(
+        async (name, ...rest) => {
+          if (name === 'lease/rollup' && rollups++ === 0) await gate;
+          return acquire(name, ...rest);
+        },
+      );
+      const firsts = vi.spyOn(db.store.jobs, 'firstEventAtOrAfter');
+      const { runner, clock } = make(db, '2026-12-02T03:00:00Z');
+      runner.nudge(); // overdue: starts a run, held at the gate
+      await vi.waitFor(() => {
+        expect(rollups).toBe(1);
+      });
+      // Another wake-up while the first run is in flight.
+      clock.t += 60_000;
+      runner.nudge();
+      // The second check has read the events and asked for a run.
+      await vi.waitFor(() => {
+        expect(firsts).toHaveBeenCalledTimes(2);
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      release();
+      await runner.idle();
+      expect(rollups).toBe(2);
+    });
+
     it('a fresh install without events is not overdue', async () => {
       const db = await fresh();
       const { runner, warnings } = make(db, '2026-12-05T03:00:00Z');

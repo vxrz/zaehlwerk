@@ -385,7 +385,11 @@ await runner.close();             // stops the timer, waits for a run
 
 - `'auto'` sets one unref'd timer for the next full hour plus 5 minutes
   and runs once on `start()` to catch up. A run never starts while
-  another is in flight in the same runner.
+  another is in flight in the same runner; a wake-up during a run makes
+  it run once more right after.
+- A lease lasts 10 minutes and is not renewed. A run that takes longer
+  may meet a second process running the same job; that is safe, because
+  the jobs are idempotent and day close claims each day.
 - A job that throws releases its lease, the jobs after it still run, and
   `runJobs()` rejects with the first error. Runs the runner starts itself
   never reject; they call `onWarning` with `code: 'job_failed'`.
@@ -440,16 +444,18 @@ routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
 
-**Jobs** (the runner exists, `createZaehlwerk` wiring planned, #29): `zw.rollup` (hourly), `zw.day-close`
-(after midnight UTC) and `zw.retention` (daily), as idempotent
-functions; `rollup()`, `dayClose()`, `retention()` and `createJobRunner()` exist today (see "Jobs" above). By default they run
-in-process. They can also run from the host's cron (`jobs: 'manual'`) or
-as Laufzettel workflows (`zaehlwerk/laufzettel`). Whatever the
-setting, a request that finds day close more than two hours overdue
-starts it in the background and calls `onWarning`. They fill
-`zw_rollup_hour` and `zw_rollup_day`, delete the day's salt and the raw
-events as the profile says, and delete old rollups. Salts, visitor
-hashes and raw events stay until day close has run for their day.
+**Jobs** (the runner exists, `createZaehlwerk` wiring planned, #29):
+`zw.rollup` (hourly), `zw.day-close` (after midnight UTC) and
+`zw.retention` (daily), as idempotent functions; `rollup()`,
+`dayClose()`, `retention()` and `createJobRunner()` exist today (see
+"Jobs" above). By default they run in-process. They can also run from
+the host's cron (`jobs: 'manual'`) or as Laufzettel workflows
+(`zaehlwerk/laufzettel`). Whatever the setting, a request that finds day
+close more than two hours overdue starts it in the background and calls
+`onWarning`. They fill `zw_rollup_hour` and `zw_rollup_day`, delete the
+day's salt and the raw events as the profile says, and delete old
+rollups. Salts, visitor hashes and raw events stay until day close has
+run for their day.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty

@@ -109,6 +109,8 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
+  /** A timer tick or nudge arrived during a run: run once more after it. */
+  let again = false;
   let lastCheck: number | undefined;
   let warnedFor: string | undefined;
   const work = new Set<Promise<void>>();
@@ -124,7 +126,9 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     try {
       return { ran: true, report: await fn() };
     } finally {
-      await store.jobs.releaseLease(name, owner, now);
+      // A failed release must not hide the job's result or error; the
+      // lease then simply expires.
+      await store.jobs.releaseLease(name, owner, now).catch(() => undefined);
     }
   }
 
@@ -182,12 +186,19 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
 
   function track(p: Promise<void>): void {
     work.add(p);
-    void p.finally(() => work.delete(p));
+    const forget = () => {
+      work.delete(p);
+    };
+    p.then(forget, forget);
   }
 
   /** Starts `runJobs()` unless one is in flight; reports errors as warnings. */
   function background(): void {
-    if (closed || running !== undefined) return;
+    if (closed) return;
+    if (running !== undefined) {
+      again = true;
+      return;
+    }
     const p = runJobs().then(
       () => undefined,
       (error: unknown) => {
@@ -200,7 +211,20 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     );
     const done = p.then(() => {
       running = undefined;
-      arm();
+      if (again && !closed) {
+        again = false;
+        background();
+      } else {
+        try {
+          arm();
+        } catch (error) {
+          warn({
+            code: 'job_failed',
+            message: 'Zählwerk: could not schedule the next job run',
+            error,
+          });
+        }
+      }
     });
     running = done;
     track(done);
@@ -214,12 +238,15 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     const next =
       (Math.floor((t - ROLLUP_GRACE_MS) / HOUR_MS) + 1) * HOUR_MS +
       ROLLUP_GRACE_MS;
-    timer = setTimeout(() => {
-      timer = undefined;
-      background();
-      // If a run is in flight it re-arms when done.
-      if (running === undefined) arm();
-    }, next - t);
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        background();
+        // If a run is in flight it re-arms when done.
+        if (running === undefined) arm();
+      },
+      Math.max(next - t, 1_000),
+    );
     timer.unref();
   }
 
