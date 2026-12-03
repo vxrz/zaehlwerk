@@ -343,6 +343,11 @@ describe('Unused', () => {
     expect(a.asked.map((u) => u.search)).toContain(
       '?metrics=events&dimension=route&from=2026-09-04&to=2026-12-02',
     );
+    // Event names are asked as kind = event, so a page of the same name
+    // does not make an event look used.
+    expect(a.asked.map((u) => u.search)).toContain(
+      '?metrics=events&dimension=name&filter.kind=event&from=2026-09-04&to=2026-12-02',
+    );
     // A hidden name is not listed, no number is shown, no "known since".
     expect(bodyText(el)).not.toContain('/b');
     expect(bodyText(el)).not.toMatch(/known since/i);
@@ -787,6 +792,85 @@ describe('Access log', () => {
         { timeout: 4000 },
       );
       expect(document.querySelector('a[download]')).toBeNull();
+    });
+
+    it('says "No rights" when the export gets a 401 or 403 forbidden', async () => {
+      const el = await mount(
+        {
+          ...exportable(),
+          csv: () => jsonResponse({ error: 'forbidden' }, 403),
+        },
+        'access-log',
+      );
+      one<HTMLButtonElement>(root(el), '.bar .btn')?.click();
+      await vi.waitFor(() => {
+        expect(bodyText(el)).toContain('You do not have access to analytics.');
+      });
+      expect(bodyText(el)).not.toContain('The export failed.');
+      expect(rowsOf(el)).toHaveLength(1);
+    });
+
+    it('keeps the filters it started with when one changes mid-export', async () => {
+      const held: { el?: ZaehlwerkDashboard } = {};
+      const csvUrls: string[] = [];
+      const api = exportable();
+      api.csv = (url) => {
+        csvUrls.push(url.search);
+        if (csvUrls.length === 1 && held.el !== undefined) {
+          const outcome = one<HTMLSelectElement>(root(held.el), '.bar select');
+          if (outcome) {
+            outcome.value = 'invalid_question';
+            outcome.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+        return url.searchParams.get('before') === null
+          ? { text: 'at,actor\n"a","b"\n', next: '7' }
+          : { text: 'at,actor\n"c","d"\n' };
+      };
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:zw-test');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+        () => undefined,
+      );
+      const el = await mount(api, 'access-log');
+      held.el = el;
+      const actor = one<HTMLInputElement>(root(el), 'input[type=search]');
+      if (actor) {
+        actor.value = 'a.berger';
+        actor.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await vi.waitFor(() => {
+        expect(rowsOf(el)).toHaveLength(1);
+      });
+      one<HTMLButtonElement>(root(el), '.bar .btn')?.click();
+      await vi.waitFor(() => {
+        expect(csvUrls).toHaveLength(2);
+      });
+      expect(csvUrls).toEqual([
+        '?format=csv&limit=1000&actor=a.berger',
+        '?format=csv&limit=1000&before=7&actor=a.berger',
+      ]);
+    });
+
+    it('stops at 50 pages with "too large" and downloads nothing', async () => {
+      const create = vi.spyOn(URL, 'createObjectURL');
+      let pages = 0;
+      const el = await mount(
+        {
+          ...exportable(),
+          csv: () => {
+            pages++;
+            return { text: 'at,actor\n"a","b"\n', next: String(pages) };
+          },
+        },
+        'access-log',
+      );
+      one<HTMLButtonElement>(root(el), '.bar .btn')?.click();
+      await vi.waitFor(() => {
+        expect(bodyText(el)).toContain('too large to export');
+      });
+      expect(pages).toBe(50);
+      expect(create).not.toHaveBeenCalled();
     });
 
     it('says the export failed, and keeps the log', async () => {

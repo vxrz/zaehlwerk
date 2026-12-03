@@ -336,7 +336,9 @@ This answers Steward's question "which features are never used".
   do not run them as formulas. The server writes the CSV and that guard;
   the screen passes the same filters, follows the pages until `next` ends
   and downloads one file through the host's `fetch`, so the file matches
-  what is shown.
+  what is shown. The filters are taken when the export starts, it stops at 50 pages
+  (50 000 entries) with an error, and each page it fetches is itself an
+  access-log read and is logged.
 
 ## States
 

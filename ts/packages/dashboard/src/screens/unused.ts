@@ -97,9 +97,12 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
     const period = { from: range.from, to: range.to };
     const used = async (dim: 'route' | 'name', known: string[]) => {
       if (known.length === 0) return undefined;
+      // `route` already means views; an event name must not match a view
+      // of a page with the same name, so events are asked as kind = event.
       const answer = await client.stats({
         metrics: ['events'],
         dimensions: [dim],
+        ...(dim === 'name' ? { filters: { kind: 'event' } } : {}),
         period,
       });
       const seen = new Set(answer.rows.map((r) => String(r[dim] ?? '')));

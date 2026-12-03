@@ -15,8 +15,8 @@ import { downloadBlob } from './common53.js';
 
 const PAGE = 50;
 const EXPORT_PAGE = 1000;
-/** A cap on the pages one export follows, 200 000 entries in all. */
-const EXPORT_PAGES = 200;
+/** A cap on the pages one export follows, 50 000 entries in all. */
+const EXPORT_PAGES = 50;
 export const CSV_FILENAME = 'zaehlwerk-access-log.csv';
 const DAY_MS = 86_400_000;
 
@@ -128,6 +128,12 @@ const pretty = (text: string) => {
   }
 };
 
+const EXPORT_TEXT = {
+  failed: 'al_export_failed',
+  large: 'al_export_large',
+  rights: 'no_access',
+} as const;
+
 type Outcome = '' | AccessOutcome;
 const OUTCOMES: [Outcome, Key][] = [
   ['', 'al_all'],
@@ -143,9 +149,10 @@ type Phase =
 
 /**
  * Access log: who asked which question, newest first, never the answer.
- * Pages through `next` with "Load more". The actor and outcome filters
- * narrow the entries loaded so far (the API takes no filter; spec "Query
- * layer and API"). CSV export only where meta says the log is exportable.
+ * Pages through `next` with "Load more". The actor and outcome filters are
+ * sent to the API (exact matches) and restart paging; the CSV export passes
+ * the same filters, taken once when it starts. CSV export only where meta
+ * says the log is exportable.
  */
 export class ZwAccessLogScreen extends UiElement {
   static override properties = {
@@ -172,7 +179,7 @@ export class ZwAccessLogScreen extends UiElement {
   declare moreError: boolean;
   declare loadedNote: string;
   declare exporting: boolean;
-  declare exportError: '' | 'failed' | 'large';
+  declare exportError: '' | 'failed' | 'large' | 'rights';
   declare actor: string;
   declare outcome: Outcome;
   #seq = 0;
@@ -367,6 +374,8 @@ export class ZwAccessLogScreen extends UiElement {
     if (client === undefined || this.exporting) return;
     this.exporting = true;
     this.exportError = '';
+    // Taken once: a filter changed meanwhile must not mix into the file.
+    const filters = this.#filters();
     try {
       let csv = '';
       let before: string | undefined;
@@ -375,7 +384,7 @@ export class ZwAccessLogScreen extends UiElement {
         const page = await client.accessLogCsv({
           limit: EXPORT_PAGE,
           before,
-          ...this.#filters(),
+          ...filters,
         });
         let text = page.csv;
         if (pages > 0) text = text.slice(text.indexOf('\n') + 1); // the header row
@@ -392,8 +401,9 @@ export class ZwAccessLogScreen extends UiElement {
         new Blob([csv], { type: 'text/csv;charset=utf-8' }),
         CSV_FILENAME,
       );
-    } catch {
-      this.exportError = 'failed';
+    } catch (e) {
+      this.exportError =
+        e instanceof ApiError && e.state === 'no-rights' ? 'rights' : 'failed';
     } finally {
       this.exporting = false;
     }
@@ -570,9 +580,7 @@ export class ZwAccessLogScreen extends UiElement {
       ${
         this.exportError === ''
           ? nothing
-          : html`<p role="alert">
-              ${this.tr(this.exportError === 'large' ? 'al_export_large' : 'al_export_failed')}
-            </p>`
+          : html`<p role="alert">${this.tr(EXPORT_TEXT[this.exportError])}</p>`
       }
       <p class="vh" role="status">${this.loadedNote}</p>
     </zw-card>`;
