@@ -412,7 +412,8 @@ export abstract class ScreenElement extends LitElement {
   #focusDetail = false;
   #restore = false;
   #opened: string | undefined;
-  #room = -1;
+  // Unset until first sent: any room, -1 included, is a change from it.
+  #room: number | undefined;
 
   /** The questions that make the screen; they limit how many filters fit. */
   protected mainQuestions(): StatsQuestion[] {

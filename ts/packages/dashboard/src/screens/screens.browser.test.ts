@@ -940,6 +940,19 @@ describe('kind and the member limit', () => {
     expect(bar(el, '#add-filter')?.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('disables "+ Filter" when URL filters are one member over the limit', async () => {
+    // route (2) + three filters = 5 members: room is exactly -1.
+    const { el } = await mount({
+      hash: '#section=pages&filter.device=d&filter.country=DE&filter.referrer_host=x',
+      meta: { dimensions: MORE },
+    });
+    await vi.waitFor(() => {
+      expect(bar(el, '#add-filter')?.getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+    });
+  });
+
   it('offers no route when it would not fit', async () => {
     const { el } = await mount({
       hash: '#section=events&filter.device=d',
