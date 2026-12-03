@@ -392,6 +392,24 @@ Four forms cover every screen. The job the data has to do picks the form:
   - They only repeat values that are also in the table view.
   - They meet 1.4.13: the pointer can move onto them without closing them,
     `Esc` dismisses them, and they stay until the pointer or focus leaves.
+  - On a line chart the tooltip sits directly below the plot, centred on
+    the crosshair, so the pointer reaches it by moving straight down without
+    crossing other days. `Esc` dismisses it, also when only the pointer is
+    on the chart; it stays hidden until the pointer leaves or an arrow key
+    moves the cursor. On touch it stays until `Esc` or a press elsewhere.
+    While it is shown it covers what lies under the chart.
+
+**Line chart summary and gaps**
+- **Summary label:** it names the chart, the first and last day, and what
+  is hidden. It has no total and no "highest" value: a total would add up
+  visible days only, and a highest value would be wrong when a hidden day
+  was higher. Every value is read from the table or the cursor.
+- **Previous period:** a hidden day in the comparison breaks the dashed
+  line and has no hatched band. A second line under the chart says so
+  ("1 day of the previous period hidden"; "hours" for an hourly series),
+  and the summary label repeats it.
+- **Hourly axis:** a label is the time in UTC, with the date added to the
+  first label and wherever the day changes.
 
 ## Accessibility
 
