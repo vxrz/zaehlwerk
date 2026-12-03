@@ -73,6 +73,9 @@ const BREAKDOWN_DIMENSION: Partial<Record<Section, string>> = {
   countries: 'country',
 };
 
+/** Sections whose screens ignore the filter row, so it is not shown. */
+const NO_FILTER_ROW: ReadonlySet<Section> = new Set(['unused', 'access-log']);
+
 /**
  * `<zaehlwerk-dashboard>`: the frame (header, filter row, sections and page
  * states). The section bodies are placeholders until the screens land.
@@ -549,10 +552,15 @@ export class ZaehlwerkDashboard extends LitElement {
           ? nothing
           : html`<span id="compare-hint" class="muted">${hint}</span>`
       }
-      <zw-filter-bar
-        .ctx=${this.#screenContext(meta)}
-        .room=${this.#filterRoom(meta)}
-      ></zw-filter-bar>
+      ${
+        // Unused and the access log take no filters: no row that does nothing.
+        NO_FILTER_ROW.has(this.#active(meta) ?? 'overview')
+          ? nothing
+          : html`<zw-filter-bar
+              .ctx=${this.#screenContext(meta)}
+              .room=${this.#filterRoom(meta)}
+            ></zw-filter-bar>`
+      }
       ${
         isEmpty(range)
           ? nothing

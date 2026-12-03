@@ -86,7 +86,10 @@ profile keeps an access log and the person has `audit`. \*\*\* Only once
 meta lists the known names (open question in the spec).
 
 - **One filter row scopes everything below it.** Period, comparison and
-  filters apply to every tile, chart and table in every section.
+  filters apply to every tile, chart and table in every section. Unused
+  and the access log are the exceptions: they take no filters, so the
+  filters part of the row is not shown there (Unused follows the period;
+  the access log has its own actor and outcome filters).
 - **Totals can differ from the sum of the rows**, because hidden rows are
   part of the total. A filtered slice can also hide different cells than
   the unfiltered table (see "Known limit" in the spec). Every table with

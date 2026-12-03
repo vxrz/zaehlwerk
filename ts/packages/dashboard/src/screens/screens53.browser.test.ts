@@ -216,6 +216,34 @@ describe('Sources', () => {
     });
   });
 
+  it('shows no filter row on Unused and the access log, which take no filters', async () => {
+    const el = await mount(
+      {
+        stats: () => answer([]),
+        meta: {
+          ...META53,
+          routes: ['/a'],
+          rights: { view: true, admin: true, audit: true },
+        },
+      },
+      'sources',
+    );
+    const bar = () => el.shadowRoot?.querySelector('zw-filter-bar');
+    expect(bar()).not.toBeNull();
+    for (const section of ['unused', 'access-log'] as const) {
+      el.setView({ section });
+      await el.updateComplete;
+      expect(
+        el.shadowRoot?.querySelector(`#tab-${section}`),
+        section,
+      ).not.toBeNull();
+      expect(bar(), section).toBeNull();
+    }
+    el.setView({ section: 'devices' });
+    await el.updateComplete;
+    expect(bar()).not.toBeNull();
+  });
+
   it('keeps the user filters, drops a user kind filter, and always asks kind=view', async () => {
     const f = fakeApi53({
       stats: () => answer([{ referrer_host: '', events: 9 }]),
