@@ -80,6 +80,7 @@ const en = {
   explain_never:
     'What it never collects: names, IP addresses, the full addresses of pages.',
   some_days_hidden: 'some days hidden',
+  some_hours_hidden: 'some hours hidden',
   vs_previous: 'vs previous period',
   updating: 'Updating…',
   no_views_period: 'No views in this period.',
@@ -102,6 +103,14 @@ const en = {
   hours_hidden: {
     one: '{n} hour hidden ({reasons})',
     other: '{n} hours hidden ({reasons})',
+  },
+  previous_days_hidden: {
+    one: '{n} day of the previous period hidden',
+    other: '{n} days of the previous period hidden',
+  },
+  previous_hours_hidden: {
+    one: '{n} hour of the previous period hidden',
+    other: '{n} hours of the previous period hidden',
   },
   chart_summary: '{label}, {from} to {to}.',
   chart_keys_hint:
@@ -195,6 +204,7 @@ const de: Record<keyof typeof en, Message> = {
   explain_never:
     'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',
   some_days_hidden: 'einige Tage ausgeblendet',
+  some_hours_hidden: 'einige Stunden ausgeblendet',
   vs_previous: 'gegenüber dem Zeitraum davor',
   updating: 'Wird aktualisiert…',
   no_views_period: 'Keine Aufrufe in diesem Zeitraum.',
@@ -217,6 +227,14 @@ const de: Record<keyof typeof en, Message> = {
   hours_hidden: {
     one: '{n} Stunde ausgeblendet ({reasons})',
     other: '{n} Stunden ausgeblendet ({reasons})',
+  },
+  previous_days_hidden: {
+    one: '{n} Tag des Zeitraums davor ausgeblendet',
+    other: '{n} Tage des Zeitraums davor ausgeblendet',
+  },
+  previous_hours_hidden: {
+    one: '{n} Stunde des Zeitraums davor ausgeblendet',
+    other: '{n} Stunden des Zeitraums davor ausgeblendet',
   },
   chart_summary: '{label}, {from} bis {to}.',
   chart_keys_hint:
@@ -257,7 +275,11 @@ export function t(
   if (typeof m === 'string') text = m;
   else {
     const n = Number(params['n'] ?? 0);
-    text = new Intl.PluralRules(locale).select(n) === 'one' ? m.one : m.other;
+    text =
+      fmt(locale, 'plural', () => new Intl.PluralRules(locale)).select(n) ===
+      'one'
+        ? m.one
+        : m.other;
   }
   return text.replace(/\{(\w+)\}/g, (_, name: string) =>
     String(params[name] ?? ''),
@@ -266,50 +288,83 @@ export function t(
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 
+const formatters = new Map<string, unknown>();
+/** One `Intl` formatter per kind and locale: building one costs far more than using it. */
+function fmt<T>(locale: Locale, kind: string, make: () => T): T {
+  const key = `${kind}:${locale}`;
+  let f = formatters.get(key) as T | undefined;
+  if (f === undefined) {
+    f = make();
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 export const formatNumber = (locale: Locale, n: number) =>
-  new Intl.NumberFormat(locale).format(n);
+  fmt(locale, 'number', () => new Intl.NumberFormat(locale)).format(n);
 
 /** A UTC day or instant as "3 Dec". */
 export const formatShortDate = (locale: Locale, at: string | number) =>
-  new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(
-    typeof at === 'string' && at.length === 10 ? day(at) : new Date(at),
-  );
+  fmt(
+    locale,
+    'short-date',
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      }),
+  ).format(typeof at === 'string' && at.length === 10 ? day(at) : new Date(at));
 
 /** An instant as "1 Dec, 00:14 UTC". */
 export const formatDateTime = (locale: Locale, at: string | number) =>
-  new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(at));
+  fmt(
+    locale,
+    'date-time',
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+        timeZoneName: 'short',
+      }),
+  ).format(new Date(at));
 
 /** "3 Nov – 2 Dec 2026" for inclusive UTC days. */
 export const formatRange = (locale: Locale, from: string, to: string) =>
-  new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).formatRange(day(from), day(to));
+  fmt(
+    locale,
+    'range',
+    () =>
+      new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }),
+  ).formatRange(day(from), day(to));
 
 export const formatList = (locale: Locale, items: string[]) =>
-  new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
-    items,
-  );
+  fmt(
+    locale,
+    'list',
+    () => new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }),
+  ).format(items);
 
 /** An instant as "00:00" in UTC. */
 export const formatTime = (locale: Locale, at: number) =>
-  new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-  }).format(new Date(at));
+  fmt(
+    locale,
+    'time',
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+      }),
+  ).format(new Date(at));
 
 /** A short axis number, for example "1.2K". */
 export const formatCompact = (locale: Locale, n: number) =>
-  new Intl.NumberFormat(locale, { notation: 'compact' }).format(n);
+  fmt(
+    locale,
+    'compact',
+    () => new Intl.NumberFormat(locale, { notation: 'compact' }),
+  ).format(n);
