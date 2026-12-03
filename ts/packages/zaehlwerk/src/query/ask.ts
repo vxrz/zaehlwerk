@@ -1,5 +1,5 @@
 import type { RollupDims } from '../store/store.js';
-import { QueryRefusal, plan } from './plan.js';
+import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
@@ -20,6 +20,8 @@ const SEP = '\u0000';
 export interface Query {
   /** The profile's k as applied to every answer. */
   readonly k: number;
+  /** The dimensions questions may use, by the same rules `ask` applies. */
+  readonly dimensions: readonly string[];
   /**
    * Answers one question for `actor`. The question is logged and handed to
    * `onAccess` first; if either fails, the error propagates and nothing is
@@ -30,7 +32,11 @@ export interface Query {
    * Records a read of the access log itself (`action` `access_log`) the same
    * way as a question: written to the log when it is on, handed to `onAccess`.
    */
-  logRead(actor: string, shape: unknown): Promise<void>;
+  logRead(
+    actor: string,
+    shape: unknown,
+    outcome?: AccessEntry['outcome'],
+  ): Promise<void>;
 }
 
 /** Creates the one query function every consumer goes through. */
@@ -80,7 +86,9 @@ export function createQuery(config: QueryConfig): Query {
 
   return {
     k,
-    logRead: (actor, shape) => record(actor, shape, 'answered', 'access_log'),
+    dimensions: allowedDimensions(rules),
+    logRead: (actor, shape, outcome = 'answered') =>
+      record(actor, shape, outcome, 'access_log'),
     async ask(actor, question) {
       if (typeof actor !== 'string' || actor === '')
         throw new TypeError('actor must be a non-empty string');

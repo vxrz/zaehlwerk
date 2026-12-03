@@ -303,6 +303,12 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         get(`/stats?metrics=events&dimension=name,route,device&${p}`),
       );
       expect(three.status).toBe(400);
+      // A period running backwards passes the cap and is refused by ask.
+      const back = await zw.handler(
+        get('/stats?metrics=events&from=2026-12-02&to=2026-12-01'),
+      );
+      expect(back.status).toBe(400);
+      expect(await json(back)).toMatchObject({ error: 'invalid_question' });
     });
 
     it('caps the period at maxPeriodDays for the API only', async () => {
@@ -385,9 +391,27 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
       expect(lines[2]).toContain('"{""metrics""');
 
       const product = make('product');
-      const no = await product.zw.handler(get('/access-log?format=csv'));
+      const no = await product.zw.handler(get('/access-log?format=csv'), {
+        actor: 'curious-admin',
+      });
       expect(no.status).toBe(403);
       expect(await json(no)).toMatchObject({ error: 'not_allowed_by_profile' });
+      // The refused export is on record like a refused question.
+      expect(product.entries).toMatchObject([
+        {
+          actor: 'curious-admin',
+          action: 'access_log',
+          outcome: 'not_allowed_by_profile',
+          question: { format: 'csv' },
+        },
+      ]);
+      const page = await json(await product.zw.handler(get('/access-log')));
+      expect(page).toMatchObject({
+        entries: [
+          { actor: 'anonymous', action: 'access_log' },
+          { actor: 'curious-admin', action: 'access_log' },
+        ],
+      });
     });
 
     it('refuses the access log when it is off, and defaults the actor', async () => {

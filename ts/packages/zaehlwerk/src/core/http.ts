@@ -211,12 +211,6 @@ export function createHandler(deps: HttpDeps) {
       audit: await can(req, 'audit'),
     };
     const status = await deps.status();
-    const dimensions = ['name', 'route', 'device'];
-    if (profile.referrer_host) dimensions.push('referrer_host');
-    if (profile.country.allowed && cfg.country !== undefined)
-      dimensions.push('country');
-    const keys = new Set(Object.values(cfg.props).flat());
-    for (const key of [...keys].sort()) dimensions.push(`prop.${key}`);
     const hour =
       profile.time_resolution === 'hour' && profile.rollups.hour.enabled;
     const routes = cfg.collector === false ? undefined : cfg.collector.routes;
@@ -224,7 +218,7 @@ export function createHandler(deps: HttpDeps) {
       profile: cfg.profileId,
       app: cfg.app,
       metrics: ['events', 'visitors', 'visitor_days'],
-      dimensions,
+      dimensions: query.dimensions,
       granularities: hour ? ['day', 'hour'] : ['day'],
       k: query.k,
       max_period_days: cfg.maxPeriodDays,
@@ -264,10 +258,20 @@ export function createHandler(deps: HttpDeps) {
       throw new BadRequest('format must be json or csv');
     const limit = numberParam(params, 'limit', 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
     const before = numberParam(params, 'before', 1, Number.MAX_SAFE_INTEGER);
-    if (!cfg.accessLog) return notAllowed('the access log is off');
-    if (format === 'csv' && !profile.access_log.exportable)
-      return notAllowed('the profile does not offer the access-log export');
-    await query.logRead(await actorOf(req, ctx), { format, limit, before });
+    const actor = await actorOf(req, ctx);
+    const shape = { format, limit, before };
+    const refused = !cfg.accessLog
+      ? 'the access log is off'
+      : format === 'csv' && !profile.access_log.exportable
+        ? 'the profile does not offer the access-log export'
+        : undefined;
+    if (refused !== undefined) {
+      // Refused reads are handed to onAccess (and logged, when the log is
+      // on) like refused questions.
+      await query.logRead(actor, shape, 'not_allowed_by_profile');
+      return notAllowed(refused);
+    }
+    await query.logRead(actor, shape);
     const rows = await store.readAccess(cfg.app, limit + 1, before);
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
