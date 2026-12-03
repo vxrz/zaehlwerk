@@ -1,4 +1,4 @@
-import { css, html, nothing } from 'lit';
+import { css, html, nothing, svg } from 'lit';
 import { UiElement, baseStyles, visible, type Num } from './base.js';
 
 export interface Segment {
@@ -6,14 +6,7 @@ export interface Segment {
   value: Num;
 }
 
-const W = 600;
 const H = 24;
-const GAP = 2;
-const SERIES = [
-  'var(--zw-series-1)',
-  'var(--zw-series-2)',
-  'var(--zw-series-3)',
-];
 
 /**
  * One whole in up to three parts. It is not drawn when any part is hidden,
@@ -39,6 +32,20 @@ export class ZwSegmentedBar extends UiElement {
         display: block;
         width: 100%;
         height: 24px;
+        overflow: hidden;
+      }
+      rect {
+        stroke: var(--zw-surface);
+        stroke-width: 2px;
+      }
+      .r0 {
+        fill: var(--zw-series-1);
+      }
+      .r1 {
+        fill: var(--zw-series-2);
+      }
+      .r2 {
+        fill: var(--zw-series-3);
       }
       ul {
         display: flex;
@@ -72,6 +79,12 @@ export class ZwSegmentedBar extends UiElement {
     `,
   ];
 
+  /**
+   * Segments are laid out in percent. The 2 px gap is a surface-coloured
+   * 2 px stroke (CSS) on every rect, so it is real pixels at any width (no
+   * stretched viewBox). A visible segment that is partial stays drawn; its
+   * legend entry carries the "some days hidden" mark.
+   */
   #bar(parts: Segment[]) {
     // The sum only scales the widths; no number is shown from it.
     const sum = parts.reduce(
@@ -79,23 +92,21 @@ export class ZwSegmentedBar extends UiElement {
       0,
     );
     if (sum <= 0) return nothing;
-    const room = W - GAP * (parts.length - 1);
     let x = 0;
-    return html`<svg
-      viewBox="0 0 ${W} ${H}"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+    return html`<svg class="seg" height=${H} aria-hidden="true">
       ${parts.map((p, i) => {
-        const w = (visible(p.value) ? p.value.value / sum : 0) * room;
-        const rect = html`<rect
-          x=${x}
-          y="0"
-          width=${w}
-          height=${H}
-          fill=${SERIES[i] ?? SERIES[0] ?? ''}
-        />`;
-        x += w + GAP;
+        const w = visible(p.value) ? (p.value.value / sum) * 100 : 0;
+        const rect =
+          w > 0
+            ? // `svg`, not `html`: a nested fragment must be parsed as SVG.
+              svg`<rect
+                x="${String(x)}%"
+                width="${String(w)}%"
+                height=${H}
+                class="r${String(i)}"
+              />`
+            : nothing;
+        x += w;
         return rect;
       })}
     </svg>`;

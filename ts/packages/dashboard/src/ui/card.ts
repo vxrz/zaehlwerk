@@ -44,6 +44,7 @@ export class ZwCard extends UiElement {
   declare today: boolean;
   declare showUpdating: boolean;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #hadFocus = false;
 
   constructor() {
     super();
@@ -126,18 +127,41 @@ export class ZwCard extends UiElement {
     `,
   ];
 
-  protected override willUpdate(changed: PropertyValues<this>) {
-    if (!changed.has('state')) return;
+  #arm() {
     clearTimeout(this.#timer);
-    this.showUpdating = false;
-    if (this.state === 'refetching')
+    this.#timer = undefined;
+    if (this.state === 'refetching' && !this.showUpdating)
       this.#timer = setTimeout(() => {
         this.showUpdating = true;
       }, UPDATING_AFTER_MS);
   }
 
+  protected override willUpdate(changed: PropertyValues<this>) {
+    if (!changed.has('state')) return;
+    this.#hadFocus = this.matches(':focus-within');
+    this.showUpdating = false;
+    this.#arm();
+  }
+
+  /**
+   * A button that changes the state is removed with it, which would drop
+   * focus to the body. Focus goes to the heading instead.
+   */
+  protected override updated(changed: PropertyValues<this>) {
+    if (!changed.has('state') || !this.#hadFocus) return;
+    this.#hadFocus = false;
+    if (!this.matches(':focus-within'))
+      this.shadowRoot?.querySelector<HTMLElement>('h3')?.focus();
+  }
+
+  override connectedCallback() {
+    super.connectedCallback();
+    if (this.hasUpdated) this.#arm();
+  }
+
   override disconnectedCallback() {
     clearTimeout(this.#timer);
+    this.#timer = undefined;
     super.disconnectedCallback();
   }
 
@@ -219,7 +243,7 @@ export class ZwCard extends UiElement {
           : nothing
       }
       <section aria-busy=${busy ? 'true' : 'false'} aria-label=${this.heading}>
-        <h3>
+        <h3 tabindex="-1">
           <span>${this.heading}</span>${
             this.showUpdating
               ? html`<span class="updating" role="status"

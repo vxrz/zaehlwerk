@@ -14,14 +14,13 @@ export class ZwStatTile extends UiElement {
     previous: { attribute: false },
   };
   declare label: string;
-  declare value: Num;
+  declare value: Num | undefined;
   /** The same number for the previous period; omit when comparison is off. */
   declare previous: Num | undefined;
 
   constructor() {
     super();
     this.label = '';
-    this.value = { hidden: false, value: 0 };
   }
 
   static override styles = [
@@ -48,7 +47,13 @@ export class ZwStatTile extends UiElement {
   #change(): number | undefined {
     const a = this.value;
     const b = this.previous;
-    if (a.hidden || b?.hidden !== false || a.partial || b.partial)
+    if (
+      a === undefined ||
+      a.hidden ||
+      b?.hidden !== false ||
+      a.partial ||
+      b.partial
+    )
       return undefined;
     return b.value === 0 ? undefined : (a.value - b.value) / b.value;
   }
@@ -61,12 +66,14 @@ export class ZwStatTile extends UiElement {
         ><span aria-hidden="true">–</span
         ><span class="vh">${this.tr('vs_previous')}: –</span></span
       >`;
+    // The arrow follows the rounded value: 0.2 % shows as 0 % with no arrow.
+    const r = Math.round(c * 100);
     const pct = new Intl.NumberFormat(this.locale, {
       style: 'percent',
       maximumFractionDigits: 0,
       signDisplay: 'exceptZero',
     }).format(c);
-    const arrow = c > 0 ? '↑' : c < 0 ? '↓' : '→';
+    const arrow = r > 0 ? '↑' : r < 0 ? '↓' : '';
     return html`<span class="change"
       ><span aria-hidden="true">${arrow}</span> ${pct}
       ${this.tr('vs_previous')}</span
@@ -75,8 +82,19 @@ export class ZwStatTile extends UiElement {
 
   protected override render() {
     return html`<div class="label">${this.label}</div>
-      <div class="value">${this.renderNum(this.value)}</div>
-      <div>${this.#changeText()}</div>
+      <div class="value">
+        ${
+          this.value === undefined
+            ? html`<span
+                class="muted"
+                role="img"
+                aria-label=${this.tr('loading')}
+                >–</span
+              >`
+            : this.renderNum(this.value)
+        }
+      </div>
+      <div>${this.value === undefined ? nothing : this.#changeText()}</div>
       <slot></slot>`;
   }
 }

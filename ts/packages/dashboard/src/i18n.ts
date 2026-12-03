@@ -109,6 +109,9 @@ const en = {
   hidden_below_k_long: 'hidden, fewer than {k} people',
   hidden_complementary_long: 'hidden so another number cannot be worked out',
   previous_live: 'Previous period, {date}: {text}.',
+  table: 'Table',
+  name_col: 'Name',
+  details: 'Details',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -222,6 +225,9 @@ const de: Record<keyof typeof en, Message> = {
   hidden_complementary_long:
     'ausgeblendet, damit sich eine andere Zahl nicht errechnen lässt',
   previous_live: 'Zeitraum davor, {date}: {text}.',
+  table: 'Tabelle',
+  name_col: 'Name',
+  details: 'Details',
 };
 
 export type Key = keyof typeof en;
