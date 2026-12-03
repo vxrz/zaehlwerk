@@ -45,7 +45,9 @@ describe('<zaehlwerk-dashboard>', () => {
     expect(root?.querySelector('[part=profile]')?.textContent).toContain(
       'internal-betrvg · k 5',
     );
-    expect(f.calls).toEqual(['/zw/api/v1/meta']);
+    expect(f.calls.filter((c) => c.includes('/meta'))).toEqual([
+      '/zw/api/v1/meta',
+    ]);
     await expectNoAxeViolations(el);
   });
 

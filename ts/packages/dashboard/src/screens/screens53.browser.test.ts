@@ -40,6 +40,25 @@ function text(node: Node): string {
   return out.replace(/\s+/g, ' ');
 }
 
+/**
+ * Opens the dashboard on `view` through the URL, so no other screen asks its
+ * questions first. The start hash is only read with `sync-url`.
+ */
+function startAt(
+  el: ZaehlwerkDashboard,
+  view: { section: string; filters?: Record<string, string> },
+): void {
+  const filters = Object.entries(view.filters ?? {}).map(
+    ([d, v]) => `&filter.${d}=${encodeURIComponent(v)}`,
+  );
+  window.history.replaceState(
+    null,
+    '',
+    `#section=${view.section}${filters.join('')}`,
+  );
+  el.setAttribute('sync-url', '');
+}
+
 async function mount(
   api: Api53,
   section: string,
@@ -51,6 +70,8 @@ async function mount(
   el.style.width = width;
   el.now = () => NOW;
   el.fetch = fakeApi53(api);
+  // Start on the section, so no other screen asks its questions first.
+  startAt(el, { section });
   document.body.append(el);
   mounted.push(el);
   await vi.waitFor(() => {
@@ -131,6 +152,7 @@ describe('Sources', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, { section: 'sources' });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {
@@ -151,6 +173,10 @@ describe('Sources', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, {
+      section: 'sources',
+      filters: { device: 'mobile', country: 'DE', name: 'x' },
+    });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {
@@ -167,6 +193,29 @@ describe('Sources', () => {
     await expectNoAxeViolations(el);
   });
 
+  it('tells the filter row its room: "+ Filter" is off at the limit', async () => {
+    const el = await mount({ stats: () => answer([]) }, 'pages');
+    const add = () =>
+      el.shadowRoot
+        ?.querySelector('zw-filter-bar')
+        ?.shadowRoot?.querySelector('#add-filter');
+    // referrer_host + kind + device + country = 4 members: no room left.
+    el.setView({
+      section: 'sources',
+      filters: { device: 'mobile', country: 'DE' },
+    });
+    await ready(el);
+    await vi.waitFor(() => {
+      expect(add()?.getAttribute('aria-disabled')).toBe('true');
+    });
+    // One filter fewer leaves room for one more.
+    el.setView({ filters: { device: 'mobile' } });
+    await ready(el);
+    await vi.waitFor(() => {
+      expect(add()?.getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+
   it('keeps the user filters, drops a user kind filter, and always asks kind=view', async () => {
     const f = fakeApi53({
       stats: () => answer([{ referrer_host: '', events: 9 }]),
@@ -174,6 +223,10 @@ describe('Sources', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, {
+      section: 'sources',
+      filters: { device: 'mobile', kind: 'event' },
+    });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {
@@ -198,6 +251,7 @@ describe('Sources', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, { section: 'sources', filters: { route: '/a' } });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {
@@ -540,6 +594,7 @@ describe('Access log', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, { section: 'access-log' });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {
@@ -584,6 +639,7 @@ describe('Access log', () => {
     const el = document.createElement('zaehlwerk-dashboard');
     el.now = () => NOW;
     el.fetch = f;
+    startAt(el, { section: 'access-log' });
     document.body.append(el);
     mounted.push(el);
     await vi.waitFor(() => {

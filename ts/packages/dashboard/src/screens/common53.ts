@@ -1,7 +1,7 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { ApiClient } from '../api/client.js';
 import { ApiError } from '../api/errors.js';
-import { MAX_GROUPED, memberCount } from '../api/members.js';
+import { fitsMembers } from '../api/members.js';
 import type { Meta, Metric, StatsAnswer } from '../api/types.js';
 import type { DayRange } from '../period.js';
 import { t, type Locale } from '../i18n.js';
@@ -269,6 +269,20 @@ export function userFilters(filters: Record<string, string>) {
 }
 
 /**
+ * The grouping of a views-only breakdown by `dim` under the user's filters:
+ * what is asked, and what the filter row counts its room from.
+ */
+export function breakdownShape(
+  dim: string,
+  userFilter: Record<string, string>,
+): { dimensions: string[]; filters: Record<string, string> } {
+  const user = userFilters(userFilter);
+  // `route` already means kind = view; the core refuses the two together.
+  const filters = 'route' in user ? user : { ...user, kind: 'view' };
+  return { dimensions: [dim], filters };
+}
+
+/**
  * A views-only breakdown by `dim` and its total, under the user's filters.
  * A question with more grouped members than the core allows is not sent.
  */
@@ -280,12 +294,10 @@ export async function askBreakdown(
   range: DayRange,
   label: (value: string) => string,
 ): Promise<Breakdown> {
-  const user = userFilters(userFilter);
-  // `route` already means kind = view; the core refuses the two together.
-  const filters = 'route' in user ? user : { ...user, kind: 'view' };
+  const { filters } = breakdownShape(dim, userFilter);
   const period = { from: range.from, to: range.to };
   const breakdown = { metrics, dimensions: [dim], filters, period };
-  if (memberCount(breakdown) > MAX_GROUPED)
+  if (!fitsMembers(breakdown))
     return { tooMany: true, rows: [], total: undefined };
   const [answer, total] = await client.statsAll([
     breakdown,
@@ -297,5 +309,5 @@ export async function askBreakdown(
 
 /** The note a card shows instead of numbers when there are too many filters. */
 export function tooManyNote(locale: Locale) {
-  return html`<p class="muted">${t(locale, 'too_many_filters')}</p>`;
+  return html`<p class="muted">${t(locale, 'too_many_filters_view')}</p>`;
 }
