@@ -299,12 +299,12 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       await expect(zw.record(view())).rejects.toThrow('closed');
     });
 
-    it('serves 404 until the HTTP API exists', async () => {
+    it('denies the HTTP API until the host configures authorize', async () => {
       const { zw } = make('product');
       const res = await zw.handler(
         new Request('http://localhost/zw/api/v1/meta'),
       );
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 });

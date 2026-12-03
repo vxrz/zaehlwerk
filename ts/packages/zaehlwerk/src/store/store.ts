@@ -33,6 +33,12 @@ export interface Store {
     toMs: number,
   ): Promise<RollupHourRow[]>;
   insertAccess(row: AccessRow): Promise<void>;
+  /** Access-log entries of `app`, newest first, with `id < before` if given. */
+  readAccess(
+    app: string,
+    limit: number,
+    before?: number,
+  ): Promise<StoredAccessRow[]>;
   /**
    * @internal Narrow database access for the jobs. Only `rollup` and
    * `retention` may call it: its deletes skip the watermark and day-close
@@ -69,6 +75,10 @@ export interface AccessRow {
   action: string;
   /** The question's shape as JSON text. */
   question: string;
+}
+
+export interface StoredAccessRow extends AccessRow {
+  id: number;
 }
 
 const DIMS = 'kind, name, props, referrer_host, country, device';
@@ -127,6 +137,17 @@ function eventParams(row: EventRow) {
   ];
 }
 
+function accessRow(r: Raw): StoredAccessRow {
+  return {
+    id: num(r.id),
+    at: num(r.at),
+    app: String(r.app),
+    actor: String(r.actor),
+    action: String(r.action),
+    question: String(r.question),
+  };
+}
+
 function sqls(prefix: string) {
   return {
     selectSalt: `SELECT salt FROM ${prefix}salt WHERE day = ?`,
@@ -134,6 +155,8 @@ function sqls(prefix: string) {
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
+    readAccess: `SELECT id, at, app, actor, action, question FROM ${prefix}access_log WHERE app = ? ORDER BY id DESC LIMIT ?`,
+    readAccessBefore: `SELECT id, at, app, actor, action, question FROM ${prefix}access_log WHERE app = ? AND id < ? ORDER BY id DESC LIMIT ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question) VALUES (?, ?, ?, ?, ?)`,
   };
 }
@@ -172,6 +195,13 @@ export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
     insertAccess(r) {
       db.run(q.insertAccess, [r.at, r.app, r.actor, r.action, r.question]);
       return Promise.resolve();
+    },
+    readAccess(app, limit, before) {
+      const rows =
+        before === undefined
+          ? db.all<Raw>(q.readAccess, [app, limit])
+          : db.all<Raw>(q.readAccessBefore, [app, before, limit]);
+      return Promise.resolve(rows.map(accessRow));
     },
   };
 }
@@ -213,6 +243,13 @@ export function postgresStore(
     async readRollupHour(app, fromMs, toMs) {
       const rows = await db.all<Raw>(q.readHour, [app, fromMs, toMs]);
       return rows.map(hourRow);
+    },
+    async readAccess(app, limit, before) {
+      const rows =
+        before === undefined
+          ? await db.all<Raw>(q.readAccess, [app, limit])
+          : await db.all<Raw>(q.readAccessBefore, [app, before, limit]);
+      return rows.map(accessRow);
     },
     async insertAccess(r) {
       await db.run(q.insertAccess, [

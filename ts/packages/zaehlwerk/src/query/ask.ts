@@ -1,5 +1,5 @@
 import type { RollupDims } from '../store/store.js';
-import { QueryRefusal, plan } from './plan.js';
+import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
@@ -20,12 +20,23 @@ const SEP = '\u0000';
 export interface Query {
   /** The profile's k as applied to every answer. */
   readonly k: number;
+  /** The dimensions questions may use, by the same rules `ask` applies. */
+  readonly dimensions: readonly string[];
   /**
    * Answers one question for `actor`. The question is logged and handed to
    * `onAccess` first; if either fails, the error propagates and nothing is
    * answered.
    */
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
+  /**
+   * Records a read of the access log itself (`action` `access_log`) the same
+   * way as a question: written to the log when it is on, handed to `onAccess`.
+   */
+  logRead(
+    actor: string,
+    shape: unknown,
+    outcome?: AccessEntry['outcome'],
+  ): Promise<void>;
 }
 
 /** Creates the one query function every consumer goes through. */
@@ -51,13 +62,14 @@ export function createQuery(config: QueryConfig): Query {
     actor: string,
     question: unknown,
     outcome: AccessEntry['outcome'],
+    action: AccessEntry['action'] = 'stats',
   ): Promise<void> {
     const shape = shapeOf(question);
     const entry: AccessEntry = {
       at: now(),
       app,
       actor,
-      action: 'stats',
+      action,
       question: shape,
       outcome,
     };
@@ -74,6 +86,9 @@ export function createQuery(config: QueryConfig): Query {
 
   return {
     k,
+    dimensions: allowedDimensions(rules),
+    logRead: (actor, shape, outcome = 'answered') =>
+      record(actor, shape, outcome, 'access_log'),
     async ask(actor, question) {
       if (typeof actor !== 'string' || actor === '')
         throw new TypeError('actor must be a non-empty string');

@@ -56,6 +56,7 @@ export interface ZaehlwerkConfig {
   app?: string;
   tablePrefix?: string;
   basePath?: string;
+  maxPeriodDays?: number;
   k?: number;
   retention?: RetentionOverrides;
   props?: Record<string, readonly string[]>;
@@ -92,6 +93,7 @@ export const CONFIG_SETTINGS = [
   'app',
   'tablePrefix',
   'basePath',
+  'maxPeriodDays',
   'k',
   'retention',
   'props',
@@ -131,6 +133,7 @@ export interface ResolvedConfig {
   app: string;
   tablePrefix: string;
   basePath: string;
+  maxPeriodDays: number;
   k: number;
   retention: RetentionOverrides;
   props: Record<string, string[]>;
@@ -337,6 +340,17 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       `must be an integer of at least ${String(profile.k.min)} under ${id}`,
     );
 
+  const maxPeriodDays = input.maxPeriodDays ?? 366;
+  if (
+    typeof maxPeriodDays !== 'number' ||
+    !Number.isInteger(maxPeriodDays) ||
+    maxPeriodDays < 1
+  )
+    throw new ZaehlwerkConfigError(
+      'maxPeriodDays',
+      'must be a positive integer',
+    );
+
   const props: Record<string, string[]> = {};
   if (input.props !== undefined) {
     if (!isObject(input.props))
@@ -450,6 +464,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     app,
     tablePrefix,
     basePath: basePath(input.basePath),
+    maxPeriodDays,
     k,
     retention: retention(input.retention, profile),
     props,

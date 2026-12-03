@@ -15,3 +15,4 @@ export type {
   ResolvedConfig,
   ZaehlwerkConfig,
 } from './config.js';
+export type { HandlerContext } from './http.js';

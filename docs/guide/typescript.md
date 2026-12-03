@@ -9,7 +9,8 @@
 
 | Part | Status |
 |---|---|
-| `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available; `handler` answers 404 until the HTTP API (#7) |
+| `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available |
+| `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7) | Available; collector and dashboard follow |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
@@ -500,6 +501,27 @@ page-view collector (`POST <basePath>/collect`). Rights come from
 routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
+
+**Mounting the handler.** `zw.handler(request, { request, actor })` takes
+a web `Request` and returns a `Response`, so any fetch-style runtime can
+serve the API with no adapter:
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database,
+  identify: (req) => (req as MyRequest).user?.id,
+  authorize: (req, action) => (req as MyRequest).user?.can(action) ?? false,
+});
+// e.g. a Hono route: pass the framework request so authorize sees the user
+app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
+```
+
+`authorize` and `identify` receive `ctx.request` when given, else the web
+request. The actor in the access log is `ctx.actor`, else `identify(...)`,
+else `anonymous`. `maxPeriodDays` (default 366) caps the period of
+`/stats`. See the spec, "Query layer and API", for parameters and status
+codes.
 
 **Laufzettel jobs** (#35): the jobs as Laufzettel workflows
 (`zaehlwerk/laufzettel`), for hosts that already run Laufzettel.

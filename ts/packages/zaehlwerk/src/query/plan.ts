@@ -58,6 +58,17 @@ export function membersOf(dim: string): Member[] {
   return [dim as Member];
 }
 
+/** The dimensions a question may use under these rules, in a fixed order. */
+export function allowedDimensions(rules: PlanRules): string[] {
+  const out = (BASE_DIMENSIONS as readonly string[]).filter((d) => {
+    if (d === 'referrer_host') return rules.profile.referrer_host;
+    if (d === 'country') return rules.profile.country.allowed && rules.country;
+    return true;
+  });
+  for (const key of [...rules.propKeys].sort()) out.push(`prop.${key}`);
+  return out;
+}
+
 function checkDimension(dim: unknown, rules: PlanRules): string {
   if (typeof dim !== 'string') throw invalid('a dimension must be a string');
   const prop = /^prop\.(.+)$/.exec(dim);
