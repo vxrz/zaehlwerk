@@ -370,6 +370,65 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       expect(one.suppressed).toEqual([{ cell: {}, reason: 'below_k' }]);
     });
 
+    it('keeps a cell hidden when a filter picks it alone', async () => {
+      const db = await fresh();
+      await z05(db);
+      await day(db, D1, '', {}, 43);
+      const q = query(db, 'internal-betrvg');
+      const one = (route: string) =>
+        q.ask('admin', {
+          metrics: ['events'],
+          filters: { route: [route] },
+          period: { from: D1, to: D1 },
+        });
+      // Without this, total 43 - 20 - 12 - /settings would give /audit.
+      expect(answer(await one('/settings'))).toMatchObject({
+        rows: [{ events: null }],
+        suppressed: [{ cell: {}, reason: 'complementary' }],
+      });
+      expect(answer(await one('/audit'))).toMatchObject({
+        rows: [{ events: null }],
+        suppressed: [{ cell: {}, reason: 'below_k' }],
+      });
+      expect(answer(await one('/processes')).rows).toEqual([{ events: 20 }]);
+      expect(answer(await one('/nowhere')).rows).toEqual([]);
+    });
+
+    it('suppresses a filtered breakdown as part of the whole table', async () => {
+      const db = await fresh();
+      const g = 'device,kind,name';
+      const cells: [string, string, number][] = [
+        ['desktop', '/processes', 30],
+        ['mobile', '/processes', 10],
+        ['desktop', '/audit', 9],
+        ['mobile', '/audit', 2],
+      ];
+      for (const [device, name, n] of cells)
+        await day(db, D1, g, { kind: 'view', name, device }, n);
+      const q = query(db, 'product');
+      const full = answer(
+        await q.ask('admin', {
+          metrics: ['events'],
+          dimensions: ['route', 'device'],
+          period: { from: D1, to: D1 },
+        }),
+      );
+      for (const device of ['desktop', 'mobile']) {
+        const part = answer(
+          await q.ask('admin', {
+            metrics: ['events'],
+            dimensions: ['route'],
+            filters: { device: [device] },
+            period: { from: D1, to: D1 },
+          }),
+        );
+        const expected = full.rows
+          .filter((r) => r.device === device)
+          .map(({ route, events }) => ({ route, events }));
+        expect(part.rows).toEqual(expected);
+      }
+    });
+
     it('ignores other apps and other groupings', async () => {
       const db = await fresh();
       await z05(db);
@@ -451,6 +510,28 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
           cell: { route: '/processes', bucket: '2026-12-02T00:00:00Z' },
           reason: 'below_k',
         },
+      ]);
+    });
+
+    it('keeps an hour cell hidden when a filter picks it alone', async () => {
+      const db = await fresh();
+      await z05(db);
+      await hour(db, H(D1, 14), { name: '/processes' }, 2);
+      await hour(db, H(D1, 14), { name: '/monitors' }, 4);
+      await hour(db, H(D1, 14), { name: '/settings' }, 1);
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          filters: { route: ['/processes'] },
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { bucket: '2026-12-01T14:00:00Z', events: null },
+      ]);
+      expect(a.suppressed).toEqual([
+        { cell: { bucket: '2026-12-01T14:00:00Z' }, reason: 'complementary' },
       ]);
     });
 

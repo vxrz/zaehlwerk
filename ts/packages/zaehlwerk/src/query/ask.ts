@@ -131,8 +131,13 @@ function valueOf(
   return typeof v === 'string' ? v : JSON.stringify(v);
 }
 
-/** Matches the plan's filters; returns the question's dimension values. */
-function project(row: RollupDims, p: Plan): string[] | undefined {
+/**
+ * The row's values for every grouped member (in `p.members` order), or
+ * undefined when the row is outside the question's scope (`kind` = `view`
+ * for routes). Filters are not applied here: they pick cells only after
+ * suppression, so a filter can never reveal a cell the breakdown hides.
+ */
+function scoped(row: RollupDims, p: Plan): string[] | undefined {
   let parsed: unknown;
   let done = false;
   const props = () => {
@@ -146,11 +151,26 @@ function project(row: RollupDims, p: Plan): string[] | undefined {
     }
     return parsed;
   };
-  for (const [m, v] of Object.entries(p.fixed) as [Member, string][])
+  for (const [m, v] of Object.entries(p.scope) as [Member, string][])
     if (valueOf(row, m, props) !== v) return undefined;
-  return p.dimensions.map((d) =>
-    valueOf(row, d === 'route' ? 'name' : (d as Member), props),
+  return p.members.map((m) => valueOf(row, m, props));
+}
+
+/** Picks the question's values from member values if the filters match. */
+function selector(
+  p: Plan,
+): (values: readonly string[]) => string[] | undefined {
+  const at = (m: Member) => p.members.indexOf(m);
+  const filters = (Object.entries(p.filters) as [Member, string][]).map(
+    ([m, v]) => [at(m), v] as const,
   );
+  const dims = p.dimensions.map((d) =>
+    at(d === 'route' ? 'name' : (d as Member)),
+  );
+  return (values) => {
+    for (const [i, v] of filters) if (values[i] !== v) return undefined;
+    return dims.map((i) => values[i] ?? '');
+  };
 }
 
 function cellOf(p: Plan, values: readonly string[], bucket?: string) {
@@ -176,7 +196,7 @@ function sortBody(body: Body, p: Plan): void {
   body.partial.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
 }
 
-/** Day-cells of the plan, with their suppression, per day. */
+/** Day-cells of every grouped member, with their suppression, per day. */
 async function dayCells(
   p: Plan,
   k: number,
@@ -193,7 +213,7 @@ async function dayCells(
   );
   const perDay = new Map<string, DayCell[]>();
   for (const r of rows) {
-    const values = project(r, p);
+    const values = scoped(r, p);
     if (values === undefined) continue;
     const cell: DayCell = {
       day: r.day,
@@ -220,18 +240,23 @@ async function answerDays(
   config: QueryConfig,
 ): Promise<Body> {
   const { cells, hidden } = await dayCells(p, k, app, config);
+  const select = selector(p);
   const perDayBucket = p.granularity === 'day';
-  const groups = new Map<string, DayCell[]>();
+  const groups = new Map<string, { values: string[]; cells: DayCell[] }>();
   for (const c of cells) {
-    const g = `${perDayBucket ? c.day : ''}${SEP}${c.key}`;
-    groups.set(g, [...(groups.get(g) ?? []), c]);
+    const values = select(c.values);
+    if (values === undefined) continue;
+    const g = `${perDayBucket ? c.day : ''}${SEP}${values.join(SEP)}`;
+    const group = groups.get(g) ?? { values, cells: [] };
+    group.cells.push(c);
+    groups.set(g, group);
   }
   const body: Body = { k, rows: [], suppressed: [], partial: [] };
-  for (const group of groups.values()) {
+  for (const { values, cells: group } of groups.values()) {
     const head = group[0];
     if (head === undefined) continue;
     const bucket = perDayBucket ? `${head.day}T00:00:00Z` : undefined;
-    const cell = cellOf(p, head.values, bucket);
+    const cell = cellOf(p, values, bucket);
     const kept = group.filter((c) => !hidden.has(c));
     const row: CellValues = { ...cell };
     if (kept.length === 0) {
@@ -263,10 +288,10 @@ async function answerHours(
   const end = first + p.days.length * DAY_MS;
   const rows = await config.store.readRollupHour(app, first, end);
 
-  // Sum the hourly rows into hour cells keyed by the question's values.
+  // Sum the hourly rows into hour cells of every grouped member.
   const perHour = new Map<number, Map<string, DayCell>>();
   for (const r of rows) {
-    const values = project(r, p);
+    const values = scoped(r, p);
     if (values === undefined) continue;
     const key = values.join(SEP);
     const hour = perHour.get(r.bucket) ?? new Map<string, DayCell>();
@@ -291,6 +316,7 @@ async function answerHours(
       dayReason.set(`${c.day}${SEP}${c.key}`, hidden.get(c) ?? null);
   }
 
+  const select = selector(p);
   const body: Body = { k, rows: [], suppressed: [], partial: [] };
   for (const [bucket, hour] of perHour) {
     const cells = [...hour.values()];
@@ -305,7 +331,9 @@ async function answerHours(
       hidden = suppress(cells, k, initial);
     }
     cells.forEach((c, i) => {
-      const cell = cellOf(p, c.values, iso(bucket));
+      const values = select(c.values);
+      if (values === undefined) return;
+      const cell = cellOf(p, values, iso(bucket));
       const reason = hidden.get(i);
       if (reason !== undefined) body.suppressed.push({ cell, reason });
       body.rows.push({

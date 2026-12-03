@@ -94,6 +94,33 @@ describe('suppress', () => {
     expect(Object.keys(r).length).toBeGreaterThanOrEqual(4);
   });
 
+  it('covers lines along each dimension of a three-dimensional table', () => {
+    // device x route x trigger; only (mobile, /a, x) is below k.
+    const cells = [
+      cell(['desktop', '/a', 'x'], 30),
+      cell(['mobile', '/a', 'x'], 2),
+      cell(['desktop', '/a', 'y'], 20),
+      cell(['mobile', '/a', 'y'], 9),
+      cell(['desktop', '/b', 'x'], 40),
+      cell(['mobile', '/b', 'x'], 8),
+    ];
+    const r = suppress(cells, 5);
+    for (let d = 0; d < 3; d++) {
+      const groups = new Map<string, number[]>();
+      cells.forEach((c, i) => {
+        const key = c.values.filter((_, j) => j !== d).join('|');
+        groups.set(key, [...(groups.get(key) ?? []), i]);
+      });
+      // A line of one cell has no partner to hide.
+      for (const line of groups.values()) {
+        if (line.length < 2) continue;
+        const n = line.filter((i) => r.has(i)).length;
+        expect(n === 0 || n >= 2).toBe(true);
+      }
+    }
+    expect(r.get(1)).toBe('below_k');
+  });
+
   it('keeps the reasons given as initial and only adds complementary', () => {
     const cells = [cell(['a'], 0, 5), cell(['b'], 0, 3), cell(['c'], 0, 1)];
     const out = suppress(cells, 5, new Map([[0, 'below_k']]));

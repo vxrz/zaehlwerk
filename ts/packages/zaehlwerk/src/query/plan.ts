@@ -25,8 +25,10 @@ export interface Plan {
   days: string[];
   /** Sorted members the day-cells group by; joined, the `grouping` key. */
   members: Member[];
-  /** Fixed member values from filters (and `kind` = `view` for `route`). */
-  fixed: Partial<Record<Member, string>>;
+  /** Rows outside this scope are not part of the breakdown (`kind` = `view` for routes). */
+  scope: Partial<Record<Member, string>>;
+  /** Filter values; they pick cells after suppression. */
+  filters: Partial<Record<Member, string>>;
 }
 
 export class QueryRefusal extends Error {
@@ -96,9 +98,13 @@ export function plan(q: Question, rules: PlanRules): Plan {
     if (!METRICS.includes(m))
       throw invalid(`unknown metric ${JSON.stringify(m)}`);
 
-  const dimensions = [...new Set(q.dimensions ?? [])];
+  const askedDimensions: unknown = q.dimensions ?? [];
+  if (!Array.isArray(askedDimensions))
+    throw invalid('dimensions must be a list');
+  const dimensions = [...new Set(askedDimensions as unknown[])].map((d) =>
+    checkDimension(d, rules),
+  );
   if (dimensions.length > 2) throw invalid('at most two dimensions');
-  for (const d of dimensions) checkDimension(d, rules);
 
   // Checked as unknown: questions arrive from HTTP and other untyped callers.
   const asked: unknown = q.granularity;
@@ -117,6 +123,7 @@ export function plan(q: Question, rules: PlanRules): Plan {
 
   if (
     typeof q.period !== 'object' ||
+    (q.period as unknown) === null ||
     typeof q.period.from !== 'string' ||
     typeof q.period.to !== 'string' ||
     !DAY.test(q.period.from) ||
@@ -131,11 +138,24 @@ export function plan(q: Question, rules: PlanRules): Plan {
   )
     throw invalid('visitors needs one-day buckets; use visitor_days');
 
-  const fixed: Partial<Record<Member, string>> = {};
+  const scope: Partial<Record<Member, string>> = {};
+  const filters: Partial<Record<Member, string>> = {};
+  const filter = (m: Member, v: string) => {
+    if (filters[m] !== undefined && filters[m] !== v)
+      throw invalid(`conflicting filters on ${m}`);
+    filters[m] = v;
+  };
   const members = new Set<Member>();
   for (const d of dimensions) for (const m of membersOf(d)) members.add(m);
-  if (dimensions.includes('route')) fixed.kind = 'view';
-  for (const [dim, values] of Object.entries(q.filters ?? {})) {
+  if (dimensions.includes('route')) scope.kind = 'view';
+  const askedFilters: unknown = q.filters ?? {};
+  if (
+    typeof askedFilters !== 'object' ||
+    askedFilters === null ||
+    Array.isArray(askedFilters)
+  )
+    throw invalid('filters must map dimensions to values');
+  for (const [dim, values] of Object.entries(askedFilters)) {
     checkDimension(dim, rules);
     if (
       !Array.isArray(values) ||
@@ -147,11 +167,11 @@ export function plan(q: Question, rules: PlanRules): Plan {
     if (dim === 'route') {
       members.add('kind');
       members.add('name');
-      fixed.kind = 'view';
-      fixed.name = value;
+      scope.kind = 'view';
+      filter('name', value);
     } else {
       members.add(dim as Member);
-      fixed[dim as Member] = value;
+      filter(dim as Member, value);
     }
   }
   if (members.size > MAX_GROUPED)
@@ -165,6 +185,7 @@ export function plan(q: Question, rules: PlanRules): Plan {
     granularity,
     days: dayList,
     members: [...members].sort(),
-    fixed,
+    scope,
+    filters,
   };
 }

@@ -32,7 +32,8 @@ describe('plan', () => {
       rules('product'),
     );
     expect(p.members).toEqual(['kind', 'name']);
-    expect(p.fixed).toEqual({ kind: 'view' });
+    expect(p.scope).toEqual({ kind: 'view' });
+    expect(p.filters).toEqual({});
     expect(p.days).toHaveLength(7);
   });
 
@@ -47,11 +48,8 @@ describe('plan', () => {
       rules('product'),
     );
     expect(p.members).toEqual(['device', 'kind', 'name', 'prop.trigger']);
-    expect(p.fixed).toEqual({
-      kind: 'view',
-      name: '/processes',
-      device: 'mobile',
-    });
+    expect(p.scope).toEqual({ kind: 'view' });
+    expect(p.filters).toEqual({ name: '/processes', device: 'mobile' });
   });
 
   it.each<[string, unknown, ProfileId, string]>([
@@ -185,6 +183,52 @@ describe('plan', () => {
       'invalid_question',
     ],
     ['no question at all', null, 'product', 'invalid_question'],
+    [
+      'a null period',
+      { metrics: ['events'], period: null },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'dimensions that are not a list',
+      { metrics: ['events'], dimensions: 5, period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a dimension that is not a string',
+      { metrics: ['events'], dimensions: [5], period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'filters that are a list',
+      { metrics: ['events'], filters: [['device', 'mobile']], period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'a filter value that is not a string',
+      { metrics: ['events'], filters: { device: [1] }, period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'metrics that are a string',
+      { metrics: 'events', period: day },
+      'product',
+      'invalid_question',
+    ],
+    [
+      'conflicting route and name filters',
+      {
+        metrics: ['events'],
+        filters: { route: ['/a'], name: ['/b'] },
+        period: day,
+      },
+      'product',
+      'invalid_question',
+    ],
   ])('refuses %s', (_label, q, id, code) => {
     expect(refusal(q, rules(id))).toBe(code);
   });

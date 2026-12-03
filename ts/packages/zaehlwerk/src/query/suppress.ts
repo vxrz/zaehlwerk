@@ -16,19 +16,22 @@ function smaller(a: Cell, b: Cell): boolean {
   return a.values.join('\u0000') < b.values.join('\u0000');
 }
 
-/** All cells, plus with two dimensions every row and every column. */
+/**
+ * All cells together and, with two or more dimensions, every line along
+ * one dimension: the cells that share the values of all the others (with
+ * two dimensions, each row and each column).
+ */
 function lines(cells: readonly Cell[]): number[][] {
-  const all = cells.map((_, i) => i);
-  const out = [all];
+  const out = [cells.map((_, i) => i)];
   const width = cells[0]?.values.length ?? 0;
   if (width < 2) return out;
   for (let d = 0; d < width; d++) {
-    const byValue = new Map<string, number[]>();
+    const byRest = new Map<string, number[]>();
     cells.forEach((c, i) => {
-      const key = c.values[d] ?? '';
-      byValue.set(key, [...(byValue.get(key) ?? []), i]);
+      const key = c.values.filter((_, j) => j !== d).join('\u0000');
+      byRest.set(key, [...(byRest.get(key) ?? []), i]);
     });
-    out.push(...byValue.values());
+    out.push(...byRest.values());
   }
   return out;
 }

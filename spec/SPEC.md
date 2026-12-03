@@ -105,11 +105,13 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 
 **Day-cells.** Distinct visitors are exact only within one UTC day, so k is checked on *day-cells*: one day and one combination of the values of the dimensions a question groups by. Those are its dimensions plus every filtered dimension, where `route` stands for `kind` = `view` and `name`; at most four. The day-close job stores events and distinct visitors for every such combination of up to four dimensions the profile allows. Questions that need more are refused with `invalid_question`, and so are filters with more than one value.
 
-- On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the breakdown (all cells together and, with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values) is suppressed too (`complementary`), until no line has exactly one.
+- On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the day's breakdown by all the grouped dimensions (all cells together and, along each dimension, the cells that share the values of all the others: with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values) is suppressed too (`complementary`), until no line has exactly one.
+- Filters pick cells only after suppression: a cell is suppressed or shown alike whether a question asks for the whole breakdown or filters down to that cell, so a filter cannot reveal a hidden cell.
 - A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out.
 - `visitors` is answered only for buckets of one day (granularity `day`, or a one-day period without granularity); across days the metric is `visitor_days`, the sum of the daily distinct counts.
 - Hour buckets exist only where the profile keeps hourly rollups and answer `events` only. An hour cell is suppressed when its day-cell is, and complementary suppression applies within each hour.
 - Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
+- Known limit: suppression is consistent within one grouping. Answers from different groupings (a breakdown and its margins) can in some cases still be combined to narrow down a hidden value; k is the main protection, and a host that needs more raises it.
 
 **Access log.** Every question is recorded with the actor, the time and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
 
