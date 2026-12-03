@@ -1,108 +1,33 @@
-import { randomBytes } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
-import pg from 'pg';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { pgAsync } from '../db/pg.js';
-import { sqliteSync } from '../db/sqlite.js';
-import type { Param } from '../db/types.js';
+import { describe, expect, it } from 'vitest';
 import { ingest } from '../ingest/index.js';
-import type { EventRow } from '../ingest/index.js';
 import { createQuery } from '../query/index.js';
 import { loadProfiles } from '../profiles.js';
 import type { ProfileId } from '../profiles.js';
-import { postgresStore, sqliteStore } from '../store/index.js';
 import type { Store } from '../store/index.js';
+import {
+  APP,
+  HOUR,
+  T,
+  add,
+  backends,
+  count,
+  meta,
+  setMeta,
+  useDbs,
+} from './db.fixture.js';
+import type { Db } from './db.fixture.js';
 import {
   META_DAY_CLOSE_LAST,
   META_ROLLUP_HOUR_LAST,
   ROLLUP_GRACE_MS,
+  dayClose,
   retention,
   rollup,
   subtractMonths,
 } from './index.js';
 
+useDbs();
 const profiles = loadProfiles();
-const APP = 'steward';
-const HOUR = 3_600_000;
-const T = (iso: string) => Date.parse(iso);
-
-interface Db {
-  store: Store;
-  /** A second store on the same database, for concurrent runs. */
-  other(): Store;
-  prefix: string;
-  run(sql: string, params?: Param[]): Promise<void>;
-  all(sql: string): Promise<Record<string, unknown>[]>;
-}
-
-const pgUrl = process.env.ZW_TEST_PG_URL;
-const pool =
-  pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const c of cleanups.splice(0)) await c();
-});
-afterAll(async () => {
-  await pool?.end();
-});
-
-async function sqliteDb(): Promise<Db> {
-  const ex = sqliteSync(new DatabaseSync(':memory:'));
-  const store = sqliteStore(ex);
-  await store.migrate();
-  return {
-    store,
-    other: () => sqliteStore(ex),
-    prefix: 'zw_',
-    run: (sql, params) => {
-      ex.run(sql, params);
-      return Promise.resolve();
-    },
-    all: (sql) => Promise.resolve(ex.all(sql)),
-  };
-}
-
-async function postgresDb(): Promise<Db> {
-  if (pool === undefined) throw new Error('ZW_TEST_PG_URL is not set');
-  const ex = pgAsync(pool);
-  const prefix = `t${randomBytes(6).toString('hex')}_`;
-  const store = postgresStore(ex, { prefix });
-  await store.migrate();
-  cleanups.push(async () => {
-    const rows = await ex.all<{ table_name: string }>(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${prefix}'`,
-    );
-    for (const r of rows) await ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
-  });
-  return {
-    store,
-    other: () => postgresStore(pgAsync(pool), { prefix }),
-    prefix,
-    run: async (sql, params) => {
-      await ex.run(sql, params);
-    },
-    all: (sql) => ex.all(sql),
-  };
-}
-
-function ev(ts: number, extra: Partial<EventRow> = {}): EventRow {
-  return {
-    ts,
-    app: APP,
-    kind: 'view',
-    name: '/processes',
-    props: null,
-    visitor: 'v1',
-    referrer_host: null,
-    country: null,
-    device: 'desktop',
-    ...extra,
-  };
-}
-
-async function add(db: Db, ts: number, n = 1, extra: Partial<EventRow> = {}) {
-  for (let i = 0; i < n; i++) await db.store.insertEvent(ev(ts, extra));
-}
 
 async function hourRows(db: Db) {
   return db.all(
@@ -110,33 +35,9 @@ async function hourRows(db: Db) {
   );
 }
 
-async function meta(db: Db, name: string) {
-  const rows = await db.all(
-    `SELECT value FROM ${db.prefix}meta WHERE name = '${name}'`,
-  );
-  return rows[0]?.value;
-}
-
-async function setMeta(db: Db, name: string, value: string) {
-  await db.run(
-    `INSERT INTO ${db.prefix}meta (name, value, updated_at) VALUES (?, ?, ?)`,
-    [name, value, 0],
-  );
-}
-
-async function count(db: Db, table: string) {
-  const rows = await db.all(`SELECT COUNT(*) AS n FROM ${db.prefix}${table}`);
-  return Number(rows[0]?.n);
-}
-
 const product = profiles.product;
 const NOW = T('2026-12-01T12:30:00Z');
 const opts = (now = NOW, profile = product) => ({ now, profile });
-
-const backends: [string, () => Promise<Db>, boolean][] = [
-  ['sqlite (in memory)', sqliteDb, false],
-  ['postgres', postgresDb, pgUrl === undefined],
-];
 
 describe('subtractMonths', () => {
   it('goes back whole calendar months in UTC and clamps the day', () => {
@@ -635,16 +536,8 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         }
         const report = await rollup(db.store, opts(T('2026-12-01T12:30:00Z')));
         expect(report.hours).toBe(2);
-        // day close (#27) is not here yet: write the day-cells it would
-        for (const [name, visitors] of [
-          ['/processes', 6],
-          ['/monitors', 5],
-        ] as const) {
-          await db.run(
-            `INSERT INTO ${db.prefix}rollup_day (day, app, grouping, kind, name, events, visitors) VALUES ('2026-12-01', ?, 'kind,name', 'view', ?, ?, ?)`,
-            [APP, name, visitors, visitors],
-          );
-        }
+        // The hour answer checks k on the day-cells day close writes.
+        await dayClose(db.store, opts(T('2026-12-02T00:05:00Z')));
         const q = createQuery({
           profileId: id,
           profile: profiles[id],
