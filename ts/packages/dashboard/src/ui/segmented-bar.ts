@@ -1,4 +1,4 @@
-import { css, html, nothing } from 'lit';
+import { css, html, nothing, svg } from 'lit';
 import { UiElement, baseStyles, visible, type Num } from './base.js';
 
 export interface Segment {
@@ -98,7 +98,8 @@ export class ZwSegmentedBar extends UiElement {
         const w = visible(p.value) ? (p.value.value / sum) * 100 : 0;
         const rect =
           w > 0
-            ? html`<rect
+            ? // `svg`, not `html`: a nested fragment must be parsed as SVG.
+              svg`<rect
                 x="${String(x)}%"
                 width="${String(w)}%"
                 height=${H}

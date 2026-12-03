@@ -226,7 +226,12 @@ describe('segmented bar', () => {
       { label: 'Phone', value: v(25) },
     ]);
     const rects = [...root(el).querySelectorAll('rect')];
+    expect(rects).toHaveLength(2);
+    // SVG elements, not unknown HTML ones (which render 0 px wide).
+    for (const r of rects)
+      expect(r.namespaceURI).toBe('http://www.w3.org/2000/svg');
     const w = rects.map((r) => r.getBoundingClientRect().width);
+    expect(w[1]).toBeGreaterThan(10);
     expect(w[0]).toBeCloseTo(3 * (w[1] as number), 1);
     // The gap is a real 2 px surface stroke, not a stretched viewBox.
     for (const r of rects) {
