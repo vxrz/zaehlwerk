@@ -5,12 +5,23 @@ import { UiElement, baseStyles, visible, type Num } from './base.js';
 export interface BarColumn {
   key: string;
   label: string;
+  /** A column of ready-made text (a change), not a number; it is not sortable. */
+  text?: boolean;
+}
+/** A cell of a `text` column; `hint` says why it reads "–". */
+export interface BarText {
+  text: string;
+  hint?: string;
 }
 export interface BarRow {
   /** A stable key, for example the route. */
   key: string;
   label: string;
   values: Record<string, Num>;
+  /** Cells of the `text` columns, by column key. */
+  texts?: Record<string, BarText>;
+  /** The label is a button that raises `zw-open` with the row's key. */
+  open?: boolean;
 }
 
 type Dir = 'ascending' | 'descending';
@@ -104,6 +115,14 @@ export class ZwBarTable extends UiElement {
         width: 24px;
         height: 12px;
       }
+      button.rowlink {
+        min-height: 24px;
+        padding: 0;
+        color: var(--zw-text);
+        text-decoration: underline;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
       .exp,
       .detail {
         display: none;
@@ -186,7 +205,14 @@ export class ZwBarTable extends UiElement {
     this.open = next;
   }
 
-  #th(key: string, label: string, numeric: boolean, extra: boolean) {
+  #th(
+    key: string,
+    label: string,
+    numeric: boolean,
+    extra: boolean,
+    text = false,
+  ) {
+    if (text) return html`<th scope="col" class="n extra">${label}</th>`;
     const active = (this.sortKey || this.columns[0]?.key) === key;
     return html`<th
       scope="col"
@@ -227,6 +253,33 @@ export class ZwBarTable extends UiElement {
       if (visible(v) && v.value > max) max = v.value;
     }
     return max > 0 ? max : undefined;
+  }
+
+  #text(cell: BarText | undefined) {
+    if (cell === undefined) return html`<span aria-hidden="true">–</span>`;
+    return cell.hint === undefined
+      ? html`${cell.text}`
+      : html`<span aria-hidden="true">${cell.text}</span
+          ><span class="vh">${cell.hint}</span>`;
+  }
+
+  #label(row: BarRow) {
+    if (row.open !== true) return row.label;
+    return html`<button
+      type="button"
+      class="rowlink"
+      @click=${() => {
+        this.dispatchEvent(
+          new CustomEvent('zw-open', {
+            detail: row.key,
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      }}
+    >
+      ${row.label}
+    </button>`;
   }
 
   #mainCell(row: BarRow, key: string, scale: number | undefined) {
@@ -271,7 +324,7 @@ export class ZwBarTable extends UiElement {
           <tr>
             ${this.#th('$label', this.labelHeading || this.tr('name_col'), false, false)}
             ${this.#th(main.key, main.label, true, false)}
-            ${others.map((c) => this.#th(c.key, c.label, true, true))}
+            ${others.map((c) => this.#th(c.key, c.label, true, true, c.text === true))}
             ${
               others.length > 0
                 ? html`<th scope="col" class="exp">
@@ -289,11 +342,13 @@ export class ZwBarTable extends UiElement {
               const isOpen = this.open.has(r.key);
               const detailId = `${this.#uid}-d${String(this.rows.indexOf(r))}`;
               const extra = (c: BarColumn) =>
-                r.values[c.key] === undefined
-                  ? nothing
-                  : this.renderNum(r.values[c.key] as Num);
+                c.text === true
+                  ? this.#text(r.texts?.[c.key])
+                  : r.values[c.key] === undefined
+                    ? nothing
+                    : this.renderNum(r.values[c.key] as Num);
               return html`<tr>
-                  <th scope="row">${r.label}</th>
+                  <th scope="row">${this.#label(r)}</th>
                   ${this.#mainCell(r, main.key, scale)}
                   ${others.map((c) => html`<td class="n extra">${extra(c)}</td>`)}
                   ${

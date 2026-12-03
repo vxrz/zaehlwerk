@@ -666,3 +666,64 @@ describe('card focus and timer', () => {
     }
   });
 });
+
+describe('bar table: text columns and openable rows', () => {
+  const table = async (props: Partial<ZwBarTable>) => {
+    const el = mount<ZwBarTable>('zw-bar-table', {
+      columns: [
+        { key: 'a', label: 'Views' },
+        { key: 'change', label: 'Change', text: true },
+      ],
+      ...props,
+    });
+    await el.updateComplete;
+    return el;
+  };
+
+  it('shows ready-made text, "–" with its reason, and sorts only the numbers', async () => {
+    const el = await table({
+      rows: [
+        {
+          key: 'x',
+          label: 'x',
+          values: { a: v(10) },
+          texts: { change: { text: '↑ +18%' } },
+        },
+        {
+          key: 'y',
+          label: 'y',
+          values: { a: v(5) },
+          texts: { change: { text: '–', hint: 'A number is hidden' } },
+        },
+        { key: 'z', label: 'z', values: { a: v(1) } },
+      ],
+    });
+    const cells = [...root(el).querySelectorAll('td.extra')].map((c) =>
+      c.textContent.replace(/\s+/g, ' ').trim(),
+    );
+    expect(cells).toEqual(['↑ +18%', '–A number is hidden', '–']);
+    // The change column has no sort button.
+    expect(root(el).querySelectorAll('th.extra button')).toHaveLength(0);
+    expect(root(el).querySelectorAll('th button')).toHaveLength(2);
+    await expectNoAxeViolations(el);
+  });
+
+  it('makes a label a button that raises zw-open with the key', async () => {
+    const el = await table({
+      rows: [
+        { key: '/a', label: '/a', values: { a: v(1) }, open: true },
+        { key: '/b', label: '/b', values: { a: v(2) } },
+      ],
+    });
+    const opened: string[] = [];
+    el.addEventListener('zw-open', (e) => {
+      opened.push((e as CustomEvent<string>).detail);
+    });
+    const buttons =
+      root(el).querySelectorAll<HTMLButtonElement>('button.rowlink');
+    expect(buttons).toHaveLength(1);
+    buttons[0]?.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(opened).toEqual(['/a']);
+  });
+});
