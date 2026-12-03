@@ -58,7 +58,7 @@ flowchart LR
     hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     req --> ing
     ing -->|"store.insertEvent"| ev[("zw_events")]
-    ev --> jobs["Rollup, day close, retention<br/>(planned, Z06)"]
+    ev --> jobs["Hourly rollup, retention;<br/>day close (planned, #27)"]
     jobs -.-> ro[("zw_rollup_hour<br/>zw_rollup_day")]
     ro --> q["Query layer<br/>profile rules, k-anonymity,<br/>access log"]
     q --> api["HTTP API and dashboard<br/>(planned, Z07, Z08)"]
@@ -77,7 +77,7 @@ the tables themselves are not limited, so the dashboard, API and MCP
 server are built on the query layer, and host code should be too.
 
 **Privacy guarantees that depend on planned jobs.** Until the day-close
-and retention jobs exist (task Z06), raw events with their daily visitor
+job exists (#27), raw events with their daily visitor
 hashes and the daily salts stay in the database. While they are there, a
 person with database access can follow one visitor's events within a day
 and, knowing a user id or IP address and user agent, recompute their
