@@ -4,7 +4,7 @@
 
 | SDK | Status | Hooks into (planned) | Dashboard (planned) | Milestone |
 |---|---|---|---|---|
-| TypeScript | **In progress**, the only SDK today. Ingestion, storage and query layer exist; plugin, jobs and dashboard do not | Fastify plugin; Express and Hono adapters later | Web component at a mounted path | M1 |
+| TypeScript | **In progress**, the only SDK today. Ingestion, storage and query layer exist; adapters, jobs and dashboard do not | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | Planned. No code yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | Planned. No code yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |

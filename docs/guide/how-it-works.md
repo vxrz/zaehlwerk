@@ -140,7 +140,8 @@ prefixes ([decision 0003](../decisions/0003-storage-and-laufzettel-dependency.md
 ## Rollups and day-cells
 
 Raw events are short-lived. What stays are aggregates, written by
-idempotent jobs (planned, Z06; they run as Laufzettel workflows):
+idempotent jobs (planned, Z06). They run in-process by default, from the
+host's own cron, or as Laufzettel workflows (decision 0004):
 
 1. `zw.rollup` every hour: counts events per closed hour.
 2. `zw.day-close` after midnight UTC: writes the daily rollup with exact

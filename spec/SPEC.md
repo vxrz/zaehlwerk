@@ -8,8 +8,12 @@ Zählwerk adds usage analytics to an existing application as a library: events a
 
 **Goals**
 
-- Drop-in: a middleware, a `track()` call and a mounted dashboard, no separate service.
-- Server-side first: most products need no browser script at all.
+- Drop-in: one `createZaehlwerk()` call, a thin adapter for the host's framework, a `track()` call and a mounted dashboard; no separate service.
+- Independent: no required runtime dependencies. The host passes its own database driver, jobs run in-process, and Laufzettel is an optional integration (decision 0004).
+- Works with any Node framework and with separate frontend and backend apps, through one framework-agnostic core and thin adapters (decision 0005).
+- Configurable within the profile: sensible defaults, every setting typed and validated at startup, and no setting can weaken the active profile.
+- Server-side first: most products need no browser script; apps whose pages render in the browser use a cookieless beacon of under 1 kB.
+- A dashboard that is accessible (WCAG 2.2 AA), keyboard-usable, responsive, themeable and explains every hidden number.
 - Privacy by profile, including a profile designed to meet works-council requirements in Germany.
 - The same numbers from every SDK, proven by a shared conformance suite.
 - Apache-2.0.
@@ -27,7 +31,7 @@ An event is a named, timestamped fact about how the product was used, recorded o
 
 **Event kinds**
 
-- `view`: a page or screen was served or shown. Recorded by the middleware with the **route template** (`/processes/:id`, never `/processes/4711`), or by the optional browser script on a client-side route change. Templates use `:name` parameters whatever the framework's own syntax is. A request that matched no route is not recorded.
+- `view`: a page or screen was served or shown. Recorded by a server adapter with the **route template** (`/processes/:id`, never `/processes/4711`) when a request answers a page, or by the optional browser beacon on a client-side route change, which sends the route template and never the raw path; the collector accepts only routes that pass its validation (see "Collector" under SDK integration). Templates use `:name` parameters whatever the framework's own syntax is. A request that matched no route is not recorded.
 - `event`: a named product action, recorded with `track(name, props)`, for example `process.run_started` with `{ trigger: 'schedule' }`.
 - `exposure` (after v0): a variant shown in an experiment.
 
@@ -63,14 +67,14 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 
 **Legal framing** (design intent, not legal advice; each installation should have its data protection officer review it once)
 
-- **TDDDG § 25.** Storing or reading information on a user's device needs consent unless it is strictly necessary. No profile stores anything on the device. The optional browser script sends only the route and the referrer, which every request carries anyway; whether reading even that counts as access is debated, so server-side tracking is the default.
+- **TDDDG § 25.** Storing or reading information on a user's device needs consent unless it is strictly necessary. No profile stores anything on the device. The optional beacon sends only the route template and the referrer, which every request carries anyway; whether reading even that counts as access is debated, so server-side tracking is the default.
 - **GDPR.** IP addresses and user agents are personal data. They are processed only in memory at ingestion, to compute the daily hash and the country, and never stored. The intended basis is legitimate interest (Art. 6(1)(f)), with the retention limits above.
 - **BetrVG § 87(1) No. 6.** A system that could monitor employees' behaviour or performance needs the works council's co-determination. `internal-betrvg` stores no user id, shows nothing below five users, and answers per day only, so working hours or individual habits cannot be read from it.
 - **Generated documents.** For each installation Zählwerk can produce an entry for the record of processing activities, a description of the technical and organisational measures, and a draft annex for a works agreement, all from the active profile.
 
 ## Storage, rollups and retention
 
-Raw events are short-lived; what stays are hourly and daily aggregates, computed by idempotent jobs that run as Laufzettel workflows inside the host's process.
+Raw events are short-lived; what stays are hourly and daily aggregates, computed by idempotent jobs that run inside the host's process.
 
 | Table | Holds | Lifetime |
 | --- | --- | --- |
@@ -80,15 +84,27 @@ Raw events are short-lived; what stays are hourly and daily aggregates, computed
 | `zw_rollup_day` | The same per day, plus distinct visitors of that day | Configurable, default 25 months |
 | `zw_access_log` | Who asked which question, when | Per host policy |
 
-**Jobs (Laufzettel workflows, policy `retry`)**
+**Jobs.** Three idempotent jobs; each catches up on everything that is due, so a host that was down runs the missed hours and days on its next run.
 
-1. `zw.rollup`: every hour; one step per closed hour, keyed `hour/2026-12-02T10`, written as an upsert so a repeat changes nothing.
+1. `zw.rollup`: every hour; one unit per closed hour, keyed `hour/2026-12-02T10`, written as an upsert so a repeat changes nothing.
 2. `zw.day-close`: after midnight UTC; daily rollup with distinct visitors, salt deleted, raw events purged where the profile says so.
 3. `zw.retention`: daily; deletes rollups older than their configured lifetime.
 
+How they run is configuration (`jobs`):
+
+- `'auto'` (default): an in-process scheduler. Each job has its own lease in `{{prefix}}meta`, so several processes never run the same job at once and a long rollup does not hold up day close; the jobs are idempotent either way.
+- `'manual'`: the host calls `zw.runJobs()` from its own cron or scheduled function, for serverless hosts.
+- `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel.
+
+**Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed. Whatever `jobs` says:
+
+- Ingestion and questions check `{{prefix}}meta`, at most once a minute per process, and when day close is overdue they start `runJobs()` under the job leases without delaying the request. Any traffic therefore closes the previous day, also with `jobs: 'manual'` or a stopped scheduler.
+- An overdue day close is reported through `onWarning` (default `console.warn`), in the meta endpoint (`last_day_close`, `day_close_overdue`) and in the dashboard. The meta endpoint needs `view` rights, so everyone who can read the dashboard can see when day close last ran.
+- Remaining risk: an app with no traffic and no running scheduler keeps the last day's salt and raw events until its next request or job run. A host with `jobs: 'manual'` must call `runJobs()` at least once a day; the generated technical and organisational measures say so.
+
 **Distinct visitors** are exact within one day only. Across days the dashboard shows *visitor-days* (the sum of daily distinct visitors) and labels it that way, because the daily salt makes people unlinkable on purpose.
 
-SQLite is the default store, PostgreSQL the shared one, both through the same adapter layer as Laufzettel; DuckDB is an option for large volumes later.
+SQLite is the default store and PostgreSQL the shared one, both through Zählwerk's own executor interface, which has the same shape as Laufzettel's so a host running both configures its database once; DuckDB is an option for large volumes later.
 
 ## Query layer and API
 
@@ -115,55 +131,130 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 
 **Access log.** Every question is recorded with the actor, the time and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
 
-**HTTP API** (mounted by the SDK under a configurable prefix)
+**HTTP API** (served under `basePath`, default `/zw`)
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /zw/api/v1/meta` | Active profile, allowed dimensions and granularities, k, retention |
+| `GET /zw/api/v1/meta` | Active profile, allowed dimensions and granularities, k, retention, last day close and whether it is overdue |
 | `GET /zw/api/v1/stats?metrics=events,visitors&dimension=route&period=30d&granularity=day` | Series or breakdown with suppression markers |
 | `GET /zw/api/v1/access-log` | The access log, for admins and for the works council's review |
+| `POST /zw/collect` | Page views from the browser beacon: `{ route, referrer }`; public, off by default, validated as described under SDK integration |
 
 Rights come from the host through `authorize(request, action)` with the actions `view`, `admin` and `audit`.
 
 ## SDK integration
 
-Each SDK is a middleware, a `track()` function, the query API and the mounted dashboard; storage goes through the same adapter layer as Laufzettel, so a host that runs both configures its database once.
+Each SDK is one core, created once, plus thin adapters for the host's frameworks. The core holds all behaviour: ingestion, `track()`, the query API, the jobs, and one web-standard handler that serves the HTTP API, the page-view collector and the dashboard under a base path. An adapter only maps the framework's request to the core, reads the route template from the router and wires authorization, so every privacy rule lives and is tested in one place (decision 0005).
 
 **TypeScript (first)**
 
 ```ts
+import { DatabaseSync } from 'node:sqlite';
+import { createZaehlwerk } from 'zaehlwerk';
 import { zaehlwerk } from 'zaehlwerk/fastify';
-import { sqliteSync } from 'laufzettel/store'; // shared with Laufzettel; a separate @werk/sql package comes later
 
-await app.register(zaehlwerk, {
+const zw = createZaehlwerk({
   profile: 'internal-betrvg',
-  store: sqliteSync(db),
-  jobs: lz, // a Laufzettel instance runs rollups and retention
+  database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3, an executor
+  basePath: '/admin/analytics', // API, collector and dashboard; default '/zw'
   props: { 'process.run_started': ['trigger'] }, // allow-list per event
   authorize: (req, action) => req.user?.roles.includes(action === 'view' ? 'auditor' : 'admin'),
   onAccess: (entry) => audit({ action: 'analytics.queried', details: entry }),
-  dashboard: { path: '/admin/analytics' },
 });
 
-app.zw.track('process.run_started', { trigger: 'schedule' });
+await app.register(zaehlwerk, { zw });
+
+zw.track('process.run_started', { trigger: 'schedule' });
 ```
 
-The Fastify plugin takes the route template from Fastify's route options in an `onResponse` hook, so `/api/processes/:id` is recorded and the id never is.
+Everything else has a default: migrations run on start, jobs run in-process, and the API and dashboard are served under `basePath`.
+
+**Adapters**
+
+| Entry point | Hooks into | Route template from |
+| --- | --- | --- |
+| `zaehlwerk/fastify` | Plugin, `onResponse` hook | `routeOptions.url` |
+| `zaehlwerk/express` | Middleware and router | `req.baseUrl` + `req.route.path` when the response finishes; set only for route-level matches |
+| `zaehlwerk/hono` | Middleware and route | The matched handler's path (`matchedRoutes`) after `next()`, not the middleware's own `routePath` |
+| `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | A `route` prop, or a manifest of `app/` built at build time; Next has no runtime API for the matched pattern |
+| `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps on React Router | The paths of `useMatches()` joined, with a data router; otherwise a `route` prop |
+| `zaehlwerk/node` | Plain `http` handler | Given by the host |
+| `zaehlwerk/web` | Any fetch-style runtime (Bun, Deno, Remix, SvelteKit, Astro) | Given by the host |
+| `zaehlwerk/browser` | Cookieless beacon for client-side route changes | Given by the integration or a `data-route` attribute |
+| `zaehlwerk/laufzettel` | Runs the jobs as Laufzettel workflows | – |
+
+**Which requests are views.** Server adapters record a request as a `view` only when it is a `GET`, is not a prefetch (`Sec-Purpose` or `Purpose: prefetch`, `Next-Router-Prefetch`) and is answered with a 2xx page, by default an HTML response. The API calls of a single-page app are therefore not page views; `views: 'all'`, `'none'` or a predicate changes the last condition. Adapters write every template with `:name` parameters. A route that is only a catch-all (`*`, `/*`, `/{*splat}`, `/:path(*)`, `[...slug]`, `[[...slug]]`) is never recorded, because its template says nothing about the page; a wildcard after a fixed prefix is recorded as the prefix and `*`, for example `/docs/*`.
+
+A page must be counted either by the server or by the beacon, not both, or it counts twice. A backend that serves a single-page app's shell for every path, as Steward's does, sets `views: 'none'` and records page views with the beacon.
+
+**Separate frontend and backend.** For example, a Next.js frontend with a Fastify backend: Zählwerk runs in the backend next to the database, and the backend's API routes go through the Fastify adapter. The frontend renders `<Pageview />` from `zaehlwerk/next`, and Next rewrites `<basePath>/*` to the backend, so the collector, API and dashboard are same-origin and need no CORS. The dashboard is the backend's `<basePath>/`, or is embedded in a frontend admin page as `<zaehlwerk-dashboard api="<basePath>/api/v1">`. `<Pageview endpoint>` names the collector when `basePath` is not the default `/zw`.
+
+**Collector.** `POST <basePath>/collect` takes `{ route, referrer }` from the beacon. Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
+
+- `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content. These checks cannot catch every identifier (a user name as a segment, such as `/u/jdoe`, looks like a template), so `collector.routes` is recommended for every profile.
+- `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
+- `routes.exclude` applies to beacon views as to server views.
+- `referrer` is reduced to its host, and only where the profile keeps referrers; under `internal-betrvg` it is dropped unread.
+- Body limit (1 kB), a rate limit per client IP within each process (behind a reverse proxy without `trustProxy`, all clients share the proxy's IP and therefore one limit), same-origin by `Origin` and `Sec-Fetch-Site` unless a CORS allow-list is set, and bot filtering as configured.
+
+**Identity is the same on every path.** Server views, `track()` and the collector compute the visitor the same way: IP address and user agent from the request (through `trustProxy`), and the user id from `identify(request)` where the profile allows one. A person therefore counts once per day whether a view came from the server or the beacon. `track()` inside a request handled by an adapter uses that request (the adapters keep it in an `AsyncLocalStorage`); `track(name, props, { request })` passes it explicitly; without a request the event has no visitor and counts toward `events` only.
+
+**Configuration.** One object, typed, validated when `createZaehlwerk()` runs; an invalid or profile-weakening value stops startup with a message naming the setting.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `profile` | required | `public-site`, `product` or `internal-betrvg` |
+| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor |
+| `app` | `'default'` | Application id, for hosts with several |
+| `tablePrefix` | `'zw_'` | |
+| `basePath` | `'/zw'` | API under `<basePath>/api/v1`, collector, dashboard |
+| `k` | profile default | At least the profile's minimum |
+| `retention` | profile defaults | Raw events and rollups; never longer than the profile allows |
+| `props` | none | Allow-listed prop keys per event name |
+| `routes` | all | `exclude` patterns, for example health checks |
+| `views` | `'html'` | Which requests count as page views: `'html'`, `'all'`, `'none'` (beacon only) or a predicate |
+| `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart |
+| `identify` | none | `(request) => userId`; refused at startup under `public-site`, which uses no user ids |
+| `country` | off | A local lookup function, where the profile allows country |
+| `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`; if the header arrives while this is off, `onWarning` is called once |
+| `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }`; under `internal-betrvg` only with `routes` |
+| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
+| `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
+| `accessLog`, `onAccess` | per profile | As described under the query layer |
+| `onWarning` | `console.warn` | Overdue day close, an ignored `X-Forwarded-For` |
+| `dashboard` | – | Title, locale (`de`, `en`), theme variables |
+
+**Adapter layer.** Zählwerk defines synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and asynchronous (`pg`, Go `database/sql`) executors with the same statement format, `?` placeholders, no stored procedures and additive named migrations, recorded in `{{prefix}}meta`. In TypeScript:
+
+```ts
+type Param = string | number | bigint | null | Uint8Array;
+interface RunResult { changes: number }
+interface SyncExecutor {
+  run(sql: string, params?: readonly Param[]): RunResult;
+  get<T>(sql: string, params?: readonly Param[]): T | undefined;
+  all<T>(sql: string, params?: readonly Param[]): T[];
+  tx<T>(fn: () => T): T; // nested calls become savepoints
+}
+interface AsyncExecutor {
+  // run, get and all as above, returning promises
+  tx<T>(fn: (tx: AsyncExecutor) => Promise<T>): Promise<T>; // use tx inside fn
+}
+```
+
+The interfaces have the same shape as Laufzettel's, checked by a compile-time test, so a Laufzettel executor works unchanged. Because a synchronous and an asynchronous executor cannot be told apart by shape, a host passes its own as `database: { sync: e }` or `database: { async: e }`; driver objects are recognised directly.
 
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |
-| TypeScript | Fastify plugin; Express and Hono adapters later | Web component at a mounted path | 1 |
+| TypeScript | Core plus Fastify, Express, Hono, Next.js, React Router, Node and web adapters | Web component at `basePath` | 1 |
 | Python | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI `ui.echart` and a Streamlit component | 2 |
 | Go | `net/http` middleware; chi, echo and gin adapters | Web component | 3 |
 | Rust | `tower` layer for Axum and Loco | Web component | 4 |
-
-**Adapter layer.** Synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and async (`pg`, Go `database/sql`) executors with the same statement format; SQL with `?` placeholders, no stored procedures, additive named migrations.
 
 ## Consumers
 
 All consumers read through the query layer, so the dashboard, an AI assistant and an export see exactly the same, profile-limited numbers.
 
-- **Dashboard web component** `<zaehlwerk-dashboard>`: one prebuilt bundle (Lit with uPlot) shipped inside every SDK and served at the mounted path. Overview, views by route, events by name, referrers, devices; every chart shows its suppressed cells and the active profile. Themed through CSS variables so it matches the host; German and English.
+- **Dashboard web component** `<zaehlwerk-dashboard>`: one prebuilt bundle (Lit with uPlot) shipped inside every SDK and served at the mounted path, or embedded in any page. Overview, views by route, events by name, referrers, devices, with a comparison to the previous period; every chart shows its suppressed cells and the active profile and explains why a number is hidden. Accessible to WCAG 2.2 AA, fully keyboard-usable, responsive down to phone width, light and dark, themed through CSS variables so it matches the host; German and English.
 - **Native Python charts** for NiceGUI and Streamlit, drawn from the same query function, so an in-process dashboard needs no web component.
 - **MCP server** with read-only tools `zw_meta` and `zw_stats`, mapped one to one onto the query API: an assistant can ask what a person with `view` rights can ask, and nothing more.
 - **AI features** on top of the MCP tools, all working on aggregates only and able to run on a local model: a weekly digest in plain language, explanations of unusual changes ("views of `/monitors` down 40 %, all from one referrer"), and a separate count of traffic from known AI crawlers and agents.
@@ -184,8 +275,14 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z07 | Day close | Salt deleted, raw events purged as the profile says |
 | Z08 | Rollup job crashes and repeats | Same rows, no double counts |
 | Z09 | Prop not on the allow-list | Dropped at ingestion |
+| Z10 | Beacon with a raw path, an id, an email or a route not on the allow-list, under `internal-betrvg`; then scan every table | Rejected and counted; nothing of it stored |
+| Z11 | API call, prefetch, `HEAD`, 404, catch-all route and an HTML page; and `views: 'none'` | Only the HTML page is a view, and none with `'none'` |
+| Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
+| Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 
-**Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, without a browser script:
+Z10 to Z13 are planned with the issues that build them (#30, #31, #29 and #28).
+
+**Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 
 - Which modules are used: views by route template, grouped by module.
 - How runs start: `process.run_started` by trigger (manual, schedule, webhook, MCP).
@@ -196,13 +293,13 @@ It must also work on both of Steward's databases (`node:sqlite` and the PostgreS
 
 ## Milestones and open questions
 
-Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Laufzettel's M1 for the rollup jobs. Gates are test results, not dates.
+Steward gets analytics in M1, Python dashboards follow in M2. Gates are test results, not dates.
 
 | Phase | Scope | Gate to the next phase |
 | --- | --- | --- |
-| **M1 · Core and TypeScript** (current) – Steward as first user | Spec and scenarios Z01–Z09 · TypeScript SDK and Fastify plugin · three privacy profiles · query layer, dashboard · rollups on Laufzettel | Steward's questions answered; Z01–Z09 green in TypeScript |
+| **M1 · Core and TypeScript** (current) – Steward as first user | Spec and scenarios Z01–Z13 · TypeScript core, `createZaehlwerk()`, own database layer and job runner · Fastify, Express, Hono, Next.js, React Router, Node and web adapters, browser beacon · three privacy profiles · query layer, dashboard · optional Laufzettel integration | Steward's questions answered; Z01–Z13 green in TypeScript |
 | **M2 · Python** – in-process dashboards | ASGI middleware, NiceGUI · Streamlit tracking and charts · compliance documents · MCP server, weekly digest | Same answers from Python as from TypeScript |
-| **M3 · Go, Rust and more** – beyond the first stacks | Go and Rust SDKs · browser script for single-page apps · platform mode, adapters · A/B tests via OpenFeature | – |
+| **M3 · Go, Rust and more** – beyond the first stacks | Go and Rust SDKs · platform mode, Plausible or Umami adapters · A/B tests via OpenFeature | – |
 
 **Open questions**
 
@@ -210,7 +307,7 @@ Steward gets analytics in M1, Python dashboards follow in M2. M1 depends on Lauf
 - [x] Where does `internal-betrvg` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
 - [x] Which k rule applies to a cell that spans several days? Decided (#5): every day on its own; see "Day-cells" under the query layer.
 - [ ] The profiles keep the UTM source, but the event model has no field for it.
-- [ ] Browser script in M1 for single-page apps such as Steward, or server-side only until M3?
-- [ ] Name and home of the shared adapter package (`@werk/sql` is a placeholder). M1 imports it from `laufzettel/store`; the extraction comes later, once a second language needs it.
+- [x] Browser script in M1 for single-page apps such as Steward, or server-side only until M3? Decided (#23): in M1, limited to the cookieless beacon (decision 0005).
+- [x] Name and home of the shared adapter package? Decided (#23): none for now. Zählwerk defines executor interfaces with the same shape as Laufzettel's, so either library's executors work in the other (decision 0004).
 - [ ] Should `product` allow same-day funnels, using the daily hash across steps?
 - [ ] Dashboard charts: uPlot (small) or ECharts (also native in NiceGUI and Streamlit)?

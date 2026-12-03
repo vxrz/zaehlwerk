@@ -34,10 +34,13 @@ acceptance case), then Python, Go and Rust.
   blocking finding.
 - **Portable SQL only:** `?` placeholders, no stored procedures, times
   as integer milliseconds UTC, configurable table prefix.
-- Jobs (rollups, retention) run as Laufzettel workflows; storage uses
-  Laufzettel's executors until the shared adapter package exists.
+- No required runtime dependencies: Zählwerk has its own executor
+  interface, migrator and job runner; Laufzettel is an optional
+  integration (`zaehlwerk/laufzettel`, decision 0004).
+- One framework-agnostic core; framework adapters stay thin and hold no
+  behaviour (decision 0005).
 - TypeScript: Node.js 24+, ESM, `strict`, vitest, ESLint, Prettier.
-- Layout: `spec/`, `ts/` (workspace: core, Fastify plugin, dashboard),
+- Layout: `spec/`, `ts/` (workspace: core with adapters, dashboard),
   later `python/`, `go/`, `rust/`, `docs/`.
 
 ## Tasks
