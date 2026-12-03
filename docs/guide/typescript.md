@@ -43,13 +43,22 @@ The two checkouts must sit side by side (`../laufzettel/ts` is the link
 target). `make check` runs the SQLite tests; set `ZW_TEST_PG_URL` to a
 PostgreSQL connection string to run the PostgreSQL tests as well.
 
-There is no package build for `zaehlwerk` yet: its `exports` point to
-`dist/`, which nothing produces, and `loadProfiles()` and the migrations
-read `spec/` from the repository checkout. So today you try the API from
-inside the checkout, for example in a vitest file under
-`ts/packages/zaehlwerk/src/`, and import from `./index.js`. The examples
-below write `from 'zaehlwerk'`, which is how an application will import
-it once the package is built.
+`npm test` (and so `make check`) builds the package first. To build it
+alone, run `npm run build -w zaehlwerk` in `ts/`. That writes
+`ts/packages/zaehlwerk/dist/` (ESM and `.d.ts`, for `zaehlwerk` and
+`zaehlwerk/fastify`) and copies `spec/profiles.yaml` and the SQL
+migrations from `spec/` into `ts/packages/zaehlwerk/spec/`. `spec/` stays
+the single source; the copy is not committed. `npm pack` in the package
+folder makes a tarball that holds `dist/` and that copy, and
+`loadProfiles()` and the migrations read their own copy, so the installed
+package does not need the checkout. A test installs the tarball into a
+temporary project and runs migrate, ingest and a query. Until Laufzettel
+is published, the installed package still needs `laufzettel` to resolve
+(see above); `yaml` comes from npm.
+
+To use it in your own project today, `npm pack` the package and install
+the tarball next to a Laufzettel checkout, or link both. The examples
+below write `from 'zaehlwerk'`.
 
 ## Store and migrate
 
@@ -277,7 +286,7 @@ is below the profile's minimum.
 
 `loadProfiles(path?)` reads and validates `spec/profiles.yaml` and returns
 `{ 'public-site': ..., product: ..., 'internal-betrvg': ... }`. Without a
-path it reads the file in the repository checkout. The values are
+path it reads the copy of the file shipped inside the package. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
 
 ## Planned
