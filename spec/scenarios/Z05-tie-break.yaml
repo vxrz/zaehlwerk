@@ -13,7 +13,7 @@ steps:
     view: { path: "/big", route: "/big" }
     as_users: { prefix: z05t-b, count: 20 }
   - at: "2026-12-01T10:00:00Z"
-    view: { path: "/\U0001F600", route: "/\U0001F600" }
+    view: { path: "/😀", route: "/😀" }
     as_users: { prefix: z05t-e, count: 8 }
   - at: "2026-12-01T11:00:00Z"
     view: { path: "/！", route: "/！" }
@@ -35,7 +35,7 @@ steps:
         k: 5
         rows:
           - { route: "/big", events: 20, visitors: 20 }
-          - { route: "/\U0001F600", events: 8, visitors: 8 }
+          - { route: "/😀", events: 8, visitors: 8 }
           - { route: "/！", events: null, visitors: null }
           - { route: "/small", events: null, visitors: null }
         suppressed:

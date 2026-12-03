@@ -11,7 +11,9 @@ this file explains it.
 
 - One scenario per file, named `<id>-<slug>.yaml`, for example
   `Z02-route-template.yaml`. The id matches the table in `SPEC.md`,
-  "Conformance and Steward acceptance".
+  "Conformance and Steward acceptance". Several files may share an id
+  when they test the same rule (`Z05-k-anonymity.yaml`,
+  `Z05-tie-break.yaml`); a runner reports them by file name.
 - When the expected results differ between profiles, write one file per
   profile and add the profile to the name: `Z05-k-anonymity.public-site.yaml`.
 - YAML restricted to what JSON can express: no anchors, aliases, tags or

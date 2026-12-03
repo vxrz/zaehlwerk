@@ -158,7 +158,7 @@ describe('compareBytes and compareMembers', () => {
   it('compares member by member, a shorter prefix first', () => {
     expect(compareMembers(['a'], ['a', ''])).toBeLessThan(0);
     expect(compareMembers(['a', 'z'], ['b', 'a'])).toBeLessThan(0);
-    // A joined string would put 'a\u0000b' before 'a' + 'b' differently.
+    // The first members decide: 'ab' > 'a', whatever follows.
     expect(compareMembers(['ab', 'a'], ['a', 'z'])).toBeGreaterThan(0);
     expect(compareMembers(['x', 'y'], ['x', 'y'])).toBe(0);
   });
