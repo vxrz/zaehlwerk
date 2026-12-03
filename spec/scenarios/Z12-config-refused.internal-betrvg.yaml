@@ -1,0 +1,24 @@
+id: Z12
+title: Under internal-betrvg, configuration that weakens the profile stops startup naming the setting
+profiles: [internal-betrvg]
+config: { app: steward }
+steps:
+  - configure: { k: 3 }
+    expect: { error: invalid_config, setting: k }
+  - configure: { k: 10 }
+    expect: { started: true }
+  # The collector needs its allow-list of routes under this profile.
+  - configure: { collector: true }
+    expect: { error: invalid_config, setting: collector }
+  - configure: { collector: { routes: ["/processes", "/processes/:id"] } }
+    expect: { started: true }
+  - configure: { country: function }
+    expect: { error: invalid_config, setting: country }
+  - configure: { accessLog: false }
+    expect: { error: invalid_config, setting: accessLog }
+  - configure: { retention: { rawDays: 1 } }
+    expect: { error: invalid_config, setting: retention.rawDays }
+  - configure: { retention: { rollupDayMonths: 26 } }
+    expect: { error: invalid_config, setting: retention.rollupDayMonths }
+  - configure: { trackEverything: true }
+    expect: { error: invalid_config, setting: trackEverything }

@@ -1,0 +1,374 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+import { parse } from 'yaml';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import type { ZwWarning } from '../jobs/index.js';
+import type { ProfileId } from '../profiles.js';
+import type { RecordInput, ZaehlwerkConfig } from './config.js';
+import { ZaehlwerkConfigError } from './config.js';
+import { createZaehlwerk } from './zaehlwerk.js';
+import type { Zaehlwerk } from './zaehlwerk.js';
+
+const T = (iso: string) => Date.parse(iso);
+const UA =
+  'Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0';
+const pgUrl = process.env.ZW_TEST_PG_URL;
+const pool =
+  pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
+const open: Zaehlwerk[] = [];
+const drops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const zw of open.splice(0)) await zw.close();
+  for (const d of drops.splice(0)) await d();
+});
+afterAll(async () => {
+  await pool?.end();
+});
+
+interface Backend {
+  database: () => {
+    database: ZaehlwerkConfig['database'];
+    tablePrefix: string;
+  };
+  all: (
+    db: ZaehlwerkConfig['database'],
+    sql: string,
+  ) => Promise<Record<string, unknown>[]>;
+}
+
+const sqlite: Backend = {
+  database: () => ({
+    database: new DatabaseSync(':memory:'),
+    tablePrefix: 'zw_',
+  }),
+  all: (db, sql) =>
+    Promise.resolve(
+      (db as DatabaseSync).prepare(sql).all() as Record<string, unknown>[],
+    ),
+};
+
+const postgres: Backend = {
+  database: () => {
+    if (pool === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+    const tablePrefix = `c${randomBytes(6).toString('hex')}_`;
+    drops.push(async () => {
+      const { rows } = await pool.query<{ t: string }>(
+        `SELECT table_name AS t FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${tablePrefix}'`,
+      );
+      for (const r of rows) await pool.query(`DROP TABLE IF EXISTS ${r.t}`);
+    });
+    return { database: pool, tablePrefix };
+  },
+  all: async (db, sql) =>
+    (await (db as pg.Pool).query(sql)).rows as Record<string, unknown>[],
+};
+
+const backends: [string, Backend, boolean][] = [
+  ['sqlite', sqlite, false],
+  ['postgres', postgres, pgUrl === undefined],
+];
+
+const view = (extra: Partial<RecordInput> = {}): RecordInput => ({
+  method: 'GET',
+  route: '/processes/:id',
+  status: 200,
+  contentType: 'text/html',
+  headers: { 'user-agent': UA },
+  remoteAddress: '198.51.100.1',
+  at: T('2026-12-01T09:00:00Z'),
+  ...extra,
+});
+
+describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
+  describe.skipIf(skip)('suite', () => {
+    function make(profile: ProfileId, extra: Partial<ZaehlwerkConfig> = {}) {
+      const { database, tablePrefix } = backend.database();
+      const warnings: ZwWarning[] = [];
+      const zw = createZaehlwerk({
+        profile,
+        database,
+        tablePrefix,
+        app: 'steward',
+        jobs: 'manual',
+        onWarning: (w) => warnings.push(w),
+        ...extra,
+      });
+      open.push(zw);
+      const rows = (sql: string) =>
+        backend.all(database, sql.replaceAll('zw_', tablePrefix));
+      return { zw, warnings, rows };
+    }
+
+    it('runs the migrations on start', async () => {
+      const { zw, rows } = make('product');
+      await zw.ready;
+      expect(await rows('SELECT COUNT(*) AS n FROM zw_events')).toEqual([
+        { n: expect.anything() as unknown },
+      ]);
+    });
+
+    it('records a view as its template and keeps no identifying value', async () => {
+      const { zw, rows } = make('product');
+      expect(
+        await zw.record(
+          view({
+            headers: {
+              'user-agent': UA,
+              referer: 'https://intranet.example/wiki?q=1',
+            },
+          }),
+        ),
+      ).toEqual({ recorded: true });
+      const stored = await rows('SELECT * FROM zw_events');
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({
+        kind: 'view',
+        name: '/processes/:id',
+        referrer_host: 'intranet.example',
+        device: 'desktop',
+      });
+      const text = JSON.stringify(stored);
+      for (const s of ['198.51.100.1', 'Firefox', 'wiki', 'q=1'])
+        expect(text).not.toContain(s);
+    });
+
+    it('says why a request was not recorded', async () => {
+      const { zw, rows } = make('product', {
+        routes: { exclude: ['/health*'] },
+      });
+      const cases: [Partial<RecordInput>, string][] = [
+        [{ method: 'POST' }, 'not_a_view'],
+        [{ contentType: 'application/json' }, 'not_a_view'],
+        [{ status: 404 }, 'not_a_view'],
+        [
+          { headers: { 'user-agent': UA, 'sec-purpose': 'prefetch' } },
+          'not_a_view',
+        ],
+        [{ route: null }, 'no_route'],
+        [{ route: '/{*splat}' }, 'catch_all'],
+        [{ route: '/healthz' }, 'excluded'],
+        [{ headers: { 'user-agent': 'curl/8.5.0' } }, 'bot'],
+      ];
+      for (const [extra, reason] of cases)
+        expect(await zw.record(view(extra)), reason).toEqual({
+          recorded: false,
+          reason,
+        });
+      expect(await zw.record(view({ route: '/docs/*' }))).toEqual({
+        recorded: true,
+      });
+      expect(await rows('SELECT name FROM zw_events')).toEqual([
+        { name: '/docs/*' },
+      ]);
+    });
+
+    it("views: 'none' records no server views, but track still works", async () => {
+      const { zw, rows } = make('product', { views: 'none' });
+      expect(await zw.record(view())).toEqual({
+        recorded: false,
+        reason: 'not_a_view',
+      });
+      await zw.track('report.exported');
+      expect(await rows('SELECT kind, name, visitor FROM zw_events')).toEqual([
+        { kind: 'event', name: 'report.exported', visitor: null },
+      ]);
+    });
+
+    it('computes the same visitor for a view, track() in withRequest and an explicit request', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(T('2026-12-01T09:00:00Z'));
+      const { zw, rows } = make('product', {
+        identify: (req) => (req as { user: string }).user,
+        props: { 'process.run_started': ['trigger'] },
+      });
+      const ctx = {
+        headers: { 'user-agent': UA },
+        remoteAddress: '198.51.100.1',
+        request: { user: 'u-anna' },
+      };
+      await zw.record(view({ ...ctx }));
+      await zw.withRequest(ctx, () =>
+        zw.track('process.run_started', {
+          trigger: 'manual',
+          by: 'anna@example.com',
+        }),
+      );
+      await zw.track(
+        'process.run_started',
+        { trigger: 'cron' },
+        { request: ctx },
+      );
+      // Another person on the same address and browser counts apart.
+      await zw.record(view({ ...ctx, request: { user: 'u-berta' } }));
+      const stored = await rows(
+        'SELECT kind, props, visitor FROM zw_events ORDER BY id',
+      );
+      const v = stored.map((r) => r.visitor);
+      expect(v[0]).toBeTypeOf('string');
+      expect(v[1]).toBe(v[0]);
+      expect(v[2]).toBe(v[0]);
+      expect(v[3]).not.toBe(v[0]);
+      expect(JSON.stringify(stored)).not.toContain('anna');
+    });
+
+    it('reads the client address through trustProxy and warns once when it is off', async () => {
+      const behind = (client: string) =>
+        view({
+          headers: { 'user-agent': UA, 'x-forwarded-for': client },
+          remoteAddress: '10.0.0.1',
+        });
+      const off = make('public-site');
+      await off.zw.record(behind('203.0.113.7'));
+      await off.zw.record(behind('203.0.113.8'));
+      const offRows = await off.rows('SELECT visitor FROM zw_events');
+      expect(offRows[0]?.visitor).toBe(offRows[1]?.visitor);
+      expect(off.warnings.map((w) => w.code)).toEqual([
+        'forwarded_for_ignored',
+      ]);
+
+      const on = make('public-site', { trustProxy: 1 });
+      await on.zw.record(behind('203.0.113.7'));
+      await on.zw.record(behind('203.0.113.8'));
+      const onRows = await on.rows('SELECT visitor FROM zw_events');
+      expect(onRows[0]?.visitor).not.toBe(onRows[1]?.visitor);
+      expect(on.warnings).toEqual([]);
+    });
+
+    it('end to end: record, runJobs, then ask', async () => {
+      const { zw } = make('internal-betrvg');
+      const visits: [string, number][] = [
+        ['/processes', 6],
+        ['/monitors', 5],
+        ['/audit', 2],
+      ];
+      for (const [route, users] of visits)
+        for (let u = 1; u <= users; u++)
+          await zw.record(
+            view({ remoteAddress: `198.51.100.${String(u)}`, route }),
+          );
+      const report = await zw.runJobs(T('2026-12-02T00:10:00Z'));
+      expect(report.dayClose).toMatchObject({ ran: true, report: { days: 1 } });
+      const a = await zw.ask('admin', {
+        metrics: ['events', 'visitors'],
+        dimensions: ['route'],
+        period: { from: '2026-12-01', to: '2026-12-01' },
+      });
+      if ('error' in a) throw new Error(a.detail);
+      // /audit is below k; /monitors is hidden too, so /audit cannot be
+      // computed from the total.
+      expect(a.rows).toHaveLength(3);
+      expect(a.rows).toEqual(
+        expect.arrayContaining([
+          { route: '/processes', events: 6, visitors: 6 },
+          { route: '/monitors', events: null, visitors: null },
+          { route: '/audit', events: null, visitors: null },
+        ]),
+      );
+    });
+
+    it('a request starts an overdue day close in the background (Z13)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(T('2026-12-01T13:00:00Z'));
+      const { zw, warnings, rows } = make('internal-betrvg');
+      for (let u = 1; u <= 5; u++)
+        await zw.record(
+          view({ remoteAddress: `198.51.100.${String(u)}`, at: Date.now() }),
+        );
+      expect(warnings).toEqual([]);
+      vi.setSystemTime(T('2026-12-02T03:00:00Z'));
+      await zw.record(view({ route: '/processes', at: Date.now() }));
+      await zw.close(); // waits for the background run
+      expect(warnings.map((w) => w.code)).toEqual(['day_close_overdue']);
+      expect(await rows('SELECT name FROM zw_events')).toEqual([
+        { name: '/processes' },
+      ]);
+      expect(
+        await rows(
+          "SELECT value FROM zw_meta WHERE name = 'job/day_close/last'",
+        ),
+      ).toEqual([{ value: '2026-12-01' }]);
+    });
+
+    it("jobs: 'auto' starts the runner and close() stops it", async () => {
+      const { zw } = make('product', { jobs: 'auto' });
+      await zw.ready;
+      await zw.close();
+      await expect(zw.record(view())).rejects.toThrow('closed');
+    });
+
+    it('serves 404 until the HTTP API exists', async () => {
+      const { zw } = make('product');
+      const res = await zw.handler(
+        new Request('http://localhost/zw/api/v1/meta'),
+      );
+      expect(res.status).toBe(404);
+    });
+  });
+});
+
+describe('createZaehlwerk startup', () => {
+  it('refuses an unknown database naming the setting', () => {
+    expect(() =>
+      createZaehlwerk({ profile: 'product', database: {} as never }),
+    ).toThrow(ZaehlwerkConfigError);
+    try {
+      createZaehlwerk({ profile: 'product', database: { query: 1 } });
+    } catch (e) {
+      expect((e as ZaehlwerkConfigError).setting).toBe('database');
+    }
+  });
+
+  // Scenario Z12, run from its YAML files: each `configure` step starts a
+  // second instance on the same database.
+  const dir = new URL('../../../../../spec/scenarios/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.startsWith('Z12-'));
+  it('finds the Z12 scenario files', () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+  interface Step {
+    configure: Record<string, unknown>;
+    expect: { error?: string; setting?: string; started?: true };
+  }
+  interface Scenario {
+    profiles: ProfileId[];
+    config?: Record<string, unknown>;
+    steps: Step[];
+  }
+  const fns = (o: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(o).map(([k, v]) => [k, v === 'function' ? () => null : v]),
+    );
+  it.each(files)('%s', async (file) => {
+    const s = parse(readFileSync(new URL(file, dir), 'utf8')) as Scenario;
+    for (const profile of s.profiles) {
+      const database = new DatabaseSync(':memory:');
+      const base = { profile, database, jobs: 'manual' as const, ...s.config };
+      const own = createZaehlwerk(base);
+      await own.ready;
+      for (const step of s.steps) {
+        const config = { ...base, ...fns(step.configure) } as ZaehlwerkConfig;
+        if (step.expect.started) {
+          const zw = createZaehlwerk(config);
+          await zw.ready;
+          await zw.close();
+        } else {
+          let setting: string | undefined;
+          try {
+            createZaehlwerk(config);
+          } catch (e) {
+            if (!(e instanceof ZaehlwerkConfigError)) throw e;
+            expect(e.code).toBe(step.expect.error);
+            setting = e.setting;
+          }
+          expect(setting, JSON.stringify(step.configure)).toBe(
+            step.expect.setting,
+          );
+        }
+      }
+      await own.close();
+    }
+  });
+});

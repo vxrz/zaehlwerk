@@ -9,17 +9,18 @@
 
 | Part | Status |
 |---|---|
+| `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available; `handler` answers 404 until the HTTP API (#7) |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
-| Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` (#29) will create the runner |
+| Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Fastify plugin and HTTP API, `zaehlwerk/fastify` (Z07) | **Planned**; the export is an empty stub |
 | Dashboard web component (Z08) | **Planned** |
 
-Because nothing writes `zw_rollup_*` yet, the query layer answers only
-when rollup rows exist. The repository's tests insert them with SQL, and
-so do the examples below.
+`createZaehlwerk` is the way in for applications. The sections after
+it describe the parts it is built from, for hosts and tests that need
+them one by one.
 
 ## Install from source
 
@@ -65,6 +66,75 @@ build-time and test dependency only.
 
 To use it in your own project today, `npm pack` the package and install
 the tarball. The examples below write `from 'zaehlwerk'`.
+
+## Set up with createZaehlwerk
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+import { createZaehlwerk } from 'zaehlwerk';
+
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3, { sync } / { async }
+  app: 'steward',
+  props: { 'process.run_started': ['trigger'] },
+  identify: (req) => req.user?.id, // not under public-site
+  trustProxy: 1, // one reverse proxy in front
+  routes: { exclude: ['/health*'] },
+  onWarning: (w) => log.warn(w.code, w.message),
+});
+await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
+```
+
+- **Validation.** Every setting of the spec's configuration table is
+  typed and checked at startup. A bad value, a value the profile does not
+  allow (k below its floor, retention beyond it, `country` or `identify`
+  where the profile has none, the access log off where it is required,
+  the collector without `routes` under `internal-betrvg`) or an unknown
+  setting throws `ZaehlwerkConfigError` with `code: 'invalid_config'`
+  and `setting`, for example `retention.rawDays`. `bots: 'separate'` is
+  refused until it exists.
+- **Server views.** Adapters (planned, #31–#34) call `zw.record()` for
+  every finished request:
+
+  ```ts
+  const result = await zw.record({
+    method: 'GET',
+    route: '/processes/:id', // the router's template, or null
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    headers: req.headers, // Headers or a Node-style record
+    remoteAddress: req.socket.remoteAddress,
+    request: req, // handed to identify()
+  });
+  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' }
+  ```
+
+  A request is a view when it is a `GET`, not a prefetch, answered with
+  a 2xx and, with the default `views: 'html'`, an HTML response. A route
+  that is only a catch-all is not recorded; `/docs/:rest*` is recorded
+  as `/docs/*`. Known bots and HTTP libraries are skipped.
+- **Custom events.** `zw.track(name, props)` inside
+  `zw.withRequest(ctx, fn)` uses that request for the visitor, as does
+  `zw.track(name, props, { request: ctx })`; without one the event has
+  no visitor and counts toward `events` only. `ctx` is
+  `{ headers, remoteAddress, request }`.
+- **Identity** is the same on every path: the client address (through
+  `trustProxy`), the `User-Agent` header and `identify(request)` where
+  the profile uses user ids. With `trustProxy: false` an
+  `X-Forwarded-For` header is ignored and `onWarning` is called once
+  (`forwarded_for_ignored`).
+- **Questions and jobs.** `zw.ask(actor, question)` is the query layer
+  with the configured `k`, `props`, access log and `onAccess`.
+  `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
+  overdue day close in the background.
+- `zw.close()` stops the job runner; the database stays open.
+- `record` and `track` reject when they fail (for example a failed
+  migration or a throwing `identify`); catch around them so an analytics
+  failure never fails your request. Adapters will do this for you.
+- A database given as `{ sync }` or as a SQLite driver uses the SQLite
+  schema; `{ async }` or a `pg` driver uses the PostgreSQL schema. A
+  synchronous PostgreSQL executor is not supported yet.
 
 ## Store and migrate
 
@@ -349,7 +419,6 @@ const d = await retention(store, {
   recomputes a closed day. An event that arrives later for a closed day
   is not counted; the next run deletes it (or its hash) and the salt it
   recreated.
-- `createZaehlwerk` config for jobs is planned (see below).
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.
@@ -360,8 +429,8 @@ const d = await retention(store, {
 in `zw_meta` (`lease/rollup`, `lease/day_close`, `lease/retention`, 10
 minutes, taken over when expired), so several processes never run the
 same job at once and a long rollup does not hold up day close.
-`createZaehlwerk` (#29) will create it from the `jobs` option; until then
-build it yourself.
+`createZaehlwerk` creates it from the `jobs` option; build it yourself
+only when you use the parts on their own.
 
 ```ts
 import { createJobRunner } from 'zaehlwerk';
@@ -394,7 +463,7 @@ await runner.close();             // stops the timer, waits for a run
   `runJobs()` rejects with the first error. Runs the runner starts itself
   never reject; they call `onWarning` with `code: 'job_failed'`.
 - **Catch-up whatever `jobs` says.** Ingestion and questions call
-  `runner.nudge()` (wired by #29). At most once a minute it reads
+  `runner.nudge()` (`createZaehlwerk` does). At most once a minute it reads
   `job/day_close/last`; when a UTC day ended more than two hours ago and
   is not closed, it calls `onWarning` (`day_close_overdue`, once per
   overdue day) and starts `runJobs()` in the background without delaying
@@ -411,25 +480,13 @@ Everything in this section is **planned** and does not run today. It is
 the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
-**One-call setup and adapters** (planned; decisions 0004 and 0005):
+**Adapters** (planned; decisions 0004 and 0005):
 
 ```ts
 // PLANNED, not implemented
-import { DatabaseSync } from 'node:sqlite';
-import { createZaehlwerk } from 'zaehlwerk';
 import { zaehlwerk } from 'zaehlwerk/fastify';
 
-const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
-  database: new DatabaseSync('app.db'),         // or a pg Pool, better-sqlite3
-  basePath: '/admin/analytics',                 // API, collector, dashboard; default '/zw'
-  props: { 'process.run_started': ['trigger'] },
-  authorize: (req, action) => req.user?.roles.includes(action === 'view' ? 'auditor' : 'admin'),
-  onAccess: (entry) => audit({ action: 'analytics.queried', details: entry }),
-});
-
-await app.register(zaehlwerk, { zw });
-zw.track('process.run_started', { trigger: 'schedule' });
+await app.register(zaehlwerk, { zw }); // zw from createZaehlwerk()
 ```
 
 Adapters for Express, Hono, Next.js (route handler and a client
@@ -444,18 +501,8 @@ routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
 
-**Jobs** (the runner exists, `createZaehlwerk` wiring planned, #29):
-`zw.rollup` (hourly), `zw.day-close` (after midnight UTC) and
-`zw.retention` (daily), as idempotent functions; `rollup()`,
-`dayClose()`, `retention()` and `createJobRunner()` exist today (see
-"Jobs" above). By default they run in-process. They can also run from
-the host's cron (`jobs: 'manual'`) or as Laufzettel workflows
-(`zaehlwerk/laufzettel`). Whatever the setting, a request that finds day
-close more than two hours overdue starts it in the background and calls
-`onWarning`. They fill `zw_rollup_hour` and `zw_rollup_day`, delete the
-day's salt and the raw events as the profile says, and delete old
-rollups. Salts, visitor hashes and raw events stay until day close has
-run for their day.
+**Laufzettel jobs** (#35): the jobs as Laufzettel workflows
+(`zaehlwerk/laufzettel`), for hosts that already run Laufzettel.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` is an empty

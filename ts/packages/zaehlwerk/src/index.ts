@@ -8,6 +8,7 @@ export type {
   RunResult,
   SyncExecutor,
 } from './db/index.js';
+export * from './core/index.js';
 export * from './ingest/index.js';
 export * from './jobs/index.js';
 export * from './query/index.js';

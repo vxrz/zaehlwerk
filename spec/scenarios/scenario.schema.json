@@ -87,8 +87,31 @@
         { "$ref": "#/$defs/runStep" },
         { "$ref": "#/$defs/queryStep" },
         { "$ref": "#/$defs/expectStep" },
-        { "$ref": "#/$defs/scanStep" }
+        { "$ref": "#/$defs/scanStep" },
+        { "$ref": "#/$defs/configureStep" }
       ]
+    },
+    "configureStep": {
+      "type": "object",
+      "required": ["configure", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "at": true,
+        "configure": { "type": "object" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "oneOf": [
+            { "required": ["error", "setting"] },
+            { "required": ["started"] }
+          ],
+          "properties": {
+            "error": { "const": "invalid_config" },
+            "setting": { "type": "string", "minLength": 1 },
+            "started": { "const": true }
+          }
+        }
+      }
     },
     "viewStep": {
       "type": "object",

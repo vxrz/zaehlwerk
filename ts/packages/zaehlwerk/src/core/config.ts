@@ -1,0 +1,477 @@
+import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
+import type { RetentionOverrides, ZwWarning } from '../jobs/index.js';
+import { PROFILE_IDS, loadProfiles } from '../profiles.js';
+import type { Profile, ProfileId } from '../profiles.js';
+import type { AccessEntry } from '../query/types.js';
+
+/** Request headers as a `Headers` object or a Node-style record. */
+export type HeadersLike =
+  | { get(name: string): string | null }
+  | Record<string, string | string[] | undefined>;
+
+/** What the core needs to know about the request behind an event. */
+export interface RequestContext {
+  headers?: HeadersLike;
+  /** The address of the connection (the socket's remote address). */
+  remoteAddress?: string;
+  /** The framework's own request object, handed to `identify`. */
+  request?: unknown;
+}
+
+/** A finished server request, as an adapter passes it to `record()`. */
+export interface RecordInput extends RequestContext {
+  method: string;
+  /** The matched route template with `:name` parameters, or null. */
+  route: string | null;
+  status: number;
+  /** The response's `Content-Type`. */
+  contentType?: string | null;
+  /** When the request happened, integer ms UTC; default now. */
+  at?: number;
+}
+
+export type Action = 'view' | 'admin' | 'audit';
+
+export interface CollectorConfig {
+  /** Known route templates, or a predicate; required under internal-betrvg. */
+  routes?: readonly string[] | ((route: string) => boolean);
+  /** Origins allowed besides the same origin (CORS). */
+  origins?: readonly string[];
+  /** Largest body in bytes; default 1024. */
+  bodyLimit?: number;
+  /** Requests per client IP and minute within one process; default 60. */
+  rateLimit?: number;
+}
+
+/** The host's database: a driver object or a custom executor. */
+export type DatabaseInput =
+  | { prepare: unknown; exec: unknown }
+  | { query: unknown }
+  | { sync: SyncExecutor }
+  | { async: AsyncExecutor };
+
+export interface ZaehlwerkConfig {
+  profile: ProfileId;
+  database: DatabaseInput;
+  app?: string;
+  tablePrefix?: string;
+  basePath?: string;
+  k?: number;
+  retention?: RetentionOverrides;
+  props?: Record<string, readonly string[]>;
+  events?: readonly string[];
+  modules?: { depth: number };
+  routes?: { exclude?: readonly (string | RegExp)[] };
+  views?: 'html' | 'all' | 'none' | ((request: RecordInput) => boolean);
+  bots?: 'exclude' | 'separate';
+  identify?: (
+    request: unknown,
+  ) => string | null | undefined | Promise<string | null | undefined>;
+  country?: (ip: string) => string | null | undefined;
+  trustProxy?: false | number | readonly string[];
+  collector?: boolean | CollectorConfig;
+  jobs?: 'auto' | 'manual';
+  authorize?: (request: unknown, action: Action) => boolean | Promise<boolean>;
+  accessLog?: boolean;
+  onAccess?: (entry: AccessEntry) => void | Promise<void>;
+  onWarning?: (warning: ZwWarning) => void;
+  dashboard?: {
+    title?: string;
+    locale?: 'de' | 'en';
+    theme?: Record<string, string>;
+  };
+}
+
+/**
+ * Every setting, in the order of the spec's configuration table
+ * (`spec/SPEC.md`, "SDK integration"); a test keeps the two in step.
+ */
+export const CONFIG_SETTINGS = [
+  'profile',
+  'database',
+  'app',
+  'tablePrefix',
+  'basePath',
+  'k',
+  'retention',
+  'props',
+  'events',
+  'modules',
+  'routes',
+  'views',
+  'bots',
+  'identify',
+  'country',
+  'trustProxy',
+  'collector',
+  'jobs',
+  'authorize',
+  'accessLog',
+  'onAccess',
+  'onWarning',
+  'dashboard',
+] as const satisfies readonly (keyof ZaehlwerkConfig)[];
+
+/** Startup refused: `setting` names the offending setting. */
+export class ZaehlwerkConfigError extends Error {
+  readonly code = 'invalid_config';
+  readonly setting: string;
+  constructor(setting: string, detail: string) {
+    super(`zaehlwerk: invalid configuration: ${setting}: ${detail}`);
+    this.name = 'ZaehlwerkConfigError';
+    this.setting = setting;
+  }
+}
+
+/** The configuration with every default applied. */
+export interface ResolvedConfig {
+  profileId: ProfileId;
+  profile: Profile;
+  database: DatabaseInput;
+  app: string;
+  tablePrefix: string;
+  basePath: string;
+  k: number;
+  retention: RetentionOverrides;
+  props: Record<string, string[]>;
+  events: string[];
+  modules: { depth: number };
+  exclude: (string | RegExp)[];
+  views: NonNullable<ZaehlwerkConfig['views']>;
+  identify: ZaehlwerkConfig['identify'];
+  country: ZaehlwerkConfig['country'];
+  trustProxy: false | number | string[];
+  collector: false | CollectorConfig;
+  jobs: 'auto' | 'manual';
+  authorize: NonNullable<ZaehlwerkConfig['authorize']>;
+  accessLog: boolean;
+  onAccess: ZaehlwerkConfig['onAccess'];
+  onWarning: (warning: ZwWarning) => void;
+  dashboard: NonNullable<ZaehlwerkConfig['dashboard']>;
+}
+
+type Raw = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Raw =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isFn = (v: unknown): v is (...args: never[]) => unknown =>
+  typeof v === 'function';
+const nonEmpty = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0;
+
+function stringList(v: unknown, setting: string): string[] {
+  if (!Array.isArray(v) || !v.every(nonEmpty))
+    throw new ZaehlwerkConfigError(
+      setting,
+      'must be a list of non-empty strings',
+    );
+  return [...v];
+}
+
+function oneOf<T extends string>(
+  v: unknown,
+  setting: string,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  if (v === undefined) return fallback;
+  if (!(allowed as readonly unknown[]).includes(v))
+    throw new ZaehlwerkConfigError(
+      setting,
+      `must be one of ${allowed.map((a) => `'${a}'`).join(', ')}`,
+    );
+  return v as T;
+}
+
+function months(v: unknown, max: number, setting: string): number | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
+    throw new ZaehlwerkConfigError(setting, 'must be a non-negative integer');
+  if (v > max)
+    throw new ZaehlwerkConfigError(
+      setting,
+      `is ${String(v)} but the profile allows at most ${String(max)}; it can only be shortened`,
+    );
+  return v;
+}
+
+function retention(v: unknown, profile: Profile): RetentionOverrides {
+  if (v === undefined) return {};
+  if (!isObject(v))
+    throw new ZaehlwerkConfigError('retention', 'must be an object');
+  for (const key of Object.keys(v))
+    if (!['rollupHourMonths', 'rollupDayMonths', 'rawDays'].includes(key))
+      throw new ZaehlwerkConfigError(`retention.${key}`, 'is not a setting');
+  const out: RetentionOverrides = {};
+  const hour = months(
+    v.rollupHourMonths,
+    profile.rollups.hour.retention_months,
+    'retention.rollupHourMonths',
+  );
+  if (hour !== undefined) out.rollupHourMonths = hour;
+  const day = months(
+    v.rollupDayMonths,
+    profile.rollups.day.retention_months,
+    'retention.rollupDayMonths',
+  );
+  if (day !== undefined) out.rollupDayMonths = day;
+  if (v.rawDays !== undefined) {
+    if (profile.raw_retention === 'day_close')
+      throw new ZaehlwerkConfigError(
+        'retention.rawDays',
+        'the profile keeps raw events only until day close',
+      );
+    const raw = months(v.rawDays, profile.raw_retention, 'retention.rawDays');
+    if (raw !== undefined) out.rawDays = raw;
+  }
+  return out;
+}
+
+function basePath(v: unknown): string {
+  if (v === undefined) return '/zw';
+  if (
+    typeof v !== 'string' ||
+    !/^\/[A-Za-z0-9._~\-/]*$/.test(v) ||
+    v.includes('//')
+  )
+    throw new ZaehlwerkConfigError(
+      'basePath',
+      'must be a path such as /zw (letters, digits, . _ ~ - and /)',
+    );
+  const trimmed = v.replace(/\/+$/, '');
+  return trimmed === '' ? '/' : trimmed;
+}
+
+function trustProxy(v: unknown): false | number | string[] {
+  if (v === undefined || v === false) return false;
+  if (typeof v === 'number') {
+    if (!Number.isInteger(v) || v < 1 || v > 16)
+      throw new ZaehlwerkConfigError(
+        'trustProxy',
+        'a hop count must be 1 to 16',
+      );
+    return v;
+  }
+  if (Array.isArray(v)) return stringList(v, 'trustProxy');
+  throw new ZaehlwerkConfigError(
+    'trustProxy',
+    'must be false, a hop count or a list of proxy addresses',
+  );
+}
+
+function collector(v: unknown, profile: Profile): false | CollectorConfig {
+  if (v === undefined || v === false) return false;
+  const c: Raw = v === true ? {} : isObject(v) ? v : {};
+  if (v !== true && !isObject(v))
+    throw new ZaehlwerkConfigError(
+      'collector',
+      'must be true, false or an object',
+    );
+  for (const key of Object.keys(c))
+    if (!['routes', 'origins', 'bodyLimit', 'rateLimit'].includes(key))
+      throw new ZaehlwerkConfigError(`collector.${key}`, 'is not a setting');
+  const out: CollectorConfig = {};
+  if (c.routes !== undefined) {
+    out.routes = isFn(c.routes)
+      ? (c.routes as (route: string) => boolean)
+      : stringList(c.routes, 'collector.routes');
+  }
+  if (profile.collector.routes_required && out.routes === undefined)
+    throw new ZaehlwerkConfigError(
+      'collector',
+      'this profile accepts the collector only with collector.routes, the allow-list of routes',
+    );
+  if (c.origins !== undefined)
+    out.origins = stringList(c.origins, 'collector.origins');
+  for (const key of ['bodyLimit', 'rateLimit'] as const) {
+    const n = c[key];
+    if (n === undefined) continue;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1)
+      throw new ZaehlwerkConfigError(
+        `collector.${key}`,
+        'must be a positive integer',
+      );
+    out[key] = n;
+  }
+  return out;
+}
+
+/**
+ * Validates the host's configuration against the spec's table and the
+ * profile. Throws `ZaehlwerkConfigError` naming the first bad setting.
+ */
+export function resolveConfig(input: unknown): ResolvedConfig {
+  if (!isObject(input))
+    throw new ZaehlwerkConfigError('config', 'must be an object');
+  for (const key of Object.keys(input))
+    if (!(CONFIG_SETTINGS as readonly string[]).includes(key))
+      throw new ZaehlwerkConfigError(key, 'is not a setting');
+
+  const profileId = input.profile;
+  if (!(PROFILE_IDS as readonly unknown[]).includes(profileId))
+    throw new ZaehlwerkConfigError(
+      'profile',
+      `must be one of ${PROFILE_IDS.join(', ')}`,
+    );
+  const id = profileId as ProfileId;
+  const profile = loadProfiles()[id];
+
+  if (input.database === undefined || input.database === null)
+    throw new ZaehlwerkConfigError('database', 'is required');
+
+  const app = input.app ?? 'default';
+  if (!nonEmpty(app) || app.length > 64)
+    throw new ZaehlwerkConfigError(
+      'app',
+      'must be a string of 1 to 64 characters',
+    );
+
+  const tablePrefix = input.tablePrefix ?? 'zw_';
+  if (typeof tablePrefix !== 'string' || !/^[a-z0-9_]{1,16}$/.test(tablePrefix))
+    throw new ZaehlwerkConfigError('tablePrefix', 'must match [a-z0-9_]{1,16}');
+
+  const k = input.k ?? profile.k.default;
+  if (typeof k !== 'number' || !Number.isInteger(k) || k < profile.k.min)
+    throw new ZaehlwerkConfigError(
+      'k',
+      `must be an integer of at least ${String(profile.k.min)} under ${id}`,
+    );
+
+  const props: Record<string, string[]> = {};
+  if (input.props !== undefined) {
+    if (!isObject(input.props))
+      throw new ZaehlwerkConfigError(
+        'props',
+        'must map event names to lists of keys',
+      );
+    for (const [name, keys] of Object.entries(input.props)) {
+      if (name === '')
+        throw new ZaehlwerkConfigError('props', 'an event name is empty');
+      props[name] = stringList(keys, `props.${name}`);
+    }
+  }
+  const events =
+    input.events === undefined ? [] : stringList(input.events, 'events');
+
+  let modules = { depth: 1 };
+  if (input.modules !== undefined) {
+    const d = isObject(input.modules) ? input.modules.depth : undefined;
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 1 || d > 8)
+      throw new ZaehlwerkConfigError(
+        'modules.depth',
+        'must be an integer from 1 to 8',
+      );
+    modules = { depth: d };
+  }
+
+  let exclude: (string | RegExp)[] = [];
+  if (input.routes !== undefined) {
+    if (!isObject(input.routes))
+      throw new ZaehlwerkConfigError(
+        'routes',
+        'must be an object such as { exclude: [...] }',
+      );
+    for (const key of Object.keys(input.routes))
+      if (key !== 'exclude')
+        throw new ZaehlwerkConfigError(`routes.${key}`, 'is not a setting');
+    const ex = input.routes.exclude ?? [];
+    if (
+      !Array.isArray(ex) ||
+      !ex.every((p) => nonEmpty(p) || p instanceof RegExp)
+    )
+      throw new ZaehlwerkConfigError(
+        'routes.exclude',
+        'must be a list of templates, prefixes ending in * or regular expressions',
+      );
+    exclude = [...ex];
+  }
+
+  const views = isFn(input.views)
+    ? (input.views as (r: RecordInput) => boolean)
+    : oneOf(input.views, 'views', ['html', 'all', 'none'], 'html');
+  const bots = oneOf(input.bots, 'bots', ['exclude', 'separate'], 'exclude');
+  if (bots === 'separate')
+    throw new ZaehlwerkConfigError('bots', "'separate' is not available yet");
+
+  if (input.identify !== undefined) {
+    if (!isFn(input.identify))
+      throw new ZaehlwerkConfigError(
+        'identify',
+        'must be a function (request) => userId',
+      );
+    if (!profile.visitor.identity.includes('user_id'))
+      throw new ZaehlwerkConfigError('identify', `${id} uses no user ids`);
+  }
+  if (input.country !== undefined) {
+    if (!isFn(input.country))
+      throw new ZaehlwerkConfigError(
+        'country',
+        'must be a lookup function (ip) => country code',
+      );
+    if (!profile.country.allowed)
+      throw new ZaehlwerkConfigError('country', `${id} keeps no country`);
+  }
+
+  const jobs = oneOf(input.jobs, 'jobs', ['auto', 'manual'], 'auto');
+
+  if (input.authorize !== undefined && !isFn(input.authorize))
+    throw new ZaehlwerkConfigError(
+      'authorize',
+      'must be a function (request, action) => boolean',
+    );
+
+  const accessLog = input.accessLog ?? profile.access_log.enabled;
+  if (typeof accessLog !== 'boolean')
+    throw new ZaehlwerkConfigError('accessLog', 'must be true or false');
+  if (!accessLog && profile.access_log.required)
+    throw new ZaehlwerkConfigError(
+      'accessLog',
+      `${id} requires the access log`,
+    );
+  for (const key of ['onAccess', 'onWarning'] as const)
+    if (input[key] !== undefined && !isFn(input[key]))
+      throw new ZaehlwerkConfigError(key, 'must be a function');
+
+  let dashboard: ResolvedConfig['dashboard'] = {};
+  if (input.dashboard !== undefined) {
+    if (!isObject(input.dashboard))
+      throw new ZaehlwerkConfigError('dashboard', 'must be an object');
+    for (const key of Object.keys(input.dashboard))
+      if (!['title', 'locale', 'theme'].includes(key))
+        throw new ZaehlwerkConfigError(`dashboard.${key}`, 'is not a setting');
+    oneOf(input.dashboard.locale, 'dashboard.locale', ['de', 'en'], 'en');
+    dashboard = input.dashboard;
+  }
+
+  return {
+    profileId: id,
+    profile,
+    database: input.database as DatabaseInput,
+    app,
+    tablePrefix,
+    basePath: basePath(input.basePath),
+    k,
+    retention: retention(input.retention, profile),
+    props,
+    events,
+    modules,
+    exclude,
+    views,
+    identify: input.identify as ZaehlwerkConfig['identify'],
+    country: input.country as ZaehlwerkConfig['country'],
+    trustProxy: trustProxy(input.trustProxy),
+    collector: collector(input.collector, profile),
+    jobs,
+    authorize:
+      (input.authorize as ResolvedConfig['authorize'] | undefined) ??
+      (() => false),
+    accessLog,
+    onAccess: input.onAccess as ZaehlwerkConfig['onAccess'],
+    onWarning:
+      (input.onWarning as ResolvedConfig['onWarning'] | undefined) ??
+      ((w) => {
+        console.warn(w.message);
+      }),
+    dashboard,
+  };
+}

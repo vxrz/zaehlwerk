@@ -140,6 +140,20 @@ step begins.
     forbid: [203.0.113.7, u-anna-3c1f, "/processes/4711"]
 ```
 
+**`configure`**: start a second instance on the same database with the
+scenario's `config` and these settings added, and check that startup
+refuses it naming the setting, or that it starts. The scenario's own
+instance is not touched. A setting whose value is a function in the
+SDK (`identify`, `country`, `authorize`) is written as the string
+`function`.
+
+```yaml
+- configure: { k: 3 }
+  expect: { error: invalid_config, setting: k }
+- configure: { k: 10 }
+  expect: { started: true }
+```
+
 ## Comparing tables
 
 - Table names are logical (`zw_events`); the runner applies the host's
