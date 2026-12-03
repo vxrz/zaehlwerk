@@ -61,15 +61,17 @@ PostgreSQL connection string to run the PostgreSQL tests as well.
 `npm test` (and so `make check`) builds the package first. To build it
 alone, run `npm run build -w zaehlwerk` in `ts/`. That writes
 `ts/packages/zaehlwerk/dist/` (ESM and `.d.ts`, for `zaehlwerk` and
-`zaehlwerk/fastify`) and copies `spec/profiles.yaml` and the SQL
-migrations from `spec/` into `ts/packages/zaehlwerk/spec/`. `spec/` stays
+`zaehlwerk/fastify`) and writes `ts/packages/zaehlwerk/spec/profiles.json`
+(`spec/profiles.yaml` parsed to JSON) and copies the SQL migrations from
+`spec/` into the same folder. `spec/` stays
 the single source; the copy is not committed. `npm pack` in the package
 folder makes a tarball that holds `dist/` and that copy, and
 `loadProfiles()` and the migrations read their own copy, so the installed
 package does not need the checkout. A test installs the tarball into a
 temporary project and runs migrate, ingest and a query. Until Laufzettel
 is published, the installed package still needs `laufzettel` to resolve
-(see above); `yaml` comes from npm.
+(see above). The package has no YAML parser at run time: `yaml` is a
+build-time and test dependency only.
 
 To use it in your own project today, `npm pack` the package and install
 the tarball next to a Laufzettel checkout, or link both. The examples
@@ -120,7 +122,7 @@ single process that does not care about restarts).
 ```ts
 import { ingest, loadProfiles } from 'zaehlwerk';
 
-const profiles = loadProfiles();               // reads spec/profiles.yaml
+const profiles = loadProfiles();               // reads spec/profiles.json
 const profile = profiles['internal-betrvg'];
 const props = { 'process.run_started': ['trigger'] };   // allow-list per event
 
@@ -299,9 +301,11 @@ is below the profile's minimum.
 
 ## Profiles
 
-`loadProfiles(path?)` reads and validates `spec/profiles.yaml` and returns
+`loadProfiles(path?)` reads and validates `spec/profiles.json` and returns
 `{ 'public-site': ..., product: ..., 'internal-betrvg': ... }`. Without a
-path it reads the copy of the file shipped inside the package. The values are
+path it reads the copy of the file shipped inside the package. The runtime
+reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
+object or its JSON text. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
 
 ## Planned
