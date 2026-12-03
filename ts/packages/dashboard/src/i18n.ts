@@ -91,6 +91,24 @@ const en = {
   sort_by: 'Sort by {column}',
   show_details: 'Show details for {row}',
   total: 'Total',
+  show_as_table: 'Show as table',
+  previous_period: 'Previous period',
+  table_date: 'Date',
+  table_time: 'Time',
+  days_hidden: {
+    one: '{n} day hidden ({reasons})',
+    other: '{n} days hidden ({reasons})',
+  },
+  hours_hidden: {
+    one: '{n} hour hidden ({reasons})',
+    other: '{n} hours hidden ({reasons})',
+  },
+  chart_summary: '{label}, {from} to {to}.',
+  chart_keys_hint:
+    'Use the left and right arrow keys, Home and End to move between points. Escape closes the details.',
+  hidden_below_k_long: 'hidden, fewer than {k} people',
+  hidden_complementary_long: 'hidden so another number cannot be worked out',
+  previous_live: 'Previous period, {date}: {text}.',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -185,6 +203,25 @@ const de: Record<keyof typeof en, Message> = {
   sort_by: 'Nach {column} sortieren',
   show_details: 'Details zu {row} anzeigen',
   total: 'Summe',
+  show_as_table: 'Als Tabelle anzeigen',
+  previous_period: 'Zeitraum davor',
+  table_date: 'Datum',
+  table_time: 'Zeit',
+  days_hidden: {
+    one: '{n} Tag ausgeblendet ({reasons})',
+    other: '{n} Tage ausgeblendet ({reasons})',
+  },
+  hours_hidden: {
+    one: '{n} Stunde ausgeblendet ({reasons})',
+    other: '{n} Stunden ausgeblendet ({reasons})',
+  },
+  chart_summary: '{label}, {from} bis {to}.',
+  chart_keys_hint:
+    'Mit den Pfeiltasten links und rechts, Pos1 und Ende wechseln Sie zwischen den Punkten. Esc schließt die Details.',
+  hidden_below_k_long: 'ausgeblendet, weniger als {k} Personen',
+  hidden_complementary_long:
+    'ausgeblendet, damit sich eine andere Zahl nicht errechnen lässt',
+  previous_live: 'Zeitraum davor, {date}: {text}.',
 };
 
 export type Key = keyof typeof en;
@@ -258,3 +295,15 @@ export const formatList = (locale: Locale, items: string[]) =>
   new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
     items,
   );
+
+/** An instant as "00:00" in UTC. */
+export const formatTime = (locale: Locale, at: number) =>
+  new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date(at));
+
+/** A short axis number, for example "1.2K". */
+export const formatCompact = (locale: Locale, n: number) =>
+  new Intl.NumberFormat(locale, { notation: 'compact' }).format(n);
