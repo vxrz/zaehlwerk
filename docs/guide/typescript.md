@@ -28,6 +28,16 @@ so do the examples below.
 > executors and migrator and no runtime dependencies (decision 0004), and
 > this section and "Store and migrate" will change.
 
+> **Executors are here.** `toExecutor(database)` and the executor types
+> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
+> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
+> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
+> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
+> columns come back as a number when the value is a safe integer and as a
+> bigint otherwise (plain `pg` returns strings); this is set per query and
+> does not change your other queries. The store still uses Laufzettel's
+> executors until it moves onto these in #26.
+
 Zählwerk is not published to a registry yet. It depends on Laufzettel
 (for its database executors), a private repository that is also not
 published, through a `file:` link to a sibling checkout
