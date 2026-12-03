@@ -1,9 +1,10 @@
 # Dashboard design
 
-The design that `<zaehlwerk-dashboard>` (Z08, #8) is built to. It covers
-screens, states, accessibility, layout, theming, wording and the chart
-approach. It answers the spec's section "Consumers" and issue #36; the
-chart decision is [decision 0006](../decisions/0006-dashboard-charts.md).
+This is the design that `<zaehlwerk-dashboard>` (Z08, #8) is built to. It
+covers the screens, their states, accessibility, layout, theming, wording
+and how charts are drawn. It answers the spec's section "Consumers" and
+issue #36. The chart decision is
+[decision 0006](../decisions/0006-dashboard-charts.md).
 
 Contents:
 1. [Principles](#principles)
@@ -22,72 +23,96 @@ Contents:
 
 ## Principles
 
-- **Honest numbers.** Every number on screen comes from the query layer.
-  A hidden number is never shown as zero, never interpolated, and always
-  says why it is hidden.
+- **Honest numbers.** Every number on screen comes from the query layer
+  as an answer to a question. The dashboard never computes new counts
+  from visible rows, because hidden rows would silently drop out. A hidden
+  number is never shown as zero or interpolated, and it always says why it
+  is hidden.
 - **The profile is visible.** The active profile and k are always on
-  screen, and one click explains them in plain language, also for a works
+  screen. One click explains them in plain language, also for a works
   council.
-- **Offer only what can be answered.** Controls are built from the meta
-  endpoint: a dimension or granularity the profile forbids is not offered,
-  so a refusal is rare and always explained.
+- **Only offer what can be answered.** Controls are built from the meta
+  endpoint. A dimension, granularity or section that the profile or the
+  person's rights do not allow is not offered, so a refusal is rare and
+  always explained.
 - **Neutral change.** Zählwerk cannot know whether more is better, so
   changes against the previous period are shown with an arrow, a sign and
   words, never in good or bad colours.
-- **Quiet chrome, the data is loud.** Thin marks, hairline grids, the
-  host's font and colours.
+- **Quiet chrome, loud data.** Thin marks, hairline grids, and the host's
+  font and colours.
 - **Fits the host.** Themed through CSS variables, it looks like a page of
-  the host application, not an embedded third-party tool.
+  the host application, not like an embedded third-party tool.
 
 ## Who uses it
 
 | Person | Wants to | Rights |
 | --- | --- | --- |
 | Maintainer or product owner | See which parts are used, how set-up goes, what is never used | `view` |
-| Administrator | The same, plus check that day close runs and see the access log | `view`, `admin` |
+| Administrator | The same, and check that day close runs | `view`, `admin` |
 | Works council, data protection officer | Check what can be seen and who asked what | `audit` |
 
-Steward's four acceptance questions map to screens: modules (Pages,
-grouped by module prefix), how runs start (Events, broken down by the
-`trigger` prop), set-up progress (Events, the getting-started names),
-never used (Unused).
+The dashboard learns the caller's rights from the meta endpoint (see
+[Data the dashboard needs](#data-the-dashboard-needs)). The access log
+needs `audit`, as the spec's HTTP API says. `admin` adds the link to the
+jobs documentation when day close is overdue.
+
+Steward's four acceptance questions map to screens:
+- **Modules:** Pages grouped by module, once module grouping exists (see
+  below). Until then, by route.
+- **How runs start:** Events, `process.run_started` broken down by its
+  `trigger` prop.
+- **How far set-up gets:** Events, the getting-started names as a funnel.
+- **Never used:** Unused.
 
 ## Structure
 
 ```mermaid
 flowchart TD
     H["Header: title · profile badge · day-close status"] --> F["Filter row: period · compare · filters"]
-    F --> N["Section tabs"]
+    F --> N["Sections"]
     N --> O[Overview]
     N --> P["Pages (routes)"]
     N --> E[Events]
     N --> S["Sources (referrers)*"]
-    N --> D["Devices (and countries*)"]
-    N --> U[Unused]
+    N --> D["Devices, countries*"]
+    N --> U["Unused***"]
     N --> A["Access log**"]
     P --> PD["Route detail: trend, devices"]
-    E --> ED["Event detail: trend, prop breakdown"]
+    E --> ED["Event detail: trend, props, funnel"]
 ```
 
-\* Only where the profile allows the dimension. \*\* Only with `audit`
-or `admin` rights.
+\* Only where the profile allows the dimension. \*\* Only where the
+profile keeps an access log and the person has `audit`. \*\*\* Only once
+meta lists the known names (open question in the spec).
 
 - **One filter row scopes everything below it.** Period, comparison and
-  filters apply to every tile, chart and table of every section, so the
-  numbers always agree.
+  filters apply to every tile, chart and table in every section.
+- **Totals can differ from the sum of the rows**, because hidden rows are
+  part of the total. A filtered slice can also hide different cells than
+  the unfiltered table (see "Known limit" in the spec). Every table with
+  hidden rows therefore says "The total includes hidden rows" under it,
+  and the dashboard never adds rows up itself.
 - **Detail is a filter.** Opening a route or an event adds the filter
-  `route = …` or `name = …` and shows its detail view. Back (browser or
-  `Esc`) removes it. The spec allows one value per filtered dimension, so
-  a filter chip holds one value.
-- **State is addressable.** Section, period, comparison and filters are
-  kept in the URL fragment when the dashboard is served standalone, so a
-  view can be bookmarked and shared. Embedded, it keeps them in memory
+  `route = …` or `name = …` and shows its detail view. Back (the browser,
+  or `Esc`) removes the filter. A filter chip holds one value, because the
+  spec allows one value per filtered dimension.
+- **Adding a filter:** "+ Filter" opens a menu of the dimensions the
+  profile allows. Choosing one opens a combobox of that dimension's visible
+  values in the current period. Hidden values cannot be picked, so a
+  filter never names something the person was not shown.
+- **State is addressable.** When the dashboard is served standalone,
+  section, period, comparison and filters are kept in the URL fragment, so
+  a view can be bookmarked and shared. Embedded, it keeps them in memory
   unless the host sets `sync-url`.
 
 ## Screens
 
-The wireframes are at about 1200 px wide unless they say otherwise. `▮`
-is a bar, `· ·` a comparison line, `░` the hatch of hidden values.
+The wireframes show about 1200 px width unless they say otherwise. Numbers
+are formatted for the locale; the examples use English. Symbols:
+- `▮` is a bar;
+- `· ·` is the comparison line;
+- `░` is the hatch for hidden values;
+- `◐` marks a partial value.
 
 ### Overview
 
@@ -100,25 +125,25 @@ is a bar, `· ·` a comparison line, `░` the hatch of hidden values.
 ├────────────────────────────────────────────────────────────────────────────┤
 │  Overview   Pages   Events   Devices   Unused   Access log                  │
 │  ‾‾‾‾‾‾‾‾                                                                   │
-│ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐        │
-│ │ Views        │ │ Events       │ │ Visitor-days │ │ Active pages │        │
-│ │ 4 210        │ │ 1 893        │ │ 612          │ │ 37           │        │
-│ │ ↑ 12 % vs    │ │ ↓ 3 % vs     │ │ ↑ 5 % vs     │ │ ± 0 vs       │        │
-│ │ prev. 30 days│ │ prev. 30 days│ │ prev. 30 days│ │ prev. 30 days│        │
-│ │ ╱╲_╱‾╲_╱‾    │ │ _╱‾╲__╱‾╲    │ │ ╱‾╲_╱‾╲_╱    │ │              │        │
-│ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘        │
+│ ┌───────────────────────┐ ┌───────────────────────┐ ┌───────────────────────┐│
+│ │ Views                 │ │ Events                │ │ Visitor-days          ││
+│ │ 4,210                 │ │ 1,893                 │ │ 612                   ││
+│ │ ↑ 12 % vs previous    │ │ ↓ 3 % vs previous     │ │ ↑ 5 % vs previous     ││
+│ │ 30 days               │ │ 30 days               │ │ 30 days               ││
+│ │ ╱╲_╱‾╲_╱‾╲__╱‾        │ │ _╱‾╲__╱‾╲_╱‾╲         │ │ ╱‾╲_╱‾╲_╱‾╲_          ││
+│ └───────────────────────┘ └───────────────────────┘ └───────────────────────┘│
 │ ┌────────────────────────────────────────────────────────────────────────┐ │
 │ │ Views per day                       ( Views | Events | Visitors )      │ │
 │ │ 300 ┤          ╱╲            ╱╲                                         │ │
 │ │     ┤ · · · ╱╲╱· ╲· · ╱╲ · ·╱· ╲· · · ·      ── This period            │ │
-│ │ 150 ┤ ╱╲  ╱      ╲  ╱  ╲  ╱    ╲   ╱╲        · · Previous period        │ │
+│ │ 150 ┤ ╱╲  ╱      ╲  ╱  ╲  ╱    ╲   ╱╲        - - Previous period        │ │
 │ │     ┤╱  ╲╱        ╲╱    ╲╱      ╲_╱  ░╲                                 │ │
 │ │   0 ┼───────────────────────────────────── 1 day hidden (< 5) ░         │ │
 │ │      3 Nov            17 Nov            1 Dec      [ Show as table ]   │ │
 │ └────────────────────────────────────────────────────────────────────────┘ │
 │ ┌───────────────────────────────────┐ ┌──────────────────────────────────┐ │
 │ │ Top pages               All pages→│ │ Top events             All events→│ │
-│ │ /processes          ▮▮▮▮▮▮▮▮ 1 204│ │ process.run_started  ▮▮▮▮▮▮▮ 702 │ │
+│ │ /processes          ▮▮▮▮▮▮▮▮ 1,204│ │ process.run_started  ▮▮▮▮▮▮▮ 702 │ │
 │ │ /processes/:id      ▮▮▮▮▮▮    911 │ │ settings.saved       ▮▮▮     233 │ │
 │ │ /monitors           ▮▮▮▮      602 │ │ platform.added       ▮▮      118 │ │
 │ │ /settings/sso       ░        < 5 ⓘ│ │ sso.configured       ░      < 5 ⓘ│ │
@@ -126,18 +151,21 @@ is a bar, `· ·` a comparison line, `░` the hatch of hidden values.
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **KPI row:** views, events, visitors (one-day period) or visitor-days
-  (longer periods), active pages.
-  - Each tile shows its value, the change with an arrow, a sign and the
+- **KPI row:** three tiles: views, events, and visitors (for a one-day
+  period) or visitor-days (for longer periods). Each total is its own
+  question.
+  - Each tile shows the value, the change with an arrow, a sign and the
     words "vs previous 30 days", and a sparkline without axes.
   - A tile whose total is hidden shows `< 5` and the explanation link
-    instead of a value and sparkline.
+    instead of the value and sparkline.
 - **Trend chart:** one metric at a time, chosen with a segmented control.
   There is never a second y-axis.
-  - The current period is a line in the accent colour with a 10 % area wash.
-  - The previous period is a gray line, aligned day by day.
-- **Top pages and top events:** ranked bar tables, five rows each, linking
-  to their sections.
+  - The current period is a solid line in the accent colour with a 10 %
+    area wash.
+  - The previous period is a dashed gray line, aligned day by day. The
+    dash is its non-colour cue, and the legend names both lines.
+- **Top pages and top events:** ranked bar tables of five rows each, with
+  links to their sections.
 
 ### Pages
 
@@ -148,49 +176,86 @@ is a bar, `· ·` a comparison line, `░` the hatch of hidden values.
 │ Group by: ( Route | Module )            Search routes [            ]       │
 │ ┌────────────────────────────────────────────────────────────────────────┐ │
 │ │ Route ▾                  Views         Visitor-days   Change           │ │
-│ │ /processes               ▮▮▮▮▮▮▮▮ 1 204   402         ↑ 18 %           │ │
+│ │ /processes               ▮▮▮▮▮▮▮▮ 1,204   402         ↑ 18 %           │ │
 │ │ /processes/:id           ▮▮▮▮▮▮   911     355         ↑ 4 %            │ │
-│ │ /monitors                ▮▮▮▮     602     ◐ 190       ↓ 9 %            │ │
+│ │ /monitors                ▮▮▮▮     ◐ 602   ◐ 190       –                │ │
 │ │ /settings/sso            ░       < 5 ⓘ   < 5          –                │ │
 │ │ /audit                   ░   hidden ⓘ   hidden        –                │ │
 │ │ 32 more routes                                       [ Show all ]      │ │
 │ └────────────────────────────────────────────────────────────────────────┘ │
-│ ◐ partial: 2 of 30 days hidden in this number.  ⓘ why numbers are hidden    │
+│ The total includes hidden rows. ◐ partial: some days hidden in this number.│
+│ ⓘ Why are numbers hidden?                                                  │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Group by module** joins routes by their first segment (`/processes`,
-  `/processes/:id` become `/processes/*`). It is a separate question with
-  its own k check, not a sum of the visible rows.
-- **Rows** are sortable by every column; `aria-sort` marks the sorted one.
-  Hidden rows sort last whatever the direction, because their values are
-  unknown.
-- **A row opens the route detail:**
-  - a trend for that route (with a filter chip `Route: /monitors ✕`);
-  - devices for that route;
-  - its events, where the profile allows the combination.
+- **Group by module** joins routes by their leading segments
+  (`/processes` and `/processes/:id` both become `/processes/*`).
+  - It must be a question of its own with its own k check, never a sum of
+    the visible rows.
+  - Module depth must be fixed in configuration, because day close stores
+    the day-cells it is answered from.
+  - Both depend on the open question "module grouping" in the spec. Until
+    the query layer supports it, the "Group by" control is not shown, and
+    Pages lists routes only.
+- **Rows** can be sorted by every column, and `aria-sort` marks the sorted
+  column. Hidden rows sort last in either direction, because their values
+  are unknown.
+- **Change** is shown only when both periods' values are visible and
+  neither is partial. Otherwise it reads "–", and its tooltip and table
+  cell say why ("This period has hidden days").
+- **A row opens the route detail:** a trend for that route, with a filter
+  chip `Route: /monitors ✕`, and devices for that route where the profile
+  allows the combination.
 
 ### Events
 
-The Events section has the same layout as Pages, with the event name instead of the route.
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Event: process.run_started ✕                                               │
+│ ┌──────────────────────────────────────┐ ┌───────────────────────────────┐ │
+│ │ Per day                              │ │ By trigger                    │ │
+│ │  ╱╲_╱‾╲__╱‾╲_╱‾╲                     │ │ schedule   ▮▮▮▮▮▮▮▮   412     │ │
+│ │                                      │ │ manual     ▮▮▮▮       201     │ │
+│ │                                      │ │ webhook    ▮▮          84     │ │
+│ │                                      │ │ mcp        ░         < 5 ⓘ    │ │
+│ └──────────────────────────────────────┘ └───────────────────────────────┘ │
+└────────────────────────────────────────────────────────────────────────────┘
+```
 
-- **Event detail** adds a breakdown by each allow-listed prop of that event,
-  for example `process.run_started` by `trigger` (manual, schedule,
-  webhook, MCP), as a ranked bar table.
+- **The list** has the same layout as Pages, by event name.
+- **The event detail** adds a breakdown by each allow-listed prop of that
+  event, as a ranked bar table.
 - **Funnel:** a host can name an ordered list of events in the `funnel`
-  attribute, for example Steward's getting-started steps. The detail then
-  shows the events in that order as ordinal bars, one hue that gets
-  darker with each step.
-  - The view is labelled "events per step", not conversion, because
-    people are not linked across days.
+  attribute, for example Steward's getting-started steps.
+  - The detail then shows those events in that order as ordinal bars in
+    one hue, getting darker with each step.
+  - It is labelled "events per step", not conversion, because people are
+    not linked across days, and no step-to-step ratio is shown.
+  - A hidden step shows `< 5` or "hidden" like any other cell.
 
 ### Sources and devices
 
-- **Sources:** ranked bar table of referrer hosts, with "Direct or
-  unknown" as its own row. The section is hidden under `internal-betrvg`.
-- **Devices:** desktop, mobile and tablet, as one tall segmented bar with
-  its legend, plus a table with views, visitor-days and change. These are
-  the three categorical colours (see Theming).
+```text
+┌──────────────────────────────────────┐ ┌───────────────────────────────────┐
+│ Sources                              │ │ Devices                           │
+│ Direct or unknown  ▮▮▮▮▮▮▮▮  2,110   │ │ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇ ▆▆▆▆▆▆ ▅▅        │
+│ google.com         ▮▮▮▮▮     1,320   │ │ 68 %             26 %   6 %       │
+│ github.com         ▮▮          402   │ │ ■ Desktop  ■ Mobile  ■ Tablet     │
+│ news.ycombinator…  ░          < 5 ⓘ  │ │ Desktop  2,863   ↑ 4 %            │
+└──────────────────────────────────────┘ │ Mobile   1,095   ↑ 31 %           │
+                                         │ Tablet     252   ↓ 2 %            │
+                                         └───────────────────────────────────┘
+```
+
+- **Sources:** a ranked bar table of referrer hosts, with "Direct or
+  unknown" as its own row. It is hidden under `internal-betrvg`.
+- **Devices:** desktop, mobile and tablet.
+  - They are shown as one tall segmented bar with shares and a legend,
+    plus a table of views, visitor-days and change.
+  - They use the three categorical colours (see Theming), with 2 px
+    surface gaps between the segments.
+  - If any device is hidden, the segmented bar is not drawn; only the
+    table is shown, because the shares would not add up.
 - **Countries:** a ranked bar table, shown only where the profile allows
   country and the host enabled it. There is no map: a map draws attention
   to area, not count.
@@ -200,8 +265,8 @@ The Events section has the same layout as Pages, with the event name instead of 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ Unused in the last 90 days                         ( Pages | Events )      │
-│ Known routes with no views at all. Rarely used routes (< 5) are not       │
-│ listed here: they were used, by fewer than 5 people.                       │
+│ Known pages with no views at all. Rarely used pages are not listed here:   │
+│ they were used, by fewer than 5 people on each day they were used.         │
 │ ┌────────────────────────────────────────────────────────────────────────┐ │
 │ │ /settings/legacy-import          known since 2 Sep 2026                │ │
 │ │ /reports/:id/export              known since 2 Sep 2026                │ │
@@ -209,11 +274,16 @@ The Events section has the same layout as Pages, with the event name instead of 
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-This answers Steward's question "which features are never used". It
-needs a list of the known routes and event names, which the query layer
-does not have yet. See [Data the dashboard needs](#data-the-dashboard-needs).
-The period is fixed to the last 90 days by default and follows the
-filter row otherwise.
+This answers Steward's question "which features are never used".
+- **Data:** it needs the list of known routes and event names, which the
+  query layer does not have yet (see
+  [Data the dashboard needs](#data-the-dashboard-needs)). Until it does,
+  the section is not shown.
+- **Period:** the last 90 days by default; otherwise it follows the
+  filter row.
+- **Zero versus hidden:** a name is listed only when it has no events at
+  all, hidden or not. A name with a hidden count was used, so it is not
+  listed.
 
 ### Access log
 
@@ -230,135 +300,166 @@ filter row otherwise.
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Question column:** each question is written out in plain words from its
+- **Shown** only where the profile keeps an access log (meta) and the
+  person has `audit`.
+- **Question:** each question is written out in plain words from its
   shape. The raw JSON is in a disclosure on the row.
-- **Outcome:** shown with an icon and a word, never colour alone.
-- **Export:** CSV of the filtered log, for the works council's review.
+- **Outcome:** an icon and a word, never colour alone.
+- **CSV export** of the filtered log, only where the profile marks the log
+  exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
+  a tab or a carriage return get a leading `'`, so spreadsheet programs
+  do not run them as formulas.
 
 ## States
 
 | State | When | What the person sees |
 | --- | --- | --- |
-| Loading, first time | No data yet in this view | Cards keep their final size with a quiet "Loading…" line; `aria-busy` on the region. No skeleton shimmer |
-| Loading, refetch | Period or filter changed | The previous render stays at 60 % opacity until the new one is ready, so the layout does not jump |
-| Empty, new install | No closed day yet | "No numbers yet. Zählwerk counts whole days: the first numbers appear after the first day close, shortly after midnight UTC." The time of the next day close |
-| Empty, period | Closed days exist, none in the period | "No views in this period." Plus a button to the last period with data |
-| Today | The period includes the current day | The current day is not in the chart. A footnote says "Today appears after day close" |
-| Suppressed, `below_k` | Fewer than k people | `< 5` in secondary ink, the hatch in the chart, and an ⓘ that explains |
+| Loading, first time | No data yet in this view | Cards keep their final size with a quiet "Loading…" line, and the region has `aria-busy`. No skeleton shimmer |
+| Loading, refetch | The period or a filter changed | The previous render stays at full contrast. A 2 px progress line runs along the top of the card, and "Updating…" appears in the card's header after 1 s. The layout does not jump |
+| Empty, new install | No day has been closed yet | "No numbers yet. They appear after the first day close, shortly after midnight UTC." Plus the time of the next day close |
+| Empty, period | Closed days exist, but the answer has no cells at all in the period | "No views in this period." Plus a button to the last period with data |
+| All hidden | The answer has cells, but all of them are suppressed | "All numbers in this period are hidden: fewer than 5 people on each day." Plus the explanation link. Never "No views" |
+| Today | The period includes the current day | The current day is not in the chart, and a footnote says "Today appears after day close" |
+| Suppressed, `below_k` | Fewer than k people on a day | `< 5` in secondary ink, the hatch in charts, and an ⓘ that explains |
 | Suppressed, `complementary` | Hidden so another hidden value cannot be worked out | "hidden" in secondary ink, the hatch, and an ⓘ that explains |
-| Partial | Some days of a multi-day cell were hidden | The value, a ◐ mark, and the text "2 of 30 days hidden in this number" |
-| Refused | `not_allowed_by_profile` or `invalid_question`, for example from an old link | An inline message in the card: "This profile does not answer questions by hour." A button resets to the nearest allowed question |
-| Day close overdue | Meta reports `day_close_overdue` | A warning banner under the header with icon and text: "Day close is overdue. Last run: 1 Dec, 00:14 UTC." For `admin`, a link to the jobs docs. The status chip in the header changes to "⚠ Day close overdue" |
+| Partial | Some days of a multi-day cell were hidden | The value with a ◐ mark and the text "2 of 30 days hidden in this number". Its change reads "–" |
+| Refused | `not_allowed_by_profile` or `invalid_question`, for example from an old link | An inline message in the card, such as "This profile does not answer questions by hour", and a button that resets to the nearest allowed question |
+| Day close overdue | Meta reports `day_close_overdue` | A banner under the header with a warning icon and text: "Day close is overdue. Last run: 1 Dec, 00:14 UTC." With `admin`, a link to the jobs docs. The header's status chip reads "⚠ Day close overdue" |
 | No rights | The API answers 401 or 403 | "You do not have access to analytics." Nothing else is rendered |
-| Error | Network or server error | "Could not load the numbers." A retry button; the rest of the dashboard stays usable |
+| Error | A network or server error | "Could not load the numbers." A retry button; the rest of the dashboard stays usable |
 
 The explanation behind every ⓘ and behind the profile badge is one
 panel, opened as a dialog:
 
 > **Why some numbers are hidden.** This dashboard uses the profile
-> *internal-betrvg*. It never shows a group of fewer than 5 people, so no
-> one can be singled out. When one number is hidden, a second one may be
-> hidden too, so the first cannot be worked out from the total. Numbers
-> are counted per day and people are not recognised from one day to the
-> next, so "visitor-days" adds up each day's people. What this profile
-> collects: … (from meta). What it never collects: names, IP addresses,
-> raw addresses of pages.
+> *internal-betrvg*. It never shows a group of fewer than 5 people on a
+> day, so no single person can be picked out. When one number is hidden,
+> a second may be hidden too, so the first cannot be worked out from the
+> total. Numbers are counted per day, and people are not recognised from
+> one day to the next, so "visitor-days" adds up each day's people.
+> Totals include the hidden numbers. What this profile collects: … (from
+> meta). What it never collects: names, IP addresses, the full addresses
+> of pages.
 
 ## Charts and tables
 
-Four forms cover every screen, following "the data's job picks the form":
+Four forms cover every screen. The job the data has to do picks the form:
 
 | Job | Form | Used for |
 | --- | --- | --- |
 | A headline number and its change | Stat tile with sparkline | KPI row |
-| Change over time | Line, area wash for a single series | Trend chart, route and event detail |
-| Compare magnitudes, ranked | Bar table: a real `<table>` with a bar inside the value cell | Pages, events, sources, countries, props, top lists |
-| One whole in up to three parts | Tall segmented bar plus table | Devices |
+| Change over time | Line, with an area wash for a single series | Trend chart, route and event detail |
+| Compare ranked magnitudes | Bar table: a real `<table>` with a bar inside the value cell | Pages, events, sources, countries, props, top lists, funnel |
+| One whole in up to three parts | Tall segmented bar plus a table | Devices |
 
-**Marks.**
-- Lines are 2 px with round joins; the comparison line is 2 px gray.
-- End points and focused points are 8 px dots with a 2 px ring in the
-  surface colour.
-- Bars are at most 16 px thick, with a 4 px rounded end, square at the
-  baseline, and a 2 px surface gap between bars.
-- Gridlines are 1 px hairlines, never dashed.
-- Axis text is in secondary ink with tabular figures.
+**Marks**
+- **Lines:** 2 px with round joins. The comparison line is 2 px gray,
+  dashed 6/4.
+- **Dots:** end points and focused points are 8 px dots with a 2 px ring
+  in the surface colour.
+- **Bars:** at most 16 px thick, with a 4 px rounded end, square at the
+  baseline, and 2 px surface gaps between bars and between segments.
+- **Grid and axes:** gridlines are 1 px solid hairlines. Axis text is in
+  secondary ink with tabular figures.
 - Value text is never drawn in a series colour.
 
-**Hidden values in charts.**
-- **Lines:** a day that is hidden is a gap in the line, never zero and never
-  bridged. A hatched band (45° lines in secondary ink at 30 %) covers the
-  gap's day.
-- **Bar tables:** a hidden row has no bar; a short hatched stub and
-  `< 5` or "hidden" stand in its place.
-- **Below the chart:** a line under each chart counts what is hidden ("1 day
+**Hidden values in charts**
+- **Lines:** a hidden day is a gap in the line, never zero and never
+  bridged. A hatched band (45° lines in `--zw-hatch`) covers that day.
+- **Bar tables:** a hidden row has no bar. A short hatched stub and
+  `< 5` or "hidden" take its place.
+- **Counted in text:** a line under each chart says what is hidden ("1 day
   hidden (< 5)"), so the gap is never the only signal.
 
-**Comparison.** The previous period is drawn in gray on the same axis,
-shifted so its first day lies on the current first day. The tooltip
-names both dates. Change is computed only when both values are visible;
-otherwise it reads "–".
+**Comparison**
+- **Which period:** the previous period has the same length and ends the
+  day before the current one starts.
+- **Month presets** compare with the previous calendar month. The two are
+  aligned by day of the month, and the label names the month ("vs
+  October").
+- **Change** is computed only when both values are visible and neither is
+  partial; otherwise it reads "–".
+- **Missing data:** where the previous period lies beyond the retention of
+  the rollups, or has no closed days, the comparison is turned off with
+  the note "No data for the previous period".
 
-**Interaction.**
-- **Line charts:** a crosshair snaps to the nearest day, and one tooltip lists
-  the date, this period's value and the previous period's value.
-- **Bar tables:** the row is the target; a hover wash marks it.
-- Tooltips only repeat values that are also in the table view; they never
-  hold information of their own.
+**Interaction**
+- **Line charts:** a crosshair snaps to the nearest day. One tooltip lists
+  the date, this period's value and the previous period's value with its
+  date.
+- **Bar tables:** the row is the target, and a hover wash marks it.
+- **Tooltips:**
+  - They only repeat values that are also in the table view.
+  - They meet 1.4.13: the pointer can move onto them without closing them,
+    `Esc` dismisses them, and they stay until the pointer or focus leaves.
 
 ## Accessibility
 
-Target: WCAG 2.2 AA, checked with axe in the component tests and by hand
-with a screen reader (NVDA with Firefox, VoiceOver with Safari) before
-release.
+Target: WCAG 2.2 AA. It is checked with axe in the component tests, and by
+hand with NVDA in Firefox and VoiceOver in Safari before release.
 
 **Structure and keyboard**
-- One `h2` for the dashboard title and `h3` per card; the section tabs are
-  a `tablist` with arrow-key movement, `Home` and `End`, and one tab stop.
-- Focus order follows reading order: header, filter row, tabs, cards from
-  left to right and top to bottom.
-- Every control is a native element or follows the ARIA pattern for its
-  role: menu button for the period, dialog for the explanation and custom
-  range, combobox for filter values.
-- Focus is always visible: a 2 px ring with 2 px offset in the accent
-  colour, at least 3:1 against the surface. It is never hidden under a
-  sticky element (2.4.11).
-- `Esc` closes dialogs and menus and returns focus to the opener; in a
-  detail view it goes back.
+- **Headings:** one `h2` for the dashboard title and an `h3` for each
+  card.
+- **Sections:** at 600 px and wider they are a `tablist` that wraps onto a
+  second line rather than scrolling, with arrow-key movement, `Home`,
+  `End` and one tab stop. Narrower, they become a native `select`
+  labelled "Section".
+- **Focus order** follows reading order: header, filter row, sections,
+  then cards from left to right and top to bottom.
+- **Controls:** every control is a native element or follows the ARIA
+  pattern for its role. The period is a menu button, the explanation and
+  the custom range are dialogs, and filter values use a combobox.
+- **Focus** is always visible: a 2 px ring with a 2 px offset in
+  `--zw-focus`, at least 3:1 against the surface. It is never hidden under
+  a sticky element (2.4.11).
+- **`Esc`** closes dialogs, menus and tooltips and returns focus to where
+  it came from; in a detail view it goes back.
 
 **Charts**
-- Each chart is an `svg` with `role="img"` and an `aria-label` that states
-  the summary: "Views per day, 3 Nov to 2 Dec: 4,210 in total, highest 312
-  on 14 Nov, 1 day hidden."
-- "Show as table" switches the chart to a data table with the same
-  numbers, including hidden cells as `< 5` and "hidden". Screen readers can
-  reach the table without switching: it is in the DOM as visually hidden
-  content.
+- **The chart container** is a focusable element with `role="group"`,
+  `aria-roledescription="chart"` and an `aria-label` that gives the summary.
+  For example: "Views per day, 3 Nov to 2 Dec: 4,210 in total, highest 312
+  on 14 Nov, 1 day hidden." The SVG inside is `aria-hidden`.
 - **Keyboard on a focused line chart:**
   - `←` and `→` move the crosshair one day; `Home` and `End` jump to the
     first and last day.
-  - The tooltip text is announced through a polite live region.
+  - A polite live region announces each position, for example "14 Nov:
+    312 views. Previous period, 15 Oct: 280."
+  - On a hidden day it says "15 Nov: hidden, fewer than 5 people", or "15
+    Nov: hidden so another number cannot be worked out".
+- **Show as table** switches the chart to a data table with the same
+  numbers, including hidden cells as `< 5` and "hidden". Screen readers
+  reach the table without switching, because it is in the DOM as
+  visually hidden content after the chart.
+- **Sparklines** are decorative (`aria-hidden`). Their tile states the
+  value and the change in text.
 
 **Colour and contrast**
-- Text has at least 4.5:1, chart lines, bars and focus rings 3:1 against
-  the surface (1.4.3, 1.4.11). The default colours below meet this in
-  both modes.
-- Never colour alone:
+- **Contrast:** text has at least 4.5:1. Lines, bars, segments, icons that
+  carry meaning, and focus rings have at least 3:1 against the surface
+  (1.4.3, 1.4.11). Segments touch only the surface, through 2 px gaps,
+  never each other. The default colours below meet all of this in both
+  modes; a host that overrides them must keep it.
+- **Never colour alone:**
   - change has an arrow and a sign;
   - outcomes and warnings have an icon and a word;
-  - series have a legend, and up to three series also have direct labels;
+  - the comparison line is dashed;
+  - series have a legend, and up to three also have direct labels;
   - hidden values have text as well as the hatch.
-- `forced-colors: active`: marks use system colours (`CanvasText`,
+- **`forced-colors: active`:** marks use system colours (`CanvasText`,
   `Highlight`), and the hatch is kept.
 
 **Other**
-- Targets are at least 24 × 24 px (2.5.8); on touch, 44 px rows.
-- `prefers-reduced-motion`: no transitions at all. Otherwise only opacity
-  fades of at most 150 ms.
-- Reflow at 320 px width and 400 % zoom without horizontal scrolling,
-  except inside wide tables, which scroll on their own (1.4.10).
-- Number and date formats come from `Intl` for the locale; the component
-  sets `lang` on its root.
+- **Targets** are at least 24 × 24 px (2.5.8); on touch screens, rows are
+  44 px.
+- **`prefers-reduced-motion`:** no transitions at all. Otherwise only
+  opacity fades of at most 150 ms.
+- **Reflow** at 320 px width and 400 % zoom works without horizontal
+  scrolling (1.4.10). Wide data tables scroll inside themselves, which
+  1.4.10 allows for tables.
+- **Formats:** numbers and dates are formatted with `Intl` for the
+  locale, and the component sets `lang` on its root.
 
 ## Responsive layout
 
@@ -367,9 +468,9 @@ own width with container queries, not to the viewport.
 
 | Width of the component | Layout |
 | --- | --- |
-| ≥ 960 px | KPI row in four columns; cards side by side in two columns |
-| 600–959 px | KPI row in two columns; cards in one column |
-| < 600 px | One column. The filter row collapses to two buttons, "Last 30 days ▾" and "Filters (1)", which open a sheet. The tabs scroll sideways. Bar tables keep the name and the main value; other columns move into an expandable row |
+| ≥ 960 px | KPI row in three columns; cards side by side in two columns |
+| 600–959 px | KPI row in three columns; cards in one column |
+| < 600 px | One column. The filter row collapses to two buttons, "Last 30 days ▾" and "Filters (1)", which open a sheet. Sections are a select. Bar tables keep the name and the main value; the other columns move into a row that expands |
 
 Phone (about 375 px):
 
@@ -379,21 +480,22 @@ Phone (about 375 px):
 │ [internal-betrvg · k 5 ⓘ]     │
 │ ✓ Closed 3 Dec                │
 │ [ Last 30 days ▾ ][ Filters ] │
-│ Overview Pages Events Devic…→ │
-│ ┌───────────┐ ┌───────────┐   │
-│ │ Views     │ │ Events    │   │
-│ │ 4 210     │ │ 1 893     │   │
-│ │ ↑ 12 %    │ │ ↓ 3 %     │   │
-│ └───────────┘ └───────────┘   │
-│ ┌───────────┐ ┌───────────┐   │
-│ │ Visitor-d.│ │ Pages     │   │
-│ │ 612       │ │ 37        │   │
-│ └───────────┘ └───────────┘   │
+│ Section [ Overview        ▾ ] │
+│ ┌───────────────────────────┐ │
+│ │ Views          4,210      │ │
+│ │ ↑ 12 % vs prev. 30 days   │ │
+│ ├───────────────────────────┤ │
+│ │ Events         1,893      │ │
+│ │ ↓ 3 % vs prev. 30 days    │ │
+│ ├───────────────────────────┤ │
+│ │ Visitor-days   612        │ │
+│ │ ↑ 5 % vs prev. 30 days    │ │
+│ └───────────────────────────┘ │
 │ Views per day                 │
 │ ╱╲_╱‾╲_╱‾╲__╱‾╲_░_╱           │
 │ 3 Nov          2 Dec          │
 │ Top pages                     │
-│ /processes        ▮▮▮▮ 1 204 ›│
+│ /processes        ▮▮▮▮ 1,204 ›│
 │ /processes/:id    ▮▮▮   911  ›│
 └───────────────────────────────┘
 ```
@@ -402,7 +504,7 @@ Phone (about 375 px):
 
 The component draws everything from CSS custom properties, which reach
 inside its shadow root. Each has a default; a host overrides the ones it
-needs. Parts are also exposed with `::part()` for finer styling.
+needs.
 
 | Variable | Light default | Dark default | Use |
 | --- | --- | --- | --- |
@@ -412,51 +514,72 @@ needs. Parts are also exposed with `::part()` for finer styling.
 | `--zw-text` | `#191919` | `#efefef` | Primary text and values |
 | `--zw-text-muted` | `#666666` | `#a3a3a3` | Labels, axes, hidden values |
 | `--zw-border` | `#e7e7e7` | `#383838` | Card borders, gridlines |
-| `--zw-accent` | `#257de0` | `#338ced` | Current period, bars, focus ring |
+| `--zw-accent` | `#257de0` | `#338ced` | Current period, bars |
+| `--zw-focus` | `var(--zw-accent)` | same | Focus ring |
 | `--zw-compare` | `#8a8a8a` | `#7a7a7a` | Previous period |
-| `--zw-series-1..3` | `#257de0`, `#f47230`, `#00b894` | `#338ced`, `#e76624`, `#00a888` | Devices |
-| `--zw-warning` | `#fbb315` | `#fbb315` | Overdue banner icon (always with text) |
+| `--zw-hatch` | `#666666` at 30 % | `#a3a3a3` at 30 % | Hatch for hidden values |
+| `--zw-series-1..3` | `#257de0`, `#c9531a`, `#008a6e` | `#338ced`, `#e76624`, `#00a888` | Devices |
+| `--zw-warning` | `#9a6700` | `#fbb315` | Icon of the overdue banner (always with text) |
 | `--zw-radius` | `8px` | same | Cards and controls |
 
-The defaults were checked with the data-viz palette validator. The three
-device colours pass every categorical check in both modes (worst CVD
-ΔE 12.6 light and 12.8 dark, all pairs). In light mode, orange and aqua are below 3:1 on
-white. The devices view therefore always has visible labels and a table.
-The accent reaches 4.1:1 on white and 4.5:1 on `#242424`. The comparison
-gray reaches 3.5:1 and 3.6:1. A host that overrides series colours should
-check them again with the same validator.
+Contrast of the defaults against the surface:
+
+| Colour | Light (on `#ffffff`) | Dark (on `#242424`) |
+| --- | --- | --- |
+| Muted text | 5.7:1 | 6.2:1 |
+| Accent | 4.1:1 | 4.5:1 |
+| Comparison | 3.5:1 | 3.6:1 |
+| Warning | 4.9:1 | 8.6:1 |
+| Devices | 4.1, 4.0 and 4.5:1 | all above 3:1 |
+
+The device colours were checked for colour-vision deficiency with a
+palette validator (CVD simulation, OKLab ΔE), and all pairs pass in both
+modes. The worst pair has ΔE 11.3 in light mode and 12.8 in dark mode,
+against a target of 8.
+
+**Parts.** For finer styling the component exposes these parts:
+`header`, `profile`, `status`, `filters`, `sections`, `card`, `tile`,
+`chart`, `table`, `banner` and `dialog`.
 
 **Light or dark.** The `theme` attribute is `auto` (follows
 `prefers-color-scheme`), `light` or `dark`. A host with its own toggle
 sets the attribute, or maps the variables to its own, which then switch
 with it.
 
-**Steward (Mantine).** Steward maps the variables to Mantine's, so the
-dashboard follows Steward's admin theme and its colour-scheme toggle
-without any attribute:
+**Steward (Mantine 7 or later).** Steward maps the variables per colour
+scheme, so the dashboard follows Steward's admin theme and its toggle
+without any attribute. Mantine's own `--mantine-color-dimmed` is too light
+for 4.5:1 text, so muted text uses a darker gray step.
 
 ```css
 zaehlwerk-dashboard {
   --zw-font: var(--mantine-font-family);
   --zw-surface: var(--mantine-color-body);
-  --zw-page: var(--mantine-color-default);
   --zw-text: var(--mantine-color-text);
-  --zw-text-muted: var(--mantine-color-dimmed);
   --zw-border: var(--mantine-color-default-border);
   --zw-accent: var(--mantine-primary-color-filled);
   --zw-radius: var(--mantine-radius-md);
 }
+[data-mantine-color-scheme='light'] zaehlwerk-dashboard {
+  --zw-page: var(--mantine-color-gray-0);
+  --zw-text-muted: var(--mantine-color-gray-7);
+}
+[data-mantine-color-scheme='dark'] zaehlwerk-dashboard {
+  --zw-page: var(--mantine-color-dark-8);
+  --zw-text-muted: var(--mantine-color-dark-1);
+}
 ```
 
-Steward's own theme is chosen by its admins and already keeps filled
-colours at WCAG AA. Its primary colour still has to reach 3:1 as a chart
-line, so the Steward integration checks that and falls back to the
-default accent if it does not.
+Steward's admins choose its theme, and Steward keeps filled colours at
+WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
+the Steward integration checks it and falls back to the default accent if
+it does not.
 
 ## Wording, German and English
 
-Short, plain and the same everywhere. German uses neutral forms
-("Personen", not "Nutzer").
+The wording is short and plain, and the same everywhere. German uses
+neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
+so "1 day" and "2 days" are both correct.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -469,26 +592,47 @@ Short, plain and the same everywhere. German uses neutral forms
 | devices | Devices | Geräte |
 | unused | Unused | Ungenutzt |
 | access_log | Access log | Zugriffsprotokoll |
-| compare | Compare with previous {n} days | Mit den {n} Tagen davor vergleichen |
-| change | ↑ 12 % vs previous {n} days | ↑ 12 % ggü. den {n} Tagen davor |
+| compare | Compare with {n, plural, one {the previous day} other {the previous # days}} | Mit {n, plural, one {dem Vortag} other {den # Tagen davor}} vergleichen |
+| change | {arrow} {pct} vs {n, plural, one {previous day} other {previous # days}} | {arrow} {pct} gegenüber {n, plural, one {dem Vortag} other {den # Tagen davor}} |
+| change_none | – | – |
 | below_k | < {k} | < {k} |
-| below_k_help | Fewer than {k} people. Hidden so no one can be singled out. | Weniger als {k} Personen. Ausgeblendet, damit niemand herausgelesen werden kann. |
+| below_k_help | Fewer than {k} people on a day. Hidden so no single person can be picked out. | Weniger als {k} Personen an einem Tag. Ausgeblendet, damit keine Einzelperson erkennbar ist. |
 | complementary | hidden | ausgeblendet |
 | complementary_help | Hidden so another hidden number cannot be worked out from the total. | Ausgeblendet, damit sich eine andere verborgene Zahl nicht aus der Summe errechnen lässt. |
 | partial | {h} of {n} days hidden in this number | {h} von {n} Tagen in dieser Zahl ausgeblendet |
+| totals_include_hidden | The total includes hidden rows. | Die Summe enthält ausgeblendete Zeilen. |
+| all_hidden | All numbers in this period are hidden: fewer than {k} people on each day. | Alle Zahlen in diesem Zeitraum sind ausgeblendet: weniger als {k} Personen an jedem Tag. |
 | utc_days | Days in UTC | Tage in UTC |
 | today_later | Today appears after day close. | Heute erscheint nach dem Tagesabschluss. |
 | empty_install | No numbers yet. They appear after the first day close, shortly after midnight UTC. | Noch keine Zahlen. Sie erscheinen nach dem ersten Tagesabschluss, kurz nach Mitternacht UTC. |
+| empty_period | No views in this period. | Keine Aufrufe in diesem Zeitraum. |
 | refused_hour | This profile does not answer questions by hour. | Dieses Profil beantwortet keine Fragen nach Stunden. |
 | day_close_ok | Closed {date} | Abgeschlossen {date} |
 | day_close_overdue | Day close is overdue. Last run: {time}. | Tagesabschluss überfällig. Zuletzt: {time}. |
 | no_access | You do not have access to analytics. | Sie haben keinen Zugriff auf die Auswertung. |
 | show_table | Show as table | Als Tabelle zeigen |
 | why_hidden | Why are numbers hidden? | Warum sind Zahlen ausgeblendet? |
+| unused_help | Known pages with no views at all. Rarely used pages are not listed: they were used, by fewer than {k} people on each day. | Bekannte Seiten ganz ohne Aufrufe. Selten genutzte Seiten fehlen hier: Sie wurden genutzt, nur von weniger als {k} Personen pro Tag. |
+| outcome_answered | Answered | Beantwortet |
+| outcome_refused | Refused | Abgelehnt |
+| access_log_help | Shows who asked which question, never the answer. | Zeigt, wer welche Frage gestellt hat, nie die Antwort. |
+
+The explanation dialog is translated as a whole, not assembled from keys:
+
+> **Warum manche Zahlen ausgeblendet sind.** Diese Auswertung nutzt das
+> Profil *internal-betrvg*. Sie zeigt nie eine Gruppe von weniger als 5
+> Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird
+> eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit
+> sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro
+> Tag, und Personen werden von einem Tag zum nächsten nicht
+> wiedererkannt; „Personentage" zählt deshalb die Personen jedes Tages
+> zusammen. Summen enthalten die ausgeblendeten Zahlen. Was dieses Profil
+> erfasst: … (aus meta). Was es nie erfasst: Namen, IP-Adressen, die
+> vollständigen Adressen von Seiten.
 
 Profile names stay as they are (`internal-betrvg`), with a translated
-one-line description next to them. Event names and routes are the host's
-and are never translated.
+one-line description next to them. Event names and routes belong to the
+host and are never translated.
 
 ## Component interface
 
@@ -501,7 +645,6 @@ and are never translated.
   sections="overview pages events devices unused access-log"
   period="30d"
   funnel="setup.unlocked setup.sso_configured setup.platform_added process.created"
-  module-depth="1"
   sync-url
 ></zaehlwerk-dashboard>
 ```
@@ -509,49 +652,67 @@ and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | `lang` of the page, else `en` | `de` or `en` |
-| `theme` | `auto` | `auto`, `light`, `dark` |
+| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
-| `sections` | all the profile and rights allow | Order and choice of tabs |
+| `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
 | `funnel` | none | Ordered event names for the funnel view |
-| `module-depth` | `1` | Route segments that make a module |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 
-It fires `zw-error` (with the error) and `zw-view` (section and filters)
-as DOM events, so a host can log or react. It never stores anything in
-the browser beyond the URL fragment.
+**Period menu.** Presets as rows: Last 7 days, Last 30 days, Last 90 days,
+This month, Last month. A "Custom range…" row opens a dialog with two
+native date inputs, limited to the days the rollups keep. The menu
+footer says "Days in UTC".
+
+**Requests and authentication**
+- By default the component calls the API with `fetch` and `credentials:
+  'same-origin'`. Session cookies therefore work when the dashboard is
+  served by the host.
+- A host that needs headers (a bearer token, a CSRF header) sets the
+  `fetch` property to its own function with the signature of `fetch`.
+- The API only reads, so it needs no CSRF token unless the host's
+  middleware demands one.
+
+**Events.** It fires `zw-error` (with the error) and `zw-view` (with the
+section and filters) as DOM events, so a host can log them or react.
+
+**Storage.** It never stores anything in the browser beyond the URL
+fragment.
 
 ## Data the dashboard needs
 
-Most of it the API already gives, or the spec plans. Two additions are
-needed:
+Most of this comes from the API that exists or is planned. Three
+additions are needed; the first two are open questions in the spec, for
+#7 and #29:
 
-1. **Known routes and event names for "Unused".** Rollups only hold what
-   happened, so a route nobody visited does not exist in them.
+1. **Known routes and event names for "Unused."** Rollups only hold what
+   happened, so a route nobody visited does not appear in them.
    - The meta endpoint should list the known names. Routes come from the
-     server adapter's route table and `collector.routes`; event names
-     come from `props` and a new optional `events` list.
+     server adapter's route table and `collector.routes`. Event names come
+     from `props` and a new optional `events` list.
    - The dashboard then asks for the period's names and shows the known
-     ones that are missing.
-   - A zero says nobody used it, which reveals no one. A suppressed name
-     is not missing; it was used.
-2. **Module grouping as a question**, not as a sum of visible rows: the
-   query layer should accept a route prefix grouping (`route_prefix` with
-   a depth), checked for k like any other dimension. Without it the
-   dashboard can only group the visible rows, which would leave out
-   hidden ones and mislead.
-
-Both are recorded as open questions in the spec, for #7 and #29.
+     ones that have no events at all.
+   - A zero says nobody used the name, which reveals no one. A name with
+     a hidden count is not listed, because it was used.
+2. **Module grouping as a question.** The query layer should accept a
+   route-prefix dimension. Its depth is set in configuration, and day
+   close stores it like any other dimension, so it is checked for k.
+   Without it, the dashboard shows routes only.
+3. **The caller's rights and the profile's access-log settings in meta.**
+   This means `rights` (`view`, `admin`, `audit`), `access_log`, and
+   `access_log_exportable`, so the dashboard offers only what the person
+   may open.
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts, both
-  locales and the styles.
-- **Requests:** at most one request per card, sent in parallel, and
-  cached per question for the lifetime of the page. Meta is fetched once.
-- **Charts:** the largest chart is a daily series over 25 months, about 760
-  points times two series. It is drawn as SVG paths, with no canvas
+- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
+  both locales and the styles.
+- **Requests:** one per card and period, so two for a card with
+  comparison. They run in parallel and are cached per question for the
+  lifetime of the page. Meta is fetched once.
+- **Charts:** the largest is a daily series over 25 months, about 760
+  points, times two series. They are drawn as SVG paths, so no canvas is
   needed.
-- **Load time:** first meaningful render under 1 s on a mid-range phone
-  with a warm API.
+- **Speed:** the first meaningful render takes under 1 s on a mid-range
+  phone with a warm API.

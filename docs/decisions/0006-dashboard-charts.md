@@ -48,16 +48,24 @@ series.
     tables, hatches and keyboard layer.
 - **ECharts:**
   - For: it matches NiceGUI and has ARIA descriptions.
-  - Against: several hundred kB even when tree-shaken, ten times the
-    dashboard's whole budget. Its accessibility is a generated description,
-    not navigation.
+  - Against: even tree-shaken to a line and a bar chart with the SVG
+    renderer it stays well above the dashboard's whole 60 kB budget. Its
+    accessibility is a generated description, not keyboard navigation.
 - **Chart.js, Recharts, Visx:** too large, canvas-based or tied to React.
   The dashboard is a framework-free web component.
+- **d3-scale and d3-shape:** small modules that would give scales, nice
+  ticks and path generators. Not chosen up front: what the dashboard needs
+  is a linear scale, a day axis and one path generator. If the
+  implementation finds tick formatting or time axes costly to get right,
+  these two modules may be bundled into the dashboard. They would be
+  build-time dependencies of the bundle, not runtime dependencies of any
+  package, and this decision allows that.
 
 ## Consequences
 - The bundle stays under 60 kB gzip with Lit, charts, two locales and
   styles.
-- Zählwerk owns about 400 to 600 lines of chart code. Its tests cover
+- Zählwerk owns its chart code, probably 600 to 1,000 lines once date
+  ticks, locales and the keyboard layer are included. Its tests cover
   path geometry, gaps for hidden values and keyboard movement.
 - Chart features beyond the four forms (zoom, brushing, maps) are not
   offered. The design does not need them, and adding one means
