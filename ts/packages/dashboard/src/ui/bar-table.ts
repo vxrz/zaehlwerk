@@ -104,9 +104,13 @@ export class ZwBarTable extends UiElement {
         width: 24px;
         height: 12px;
       }
-      .expander,
+      .exp,
       .detail {
         display: none;
+      }
+      .expander {
+        min-height: 24px;
+        min-width: 24px;
       }
       .detail dl {
         display: grid;
@@ -126,10 +130,10 @@ export class ZwBarTable extends UiElement {
         .extra {
           display: none;
         }
-        .expander {
-          display: inline-block;
-          min-height: 24px;
-          min-width: 24px;
+        .exp {
+          display: table-cell;
+          width: 32px;
+          text-align: right;
         }
         .detail.open {
           display: table-row;
@@ -148,6 +152,10 @@ export class ZwBarTable extends UiElement {
       }
     `,
   ];
+
+  // Below 600 px only the label and the main column are visible, so only
+  // they can be sorted there; the other columns' sort buttons are hidden.
+  #uid = `zw${Math.random().toString(36).slice(2, 8)}`;
 
   #sorted(): BarRow[] {
     const key = this.sortKey || this.columns[0]?.key || '';
@@ -199,29 +207,46 @@ export class ZwBarTable extends UiElement {
     </th>`;
   }
 
-  #maxVisible(key: string): number {
-    let max = 0; // geometry only: scales the bars, never shown
+  /**
+   * What the bars are a share of. A hidden row may be the largest, so
+   * scaling to the largest visible value would let the top visible bar claim
+   * 100%. With no hidden row: the largest visible value. With hidden rows:
+   * the API's `total`, so each bar is a share of the whole; with no usable
+   * total, no bars at all (the numbers and the hatched stubs remain). This
+   * is geometry only, never shown as a number.
+   */
+  #scale(key: string): number | undefined {
+    const hidden = this.rows.some((r) => r.values[key]?.hidden);
+    if (hidden) {
+      const t = this.total;
+      return t?.hidden === false && t.value > 0 ? t.value : undefined;
+    }
+    let max = 0;
     for (const r of this.rows) {
       const v = r.values[key];
       if (visible(v) && v.value > max) max = v.value;
     }
-    return max;
+    return max > 0 ? max : undefined;
   }
 
-  #mainCell(row: BarRow, key: string, max: number) {
+  #mainCell(row: BarRow, key: string, scale: number | undefined) {
     const v = row.values[key];
     if (v === undefined) return html`<td class="n"></td>`;
-    // An SVG rect, not a style attribute: the core's CSP blocks those, and
-    // `styleMap` writes one on its first render.
-    const bar = visible(v)
-      ? html`<svg class="bar" height="12" aria-hidden="true">
-          <rect
-            width="${String(max > 0 ? (v.value / max) * 100 : 0)}%"
-            height="12"
-            rx="3"
-          />
-        </svg>`
-      : html`<span class="stub hatch"></span>`;
+    // SVG, not a style attribute: the core's CSP blocks those, and
+    // `styleMap` writes one on its first render. The inner svg clips a
+    // rounded rect, so the end is round (4 px) and the baseline square.
+    let bar: unknown = nothing;
+    if (v.hidden) bar = html`<span class="stub hatch"></span>`;
+    else if (scale !== undefined)
+      bar = html`<svg class="bar" height="12" aria-hidden="true">
+        <svg
+          width="${String(Math.min(100, (v.value / scale) * 100))}%"
+          height="12"
+        >
+          <rect width="100%" height="12" rx="4" />
+          <rect width="4" height="12" />
+        </svg>
+      </svg>`;
     return html`<td class="n">
       <div class="cell">
         <span class="track" aria-hidden="true">${bar}</span>
@@ -233,20 +258,27 @@ export class ZwBarTable extends UiElement {
   protected override render() {
     const [main, ...others] = this.columns;
     if (main === undefined) return nothing;
-    const max = this.#maxVisible(main.key);
+    const scale = this.#scale(main.key);
     const rows = this.#sorted();
     const anyHidden = this.rows.some((r) =>
       Object.values(r.values).some((v) => v.hidden),
     );
     return html`<table>
         <caption class="vh">
-          ${this.caption}
+          ${this.caption || this.tr('table')}
         </caption>
         <thead>
           <tr>
-            ${this.#th('$label', this.labelHeading, false, false)}
+            ${this.#th('$label', this.labelHeading || this.tr('name_col'), false, false)}
             ${this.#th(main.key, main.label, true, false)}
             ${others.map((c) => this.#th(c.key, c.label, true, true))}
+            ${
+              others.length > 0
+                ? html`<th scope="col" class="exp">
+                    <span class="vh">${this.tr('details')}</span>
+                  </th>`
+                : nothing
+            }
           </tr>
         </thead>
         <tbody>
@@ -255,14 +287,23 @@ export class ZwBarTable extends UiElement {
             (r) => r.key,
             (r) => {
               const isOpen = this.open.has(r.key);
+              const detailId = `${this.#uid}-d${String(this.rows.indexOf(r))}`;
+              const extra = (c: BarColumn) =>
+                r.values[c.key] === undefined
+                  ? nothing
+                  : this.renderNum(r.values[c.key] as Num);
               return html`<tr>
-                  <th scope="row">
-                    ${
-                      others.length > 0
-                        ? html`<button
+                  <th scope="row">${r.label}</th>
+                  ${this.#mainCell(r, main.key, scale)}
+                  ${others.map((c) => html`<td class="n extra">${extra(c)}</td>`)}
+                  ${
+                    others.length > 0
+                      ? html`<td class="exp">
+                          <button
                             type="button"
                             class="expander"
                             aria-expanded=${isOpen ? 'true' : 'false'}
+                            aria-controls=${detailId}
                             aria-label=${this.tr('show_details', { row: r.label })}
                             @click=${() => {
                               this.#toggle(r.key);
@@ -271,36 +312,18 @@ export class ZwBarTable extends UiElement {
                             <span aria-hidden="true"
                               >${isOpen ? '▾' : '▸'}</span
                             >
-                          </button>`
-                        : nothing
-                    }
-                    ${r.label}
-                  </th>
-                  ${this.#mainCell(r, main.key, max)}
-                  ${others.map(
-                    (c) =>
-                      html`<td class="n extra">
-                        ${
-                          r.values[c.key] === undefined
-                            ? nothing
-                            : this.renderNum(r.values[c.key] as Num)
-                        }
-                      </td>`,
-                  )}
+                          </button>
+                        </td>`
+                      : nothing
+                  }
                 </tr>
-                <tr class="detail ${isOpen ? 'open' : ''}">
-                  <td colspan="2">
+                <tr id=${detailId} class="detail ${isOpen ? 'open' : ''}">
+                  <td colspan="3">
                     <dl>
                       ${others.map(
                         (c) =>
                           html`<dt>${c.label}</dt>
-                            <dd>
-                              ${
-                                r.values[c.key] === undefined
-                                  ? nothing
-                                  : this.renderNum(r.values[c.key] as Num)
-                              }
-                            </dd>`,
+                            <dd>${extra(c)}</dd>`,
                       )}
                     </dl>
                   </td>
@@ -321,7 +344,7 @@ export class ZwBarTable extends UiElement {
         }
       </table>
       ${
-        anyHidden
+        anyHidden && this.total !== undefined
           ? html`<p class="foot">${this.tr('totals_include_hidden')}</p>`
           : nothing
       }`;

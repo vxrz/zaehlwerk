@@ -91,6 +91,9 @@ const en = {
   sort_by: 'Sort by {column}',
   show_details: 'Show details for {row}',
   total: 'Total',
+  table: 'Table',
+  name_col: 'Name',
+  details: 'Details',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -185,6 +188,9 @@ const de: Record<keyof typeof en, Message> = {
   sort_by: 'Nach {column} sortieren',
   show_details: 'Details zu {row} anzeigen',
   total: 'Summe',
+  table: 'Tabelle',
+  name_col: 'Name',
+  details: 'Details',
 };
 
 export type Key = keyof typeof en;
