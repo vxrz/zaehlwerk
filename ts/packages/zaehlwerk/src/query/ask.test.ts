@@ -605,7 +605,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         },
       ]);
       const rows = await db.all(
-        `SELECT at, app, actor, action, question FROM ${db.prefix}access_log ORDER BY id`,
+        `SELECT at, app, actor, action, question, outcome FROM ${db.prefix}access_log ORDER BY id`,
       );
       expect(
         rows.map((r) => ({
@@ -620,6 +620,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
           actor: 'z05-admin',
           action: 'stats',
           question: byRoute,
+          outcome: 'answered',
         },
         {
           at: 1_000,
@@ -627,8 +628,109 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
           actor: 'z05-admin',
           action: 'stats',
           question: { ...byRoute, granularity: 'hour' },
+          outcome: 'not_allowed_by_profile',
         },
       ]);
+    });
+
+    it('answers views and events apart with kind, suppressed like any cell', async () => {
+      const db = await fresh();
+      // Day-cells for the grouping `kind` (the Z05 variant of spec/scenarios).
+      await day(db, D1, 'kind', { kind: 'view' }, 40);
+      await day(db, D1, 'kind', { kind: 'event' }, 3);
+      await day(db, D1, 'kind,name', { kind: 'view', name: '/a' }, 40);
+      await day(db, D1, 'kind,name', { kind: 'event', name: 'x' }, 3);
+      const a = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events', 'visitors'],
+          dimensions: ['kind'],
+          period: { from: D1, to: D1 },
+        }),
+      );
+      // With only two kinds, hiding one hides the other too.
+      expect(a.rows).toEqual([
+        { kind: 'event', events: null, visitors: null },
+        { kind: 'view', events: null, visitors: null },
+      ]);
+      expect(a.suppressed).toEqual([
+        { cell: { kind: 'event' }, reason: 'below_k' },
+        { cell: { kind: 'view' }, reason: 'complementary' },
+      ]);
+      await day(db, D2, 'kind', { kind: 'view' }, 40);
+      await day(db, D2, 'kind', { kind: 'event' }, 9);
+      const ok = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events', 'visitors'],
+          dimensions: ['kind'],
+          period: { from: D2, to: D2 },
+        }),
+      );
+      expect(ok.rows).toEqual([
+        { kind: 'event', events: 9, visitors: 9 },
+        { kind: 'view', events: 40, visitors: 40 },
+      ]);
+      expect(ok.suppressed).toEqual([]);
+      // A filter picks cells only after suppression: events stay hidden.
+      const f = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['name'],
+          filters: { kind: ['event'] },
+          period: { from: D1, to: D1 },
+        }),
+      );
+      expect(f.rows).toEqual([{ name: 'x', events: null }]);
+    });
+
+    it('answers kind by the hour from the hourly rollups', async () => {
+      const db = await fresh();
+      await day(db, D1, 'kind', { kind: 'view' }, 40);
+      await day(db, D1, 'kind', { kind: 'event' }, 8);
+      await hour(db, H(D1, 9), { kind: 'view', name: '/a' }, 7);
+      await hour(db, H(D1, 9), { kind: 'view', name: '/b' }, 5);
+      await hour(db, H(D1, 9), { kind: 'event', name: 'x' }, 2);
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['kind'],
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { kind: 'event', bucket: '2026-12-01T09:00:00Z', events: 2 },
+        { kind: 'view', bucket: '2026-12-01T09:00:00Z', events: 12 },
+      ]);
+      expect(a.suppressed).toEqual([]);
+      // A day-cell below k hides its hours, and the other kind with it.
+      await day(db, D2, 'kind', { kind: 'view' }, 40);
+      await day(db, D2, 'kind', { kind: 'event' }, 2);
+      await hour(db, H(D2, 9), { kind: 'view', name: '/a' }, 7);
+      await hour(db, H(D2, 9), { kind: 'event', name: 'x' }, 2);
+      const b = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['kind'],
+          period: { from: D2, to: D2 },
+          granularity: 'hour',
+        }),
+      );
+      expect(b.rows).toEqual([
+        { kind: 'event', bucket: '2026-12-02T09:00:00Z', events: null },
+        { kind: 'view', bucket: '2026-12-02T09:00:00Z', events: null },
+      ]);
+    });
+
+    it('refuses route together with kind and logs the refusal', async () => {
+      const db = await fresh();
+      const r = await query(db, 'product').ask('admin', {
+        metrics: ['events'],
+        dimensions: ['route', 'kind'],
+        period: { from: D1, to: D1 },
+      });
+      expect(r).toMatchObject({ error: 'invalid_question' });
+      const rows = await db.all(`SELECT outcome FROM ${db.prefix}access_log`);
+      expect(rows).toEqual([{ outcome: 'invalid_question' }]);
     });
 
     it('gives no answer when onAccess throws', async () => {
