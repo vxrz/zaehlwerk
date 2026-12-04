@@ -4,6 +4,8 @@ import { expectNoAxeViolations } from '../test/axe.js';
 import type {
   ZwBarTable,
   ZwCard,
+  ZwLineChart,
+  ZwSparkline,
   ZwSegmentedBar,
   ZwStatTile,
 } from './index.js';
@@ -390,7 +392,14 @@ describe('strict content security policy', () => {
     };
     document.addEventListener('securitypolicyviolation', onViolation);
     try {
-      const els = [
+      const els: (
+        | ZwBarTable
+        | ZwCard
+        | ZwLineChart
+        | ZwSegmentedBar
+        | ZwSparkline
+        | ZwStatTile
+      )[] = [
         mount<ZwCard>('zw-card', { heading: 'Card', state: 'refetching' }),
         mount<ZwStatTile>('zw-stat-tile', {
           label: 'Views',
@@ -413,6 +422,22 @@ describe('strict content security policy', () => {
           ],
         }),
       ];
+      const chart = mount<ZwLineChart>('zw-line-chart', {
+        label: 'Views',
+        unit: 'views',
+        series: [v(4), v(8), below, v(6), v(9)].map((value, i) => ({
+          at: `2026-11-0${String(i + 1)}`,
+          value,
+        })),
+        comparison: [v(3), v(5), v(4), v(7), v(2)].map((value, i) => ({
+          at: `2026-10-0${String(i + 1)}`,
+          value,
+        })),
+      });
+      const spark = mount<ZwSparkline>('zw-sparkline', {
+        values: [v(1), v(3), below, v(2)],
+      });
+      els.push(chart, spark);
       await Promise.all(els.map((e) => e.updateComplete));
       // The bar is an SVG rect: no style attribute, which this policy blocks.
       expect(root(els[2] as Element).querySelector('[style]')).toBeNull();
@@ -426,6 +451,37 @@ describe('strict content security policy', () => {
           root(els[2] as Element).querySelector('.stub') as Element,
         ).backgroundImage,
       ).toContain('repeating-linear-gradient');
+      // The chart: real geometry, and a tooltip positioned through the CSSOM.
+      const pathBox = (e: Element, sel: string) =>
+        root(e).querySelector(sel)?.getBoundingClientRect();
+      expect(pathBox(chart, 'path.line')?.width).toBeGreaterThan(100);
+      expect(pathBox(chart, 'rect.band')?.width).toBeGreaterThan(5);
+      expect(pathBox(spark, 'path')?.width).toBeGreaterThan(20);
+      expect(
+        getComputedStyle(root(chart).querySelector('path.compare') as Element)
+          .strokeDasharray,
+      ).not.toBe('none');
+      const group = root(chart).querySelector<HTMLElement>('.group');
+      group?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Home', bubbles: true }),
+      );
+      await chart.updateComplete;
+      const tipAt = () =>
+        (
+          root(chart).querySelector('.tip') as HTMLElement
+        ).getBoundingClientRect();
+      const first = tipAt();
+      group?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
+      );
+      await chart.updateComplete;
+      expect(first.width).toBeGreaterThan(100);
+      expect(tipAt().left).toBeGreaterThan(first.left + 50);
+      // Only the tooltip carries a style attribute, written by the CSSOM.
+      expect(
+        [...root(chart).querySelectorAll('[style]')].map((n) => n.className),
+      ).toEqual(['tip']);
+      expect(root(spark).querySelector('[style]')).toBeNull();
       await new Promise<void>((r) => {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {

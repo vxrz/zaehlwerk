@@ -37,6 +37,9 @@ export class ZwStatTile extends UiElement {
       .change {
         font-size: 0.875rem;
       }
+      ::slotted(zw-sparkline) {
+        margin-top: 8px;
+      }
     `,
   ];
 
