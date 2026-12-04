@@ -27,23 +27,29 @@ interface MetaRow {
   updated_at: number | string;
 }
 
-/** The row Laufzettel's migrator left for 0001_zw_init (verified against it). */
-function expectInitRow(rows: MetaRow[], before: number, after: number) {
-  expect(rows).toHaveLength(1);
-  const [row] = rows;
-  expect(Object.keys(row ?? {}).sort()).toEqual([
-    'expires_at',
-    'name',
-    'updated_at',
-    'value',
-  ]);
-  expect(row?.name).toBe('migration/0001_zw_init');
-  expect(row?.value).toBe('applied');
-  expect(row?.expires_at).toBeNull();
-  const at = Number(row?.updated_at); // BIGINT is a string in pg
-  expect(Number.isInteger(at)).toBe(true);
-  expect(at).toBeGreaterThanOrEqual(before);
-  expect(at).toBeLessThanOrEqual(after);
+/** The rows Laufzettel's migrator left for each migration (verified against it). */
+function expectInitRows(rows: MetaRow[], before: number, after: number) {
+  expect(rows).toHaveLength(2);
+  const sorted = [...rows].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const names = [
+    'migration/0001_zw_init',
+    'migration/0002_zw_access_log_outcome',
+  ];
+  sorted.forEach((row, i) => {
+    expect(Object.keys(row).sort()).toEqual([
+      'expires_at',
+      'name',
+      'updated_at',
+      'value',
+    ]);
+    expect(row.name).toBe(names[i]);
+    expect(row.value).toBe('applied');
+    expect(row.expires_at).toBeNull();
+    const at = Number(row.updated_at); // BIGINT is a string in pg
+    expect(Number.isInteger(at)).toBe(true);
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(after);
+  });
 }
 
 describe('migrator meta rows', () => {
@@ -52,8 +58,13 @@ describe('migrator meta rows', () => {
     const before = Date.now();
     expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([
       '0001_zw_init',
+      '0002_zw_access_log_outcome',
     ]);
-    expectInitRow(ex.all<MetaRow>('SELECT * FROM zw_meta'), before, Date.now());
+    expectInitRows(
+      ex.all<MetaRow>('SELECT * FROM zw_meta'),
+      before,
+      Date.now(),
+    );
   });
 
   it('sqlite: a database migrated before is left alone', () => {
@@ -73,7 +84,10 @@ describe('migrator meta rows', () => {
     ex.run(
       "INSERT INTO zw_meta (name, value, updated_at) VALUES ('migration/0001_zw_init', 'applied', 1)",
     );
-    expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([]);
+    // Only 0001 is marked: a later migration would need the real tables.
+    expect(
+      migrateSync(ex, 'zw_', loadMigrations('sqlite').slice(0, 1)),
+    ).toEqual([]);
     expect(
       ex.all<{ name: string }>(
         "SELECT name FROM sqlite_master WHERE name = 'zw_events'",
@@ -91,8 +105,8 @@ describe('migrator meta rows', () => {
       try {
         expect(
           await migrateAsync(ex, prefix, loadMigrations('postgres')),
-        ).toEqual(['0001_zw_init']);
-        expectInitRow(
+        ).toEqual(['0001_zw_init', '0002_zw_access_log_outcome']);
+        expectInitRows(
           await ex.all<MetaRow>(`SELECT * FROM ${prefix}meta`),
           before,
           Date.now(),
@@ -243,7 +257,10 @@ describe('a hand-written executor of Laufzettel shape', () => {
     const builtIn = await run(sqliteSync(new DatabaseSync(':memory:')));
     const custom = await run(handWritten(new DatabaseSync(':memory:')));
     expect(custom).toEqual(builtIn);
-    expect(custom.migrated).toEqual(['0001_zw_init']);
+    expect(custom.migrated).toEqual([
+      '0001_zw_init',
+      '0002_zw_access_log_outcome',
+    ]);
     expect(custom.events).toEqual([
       { app: 'demo', kind: 'view', name: '/home' },
     ]);

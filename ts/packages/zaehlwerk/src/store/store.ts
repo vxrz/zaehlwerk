@@ -33,11 +33,15 @@ export interface Store {
     toMs: number,
   ): Promise<RollupHourRow[]>;
   insertAccess(row: AccessRow): Promise<void>;
-  /** Access-log entries of `app`, newest first, with `id < before` if given. */
+  /**
+   * Access-log entries of `app`, newest first, with `id < before` if given
+   * and only those whose `actor` and `outcome` equal the filter's.
+   */
   readAccess(
     app: string,
     limit: number,
     before?: number,
+    filter?: AccessFilter,
   ): Promise<StoredAccessRow[]>;
   /**
    * @internal Narrow database access for the jobs. Only `rollup` and
@@ -68,6 +72,12 @@ export interface RollupHourRow extends RollupDims {
   events: number;
 }
 
+/** Exact-match filters of an access-log read. */
+export interface AccessFilter {
+  actor?: string;
+  outcome?: string;
+}
+
 export interface AccessRow {
   at: number;
   app: string;
@@ -75,6 +85,8 @@ export interface AccessRow {
   action: string;
   /** The question's shape as JSON text. */
   question: string;
+  /** `answered` or the refusal code; `null` for rows older than migration 0002. */
+  outcome: string | null;
 }
 
 export interface StoredAccessRow extends AccessRow {
@@ -137,6 +149,10 @@ function eventParams(row: EventRow) {
   ];
 }
 
+function accessParams(r: AccessRow) {
+  return [r.at, r.app, r.actor, r.action, r.question, r.outcome];
+}
+
 function accessRow(r: Raw): StoredAccessRow {
   return {
     id: num(r.id),
@@ -145,6 +161,7 @@ function accessRow(r: Raw): StoredAccessRow {
     actor: String(r.actor),
     action: String(r.action),
     question: String(r.question),
+    outcome: typeof r.outcome === 'string' ? r.outcome : null,
   };
 }
 
@@ -155,9 +172,36 @@ function sqls(prefix: string) {
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
-    readAccess: `SELECT id, at, app, actor, action, question FROM ${prefix}access_log WHERE app = ? ORDER BY id DESC LIMIT ?`,
-    readAccessBefore: `SELECT id, at, app, actor, action, question FROM ${prefix}access_log WHERE app = ? AND id < ? ORDER BY id DESC LIMIT ?`,
-    insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question) VALUES (?, ?, ?, ?, ?)`,
+    insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
+  };
+}
+
+/** The access-log read: conditions and parameters, `?` placeholders only. */
+function readAccessSql(
+  prefix: string,
+  app: string,
+  limit: number,
+  before: number | undefined,
+  filter: AccessFilter = {},
+): { sql: string; params: (string | number)[] } {
+  const where = ['app = ?'];
+  const params: (string | number)[] = [app];
+  if (before !== undefined) {
+    where.push('id < ?');
+    params.push(before);
+  }
+  if (filter.actor !== undefined) {
+    where.push('actor = ?');
+    params.push(filter.actor);
+  }
+  if (filter.outcome !== undefined) {
+    where.push('outcome = ?');
+    params.push(filter.outcome);
+  }
+  params.push(limit);
+  return {
+    sql: `SELECT id, at, app, actor, action, question, outcome FROM ${prefix}access_log WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`,
+    params,
   };
 }
 
@@ -193,14 +237,12 @@ export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
       return Promise.resolve(rows.map(hourRow));
     },
     insertAccess(r) {
-      db.run(q.insertAccess, [r.at, r.app, r.actor, r.action, r.question]);
+      db.run(q.insertAccess, accessParams(r));
       return Promise.resolve();
     },
-    readAccess(app, limit, before) {
-      const rows =
-        before === undefined
-          ? db.all<Raw>(q.readAccess, [app, limit])
-          : db.all<Raw>(q.readAccessBefore, [app, before, limit]);
+    readAccess(app, limit, before, filter) {
+      const { sql, params } = readAccessSql(prefix, app, limit, before, filter);
+      const rows = db.all<Raw>(sql, params);
       return Promise.resolve(rows.map(accessRow));
     },
   };
@@ -244,21 +286,13 @@ export function postgresStore(
       const rows = await db.all<Raw>(q.readHour, [app, fromMs, toMs]);
       return rows.map(hourRow);
     },
-    async readAccess(app, limit, before) {
-      const rows =
-        before === undefined
-          ? await db.all<Raw>(q.readAccess, [app, limit])
-          : await db.all<Raw>(q.readAccessBefore, [app, before, limit]);
+    async readAccess(app, limit, before, filter) {
+      const { sql, params } = readAccessSql(prefix, app, limit, before, filter);
+      const rows = await db.all<Raw>(sql, params);
       return rows.map(accessRow);
     },
     async insertAccess(r) {
-      await db.run(q.insertAccess, [
-        r.at,
-        r.app,
-        r.actor,
-        r.action,
-        r.question,
-      ]);
+      await db.run(q.insertAccess, accessParams(r));
     },
   };
 }

@@ -183,7 +183,7 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         profile: 'internal-betrvg',
         k: 5,
         granularities: ['day'],
-        dimensions: ['name', 'route', 'device', 'prop.trigger'],
+        dimensions: ['kind', 'name', 'route', 'device', 'prop.trigger'],
         max_period_days: 366,
         retention: { raw_days: 'day_close', rollup_hour_months: null },
         last_day_close: '2026-12-01',
@@ -373,6 +373,101 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         expect((await zw.handler(get(`/access-log?${q}`))).status, q).toBe(400);
     });
 
+    it('records the outcome and filters the access log by actor and outcome', async () => {
+      const { zw, entries } = await seeded();
+      const ok = 'metrics=events&period=2026-12-01..2026-12-01';
+      await zw.handler(get(`/stats?${ok}`), { actor: 'anna' });
+      await zw.handler(
+        get('/stats?metrics=events&dimension=country&period=1d'),
+        {
+          actor: 'anna',
+        },
+      );
+      await zw.handler(
+        get('/stats?metrics=events&dimension=route,kind&period=1d'),
+        { actor: 'bert' },
+      );
+      type Page = {
+        entries: { actor: string; action: string; outcome: string | null }[];
+        next: string | null;
+      };
+      const page = async (q: string) =>
+        (await json(
+          await zw.handler(get(`/access-log${q}`), { actor: 'auditor' }),
+        )) as Page;
+      const all = await page('');
+      expect(all.entries.map((e) => [e.actor, e.outcome])).toEqual([
+        ['auditor', 'answered'],
+        ['bert', 'invalid_question'],
+        ['anna', 'not_allowed_by_profile'],
+        ['anna', 'answered'],
+      ]);
+      expect((await page('?actor=anna')).entries).toHaveLength(2);
+      expect(
+        (await page('?actor=anna&outcome=answered')).entries.map(
+          (e) => e.outcome,
+        ),
+      ).toEqual(['answered']);
+      expect(
+        (await page('?outcome=invalid_question')).entries.map((e) => e.actor),
+      ).toEqual(['bert']);
+      // Exact match, not a prefix or a pattern.
+      expect((await page('?actor=ann')).entries).toEqual([]);
+      expect((await page('?actor=%25')).entries).toEqual([]);
+      // Paging keeps the filter and stays on the id.
+      const first = await page('?actor=anna&limit=1');
+      expect(first.entries).toHaveLength(1);
+      const second = await page(
+        `?actor=anna&limit=1&before=${first.next ?? ''}`,
+      );
+      expect(second.entries.map((e) => e.outcome)).toEqual(['answered']);
+      expect(second.next).toBeNull();
+      // The auditor's own reads are on record with their filters.
+      expect(
+        entries
+          .filter((e) => e.action === 'access_log')
+          .map((e) => e.question)
+          .slice(0, 3),
+      ).toEqual([
+        { format: 'json', limit: 100 },
+        { format: 'json', limit: 100, actor: 'anna' },
+        { format: 'json', limit: 100, actor: 'anna', outcome: 'answered' },
+      ]);
+      const stored = (await page('?actor=auditor&limit=1')).entries[0];
+      expect(stored).toMatchObject({
+        action: 'access_log',
+        outcome: 'answered',
+      });
+      for (const q of [
+        'actor=',
+        'actor=a&actor=b',
+        'outcome=maybe',
+        'outcome=',
+        'outcome=answered&outcome=answered',
+        'outcome=ANSWERED',
+      ])
+        expect((await zw.handler(get(`/access-log?${q}`))).status, q).toBe(400);
+    });
+
+    it('answers a question with kind through the API', async () => {
+      const { zw } = await seeded();
+      const res = await zw.handler(
+        get(
+          '/stats?metrics=events&dimension=kind&period=2026-12-01..2026-12-01',
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(await json(res)).toMatchObject({
+        rows: [{ kind: 'view', events: 6 }],
+      });
+      const both = await zw.handler(
+        get(
+          '/stats?metrics=events&dimension=route&filter.kind=view&period=2026-12-01..2026-12-01',
+        ),
+      );
+      expect(both.status).toBe(400);
+    });
+
     it('exports CSV only where the profile says so, defusing formulas', async () => {
       const { zw } = await seeded();
       await zw.handler(
@@ -386,9 +481,9 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         'attachment; filename="zaehlwerk-access-log.csv"',
       );
       const lines = (await res.text()).split('\r\n');
-      expect(lines[0]).toBe('at,actor,action,question');
+      expect(lines[0]).toBe('at,actor,action,outcome,question');
       expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);
-      expect(lines[2]).toContain('"{""metrics""');
+      expect(lines[2]).toContain(',stats,answered,"{""metrics""');
 
       const product = make('product');
       const no = await product.zw.handler(get('/access-log?format=csv'), {

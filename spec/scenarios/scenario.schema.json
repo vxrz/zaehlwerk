@@ -64,8 +64,8 @@
     "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "dimension": {
       "type": "string",
-      "description": "name, route, referrer_host, country, device, or prop.<key> for an allow-listed prop",
-      "pattern": "^(name|route|referrer_host|country|device|prop\\.[A-Za-z0-9_.-]+)$"
+      "description": "kind, name, route, referrer_host, country, device, or prop.<key> for an allow-listed prop",
+      "pattern": "^(kind|name|route|referrer_host|country|device|prop\\.[A-Za-z0-9_.-]+)$"
     },
     "identity": {
       "properties": {
