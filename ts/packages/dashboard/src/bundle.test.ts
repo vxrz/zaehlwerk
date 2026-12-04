@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -10,11 +11,19 @@ const BUDGET = 60 * 1000; // 60 kB gzipped (design "Budget")
 
 describe('bundle', () => {
   it('is one ES module under 60 kB gzipped, Lit included', async () => {
-    await build({ root, logLevel: 'silent' });
-    const file = readFileSync(
-      join(root, 'dist', 'zaehlwerk-dashboard.js'),
-      'utf8',
-    );
+    // Its own output directory: the core's build writes dist/ meanwhile.
+    const outDir = mkdtempSync(join(tmpdir(), 'zw-bundle-'));
+    let file: string;
+    try {
+      await build({
+        root,
+        logLevel: 'silent',
+        build: { outDir, emptyOutDir: true },
+      });
+      file = readFileSync(join(outDir, 'zaehlwerk-dashboard.js'), 'utf8');
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
     const size = gzipSync(file).length;
     console.info(`dashboard bundle: ${String(size)} bytes gzipped`);
     expect(file).not.toMatch(/from\s*["']lit/); // Lit is inlined

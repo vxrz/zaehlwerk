@@ -6,13 +6,15 @@
   "type": "module",
   "files": [
     "dist",
-    "spec"
+    "spec",
+    "dashboard"
   ],
   "scripts": {
-    "prebuild": "node scripts/copy-spec.js",
+    "prebuild": "node scripts/copy-spec.js && npm run build --prefix ../dashboard && node scripts/copy-dashboard.js",
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "prepack": "npm run build",
-    "copy-spec": "node scripts/copy-spec.js"
+    "copy-spec": "node scripts/copy-spec.js",
+    "copy-dashboard": "node scripts/copy-dashboard.js"
   },
   "exports": {
     ".": {
