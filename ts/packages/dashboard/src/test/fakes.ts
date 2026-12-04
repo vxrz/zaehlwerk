@@ -5,7 +5,7 @@ export const META: Meta = {
   profile: 'internal-betrvg',
   app: 'steward',
   metrics: ['events', 'visitors', 'visitor_days'],
-  dimensions: ['route', 'name', 'device'],
+  dimensions: ['kind', 'route', 'name', 'device'],
   granularities: ['day'],
   k: 5,
   max_period_days: 366,

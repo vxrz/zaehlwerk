@@ -1,0 +1,345 @@
+import { html, nothing } from 'lit';
+import type { StatsAnswer } from '../api/types.js';
+import { fitsMembers } from '../api/members.js';
+import { canGroupByModule } from '../sections.js';
+import type { BarColumn, BarRow } from '../ui/bar-table.js';
+import type { Num } from '../ui/base.js';
+import type { ChartPoint } from '../ui/line-chart.js';
+import {
+  Cells,
+  ScreenElement,
+  anyHidden,
+  changeCell,
+  comparisonOf,
+  dayList,
+  define,
+  kindFilters,
+  periodOfView,
+  question,
+  type Plan,
+  type ScreenContext,
+} from './shared.js';
+
+interface List {
+  rows: BarRow[];
+  total: Cells;
+}
+
+interface Detail {
+  current: ChartPoint[];
+  previous: ChartPoint[] | undefined;
+  shape: 'empty' | 'all-hidden' | 'data';
+}
+
+interface Devices {
+  rows: BarRow[];
+  total: Num;
+}
+
+/**
+ * Pages: the list of routes, and the route detail, which is the filter
+ * `route` = the route. Back (or Esc) removes the filter.
+ */
+export class ZwPages extends ScreenElement {
+  static override properties = {
+    ...ScreenElement.properties,
+    group: { state: true },
+    search: { state: true },
+  };
+  declare group: 'route' | 'module';
+  declare search: string;
+  protected override readonly detailFilter = 'route';
+
+  constructor() {
+    super();
+    this.group = 'route';
+    this.search = '';
+  }
+
+  readonly list = this.resource<List>(() => this.#listPlan());
+  readonly trend = this.resource<Detail>(() => this.#trendPlan());
+  readonly devices = this.resource<Devices>(() => this.#devicesPlan());
+
+  get #c(): ScreenContext {
+    return this.ctx as ScreenContext;
+  }
+
+  get #route(): string | undefined {
+    return this.ctx?.view.filters['route'];
+  }
+
+  get #dimension(): string {
+    return this.group === 'module' && canGroupByModule(this.#c.meta)
+      ? 'module'
+      : 'route';
+  }
+
+  #listPlan(): Plan<List> | undefined {
+    if (this.#route !== undefined) return undefined;
+    const c = this.#c;
+    const period = periodOfView(c);
+    const before = comparisonOf(c);
+    const dim = this.#dimension;
+    const filters = c.view.filters;
+    const questions = [
+      question(['events', 'visitor_days'], period, {
+        dimensions: [dim],
+        filters,
+      }),
+      // The total is its own question, with its own k check.
+      question(['events', 'visitor_days'], period, {
+        filters: kindFilters(filters, 'view') ?? filters,
+      }),
+      ...(before === undefined
+        ? []
+        : [question(['events'], before, { dimensions: [dim], filters })]),
+    ];
+    const unset = this.tr('value_unset');
+    return {
+      questions,
+      build: ([now, total, prev]: StatsAnswer[]) => {
+        const cells = new Cells(now as StatsAnswer, [dim]);
+        const rows = cells.rows(dim, ['events', 'visitor_days'], unset);
+        const before = prev === undefined ? undefined : new Cells(prev, [dim]);
+        const previous = before?.answer.rows.reduce(
+          (m, r) => m.set(String(r[dim] ?? ''), before.num(r, 'events')),
+          new Map<string, Num>(),
+        );
+        for (const r of rows) {
+          r.open = dim === 'route';
+          if (previous !== undefined)
+            r.texts = {
+              change: changeCell(
+                this.loc,
+                (k) => this.tr(k),
+                r.values['events'],
+                previous.get(r.key) ?? { hidden: false, value: 0 },
+              ),
+            };
+        }
+        return { rows, total: new Cells(total as StatsAnswer) };
+      },
+    };
+  }
+
+  #trendPlan(): Plan<Detail> | undefined {
+    if (this.#route === undefined) return undefined;
+    const c = this.#c;
+    const period = periodOfView(c);
+    const before = comparisonOf(c);
+    const filters = c.view.filters;
+    const days = dayList(period);
+    const prevDays = before === undefined ? [] : dayList(before);
+    return {
+      questions: [
+        question(['events'], period, { filters, granularity: 'day' }),
+        ...(before === undefined
+          ? []
+          : [question(['events'], before, { filters, granularity: 'day' })]),
+      ],
+      build: ([now, prev]) => {
+        const cells = new Cells(now as StatsAnswer);
+        return {
+          current: cells.series('events', days),
+          previous:
+            prev === undefined
+              ? undefined
+              : new Cells(prev).series('events', prevDays),
+          shape: cells.shape('events'),
+        };
+      },
+    };
+  }
+
+  get #wantsDevices(): boolean {
+    const c = this.#c;
+    return (
+      this.#route !== undefined &&
+      c.meta.dimensions.includes('device') &&
+      !('device' in c.view.filters)
+    );
+  }
+
+  protected override mainQuestions() {
+    return [
+      ...(this.#listPlan()?.questions ?? []),
+      ...(this.#trendPlan()?.questions ?? []),
+    ];
+  }
+
+  #devicesPlan(): Plan<Devices> | undefined {
+    const c = this.#c;
+    if (!this.#wantsDevices) return undefined;
+    const period = periodOfView(c);
+    const filters = c.view.filters;
+    const unset = this.tr('value_unset');
+    const by = question(['events', 'visitor_days'], period, {
+      dimensions: ['device'],
+      filters,
+    });
+    // An optional card: too many filters for it is a note, not an error.
+    if (!fitsMembers(by)) return undefined;
+    return {
+      questions: [
+        by,
+        question(['events', 'visitor_days'], period, { filters }),
+      ],
+      build: ([now, total]) => ({
+        rows: new Cells(now as StatsAnswer, ['device']).rows(
+          'device',
+          ['events', 'visitor_days'],
+          unset,
+        ),
+        total: new Cells(total as StatsAnswer).total('events'),
+      }),
+    };
+  }
+
+  #columns(): BarColumn[] {
+    const cols: BarColumn[] = [
+      { key: 'events', label: this.tr('views') },
+      { key: 'visitor_days', label: this.tr('visitor_days') },
+    ];
+    if (comparisonOf(this.#c) !== undefined)
+      cols.push({ key: 'change', label: this.tr('change'), text: true });
+    return cols;
+  }
+
+  #renderList() {
+    const group = canGroupByModule(this.#c.meta)
+      ? html`<div
+          class="segmented"
+          role="group"
+          aria-label=${this.tr('group_by')}
+        >
+          <span class="muted">${this.tr('group_by')}</span>
+          ${(['route', 'module'] as const).map(
+            (g) =>
+              html`<button
+                type="button"
+                aria-pressed=${this.group === g ? 'true' : 'false'}
+                @click=${() => {
+                  this.group = g;
+                }}
+              >
+                ${this.tr(`group_${g}`)}
+              </button>`,
+          )}
+        </div>`
+      : nothing;
+    const search = html`<label class="search"
+      >${this.tr('search_routes')}
+      <input
+        type="search"
+        .value=${this.search}
+        @input=${(e: Event) => {
+          this.search = (e.target as HTMLInputElement).value;
+        }}
+      />
+    </label>`;
+    const needle = this.search.trim().toLowerCase();
+    return html`<div class="toolbar">${group}${search}</div>
+      ${this.card(
+        this.tr(this.#dimension === 'module' ? 'dim_module' : 'list_routes'),
+        this.list,
+        (d) => {
+          const rows =
+            needle === ''
+              ? d.rows
+              : d.rows.filter((r) => r.label.toLowerCase().includes(needle));
+          return html`<zw-bar-table
+              .locale=${this.loc}
+              .k=${this.k}
+              caption=${this.tr('pages')}
+              label-heading=${this.tr(this.#dimension === 'module' ? 'col_module' : 'col_route')}
+              .columns=${this.#columns()}
+              .rows=${rows}
+              .total=${d.total.total('events')}
+              .hiddenRows=${anyHidden(d.rows)}
+              @zw-open=${(e: CustomEvent<string>) => {
+                this.openDetail(e.detail, e.detail);
+              }}
+            ></zw-bar-table>
+            ${this.explainLink(d.rows)}`;
+        },
+        (d) => d.total.shape('events'),
+      )}`;
+  }
+
+  #renderDetail(route: string) {
+    const label = this.tr('route_views_per_day');
+    return html`<div class="toolbar">
+        <button
+          type="button"
+          @click=${() => {
+            this.closeDetail();
+          }}
+        >
+          ← ${this.tr('all_pages')}
+        </button>
+        <h3 tabindex="-1">${route}</h3>
+      </div>
+      <div class="grid two">
+        ${this.card(
+          label,
+          this.trend,
+          (d) =>
+            html`<zw-line-chart
+              .locale=${this.loc}
+              .k=${this.k}
+              label=${label}
+              unit=${this.tr('unit_views')}
+              .series=${d.current}
+              .comparison=${d.previous}
+            ></zw-line-chart>`,
+          (d) => d.shape,
+        )}
+        ${
+          !this.#wantsDevices
+            ? nothing
+            : this.#devicesPlan() === undefined
+              ? html`<zw-card
+                  part="card"
+                  heading=${this.tr('by_device')}
+                  .locale=${this.loc}
+                  .k=${this.k}
+                  ><p class="muted">${this.tr('too_many_filters')}</p></zw-card
+                >`
+              : this.card(
+                  this.tr('by_device'),
+                  this.devices,
+                  (d) =>
+                    html`<zw-bar-table
+                        .locale=${this.loc}
+                        .k=${this.k}
+                        caption=${this.tr('by_device')}
+                        label-heading=${this.tr('filter_device')}
+                        .columns=${[
+                          { key: 'events', label: this.tr('views') },
+                          {
+                            key: 'visitor_days',
+                            label: this.tr('visitor_days'),
+                          },
+                        ]}
+                        .rows=${d.rows}
+                        .total=${d.total}
+                      ></zw-bar-table>
+                      ${this.explainLink(d.rows)}`,
+                )
+        }
+      </div>`;
+  }
+
+  protected override render() {
+    if (this.ctx === undefined) return nothing;
+    const route = this.#route;
+    return route === undefined ? this.#renderList() : this.#renderDetail(route);
+  }
+}
+
+define('zw-pages', ZwPages);
+declare global {
+  interface HTMLElementTagNameMap {
+    'zw-pages': ZwPages;
+  }
+}

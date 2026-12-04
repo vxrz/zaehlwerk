@@ -1,4 +1,11 @@
 import { ZaehlwerkDashboard } from './dashboard.js';
+import './filter-bar.js';
+import './screens/events.js';
+import './screens/overview.js';
+import './screens/pages.js';
+import { defineUi } from './ui/index.js';
+
+defineUi();
 
 export const DASHBOARD_NAME = '@zaehlwerk/dashboard' as const;
 

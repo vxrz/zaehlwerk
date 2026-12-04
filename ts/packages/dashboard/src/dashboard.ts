@@ -26,6 +26,8 @@ import {
 } from './i18n.js';
 import { allowedSections, canView, hasAnyRight } from './sections.js';
 import { CATALOG_KEYS } from './i18n.js';
+import { MAX_MEMBERS } from './api/members.js';
+import type { ScreenContext, ViewChange } from './screens/shared.js';
 import { styles, tokens } from './styles.js';
 import {
   SECTIONS,
@@ -82,6 +84,7 @@ export class ZaehlwerkDashboard extends LitElement {
     menuOpen: { state: true },
     menuFocus: { state: true },
     customError: { state: true },
+    room: { state: true },
   };
 
   static override styles = [tokens, styles];
@@ -102,6 +105,8 @@ export class ZaehlwerkDashboard extends LitElement {
   declare menuOpen: boolean;
   declare menuFocus: number;
   declare customError: string;
+  /** How many more filters the screen's questions allow. */
+  declare room: number;
   /** The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
@@ -126,6 +131,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.menuOpen = false;
     this.menuFocus = 0;
     this.customError = '';
+    this.room = MAX_MEMBERS;
   }
 
   /** The sections the host listed, in order; empty means "all allowed". */
@@ -157,6 +163,10 @@ export class ZaehlwerkDashboard extends LitElement {
     this.#observer.observe(this);
     window.addEventListener('hashchange', this.#onHash);
     window.addEventListener('popstate', this.#onHash);
+    // From the screens and the filter row: a change of view, an explanation.
+    this.addEventListener('zw-set-view', this.#onSetView);
+    this.addEventListener('zw-explain', this.#onExplain);
+    this.addEventListener('zw-room', this.#onRoom);
   }
 
   override disconnectedCallback(): void {
@@ -164,6 +174,9 @@ export class ZaehlwerkDashboard extends LitElement {
     document.removeEventListener('pointerdown', this.#onOutsidePointer);
     window.removeEventListener('hashchange', this.#onHash);
     window.removeEventListener('popstate', this.#onHash);
+    this.removeEventListener('zw-set-view', this.#onSetView);
+    this.removeEventListener('zw-explain', this.#onExplain);
+    this.removeEventListener('zw-room', this.#onRoom);
     super.disconnectedCallback();
   }
 
@@ -172,6 +185,37 @@ export class ZaehlwerkDashboard extends LitElement {
     const next = parseFragment(window.location.hash, this.#initialView());
     if (formatFragment(next) !== formatFragment(this.view)) this.view = next;
   };
+
+  readonly #onSetView = (e: Event) => {
+    const change = (e as CustomEvent<ViewChange>).detail;
+    this.setView({ ...change });
+  };
+
+  readonly #onExplain = (e: Event) => {
+    const from = e.composedPath()[0];
+    this.showExplanation(from instanceof HTMLElement ? from : undefined);
+  };
+
+  readonly #onRoom = (e: Event) => {
+    this.room = (e as CustomEvent<number>).detail;
+  };
+
+  /** What the screens and the filter row need to ask their questions. */
+  #screenContext(meta: Meta): ScreenContext {
+    return {
+      client: this.client,
+      meta,
+      // The screens own `kind`: a `kind` filter from the URL never reaches them.
+      view: {
+        ...this.view,
+        filters: Object.fromEntries(
+          Object.entries(this.view.filters).filter(([d]) => d !== 'kind'),
+        ),
+      },
+      locale: this.#loc,
+      now: this.now(),
+    };
+  }
 
   #initialView(): ViewState {
     const period: PeriodSpec = isPreset(this.period)
@@ -492,6 +536,10 @@ export class ZaehlwerkDashboard extends LitElement {
           ? nothing
           : html`<span id="compare-hint" class="muted">${hint}</span>`
       }
+      <zw-filter-bar
+        .ctx=${this.#screenContext(meta)}
+        .room=${this.room}
+      ></zw-filter-bar>
       ${
         isEmpty(range)
           ? nothing
@@ -660,11 +708,26 @@ export class ZaehlwerkDashboard extends LitElement {
         role=${this.narrow ? 'region' : 'tabpanel'}
         aria-labelledby=${this.narrow ? 'section-select' : `tab-${active}`}
       >
-        <div class="card" part="card">
-          <h3>${this.#label(active)}</h3>
-          <p class="muted">${this.#t('section_placeholder')}</p>
-        </div>
+        ${this.#renderScreen(meta, active)}
       </div>`;
+  }
+
+  /** The body of a section: one element for each screen. */
+  #renderScreen(meta: Meta, section: Section) {
+    const ctx = this.#screenContext(meta);
+    switch (section) {
+      case 'overview':
+        return html`<zw-overview .ctx=${ctx} exportparts="card"></zw-overview>`;
+      case 'pages':
+        return html`<zw-pages .ctx=${ctx} exportparts="card"></zw-pages>`;
+      case 'events':
+        return html`<zw-events .ctx=${ctx} exportparts="card"></zw-events>`;
+      default:
+        return html`<div class="card" part="card">
+          <h3>${this.#label(section)}</h3>
+          <p class="muted">${this.#t('section_placeholder')}</p>
+        </div>`;
+    }
   }
 
   #onTabKey(e: KeyboardEvent, all: Section[], active: Section): void {
