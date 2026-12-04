@@ -79,6 +79,21 @@ const en = {
   explain_collects: 'What this profile can break numbers down by: {list}.',
   explain_never:
     'What it never collects: names, IP addresses, the full addresses of pages.',
+  some_days_hidden: 'some days hidden',
+  vs_previous: 'vs previous period',
+  updating: 'Updating…',
+  no_views_period: 'No views in this period.',
+  last_period_with_data: 'Go to the last period with data',
+  all_hidden:
+    'All numbers in this period are hidden: fewer than {k} people on each day.',
+  reset_question: 'Reset to the nearest allowed question',
+  segments_hidden: 'Not drawn: some parts are hidden.',
+  sort_by: 'Sort by {column}',
+  show_details: 'Show details for {row}',
+  total: 'Total',
+  table: 'Table',
+  name_col: 'Name',
+  details: 'Details',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -161,6 +176,21 @@ const de: Record<keyof typeof en, Message> = {
   explain_collects: 'Danach kann dieses Profil Zahlen aufschlüsseln: {list}.',
   explain_never:
     'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',
+  some_days_hidden: 'einige Tage ausgeblendet',
+  vs_previous: 'gegenüber dem Zeitraum davor',
+  updating: 'Wird aktualisiert…',
+  no_views_period: 'Keine Aufrufe in diesem Zeitraum.',
+  last_period_with_data: 'Zum letzten Zeitraum mit Daten',
+  all_hidden:
+    'Alle Zahlen in diesem Zeitraum sind ausgeblendet: weniger als {k} Personen an jedem Tag.',
+  reset_question: 'Auf die nächste erlaubte Frage zurücksetzen',
+  segments_hidden: 'Nicht gezeichnet: Einige Teile sind ausgeblendet.',
+  sort_by: 'Nach {column} sortieren',
+  show_details: 'Details zu {row} anzeigen',
+  total: 'Summe',
+  table: 'Tabelle',
+  name_col: 'Name',
+  details: 'Details',
 };
 
 export type Key = keyof typeof en;
