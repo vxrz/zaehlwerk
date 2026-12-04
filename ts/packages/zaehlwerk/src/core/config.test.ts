@@ -149,6 +149,47 @@ describe('resolveConfig', () => {
     ['product', { onWarning: 'log' }, 'onWarning'],
     ['product', { dashboard: { locale: 'fr' } }, 'dashboard.locale'],
     ['product', { dashboard: { colour: 'red' } }, 'dashboard.colour'],
+    ['product', { dashboard: { title: '' } }, 'dashboard.title'],
+    ['product', { dashboard: { title: 7 } }, 'dashboard.title'],
+    ['product', { dashboard: { title: 'x'.repeat(201) } }, 'dashboard.title'],
+    ['product', { dashboard: { theme: 'dark' } }, 'dashboard.theme'],
+    [
+      'product',
+      { dashboard: { theme: { color: 'red' } } },
+      'dashboard.theme.color',
+    ],
+    [
+      'product',
+      { dashboard: { theme: { '--zw-A': 'red' } } },
+      'dashboard.theme.--zw-A',
+    ],
+    [
+      'product',
+      {
+        dashboard: { theme: { '--zw-accent': 'red; } body { display: none' } },
+      },
+      'dashboard.theme.--zw-accent',
+    ],
+    [
+      'product',
+      { dashboard: { theme: { '--zw-accent': 'red</style>' } } },
+      'dashboard.theme.--zw-accent',
+    ],
+    [
+      'product',
+      { dashboard: { theme: { '--zw-accent': 'red /* x' } } },
+      'dashboard.theme.--zw-accent',
+    ],
+    [
+      'product',
+      { dashboard: { theme: { '--zw-font': '"Inter"' } } },
+      'dashboard.theme.--zw-font',
+    ],
+    [
+      'product',
+      { dashboard: { theme: { '--zw-accent': '' } } },
+      'dashboard.theme.--zw-accent',
+    ],
     ['product', { trackEverything: true }, 'trackEverything'],
   ];
   it.each(cases)('under %s refuses %j naming %s', (profile, extra, setting) => {
