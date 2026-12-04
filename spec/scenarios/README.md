@@ -117,8 +117,10 @@ two `dimensions`, optional `filters` (dimension to a list holding one value), a
 `granularity` (`hour` or `day`). Without `granularity` the answer has
 one row per combination of dimension values over the whole period.
 
-Dimensions: `name` (the name of any event, including views), `route`
-(the name of `view` events only), `referrer_host`, `country`, `device`,
+Dimensions: `kind` (`view` or `event`), `name` (the name of any event,
+including views), `route` (the name of `view` events only; a question
+cannot have both `route` and `kind`, as a dimension or a filter, and
+gets `invalid_question`), `referrer_host`, `country`, `device`,
 and `prop.<key>` for a key on the props allow-list, such as
 `prop.trigger`. A question the format allows but the profile does not
 is refused with `not_allowed_by_profile`; a malformed one (an unknown

@@ -141,13 +141,17 @@ describe('migration files', () => {
   it.each(['sqlite', 'postgres'] as const)(
     '%s: split into statements without stray semicolons',
     (dialect) => {
-      const [m] = loadMigrations(dialect);
-      expect(m?.name).toBe('0001_zw_init');
-      const text = m?.sql ?? '';
-      const stmts = splitStatements(text);
-      expect(stmts.length).toBeGreaterThan(5);
-      for (const s of stmts) expect(s).not.toContain(';');
-      expect(text).not.toMatch(/\bCHECK\b|\bREFERENCES\b/i);
+      const all = loadMigrations(dialect);
+      expect(all.map((m) => m.name)).toEqual([
+        '0001_zw_init',
+        '0002_zw_access_log_outcome',
+      ]);
+      for (const m of all) {
+        const stmts = splitStatements(m.sql);
+        expect(stmts.length).toBeGreaterThan(m.name.startsWith('0001') ? 5 : 1);
+        for (const s of stmts) expect(s).not.toContain(';');
+        expect(m.sql).not.toMatch(/\bCHECK\b|\bREFERENCES\b/i);
+      }
     },
   );
 });
@@ -161,15 +165,21 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
   describe.skipIf(skip)('suite', () => {
     it('migrate creates all tables and records the migration', async () => {
       const h = backend.fresh();
-      expect(await h.open().migrate()).toEqual(['0001_zw_init']);
+      expect(await h.open().migrate()).toEqual([
+        '0001_zw_init',
+        '0002_zw_access_log_outcome',
+      ]);
       for (const t of TABLES) {
         await expect(
           h.all(`SELECT COUNT(*) AS n FROM ${h.prefix}${t}`),
         ).resolves.toHaveLength(1);
       }
-      const meta = await h.all(`SELECT name, value FROM ${h.prefix}meta`);
+      const meta = await h.all(
+        `SELECT name, value FROM ${h.prefix}meta ORDER BY name`,
+      );
       expect(meta).toEqual([
         { name: 'migration/0001_zw_init', value: 'applied' },
+        { name: 'migration/0002_zw_access_log_outcome', value: 'applied' },
       ]);
     });
 
@@ -190,6 +200,76 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       for (let i = 0; i < 2; i++) for (const s of stmts) await h.run(s);
       const meta = await h.all(`SELECT name FROM ${h.prefix}meta`);
       expect(meta).toHaveLength(1);
+    });
+
+    it('writes the access-log outcome, reads old rows as null and filters exactly', async () => {
+      const h = backend.fresh();
+      const store = h.open();
+      await store.migrate();
+      const base = { at: 1, app: 'a', question: '{}' };
+      // A row from before migration 0002 has no outcome.
+      await h.run(
+        `INSERT INTO ${h.prefix}access_log (at, app, actor, action, question) VALUES (1, 'a', 'old', 'stats', '{}')`,
+      );
+      await store.insertAccess({
+        ...base,
+        actor: 'anna',
+        action: 'stats',
+        outcome: 'answered',
+      });
+      await store.insertAccess({
+        ...base,
+        actor: 'anna',
+        action: 'stats',
+        outcome: 'invalid_question',
+      });
+      await store.insertAccess({
+        ...base,
+        actor: 'bert',
+        action: 'access_log',
+        outcome: 'answered',
+      });
+      await store.insertAccess({
+        ...base,
+        app: 'other',
+        actor: 'anna',
+        action: 'stats',
+        outcome: 'answered',
+      });
+      const read = async (
+        before?: number,
+        filter?: { actor?: string; outcome?: string },
+      ) =>
+        (await store.readAccess('a', 10, before, filter)).map((r) => [
+          r.actor,
+          r.outcome,
+        ]);
+      expect(await read()).toEqual([
+        ['bert', 'answered'],
+        ['anna', 'invalid_question'],
+        ['anna', 'answered'],
+        ['old', null],
+      ]);
+      expect(await read(undefined, { actor: 'anna' })).toEqual([
+        ['anna', 'invalid_question'],
+        ['anna', 'answered'],
+      ]);
+      expect(await read(undefined, { outcome: 'answered' })).toEqual([
+        ['bert', 'answered'],
+        ['anna', 'answered'],
+      ]);
+      expect(
+        await read(undefined, { actor: 'anna', outcome: 'answered' }),
+      ).toEqual([['anna', 'answered']]);
+      const [newest] = await store.readAccess('a', 1);
+      expect(await read(newest?.id, { actor: 'anna' })).toEqual([
+        ['anna', 'invalid_question'],
+        ['anna', 'answered'],
+      ]);
+      // Exact match: no prefix, no pattern, no injection.
+      expect(await read(undefined, { actor: 'ann' })).toEqual([]);
+      expect(await read(undefined, { actor: '%' })).toEqual([]);
+      expect(await read(undefined, { actor: "x' OR '1'='1" })).toEqual([]);
     });
 
     it('works with a custom prefix and keeps prefixes apart', async () => {

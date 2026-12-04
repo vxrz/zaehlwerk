@@ -37,6 +37,69 @@ describe('plan', () => {
     expect(p.days).toHaveLength(7);
   });
 
+  it('takes kind as a dimension and a filter, without fixing the scope', () => {
+    const d = plan(
+      { metrics: ['events'], dimensions: ['kind'], period: week },
+      rules('product'),
+    );
+    expect(d.members).toEqual(['kind']);
+    expect(d.scope).toEqual({});
+    const f = plan(
+      {
+        metrics: ['events'],
+        dimensions: ['name'],
+        filters: { kind: ['event'] },
+        period: week,
+      },
+      rules('internal-betrvg'),
+    );
+    expect(f.members).toEqual(['kind', 'name']);
+    expect(f.scope).toEqual({});
+    expect(f.filters).toEqual({ kind: 'event' });
+  });
+
+  it.each([
+    ['route dimension, kind dimension', ['route', 'kind'], {}],
+    ['kind dimension, route filter', ['kind'], { route: ['/a'] }],
+    ['route dimension, kind filter', ['route'], { kind: ['view'] }],
+    ['route filter, kind filter', [], { route: ['/a'], kind: ['view'] }],
+  ])('refuses route together with kind: %s', (_l, dimensions, filters) => {
+    expect(
+      refusal(
+        { metrics: ['events'], dimensions, filters, period: day },
+        rules('product'),
+      ),
+    ).toBe('invalid_question');
+  });
+
+  it('counts kind among the four members', () => {
+    const q = (extra: object) => ({
+      metrics: ['events'],
+      dimensions: ['kind'],
+      period: day,
+      ...extra,
+    });
+    expect(
+      refusal(
+        q({ filters: { name: ['a'], device: ['d'], 'prop.trigger': ['x'] } }),
+        rules('product'),
+      ),
+    ).toBe('answered');
+    expect(
+      refusal(
+        q({
+          filters: {
+            name: ['a'],
+            device: ['d'],
+            'prop.trigger': ['x'],
+            referrer_host: ['r'],
+          },
+        }),
+        rules('product'),
+      ),
+    ).toBe('invalid_question');
+  });
+
   it('adds filtered dimensions to the grouping, sorted', () => {
     const p = plan(
       {
