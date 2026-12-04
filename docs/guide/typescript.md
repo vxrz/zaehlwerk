@@ -724,8 +724,12 @@ It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
 `heading`, `sections`, `period`, `funnel` and `sync-url`, is styled through
 `--zw-*` custom properties and the parts `header`, `profile`, `status`,
 `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
-`<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The section
-bodies are placeholders; the screens follow (#51 to #53).
+`<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
+are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
+Access log (#53), built from shared cards, tiles, tables and charts (#51).
+A filter row ("+ Filter") narrows every section except Unused and the
+access log. Every number shown is one the API returned; hidden numbers read
+"< k", never 0. A funnel section is not built yet.
 
 Later (after M1): an MCP server, CSV export and generated compliance
 documents. See the [spec](../../spec/SPEC.md), "Consumers".
