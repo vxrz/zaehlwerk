@@ -80,6 +80,7 @@ export function createQuery(config: QueryConfig): Query {
         actor,
         action: entry.action,
         question: JSON.stringify(shape),
+        outcome,
       });
     await config.onAccess?.(entry);
   }

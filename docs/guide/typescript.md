@@ -10,7 +10,7 @@
 | Part | Status |
 |---|---|
 | `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available |
-| `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7) | Available; collector and dashboard follow |
+| `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7), the collector (#30) and the dashboard page (#54) | Available |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
@@ -305,7 +305,7 @@ const answer = await query.ask('admin-1', {
 | Field | Meaning |
 |---|---|
 | `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
@@ -335,7 +335,7 @@ await query.ask('admin-1', {
 | Code | When |
 |---|---|
 | `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
-| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
 ### Access log and onAccess
 
@@ -352,6 +352,17 @@ onAccess: (entry) => { /* write entry to your own audit trail */ }
 //   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
 // }
 ```
+
+The same outcome is stored in the `outcome` column of `zw_access_log`
+(migration `0002_zw_access_log_outcome`; rows written before it read as
+`null`). `GET <basePath>/api/v1/access-log` returns it per entry and takes
+the optional exact-match filters `actor` and `outcome` next to `limit`,
+`before` and `format`; its CSV columns are `at,actor,action,outcome,question`.
+`kind` is listed among the meta `dimensions`. Days closed before `kind`
+became a grouping of its own have no `kind` cells, so a question that
+groups by `kind` alone answers them as empty (and, asked by
+hour, reports their hours as suppressed). Sums over a period that
+starts before the upgrade therefore count only the newer days.
 
 If writing the log or the hook throws, the error propagates and the
 question is not answered. Pass `accessLog: false` to skip the table where
@@ -536,6 +547,37 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+### Dashboard page
+
+The same handler serves the dashboard: `<basePath>/` is the page,
+`<basePath>/dashboard.js` the prebuilt `<zaehlwerk-dashboard>` bundle
+that ships in the package, and `<basePath>` redirects to `<basePath>/`
+(308). The page and the script are public and hold no data. The data is
+fetched from the API, which asks `authorize`, so a person without `view`
+sees "No rights". Title, language and theme come from the configuration:
+
+```ts
+createZaehlwerk({
+  // ...
+  dashboard: {
+    title: 'Steward analytics', // default 'Analytics'
+    locale: 'de', // 'de' or 'en' (default)
+    theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
+  },
+});
+```
+
+The page has no inline script or style and uses relative URLs, so it
+works under a strict content security policy (it sends its own) and
+behind a proxy that mounts `basePath` elsewhere. The script is sent with
+an `ETag` and revalidated on each load (`304` when unchanged); in a
+source checkout it exists only after `npm run build -w zaehlwerk`
+(else `500 dashboard_missing`). Theme
+values cannot contain `;`, `{`, `}`, `<`, `>`, `\`, `/*`, quotes or
+control characters; startup stops with `invalid_config` otherwise. To embed the
+dashboard in a page of your own instead, load the same script and set
+`api` to `<basePath>/api/v1`.
+
 ## Fastify
 
 ```ts
@@ -681,8 +723,9 @@ and the states for loading, error with retry, no rights and a new install.
 It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
 `heading`, `sections`, `period`, `funnel` and `sync-url`, is styled through
 `--zw-*` custom properties and the parts `header`, `profile`, `status`,
-`filters`, `sections`, `card`, `banner` and `dialog`. The section bodies are
-placeholders; the screens follow (#51 to #53).
+`filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
+`<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The section
+bodies are placeholders; the screens follow (#51 to #53).
 
 Later (after M1): an MCP server, CSV export and generated compliance
 documents. See the [spec](../../spec/SPEC.md), "Consumers".

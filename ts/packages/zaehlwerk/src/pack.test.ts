@@ -20,7 +20,8 @@ const pkgDir = fileURLToPath(new URL('..', import.meta.url));
 const CONSUMER = `
 import { DatabaseSync } from 'node:sqlite';
 import {
-  createQuery, ingest, loadMigrations, loadProfiles, sqliteStore, toExecutor,
+  createQuery, createZaehlwerk, ingest, loadMigrations, loadProfiles,
+  sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
 
@@ -49,7 +50,21 @@ const answer = await query.ask('admin', {
   metrics: ['events'], dimensions: ['route'],
   period: { from: '2026-12-01', to: '2026-12-01' },
 });
+// The dashboard is served from the files the tarball ships.
+const zw = createZaehlwerk({
+  profile: 'product', database: new DatabaseSync(':memory:'), jobs: 'manual',
+  onWarning: () => {},
+});
+const page = await zw.handler(new Request('http://localhost/zw/'));
+const script = await zw.handler(new Request('http://localhost/zw/dashboard.js'));
+const dashboard = [
+  page.status, script.status,
+  (await script.text()).includes('zaehlwerk-dashboard'),
+];
+await zw.close();
+
 console.log(JSON.stringify({
+  dashboard,
   migrated,
   migrations: loadMigrations('postgres').map((m) => m.name),
   stored: executor.all('SELECT COUNT(*) AS n FROM zw_events')[0].n,
@@ -90,10 +105,17 @@ describe('packed package', () => {
     expect(paths).toContain('dist/react-router/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
+    expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
     expect(paths).toContain('spec/profiles.json');
     expect(paths).not.toContain('spec/profiles.yaml');
     expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');
     expect(paths).toContain('spec/schema/postgres/0001_zw_init.sql');
+    expect(paths).toContain(
+      'spec/schema/sqlite/0002_zw_access_log_outcome.sql',
+    );
+    expect(paths).toContain(
+      'spec/schema/postgres/0002_zw_access_log_outcome.sql',
+    );
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
 
@@ -115,6 +137,7 @@ describe('packed package', () => {
       encoding: 'utf8',
     });
     const result = JSON.parse(out) as {
+      dashboard: unknown[];
       migrated: string[];
       migrations: string[];
       stored: number;
@@ -133,8 +156,10 @@ describe('packed package', () => {
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
-    expect(result.migrated).toEqual(['0001_zw_init']);
-    expect(result.migrations).toEqual(['0001_zw_init']);
+    const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
+    expect(result.migrated).toEqual(all);
+    expect(result.migrations).toEqual(all);
+    expect(result.dashboard).toEqual([200, 200, true]);
     expect(result.stored).toBe(1);
     expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
     expect(

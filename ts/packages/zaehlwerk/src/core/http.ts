@@ -3,6 +3,7 @@ import type { Query } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
 import type { Action, ResolvedConfig } from './config.js';
+import { createDashboard } from './dashboard.js';
 
 /** What an adapter hands the handler besides the web `Request`. */
 export interface HandlerContext {
@@ -45,7 +46,8 @@ const STATS_PARAMS = [
   'from',
   'to',
 ];
-const CSV_COLUMNS = ['at', 'actor', 'action', 'question'] as const;
+const CSV_COLUMNS = ['at', 'actor', 'action', 'outcome', 'question'] as const;
+const OUTCOMES = ['answered', 'not_allowed_by_profile', 'invalid_question'];
 
 /** A malformed request: answered with 400 `invalid_question`. */
 class BadRequest extends Error {}
@@ -198,6 +200,7 @@ export function createHandler(deps: HttpDeps) {
   const paths = new Map<string, Endpoint>(
     ENDPOINTS.map((e) => [`${prefix}/api/v1/${e}`, e]),
   );
+  const dashboard = createDashboard(cfg);
 
   const can = async (req: unknown, action: Action) => {
     const verdict: unknown = await cfg.authorize(req, action);
@@ -260,14 +263,19 @@ export function createHandler(deps: HttpDeps) {
 
   async function accessLog(req: unknown, url: URL, ctx: HandlerContext) {
     const params = url.searchParams;
-    single(params, ['limit', 'before', 'format']);
+    single(params, ['limit', 'before', 'format', 'actor', 'outcome']);
     const format = params.get('format') ?? 'json';
     if (format !== 'json' && format !== 'csv')
       throw new BadRequest('format must be json or csv');
     const limit = numberParam(params, 'limit', 1, MAX_LIMIT) ?? DEFAULT_LIMIT;
     const before = numberParam(params, 'before', 1, Number.MAX_SAFE_INTEGER);
+    const actorFilter = params.get('actor') ?? undefined;
+    if (actorFilter === '') throw new BadRequest('actor must not be empty');
+    const outcome = params.get('outcome') ?? undefined;
+    if (outcome !== undefined && !OUTCOMES.includes(outcome))
+      throw new BadRequest(`outcome must be one of ${OUTCOMES.join(', ')}`);
     const actor = await actorOf(req, ctx);
-    const shape = { format, limit, before };
+    const shape = { format, limit, before, actor: actorFilter, outcome };
     const refused = !cfg.accessLog
       ? 'the access log is off'
       : format === 'csv' && !profile.access_log.exportable
@@ -280,7 +288,10 @@ export function createHandler(deps: HttpDeps) {
       return notAllowed(refused);
     }
     await query.logRead(actor, shape);
-    const rows = await store.readAccess(cfg.app, limit + 1, before);
+    const rows = await store.readAccess(cfg.app, limit + 1, before, {
+      actor: actorFilter,
+      outcome,
+    });
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     const next =
@@ -289,12 +300,15 @@ export function createHandler(deps: HttpDeps) {
       at: new Date(r.at).toISOString(),
       actor: r.actor,
       action: r.action,
+      outcome: r.outcome,
       question: r.question,
     }));
     if (format === 'json') return json({ entries, next });
     const lines = [
       CSV_COLUMNS.join(','),
-      ...entries.map((e) => CSV_COLUMNS.map((c) => csvCell(e[c])).join(',')),
+      ...entries.map((e) =>
+        CSV_COLUMNS.map((c) => csvCell(e[c] ?? '')).join(','),
+      ),
     ];
     return new Response(lines.join('\r\n') + '\r\n', {
       headers: {
@@ -317,6 +331,13 @@ export function createHandler(deps: HttpDeps) {
         if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
         await deps.begin();
         return await deps.collect(request, ctx);
+      }
+      const file = dashboard.match(path);
+      if (file !== undefined) {
+        if (request.method !== 'GET')
+          return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
+        if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
+        return dashboard.serve(file, request);
       }
       const endpoint = paths.get(path);
       if (endpoint === undefined) return json({ error: 'not_found' }, 404);

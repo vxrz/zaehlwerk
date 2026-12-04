@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ingest } from '../ingest/index.js';
 import type { TrackInput, ViewInput } from '../ingest/index.js';
 import { createQuery } from '../query/index.js';
+import type { Question } from '../query/index.js';
 import { loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
 import type { DayGroup } from '../store/jobs-storage.js';
@@ -88,14 +89,16 @@ function group(extra: Partial<DayGroup>): DayGroup {
 }
 
 describe('groupings', () => {
-  it('lists every sorted subset of up to four members, kind only with name', () => {
+  it('lists every sorted subset of up to four members', () => {
     const g = groupings(['name', 'kind', 'device']).map((m) => m.join(','));
     expect(g.sort()).toEqual(
       [
         '',
         'device',
+        'device,kind',
         'device,kind,name',
         'device,name',
+        'kind',
         'kind,name',
         'name',
       ].sort(),
@@ -111,7 +114,6 @@ describe('groupings', () => {
     expect(Math.max(...many.map((m) => m.length))).toBe(4);
     for (const m of many) {
       expect([...m].sort()).toEqual(m);
-      if (m.includes('kind')) expect(m).toContain('name');
     }
   });
 });
@@ -212,6 +214,10 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
         ),
       );
       expect(await dayRows(db, '')).toMatchObject([{ events: 4, visitors: 3 }]);
+      // `kind` is a grouping of its own, without `name`.
+      expect(await dayRows(db, 'kind')).toMatchObject([
+        { kind: 'view', name: '', events: 4, visitors: 3 },
+      ]);
       expect(await dayRows(db, 'kind,name,referrer_host')).toMatchObject([
         {
           kind: 'view',
@@ -449,6 +455,74 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
               { cell: { route: '/settings' }, reason: 'complementary' },
             ]),
           );
+        });
+
+        // spec/scenarios/Z05-kind.yaml, run directly (no generic scenario runner yet).
+        it('Z05-kind: views and events apart, with the same suppression', async () => {
+          const db = await fresh();
+          const track = (prefix: string, n: number, at: string): TrackInput[] =>
+            Array.from({ length: n }, (_, i) => {
+              const num = String(i + 1);
+              return {
+                kind: 'event',
+                name: 'report.exported',
+                userId: `${prefix}${num.padStart(2, '0')}`,
+                ip: `198.51.100.${num}`,
+                userAgent: UA,
+                at: T(at),
+              };
+            });
+          await feed(db, profile, [
+            ...users('z05k-v', 20, '2026-12-01T09:00:00Z', '/processes'),
+            ...track('z05k-e', 12, '2026-12-01T10:00:00Z'),
+            ...users('z05k-w', 20, '2026-12-02T09:00:00Z', '/processes'),
+            ...track('z05k-f', 3, '2026-12-02T10:00:00Z'),
+          ]);
+          await rollup(db.store, { now: T('2026-12-03T00:05:00Z'), profile });
+          await dayClose(db.store, { now: T('2026-12-03T00:05:00Z'), profile });
+          const ask = async (q: Partial<Question>, d: string) => {
+            const a = await query(db).ask('z05k-admin', {
+              metrics: ['events', 'visitors'],
+              period: { from: d, to: d },
+              ...q,
+            });
+            if ('error' in a) throw new Error(a.detail);
+            return a;
+          };
+          const d1 = await ask({ dimensions: ['kind'] }, '2026-12-01');
+          expect(d1.rows).toEqual([
+            { kind: 'event', events: 12, visitors: 12 },
+            { kind: 'view', events: 20, visitors: 20 },
+          ]);
+          expect(d1.suppressed).toEqual([]);
+          const d2 = await ask({ dimensions: ['kind'] }, '2026-12-02');
+          expect(d2.rows).toEqual([
+            { kind: 'event', events: null, visitors: null },
+            { kind: 'view', events: null, visitors: null },
+          ]);
+          expect(d2.suppressed).toEqual([
+            { cell: { kind: 'event' }, reason: 'below_k' },
+            { cell: { kind: 'view' }, reason: 'complementary' },
+          ]);
+          const f = await ask(
+            {
+              metrics: ['events'],
+              dimensions: ['name'],
+              filters: { kind: ['event'] },
+            },
+            '2026-12-02',
+          );
+          expect(f.rows).toEqual([{ name: 'report.exported', events: null }]);
+          expect(f.suppressed).toEqual([
+            { cell: { name: 'report.exported' }, reason: 'below_k' },
+          ]);
+          const both = await query(db).ask('z05k-admin', {
+            metrics: ['events'],
+            dimensions: ['route'],
+            filters: { kind: ['view'] },
+            period: { from: '2026-12-01', to: '2026-12-01' },
+          });
+          expect(both).toMatchObject({ error: 'invalid_question' });
         });
 
         it('Z06: visitor-days add up the distinct visitors of each day', async () => {
