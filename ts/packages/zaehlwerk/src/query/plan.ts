@@ -4,6 +4,7 @@ import type { Granularity, Metric, Question, RefusalCode } from './types.js';
 
 const METRICS: readonly Metric[] = ['events', 'visitors', 'visitor_days'];
 const BASE_DIMENSIONS = [
+  'kind',
   'name',
   'route',
   'referrer_host',
@@ -186,6 +187,10 @@ export function plan(q: Question, rules: PlanRules): Plan {
       filter(dim as Member, value);
     }
   }
+  const has = (d: string) =>
+    dimensions.includes(d) || Object.hasOwn(askedFilters, d);
+  if (has('route') && has('kind'))
+    throw invalid('route already means kind = view; ask for one of them');
   if (members.size > MAX_GROUPED)
     throw invalid(
       `a question may group by at most ${String(MAX_GROUPED)} dimensions`,

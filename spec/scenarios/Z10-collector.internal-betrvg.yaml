@@ -54,8 +54,9 @@ steps:
         - Z10-ua-3f8a
         - u-dora-5e21
         - u-emil-8c40
-        - "4711"
-        - "550e8400"
+        # Values with a / or - cannot occur in a hex visitor hash by chance.
+        - "processes/4711"
+        - "550e8400-e29b"
         - z10.mail
         - z10-q-77
         - z10-hidden
