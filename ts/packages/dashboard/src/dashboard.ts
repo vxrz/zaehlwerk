@@ -1,8 +1,32 @@
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { ApiClient, type FetchLike } from './api/client.js';
 import { ApiError } from './api/errors.js';
 import type { Meta } from './api/types.js';
-import { isPreset, type PeriodSpec } from './period.js';
+import {
+  PRESETS,
+  comparisonFor,
+  customProblem,
+  days,
+  isEmpty,
+  isPreset,
+  resolve,
+  type DayRange,
+  type PeriodSpec,
+} from './period.js';
+import {
+  formatDateTime,
+  formatList,
+  formatRange,
+  formatShortDate,
+  pickLocale,
+  t,
+  type Key,
+  type Locale,
+} from './i18n.js';
+import { allowedSections, canView, hasAnyRight } from './sections.js';
+import { CATALOG_KEYS } from './i18n.js';
+import { styles, tokens } from './styles.js';
 import {
   SECTIONS,
   defaultView,
@@ -25,8 +49,18 @@ type Load =
   | { status: 'failed'; error: ApiError };
 
 /**
- * `<zaehlwerk-dashboard>`. This is the pipeline's smoke element: it fetches
- * meta through the client and shows the profile name. The screens follow.
+ * The day-close job closes a day this long after midnight UTC. Copied from
+ * `ROLLUP_GRACE_MS` in `ts/packages/zaehlwerk/src/jobs/keys.ts`, because the
+ * bundle cannot import from the core. Keep the two in step.
+ */
+const GRACE_MS = 5 * 60_000;
+const DAY_MS = 86_400_000;
+/** The design's breakpoint for the component's own width. */
+const NARROW_PX = 600;
+
+/**
+ * `<zaehlwerk-dashboard>`: the frame (header, filter row, sections and page
+ * states). The section bodies are placeholders until the screens land.
  *
  * Events: `zw-error` (detail: the `ApiError`) and `zw-view` (detail: the
  * section, filters, period and comparison), both bubbling and composed.
@@ -35,7 +69,7 @@ export class ZaehlwerkDashboard extends LitElement {
   static override properties = {
     api: { type: String },
     locale: { type: String },
-    theme: { type: String },
+    theme: { type: String, reflect: true },
     heading: { type: String },
     sections: { type: String },
     period: { type: String },
@@ -44,7 +78,13 @@ export class ZaehlwerkDashboard extends LitElement {
     fetch: { attribute: false },
     view: { state: true },
     load: { state: true },
+    narrow: { state: true },
+    menuOpen: { state: true },
+    menuFocus: { state: true },
+    customError: { state: true },
   };
+
+  static override styles = [tokens, styles];
 
   declare api: string;
   declare locale: string;
@@ -58,6 +98,12 @@ export class ZaehlwerkDashboard extends LitElement {
   declare fetch: FetchLike | undefined;
   declare view: ViewState;
   declare load: Load;
+  declare narrow: boolean;
+  declare menuOpen: boolean;
+  declare menuFocus: number;
+  declare customError: string;
+  /** The clock. For tests only: they replace it to fix "now". */
+  now: () => number = () => Date.now();
 
   #push = false;
   #client: ApiClient | undefined;
@@ -68,7 +114,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.api = '/zw/api/v1';
     this.locale = '';
     this.theme = 'auto';
-    this.heading = 'Analytics';
+    this.heading = '';
     this.sections = '';
     this.period = '30d';
     this.funnel = '';
@@ -76,6 +122,10 @@ export class ZaehlwerkDashboard extends LitElement {
     this.fetch = undefined;
     this.view = defaultView();
     this.load = { status: 'loading' };
+    this.narrow = false;
+    this.menuOpen = false;
+    this.menuFocus = 0;
+    this.customError = '';
   }
 
   /** The sections the host listed, in order; empty means "all allowed". */
@@ -96,13 +146,22 @@ export class ZaehlwerkDashboard extends LitElement {
     this.view = { ...this.view, ...next };
   }
 
+  #observer: ResizeObserver | undefined;
+
   override connectedCallback(): void {
     super.connectedCallback();
+    // The component answers to its own width, not the viewport's.
+    this.#observer = new ResizeObserver(() => {
+      this.narrow = this.clientWidth < NARROW_PX;
+    });
+    this.#observer.observe(this);
     window.addEventListener('hashchange', this.#onHash);
     window.addEventListener('popstate', this.#onHash);
   }
 
   override disconnectedCallback(): void {
+    this.#observer?.disconnect();
+    document.removeEventListener('pointerdown', this.#onOutsidePointer);
     window.removeEventListener('hashchange', this.#onHash);
     window.removeEventListener('popstate', this.#onHash);
     super.disconnectedCallback();
@@ -146,6 +205,11 @@ export class ZaehlwerkDashboard extends LitElement {
   }
 
   override updated(changed: PropertyValues<this>): void {
+    if (changed.has('menuOpen')) {
+      document.removeEventListener('pointerdown', this.#onOutsidePointer);
+      if (this.menuOpen)
+        document.addEventListener('pointerdown', this.#onOutsidePointer);
+    }
     if (changed.has('api')) void this.#loadMeta();
     if (changed.has('view')) {
       if (this.syncUrl) {
@@ -186,27 +250,564 @@ export class ZaehlwerkDashboard extends LitElement {
     );
   }
 
+  get #loc(): Locale {
+    return pickLocale(this.locale, document.documentElement.lang);
+  }
+
+  #t(key: Key, params?: Record<string, string | number>): string {
+    return t(this.#loc, key, params);
+  }
+
+  #q(selector: string): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(selector);
+  }
+
+  #dialog(selector: string): HTMLDialogElement | null {
+    return this.renderRoot.querySelector<HTMLDialogElement>(selector);
+  }
+
   override render() {
     const load = this.load;
-    return html`<main aria-busy=${load.status === 'loading' ? 'true' : 'false'}>
-      <h1>${this.heading}</h1>
-      ${
-        load.status === 'ready'
-          ? html`<h2>Profile: ${load.meta.profile}</h2>`
-          : nothing
+    const body = (() => {
+      switch (load.status) {
+        case 'loading':
+          return html`${this.#renderHeader()}
+            <p role="status">${this.#t('loading')}</p>`;
+        case 'failed':
+          return this.#renderFailure(load.error);
+        case 'ready':
+          return hasAnyRight(load.meta)
+            ? this.#renderReady(load.meta)
+            : this.#noRights();
       }
-      ${load.status === 'loading' ? html`<p role="status">Loading…</p>` : nothing}
-      ${load.status === 'failed' ? this.#renderFailure(load.error) : nothing}
+    })();
+    return html`<main
+      lang=${this.#loc}
+      aria-busy=${load.status === 'loading' ? 'true' : 'false'}
+    >
+      ${body}
     </main>`;
   }
 
+  #noRights() {
+    return html`<p role="alert">${this.#t('no_access')}</p>`;
+  }
+
   #renderFailure(error: ApiError) {
-    if (error.state === 'no-rights')
-      return html`<p role="alert">You do not have access to analytics.</p>`;
-    return html`<p role="alert">Could not load the numbers.</p>
+    if (error.state === 'no-rights') return this.#noRights();
+    return html`${this.#renderHeader()}
+      <p role="alert">${this.#t('load_failed')}</p>
       <button type="button" @click=${() => void this.#loadMeta()}>
-        Try again
+        ${this.#t('retry')}
       </button>`;
+  }
+
+  #renderHeader(meta?: Meta) {
+    const loc = this.#loc;
+    let status: unknown = nothing;
+    if (meta !== undefined) {
+      const text = meta.day_close_overdue
+        ? `⚠ ${this.#t('day_close_overdue_status')}`
+        : meta.last_day_close === null
+          ? this.#t('day_close_none')
+          : `✓ ${this.#t('day_close_ok', { date: formatShortDate(loc, meta.last_day_close) })}`;
+      status = html`<span part="status" class="status">${text}</span>`;
+    }
+    return html`<header part="header">
+      <h2>${this.heading === '' ? this.#t('analytics') : this.heading}</h2>
+      ${
+        meta === undefined
+          ? nothing
+          : html`<button
+              type="button"
+              part="profile"
+              aria-haspopup="dialog"
+              @click=${(e: Event) => {
+                this.showExplanation(e.currentTarget as HTMLElement);
+              }}
+            >
+              ${meta.profile} · k ${meta.k} <span aria-hidden="true">ⓘ</span>
+            </button>`
+      }
+      ${status}
+    </header>`;
+  }
+
+  /**
+   * Opens the explanation dialog (the profile badge and every ⓘ use it).
+   * `opener` is the control that gets focus back when the dialog closes;
+   * pass the click's `currentTarget`, since Safari does not focus buttons
+   * on click.
+   */
+  showExplanation(opener?: HTMLElement): void {
+    this.#open('#explain', opener);
+  }
+
+  #opener: HTMLElement | null = null;
+
+  #open(selector: string, opener?: HTMLElement): void {
+    const active = this.shadowRoot?.activeElement;
+    this.#opener = opener ?? (active instanceof HTMLElement ? active : null);
+    this.#dialog(selector)?.showModal();
+  }
+
+  /** Esc and the close buttons end here: focus goes back to the opener. */
+  readonly #onDialogClose = () => {
+    this.#opener?.focus();
+    this.#opener = null;
+  };
+
+  #renderReady(meta: Meta) {
+    const loc = this.#loc;
+    const now = this.now();
+    const overdue = meta.day_close_overdue
+      ? html`<div class="banner" part="banner">
+          <span class="icon" aria-hidden="true">⚠</span>
+          <span
+            >${
+              meta.last_day_close === null
+                ? this.#t('day_close_overdue_never')
+                : this.#t('day_close_overdue', {
+                    time: formatDateTime(loc, meta.last_day_close),
+                  })
+            }</span
+          >
+        </div>`
+      : nothing;
+    let content: unknown;
+    if (!canView(meta)) {
+      // Audit or admin only: the access log, but no period or numbers.
+      content = this.#renderSections(meta);
+    } else if (meta.last_day_close === null) {
+      const next = Math.floor(now / DAY_MS) * DAY_MS + DAY_MS + GRACE_MS;
+      content = html`<div class="card" part="card">
+        <p>${this.#t('empty_install')}</p>
+        <p class="muted">
+          ${this.#t('next_close', { time: formatDateTime(loc, next) })}
+        </p>
+      </div>`;
+    } else {
+      content = html`${this.#renderFilters(meta, now)}
+      ${this.#renderSections(meta)}`;
+    }
+    return html`${this.#renderHeader(meta)}${overdue}${content}
+    ${this.#renderExplanation(meta)}${this.#renderCustom()}`;
+  }
+
+  // Filter row: period menu, compare toggle.
+
+  #periodLabel(): string {
+    const p = this.view.period;
+    return p.preset !== undefined
+      ? this.#t(`period_${p.preset.replace('-', '_')}` as Key)
+      : formatRange(this.#loc, p.from, p.to);
+  }
+
+  #renderFilters(meta: Meta, now: number) {
+    const loc = this.#loc;
+    const range = resolve(this.view.period, now);
+    const cmp = comparisonFor(this.view.period, meta, now);
+    const month = this.view.period.preset?.endsWith('month') === true;
+    const compareLabel = month
+      ? this.#t('compare_month')
+      : this.#t('compare', { n: Math.max(days(range), 0) });
+    const hint = cmp.on
+      ? undefined
+      : this.#t(
+          cmp.reason === 'retention' ? 'compare_retention' : 'compare_no_days',
+        );
+    const items: { label: string; period?: PeriodSpec }[] = PRESETS.map(
+      (p) => ({
+        label: this.#t(`period_${p.replace('-', '_')}` as Key),
+        period: { preset: p },
+      }),
+    );
+    return html`<div class="filters" part="filters">
+      <div class="menu-wrap">
+        <button
+          type="button"
+          id="period-button"
+          aria-haspopup="menu"
+          aria-expanded=${this.menuOpen ? 'true' : 'false'}
+          aria-controls="period-menu"
+          @click=${() => void this.#setMenu(!this.menuOpen)}
+          @keydown=${this.#onButtonKey}
+        >
+          ${this.#periodLabel()} <span aria-hidden="true">▾</span>
+        </button>
+        <div class="popup" ?hidden=${!this.menuOpen}>
+          <div
+            id="period-menu"
+            role="menu"
+            aria-label=${this.#t('period')}
+            @keydown=${this.#onMenuKey}
+          >
+            ${items.map(
+              (item, i) =>
+                html`<button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked=${
+                    this.view.period.preset === item.period?.preset
+                      ? 'true'
+                      : 'false'
+                  }
+                  tabindex=${this.menuFocus === i ? 0 : -1}
+                  @click=${() => {
+                    this.#choose(item.period);
+                  }}
+                >
+                  ${item.label}
+                </button>`,
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              tabindex=${this.menuFocus === items.length ? 0 : -1}
+              @click=${() => {
+                this.#openCustom();
+              }}
+            >
+              ${this.#t('period_custom')}
+            </button>
+          </div>
+          <div class="menu-foot">${this.#t('utc_days')}</div>
+        </div>
+      </div>
+      <label>
+        <input
+          type="checkbox"
+          .checked=${cmp.on && this.view.compare}
+          ?disabled=${!cmp.on}
+          aria-describedby=${ifDefined(hint === undefined ? undefined : 'compare-hint')}
+          @change=${(e: Event) => {
+            this.setView({ compare: (e.target as HTMLInputElement).checked });
+          }}
+        />
+        ${compareLabel}
+      </label>
+      ${
+        hint === undefined
+          ? nothing
+          : html`<span id="compare-hint" class="muted">${hint}</span>`
+      }
+      ${
+        isEmpty(range)
+          ? nothing
+          : html`<span class="muted"
+              >${formatRange(loc, range.from, range.to)} ·
+              ${this.#t('utc_days')}</span
+            >`
+      }
+    </div>`;
+  }
+
+  /** The menu has the presets, then "Custom range…". */
+  get #menuItems(): HTMLButtonElement[] {
+    return [
+      ...this.renderRoot.querySelectorAll<HTMLButtonElement>(
+        '#period-menu button',
+      ),
+    ];
+  }
+
+  async #setMenu(open: boolean, focusButton = false): Promise<void> {
+    this.menuOpen = open;
+    if (open) {
+      const items = this.#menuItems;
+      const checked = items.findIndex(
+        (b) => b.getAttribute('aria-checked') === 'true',
+      );
+      this.menuFocus = Math.max(checked, 0);
+      await this.updateComplete;
+      this.#menuItems[this.menuFocus]?.focus();
+    } else if (focusButton) {
+      this.#q('#period-button')?.focus();
+    }
+  }
+
+  readonly #onButtonKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      void this.#setMenu(true);
+    }
+  };
+
+  readonly #onMenuKey = (e: KeyboardEvent) => {
+    const count = this.#menuItems.length;
+    const move = (to: number) => {
+      e.preventDefault();
+      this.menuFocus = (to + count) % count;
+      void this.updateComplete.then(() =>
+        this.#menuItems[this.menuFocus]?.focus(),
+      );
+    };
+    switch (e.key) {
+      case 'ArrowDown': {
+        move(this.menuFocus + 1);
+        return;
+      }
+      case 'ArrowUp': {
+        move(this.menuFocus - 1);
+        return;
+      }
+      case 'Home': {
+        move(0);
+        return;
+      }
+      case 'End': {
+        move(count - 1);
+        return;
+      }
+      case 'Escape':
+        e.preventDefault();
+        return void this.#setMenu(false, true);
+      case 'Tab':
+        return void this.#setMenu(false);
+    }
+  };
+
+  /** A press outside the menu closes it (clicks may not move focus in Safari). */
+  readonly #onOutsidePointer = (e: PointerEvent) => {
+    const wrap = this.#q('.menu-wrap');
+    if (wrap !== null && !e.composedPath().includes(wrap))
+      this.menuOpen = false;
+  };
+
+  #choose(period: PeriodSpec | undefined): void {
+    if (period === undefined) return;
+    this.setView({ period });
+    void this.#setMenu(false, true);
+  }
+
+  #openCustom(): void {
+    this.customError = '';
+    this.menuOpen = false;
+    const active = this.#q('#period-button');
+    this.#opener = active;
+    this.#dialog('#custom')?.showModal();
+  }
+
+  // Sections: a tablist from 600 px, a select below.
+
+  #sections(meta: Meta): Section[] {
+    return allowedSections(meta, this.listedSections);
+  }
+
+  #active(meta: Meta): Section | undefined {
+    const all = this.#sections(meta);
+    return all.includes(this.view.section) ? this.view.section : all[0];
+  }
+
+  #label(s: Section): string {
+    return this.#t(s.replace('-', '_') as Key);
+  }
+
+  #renderSections(meta: Meta) {
+    const all = this.#sections(meta);
+    const active = this.#active(meta);
+    if (active === undefined)
+      return html`<p class="muted">${this.#t('no_sections')}</p>`;
+    const nav = this.narrow
+      ? html`<div class="select-row" part="sections">
+          <label for="section-select">${this.#t('section')}</label>
+          <select
+            id="section-select"
+            @change=${(e: Event) => {
+              this.setView({
+                section: (e.target as HTMLSelectElement).value as Section,
+              });
+            }}
+          >
+            ${all.map(
+              (s) =>
+                html`<option value=${s} ?selected=${s === active}>
+                  ${this.#label(s)}
+                </option>`,
+            )}
+          </select>
+        </div>`
+      : html`<div
+          class="tabs"
+          role="tablist"
+          part="sections"
+          aria-label=${this.#t('section')}
+          @keydown=${(e: KeyboardEvent) => {
+            this.#onTabKey(e, all, active);
+          }}
+        >
+          ${all.map(
+            (s) =>
+              html`<button
+                type="button"
+                role="tab"
+                id="tab-${s}"
+                aria-selected=${s === active ? 'true' : 'false'}
+                aria-controls="panel"
+                tabindex=${s === active ? 0 : -1}
+                @click=${() => {
+                  this.setView({ section: s });
+                }}
+              >
+                ${this.#label(s)}
+              </button>`,
+          )}
+        </div>`;
+    return html`${nav}
+      <div
+        id="panel"
+        role=${this.narrow ? 'region' : 'tabpanel'}
+        aria-labelledby=${this.narrow ? 'section-select' : `tab-${active}`}
+      >
+        <div class="card" part="card">
+          <h3>${this.#label(active)}</h3>
+          <p class="muted">${this.#t('section_placeholder')}</p>
+        </div>
+      </div>`;
+  }
+
+  #onTabKey(e: KeyboardEvent, all: Section[], active: Section): void {
+    const at = all.indexOf(active);
+    const to =
+      e.key === 'ArrowRight'
+        ? at + 1
+        : e.key === 'ArrowLeft'
+          ? at - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? all.length - 1
+              : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = all[(to + all.length) % all.length];
+    if (next === undefined) return;
+    this.setView({ section: next });
+    void this.updateComplete.then(() => this.#q(`#tab-${next}`)?.focus());
+  }
+
+  // Dialogs.
+
+  /** A dimension id as a human name; a host's own props stay as they are. */
+  #dimension(id: string): string {
+    const known = `dim_${id}`;
+    return known in CATALOG_KEYS ? this.#t(known as Key) : id;
+  }
+
+  #renderExplanation(meta: Meta) {
+    const loc = this.#loc;
+    return html`<dialog
+      id="explain"
+      part="dialog"
+      aria-labelledby="explain-title"
+      @close=${this.#onDialogClose}
+    >
+      <h3 id="explain-title">${this.#t('explain_title')}</h3>
+      <p>${this.#t('explain_body', { profile: meta.profile, k: meta.k })}</p>
+      <p>
+        ${this.#t('explain_collects', {
+          list: formatList(
+            loc,
+            meta.dimensions.map((d) => this.#dimension(d)),
+          ),
+        })}
+      </p>
+      <p>${this.#t('explain_never')}</p>
+      <div class="actions">
+        <button
+          type="button"
+          @click=${(e: Event) =>
+            (e.target as HTMLElement).closest('dialog')?.close()}
+        >
+          ${this.#t('close')}
+        </button>
+      </div>
+    </dialog>`;
+  }
+
+  #renderCustom() {
+    const load = this.load;
+    if (load.status !== 'ready') return nothing;
+    const meta = load.meta;
+    const yesterday = new Date(this.now() - DAY_MS).toISOString().slice(0, 10);
+    const range = resolve(this.view.period, this.now());
+    return html`<dialog
+      id="custom"
+      part="dialog"
+      aria-labelledby="custom-title"
+      @close=${this.#onDialogClose}
+    >
+      <form
+        @submit=${(e: SubmitEvent) => {
+          this.#applyCustom(e, meta);
+        }}
+      >
+        <h3 id="custom-title">${this.#t('custom_title')}</h3>
+        <div class="field">
+          <label for="custom-from">${this.#t('custom_from')}</label>
+          <input
+            id="custom-from"
+            name="from"
+            type="date"
+            max=${yesterday}
+            .value=${range.from}
+          />
+        </div>
+        <div class="field">
+          <label for="custom-to">${this.#t('custom_to')}</label>
+          <input
+            id="custom-to"
+            name="to"
+            type="date"
+            max=${yesterday}
+            .value=${range.to}
+          />
+        </div>
+        <p class="muted">${this.#t('utc_days')}</p>
+        ${
+          this.customError === ''
+            ? nothing
+            : html`<p class="error" role="alert">${this.customError}</p>`
+        }
+        <div class="actions">
+          <button
+            type="button"
+            @click=${() => this.#dialog('#custom')?.close()}
+          >
+            ${this.#t('cancel')}
+          </button>
+          <button type="submit">${this.#t('apply')}</button>
+        </div>
+      </form>
+    </dialog>`;
+  }
+
+  #applyCustom(e: SubmitEvent, meta: Meta): void {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const value = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement).value;
+    const range: DayRange = { from: value('from'), to: value('to') };
+    const problem = customProblem(range, meta, this.now());
+    if (problem !== undefined) {
+      this.customError =
+        problem.code === 'long'
+          ? this.#t('custom_long', { n: problem.max })
+          : this.#t(
+              (
+                {
+                  'not-a-date': 'custom_not_a_date',
+                  order: 'custom_order',
+                  today: 'custom_today',
+                  retention: 'custom_retention',
+                } as const
+              )[problem.code],
+            );
+      return;
+    }
+    this.setView({ period: range });
+    this.#dialog('#custom')?.close();
   }
 }
 
