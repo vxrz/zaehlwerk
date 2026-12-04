@@ -448,8 +448,13 @@ export class ZwLineChart extends UiElement {
     return this.renderRoot.querySelector('.chart :focus-visible') !== null;
   }
 
+  // Capture phase, so it runs before handlers further down the page; the
+  // Esc that dismisses the details is marked handled, and a dashboard that
+  // skips handled keys does not also close a detail with it.
   #onDocKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && this._shown) this.#dismiss();
+    if (e.key !== 'Escape' || !this._shown) return;
+    e.preventDefault();
+    this.#dismiss();
   };
 
   #onDocDown = (e: PointerEvent) => {
@@ -460,14 +465,14 @@ export class ZwLineChart extends UiElement {
   #unlisten() {
     if (!this.#listening) return;
     this.#listening = false;
-    document.removeEventListener('keydown', this.#onDocKey);
+    document.removeEventListener('keydown', this.#onDocKey, true);
     document.removeEventListener('pointerdown', this.#onDocDown);
   }
 
   protected override updated() {
     if (this._shown && !this.#listening) {
       this.#listening = true;
-      document.addEventListener('keydown', this.#onDocKey);
+      document.addEventListener('keydown', this.#onDocKey, true);
       document.addEventListener('pointerdown', this.#onDocDown);
     } else if (!this._shown) this.#unlisten();
     this.#placeTip();

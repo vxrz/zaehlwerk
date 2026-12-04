@@ -156,6 +156,11 @@ export interface ResolvedConfig {
 
 type Raw = Record<string, unknown>;
 
+/** `dashboard.theme`: `--zw-*` names and values that cannot leave a declaration. */
+const THEME_KEY = /^--zw-[a-z0-9-]+$/;
+// eslint-disable-next-line no-control-regex
+const THEME_VALUE = /^(?!.*\/\*)[^;{}<>\\"'\u0000-\u001f]{1,200}$/;
+
 const isObject = (v: unknown): v is Raw =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFn = (v: unknown): v is (...args: never[]) => unknown =>
@@ -460,6 +465,31 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       if (!['title', 'locale', 'theme'].includes(key))
         throw new ZaehlwerkConfigError(`dashboard.${key}`, 'is not a setting');
     oneOf(input.dashboard.locale, 'dashboard.locale', ['de', 'en'], 'en');
+    const { title, theme } = input.dashboard;
+    if (
+      title !== undefined &&
+      (typeof title !== 'string' || title.trim() === '' || title.length > 200)
+    )
+      throw new ZaehlwerkConfigError(
+        'dashboard.title',
+        'must be a non-empty string of at most 200 characters',
+      );
+    if (theme !== undefined) {
+      if (!isObject(theme))
+        throw new ZaehlwerkConfigError('dashboard.theme', 'must be an object');
+      for (const [key, value] of Object.entries(theme)) {
+        if (!THEME_KEY.test(key))
+          throw new ZaehlwerkConfigError(
+            `dashboard.theme.${key}`,
+            'is not a --zw- custom property name',
+          );
+        if (typeof value !== 'string' || !THEME_VALUE.test(value))
+          throw new ZaehlwerkConfigError(
+            `dashboard.theme.${key}`,
+            'must be a CSS value of at most 200 characters without ; { } < > \\ /* quotes or control characters',
+          );
+      }
+    }
     dashboard = input.dashboard;
   }
 

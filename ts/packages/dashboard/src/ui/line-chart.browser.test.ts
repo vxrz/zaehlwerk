@@ -343,6 +343,44 @@ describe('line chart tooltip', () => {
     expect(q(el, '.tip')).not.toBeNull();
   });
 
+  it('takes that Esc for itself, so a page handler that skips handled keys does not act on it', async () => {
+    const el = await chart();
+    const button = document.createElement('button');
+    el.before(button);
+    button.focus();
+    let seen: boolean | undefined;
+    const onKey = (e: KeyboardEvent) => {
+      seen = e.defaultPrevented;
+    };
+    document.body.addEventListener('keydown', onKey);
+    try {
+      await hover(el, 0.5);
+      expect(q(el, '.tip')).not.toBeNull();
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await el.updateComplete;
+      expect(q(el, '.tip')).toBeNull();
+      expect(seen).toBe(true);
+      // With no tip shown, Esc is left to the page.
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      expect(seen).toBe(false);
+    } finally {
+      document.body.removeEventListener('keydown', onKey);
+      button.remove();
+    }
+  });
+
   it('is dismissed by Esc on the page while only the pointer is over the chart', async () => {
     const el = await chart();
     await hover(el, 0.5);
