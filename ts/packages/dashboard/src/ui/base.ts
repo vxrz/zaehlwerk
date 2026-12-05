@@ -3,13 +3,27 @@ import { formatNumber, t, type Key, type Locale } from '../i18n.js';
 import type { SuppressionReason } from '../api/types.js';
 
 /**
+ * Why a number is not shown. `missing` is not a suppression: under
+ * `suppressed_rows: hide` the answer has no row or bucket, and nothing says
+ * whether there were none or fewer than k people.
+ */
+export type HiddenReason = SuppressionReason | 'missing';
+
+/**
  * A number as the API gave it: visible, or hidden with the reason. `partial`
  * is set when some days of a multi-day cell were hidden; the API does not
  * say how many.
  */
 export type Num =
   | { hidden: false; value: number; partial?: boolean }
-  | { hidden: true; reason: SuppressionReason };
+  | { hidden: true; reason: HiddenReason };
+
+/** A number the answer leaves out (`suppressed_rows: hide`). Never 0. */
+export const MISSING: Num = { hidden: true, reason: 'missing' };
+
+/** A number that is hidden for a reason the answer names (not `missing`). */
+export const isSuppressed = (n: Num | undefined): boolean =>
+  n?.hidden === true && n.reason !== 'missing';
 
 export const visible = (n: Num | undefined): n is Num & { hidden: false } =>
   n?.hidden === false;
@@ -52,6 +66,10 @@ export class UiElement extends LitElement {
 
   /** A number with its hidden or partial marking and the explaining button. */
   protected renderNum(n: Num): TemplateResult {
+    // Left out by the answer: a dash that says so, no hatching, no button.
+    if (n.hidden && n.reason === 'missing')
+      return html`<span class="num hidden-num" aria-hidden="true">–</span
+        ><span class="vh">${this.tr('missing_long', { k: this.k })}</span>`;
     if (!n.hidden)
       return html`<span class="num">${this.numText(n)}</span>${this.partialMark(
           n,

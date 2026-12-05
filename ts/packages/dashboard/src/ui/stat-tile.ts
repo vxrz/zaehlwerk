@@ -1,4 +1,5 @@
 import { css, html, nothing } from 'lit';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { UiElement, baseStyles, type Num } from './base.js';
 
 /**
@@ -61,11 +62,18 @@ export class ZwStatTile extends UiElement {
   #changeText() {
     if (this.previous === undefined) return nothing;
     const c = this.#change();
-    if (c === undefined)
-      return html`<span class="change"
+    if (c === undefined) {
+      // A period the answer left out has no number: say why it is a dash.
+      const missing =
+        this.previous.hidden && this.previous.reason === 'missing';
+      const hint = missing ? this.tr('change_missing') : '–';
+      return html`<span
+        class="change"
+        title=${ifDefined(missing ? hint : undefined)}
         ><span aria-hidden="true">–</span
-        ><span class="vh">${this.tr('vs_previous')}: –</span></span
+        ><span class="vh">${this.tr('vs_previous')}: ${hint}</span></span
       >`;
+    }
     // The arrow follows the rounded value: 0.2 % shows as 0 % with no arrow.
     const r = Math.round(c * 100);
     const pct = new Intl.NumberFormat(this.locale, {

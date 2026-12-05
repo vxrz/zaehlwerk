@@ -35,6 +35,10 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
     );
   }
 
+  protected override leftOut(data: Breakdown): boolean | undefined {
+    return data.hide;
+  }
+
   protected override cardState(data: Breakdown): CardState {
     return breakdownState(data, 'events');
   }
@@ -49,6 +53,7 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
       .columns=${[{ key: 'events', label: this.tr('views') }]}
       .rows=${data.rows}
       .total=${data.total}
+      .leftOut=${data.hide === true}
     ></zw-bar-table>`;
   }
 }

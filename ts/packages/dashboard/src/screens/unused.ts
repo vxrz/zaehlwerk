@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { ApiClient } from '../api/client.js';
-import type { Meta } from '../api/types.js';
-import { formatRange } from '../i18n.js';
+import { leavesOut, type Meta } from '../api/types.js';
+import { formatRange, type Key } from '../i18n.js';
 import type { DayRange } from '../period.js';
 import { baseStyles } from '../ui/base.js';
 import { Screen53 } from './common53.js';
@@ -12,6 +12,11 @@ type Kind = 'pages' | 'events';
 export interface UnusedData {
   pages: string[] | undefined;
   events: string[] | undefined;
+  /**
+   * The answers leave out rows below k: a name without a row is unused or
+   * used by fewer than k people on each day, so the screen says that.
+   */
+  hide?: boolean;
 }
 
 /**
@@ -20,6 +25,10 @@ export interface UnusedData {
  * API (a breakdown by `route` or `name`); a row that is hidden still means
  * the name was used, so it is not listed. Nothing is counted, and there are
  * no "known since" dates: nothing is stored for the names.
+ *
+ * Under `suppressed_rows: hide` a missing row is no longer a true 0 (it may
+ * be a name used by fewer than k people), so the screen is titled "Not
+ * listed" and says so.
  */
 export class ZwUnusedScreen extends Screen53<UnusedData> {
   static override properties = {
@@ -79,14 +88,26 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
     this.lastDays = undefined;
   }
 
+  /** Whether the data on screen came from answers that leave out rows. */
+  #hide(): boolean {
+    const load = this.load;
+    return load.status === 'ready' && load.data.hide === true;
+  }
+
   protected heading() {
     const { range, lastDays } = this;
-    if (lastDays !== undefined) return this.tr('unused_title', { n: lastDays });
+    const hide = this.#hide() ? '_hide' : '';
+    if (lastDays !== undefined)
+      return this.tr(`unused_title${hide}` as Key, { n: lastDays });
     return range === undefined
       ? this.tr('unused')
-      : this.tr('unused_title_range', {
+      : this.tr(`unused_title_range${hide}` as Key, {
           range: formatRange(this.locale, range.from, range.to),
         });
+  }
+
+  protected override leftOut(data: UnusedData): boolean | undefined {
+    return data.hide;
   }
 
   protected async fetchData(
@@ -95,6 +116,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
     range: DayRange,
   ): Promise<UnusedData> {
     const period = { from: range.from, to: range.to };
+    let hide = false;
     const used = async (dim: 'route' | 'name', known: string[]) => {
       if (known.length === 0) return undefined;
       // `route` already means views; an event name must not match a view
@@ -105,6 +127,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
         ...(dim === 'name' ? { filters: { kind: 'event' } } : {}),
         period,
       });
+      hide ||= leavesOut(answer);
       const seen = new Set(answer.rows.map((r) => String(r[dim] ?? '')));
       return known.filter((name) => !seen.has(name));
     };
@@ -112,7 +135,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
       used('route', meta.routes),
       used('name', meta.events),
     ]);
-    return { pages, events };
+    return { pages, events, hide };
   }
 
   #button(kind: Kind, label: string) {
@@ -130,6 +153,7 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
   protected renderData(data: UnusedData): TemplateResult {
     const pages = this.kind === 'pages';
     const names = pages ? data.pages : data.events;
+    const hide = data.hide === true ? '_hide' : '';
     let body: unknown;
     if (names === undefined)
       body = html`<p>
@@ -137,7 +161,9 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
       </p>`;
     else if (names.length === 0)
       body = html`<p>
-        ${this.tr(pages ? 'unused_none_pages' : 'unused_none_events')}
+        ${this.tr(
+          `${pages ? 'unused_none_pages' : 'unused_none_events'}${hide}` as Key,
+        )}
       </p>`;
     else
       body = html`<ul class="names">
@@ -155,9 +181,10 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
         names === undefined
           ? nothing
           : html`<p class="muted">
-              ${this.tr(pages ? 'unused_pages_help' : 'unused_events_help', {
-                k: this.k,
-              })}
+              ${this.tr(
+                `${pages ? 'unused_pages_help' : 'unused_events_help'}${hide}` as Key,
+                { k: this.k },
+              )}
             </p>`
       }
       ${body}`;

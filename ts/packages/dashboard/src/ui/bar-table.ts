@@ -1,6 +1,12 @@
 import { css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { UiElement, baseStyles, visible, type Num } from './base.js';
+import {
+  UiElement,
+  baseStyles,
+  isSuppressed,
+  visible,
+  type Num,
+} from './base.js';
 
 export interface BarColumn {
   key: string;
@@ -42,6 +48,7 @@ export class ZwBarTable extends UiElement {
     rows: { attribute: false },
     total: { attribute: false },
     hiddenRows: { type: Boolean },
+    leftOut: { type: Boolean, attribute: 'left-out' },
     sortKey: { state: true },
     dir: { state: true },
     open: { state: true },
@@ -54,6 +61,12 @@ export class ZwBarTable extends UiElement {
   declare total: Num | undefined;
   /** Some row is hidden in the full list, though `rows` was narrowed. */
   declare hiddenRows: boolean;
+  /**
+   * The answer leaves out rows below k (`suppressed_rows: hide`). A left-out
+   * row may be larger than every visible one, so bars are a share of the
+   * API's `total`, or are not drawn.
+   */
+  declare leftOut: boolean;
   declare sortKey: string;
   declare dir: Dir;
   declare open: Set<string>;
@@ -65,6 +78,7 @@ export class ZwBarTable extends UiElement {
     this.columns = [];
     this.rows = [];
     this.hiddenRows = false;
+    this.leftOut = false;
     this.sortKey = '';
     this.dir = 'descending';
     this.open = new Set();
@@ -242,11 +256,12 @@ export class ZwBarTable extends UiElement {
    * scaling to the largest visible value would let the top visible bar claim
    * 100%. With no hidden row: the largest visible value. With hidden rows:
    * the API's `total`, so each bar is a share of the whole; with no usable
-   * total, no bars at all (the numbers and the hatched stubs remain). This
+   * total, no bars at all. Left-out rows (`hide`) count as hidden ones (the numbers and the hatched stubs remain). This
    * is geometry only, never shown as a number.
    */
   #scale(key: string): number | undefined {
-    const hidden = this.rows.some((r) => r.values[key]?.hidden);
+    const hidden =
+      this.leftOut || this.rows.some((r) => isSuppressed(r.values[key]));
     if (hidden) {
       const t = this.total;
       return t?.hidden === false && t.value > 0 ? t.value : undefined;
@@ -294,8 +309,8 @@ export class ZwBarTable extends UiElement {
     // `styleMap` writes one on its first render. The inner svg clips a
     // rounded rect, so the end is round (4 px) and the baseline square.
     let bar: unknown = nothing;
-    if (v.hidden) bar = html`<span class="stub hatch"></span>`;
-    else if (scale !== undefined)
+    if (isSuppressed(v)) bar = html`<span class="stub hatch"></span>`;
+    else if (visible(v) && scale !== undefined)
       bar = html`<svg class="bar" height="12" aria-hidden="true">
         <svg
           width="${String(Math.min(100, (v.value / scale) * 100))}%"
@@ -318,8 +333,9 @@ export class ZwBarTable extends UiElement {
     if (main === undefined) return nothing;
     const scale = this.#scale(main.key);
     const rows = this.#sorted();
+    // A left-out number (`missing`) is no hidden row: the card says so once.
     const anyHidden = this.rows.some((r) =>
-      Object.values(r.values).some((v) => v.hidden),
+      Object.values(r.values).some(isSuppressed),
     );
     return html`<table>
         <caption class="vh">
