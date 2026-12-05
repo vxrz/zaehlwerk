@@ -1,0 +1,35 @@
+id: Z04
+title: Under product an hourly question is answered from the hourly rollups
+profiles: [product]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # Hour 09: 5 users view a page; hour 10: 5 other users do.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z04-a, count: 5 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z04-b, count: 5 }
+  # Hour 10 is closed at 11:00; the rollup stores both hours.
+  - at: "2026-12-01T11:05:00Z"
+    run: rollup
+  # Day 1 is closed, so its hours can be answered with their day cells.
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  - query:
+      actor: z04-admin
+      question:
+        metrics: [events]
+        dimensions: [route]
+        granularity: hour
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        profile: product
+        k: 5
+        rows:
+          - { bucket: "2026-12-01T09:00:00Z", route: "/processes", events: 5 }
+          - { bucket: "2026-12-01T10:00:00Z", route: "/processes", events: 5 }
+        suppressed: []

@@ -1,0 +1,42 @@
+id: Z04
+title: Under internal-betrvg an hourly question is refused not_allowed_by_profile, and the same question by day is answered
+profiles: [internal-betrvg]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # The same traffic as the product file: 10 users in two hours of day 1.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z04-a, count: 5 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z04-b, count: 5 }
+  - at: "2026-12-01T11:05:00Z"
+    run: rollup
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  # The profile keeps no hourly rollups, so the hourly question is refused.
+  - query:
+      actor: z04-admin
+      question:
+        metrics: [events]
+        dimensions: [route]
+        granularity: hour
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }
+  # The same question by day is answered: 10 visitors on one route is at least k.
+  - query:
+      actor: z04-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        granularity: day
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        profile: internal-betrvg
+        k: 5
+        rows:
+          - { bucket: "2026-12-01T00:00:00Z", route: "/processes", events: 10, visitors: 10 }
+        suppressed: []
