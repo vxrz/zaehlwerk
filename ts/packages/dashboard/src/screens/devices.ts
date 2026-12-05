@@ -66,7 +66,7 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     );
   }
 
-  protected override leftOut(data: Breakdown): boolean {
+  protected override leftOut(data: Breakdown): boolean | undefined {
     return leftOutOf(data);
   }
 
@@ -91,7 +91,7 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     // Under `hide` a device or a group without a row may exist: the parts
     // cannot be told to add up to the whole, so no bar is drawn.
     const wholeIsThree =
-      !leftOutOf(data) && data.rows.every((r) => ORDER.includes(r.key));
+      leftOutOf(data) !== true && data.rows.every((r) => ORDER.includes(r.key));
     return html`${
         wholeIsThree
           ? html`<zw-segmented-bar

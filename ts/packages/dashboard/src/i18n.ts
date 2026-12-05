@@ -79,7 +79,10 @@ const en = {
   custom_retention: 'The start is further back than the numbers are kept.',
   explain_title: 'Why some numbers are hidden',
   explain_body:
-    'This dashboard uses the profile {profile}. It never shows a group of fewer than {k} people on a day, so no single person can be picked out. When one number is hidden, a second may be hidden too, so the first cannot be worked out from the total. Numbers are counted per day, and people are not recognised from one day to the next, so "visitor-days" adds up each day\'s people. Totals include the hidden numbers.',
+    'This dashboard uses the profile {profile}. It never shows a group of fewer than {k} people on a day, so no single person can be picked out. When one number is hidden, a second may be hidden too, so the first cannot be worked out from the total. Numbers are counted per day, and people are not recognised from one day to the next, so "visitor-days" adds up each day\'s people. ',
+  explain_totals: 'Totals include the hidden numbers.',
+  explain_totals_hide:
+    'Groups and days with fewer than {k} people are left out, so totals and rows may not add up.',
   explain_collects: 'What this profile can break numbers down by: {list}.',
   explain_never:
     'What it never collects: names, IP addresses, the full addresses of pages.',
@@ -341,7 +344,10 @@ const de: Record<keyof typeof en, Message> = {
     'Der Beginn liegt weiter zurück, als Zahlen aufbewahrt werden.',
   explain_title: 'Warum manche Zahlen ausgeblendet sind',
   explain_body:
-    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage“ zählt deshalb die Personen jedes Tages zusammen. Summen enthalten die ausgeblendeten Zahlen.',
+    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage“ zählt deshalb die Personen jedes Tages zusammen. ',
+  explain_totals: 'Summen enthalten die ausgeblendeten Zahlen.',
+  explain_totals_hide:
+    'Gruppen und Tage mit weniger als {k} Personen werden ausgelassen, daher passen Summen und Zeilen womöglich nicht zusammen.',
   explain_collects: 'Danach kann dieses Profil Zahlen aufschlüsseln: {list}.',
   explain_never:
     'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',

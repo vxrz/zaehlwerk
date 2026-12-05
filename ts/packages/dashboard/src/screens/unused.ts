@@ -106,8 +106,8 @@ export class ZwUnusedScreen extends Screen53<UnusedData> {
         });
   }
 
-  protected override leftOut(data: UnusedData): boolean {
-    return data.hide === true;
+  protected override leftOut(data: UnusedData): boolean | undefined {
+    return data.hide;
   }
 
   protected async fetchData(

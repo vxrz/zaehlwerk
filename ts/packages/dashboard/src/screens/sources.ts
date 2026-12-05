@@ -36,7 +36,7 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
     );
   }
 
-  protected override leftOut(data: Breakdown): boolean {
+  protected override leftOut(data: Breakdown): boolean | undefined {
     return leftOutOf(data);
   }
 

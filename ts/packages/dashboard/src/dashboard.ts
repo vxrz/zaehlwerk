@@ -2,7 +2,7 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { ApiClient, type FetchLike } from './api/client.js';
 import { ApiError } from './api/errors.js';
-import type { Meta } from './api/types.js';
+import type { Meta, SuppressedRows } from './api/types.js';
 import {
   PRESETS,
   comparisonFor,
@@ -101,6 +101,7 @@ export class ZaehlwerkDashboard extends LitElement {
     menuFocus: { state: true },
     customError: { state: true },
     room: { state: true },
+    rows: { state: true },
   };
 
   static override styles = [tokens, styles];
@@ -123,6 +124,12 @@ export class ZaehlwerkDashboard extends LitElement {
   declare customError: string;
   /** How many more filters the screen's questions allow. */
   declare room: number;
+  /**
+   * What the answers seen so far do with rows below k (`zw-rows`), or
+   * `undefined` before any answer: the explanation then says nothing
+   * about totals.
+   */
+  declare rows: SuppressedRows | undefined;
   /** The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
@@ -148,6 +155,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.menuFocus = 0;
     this.customError = '';
     this.room = MAX_MEMBERS;
+    this.rows = undefined;
   }
 
   /** The sections the host listed, in order; empty means "all allowed". */
@@ -183,6 +191,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.addEventListener('zw-set-view', this.#onSetView);
     this.addEventListener('zw-explain', this.#onExplain);
     this.addEventListener('zw-room', this.#onRoom);
+    this.addEventListener('zw-rows', this.#onRows);
   }
 
   override disconnectedCallback(): void {
@@ -193,6 +202,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.removeEventListener('zw-set-view', this.#onSetView);
     this.removeEventListener('zw-explain', this.#onExplain);
     this.removeEventListener('zw-room', this.#onRoom);
+    this.removeEventListener('zw-rows', this.#onRows);
     super.disconnectedCallback();
   }
 
@@ -210,6 +220,10 @@ export class ZaehlwerkDashboard extends LitElement {
   readonly #onExplain = (e: Event) => {
     const from = e.composedPath()[0];
     this.showExplanation(from instanceof HTMLElement ? from : undefined);
+  };
+
+  readonly #onRows = (e: Event) => {
+    this.rows = (e as CustomEvent<SuppressedRows>).detail;
   };
 
   readonly #onRoom = (e: Event) => {
@@ -911,7 +925,13 @@ export class ZaehlwerkDashboard extends LitElement {
       @close=${this.#onDialogClose}
     >
       <h3 id="explain-title">${this.#t('explain_title')}</h3>
-      <p>${this.#t('explain_body', { profile: meta.profile, k: meta.k })}</p>
+      <p>
+        ${this.#t('explain_body', { profile: meta.profile, k: meta.k })}${
+          this.rows === undefined
+            ? nothing
+            : ` ${this.#t(this.rows === 'hide' ? 'explain_totals_hide' : 'explain_totals', { k: meta.k })}`
+        }
+      </p>
       <p>
         ${this.#t('explain_collects', {
           list: formatList(

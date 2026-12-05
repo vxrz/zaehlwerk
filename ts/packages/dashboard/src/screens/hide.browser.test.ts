@@ -396,3 +396,48 @@ describe('suppressed_rows: hide, other screens', () => {
     expect(screenText(el)).not.toContain('No views');
   });
 });
+
+describe('the explanation dialog', () => {
+  const dialogText = (el: ZaehlwerkDashboard) =>
+    text(el.shadowRoot?.querySelector('dialog#explain'));
+
+  it('says totals and rows may not add up under hide', async () => {
+    const { el } = await mount();
+    const d = dialogText(el);
+    expect(d).toContain(
+      'Groups and days with fewer than 5 people are left out, so totals and rows may not add up.',
+    );
+    expect(d).not.toContain('Totals include the hidden numbers.');
+  });
+
+  it('keeps "Totals include the hidden numbers" under show', async () => {
+    const { el } = await mount({ stats: world });
+    const d = dialogText(el);
+    expect(d).toContain('Totals include the hidden numbers.');
+    expect(d).not.toContain('left out');
+  });
+
+  it('says neither before any answer is known', async () => {
+    const api = fakeApi({ stats: () => new Promise(() => undefined) as never });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = (u: string, i?: RequestInit) =>
+      u.includes('/stats') ? new Promise<Response>(() => undefined) : api(u, i);
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    const d = dialogText(el);
+    expect(d).toContain('Why some numbers are hidden');
+    expect(d).not.toContain('Totals include');
+    expect(d).not.toContain('left out');
+  });
+
+  it('is in German under hide', async () => {
+    const { el } = await mount({ attrs: { locale: 'de' } });
+    expect(dialogText(el)).toContain(
+      'Gruppen und Tage mit weniger als 5 Personen werden ausgelassen, daher passen Summen und Zeilen womöglich nicht zusammen.',
+    );
+  });
+});

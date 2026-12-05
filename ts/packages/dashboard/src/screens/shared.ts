@@ -283,6 +283,21 @@ export function formatChange(locale: Locale, change: number): string {
   return `${r > 0 ? '↑ ' : r < 0 ? '↓ ' : ''}${f.format(change)}`;
 }
 
+/**
+ * Tells the dashboard what the answers just seen do with rows below k, so
+ * its explanation can say the right thing about totals (`zw-rows`).
+ */
+export function announceRows(host: unknown, hide: boolean): void {
+  if (host instanceof EventTarget)
+    host.dispatchEvent(
+      new CustomEvent<'show' | 'hide'>('zw-rows', {
+        detail: hide ? 'hide' : 'show',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Loading.
 
@@ -347,12 +362,14 @@ export class Resource<T> implements ReactiveController {
     try {
       const answers = await client.statsAll(plan.questions);
       if (seq !== this.#seq) return;
+      const hide = answers.some(leavesOut);
       this.state = {
         status: 'ready',
         data: plan.build(answers),
         busy: false,
-        hide: answers.some(leavesOut),
+        hide,
       };
+      announceRows(this.host, hide);
     } catch (e) {
       if (seq !== this.#seq) return;
       this.state = {

@@ -10,6 +10,7 @@ import {
 } from '../api/types.js';
 import type { DayRange } from '../period.js';
 import { t, type Locale } from '../i18n.js';
+import { announceRows } from './shared.js';
 import { MISSING, UiElement, baseStyles } from '../ui/base.js';
 import type { Num } from '../ui/base.js';
 import type { BarRow } from '../ui/bar-table.js';
@@ -148,10 +149,13 @@ export abstract class Screen53<D> extends UiElement {
     range: DayRange,
   ): Promise<D>;
   protected abstract renderData(data: D): TemplateResult;
-  /** The data's answers leave out rows below k (`suppressed_rows: hide`). */
+  /**
+   * Whether the data's answers leave out rows below k (`suppressed_rows:
+   * hide`); `undefined` where no answer was seen.
+   */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  protected leftOut(_data: D): boolean {
-    return false;
+  protected leftOut(_data: D): boolean | undefined {
+    return undefined;
   }
   /** `empty-period` or `all-hidden` where the data has nothing to show. */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -192,8 +196,11 @@ export abstract class Screen53<D> extends UiElement {
         : { status: 'loading' };
     try {
       const data = await this.fetchData(client, meta, range);
-      if (seq === this.#seq)
+      if (seq === this.#seq) {
         this.load = { status: 'ready', data, refetching: false };
+        const rows = this.leftOut(data);
+        if (rows !== undefined) announceRows(this, rows);
+      }
     } catch (e) {
       if (seq !== this.#seq) return;
       const error =
@@ -213,7 +220,8 @@ export abstract class Screen53<D> extends UiElement {
     switch (load.status) {
       case 'ready':
         state = load.refetching ? 'refetching' : this.cardState(load.data);
-        leftOut = this.leftOut(load.data);
+        leftOut = this.leftOut(load.data) === true;
+
         if (load.refetching || state === 'ready')
           body = this.renderData(load.data);
         break;
@@ -247,7 +255,7 @@ export interface Breakdown {
 }
 
 /** Whether a breakdown's answers leave out rows below k. */
-export const leftOutOf = (b: Breakdown) => b.hide === true;
+export const leftOutOf = (b: Breakdown) => b.hide;
 
 /**
  * Rows for a bar table from a breakdown answer and the answer to the same
