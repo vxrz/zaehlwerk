@@ -247,14 +247,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
-`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. A database given as `{ sync }` or as a SQLite driver uses the SQLite schema, and `{ async }` or a `pg` driver the PostgreSQL schema; a synchronous PostgreSQL executor is not supported yet.
+`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, and `{ async }` or a `pg` driver is PostgreSQL; a custom executor states its own dialect with `dialect`.
 
 `record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
 | `profile` | required | `public-site`, `product` or `internal-betrvg` |
-| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor |
+| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |
 | `basePath` | `'/zw'` | API under `<basePath>/api/v1`, collector, dashboard |
@@ -295,6 +295,16 @@ interface AsyncExecutor {
 ```
 
 The interfaces have the same shape as Laufzettel's, checked by a compile-time test, so a Laufzettel executor works unchanged. Because a synchronous and an asynchronous executor cannot be told apart by shape, a host passes its own as `database: { sync: e }` or `database: { async: e }`; driver objects are recognised directly.
+
+**Dialect.** Whether an executor is synchronous or asynchronous says how it is called; the dialect says which SQL it speaks and so which schema is installed (`schema/<dialect>/`). They are independent. Statements are the same for both dialects (portable SQL, `?` placeholders), and only the migrations differ. A custom executor may state its dialect: `database: { sync: e, dialect: 'postgres' }` or `database: { async: e, dialect: 'sqlite' }`. Without `dialect` the default is `sqlite` for `sync` and `postgres` for `async`, and driver objects (`node:sqlite`, better-sqlite3, `pg`) are detected as before. `dialect` is `'sqlite'` or `'postgres'`; any other value, and a `dialect` given with a driver object (which has its own), is refused at startup with `invalid_config` and `setting: 'database'`.
+
+A synchronous PostgreSQL executor (for example a host's bridge over a blocking client) behaves like the asynchronous one, minus the promises:
+
+- it accepts `?` placeholders in `sql` and rewrites them to `$1` to `$n` itself, leaving `?` inside quoted strings, quoted identifiers and comments alone (the asynchronous `pg` executor does the same);
+- `run` returns `{ changes }` with the number of rows affected (`rowCount`); `get` the first row or `undefined`; `all` the rows, each an object keyed by column name;
+- BIGINT columns come back as a number when the value is a safe integer and as a bigint otherwise (not as a string), and `bytea` as a `Uint8Array` or `Buffer`; the store also accepts numeric strings;
+- `tx(fn)` runs `fn` in one transaction (`BEGIN`, then `COMMIT`, or `ROLLBACK` when `fn` throws) on a single connection, and nested calls become savepoints; every statement `fn` runs must use that connection. A statement outside `tx` may run on any connection;
+- a failed statement throws, and a missing table carries SQLSTATE `42P01` as `code`, which the migrator relies on.
 
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |
