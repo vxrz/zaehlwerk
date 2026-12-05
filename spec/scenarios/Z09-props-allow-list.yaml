@@ -1,0 +1,33 @@
+id: Z09
+title: A prop not on the allow-list is dropped at ingestion, and its value is never stored
+profiles: [public-site, product, internal-betrvg]
+config:
+  app: steward
+  props: { "report.exported": [format] }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # The allow-listed key is kept; the key that is not on the list is dropped.
+  - at: "2026-12-01T09:00:00Z"
+    track:
+      name: report.exported
+      props: { format: pdf, z09_section: "z09-sec-9d1e", owner_note: "z09-note-7f3a" }
+    user_id: z09-u-1
+  # An event with no allow-listed key at all: its props are dropped whole.
+  - at: "2026-12-01T09:05:00Z"
+    track:
+      name: report.opened
+      props: { format: csv }
+    user_id: z09-u-2
+  - expect:
+      tables:
+        zw_events:
+          - { kind: event, name: report.exported, props: { format: pdf } }
+          - { kind: event, name: report.opened }
+  - scan:
+      forbid:
+        - z09-sec-9d1e
+        - z09-note-7f3a
+        - z09_section
+        - owner_note
+        - z09-u-1
