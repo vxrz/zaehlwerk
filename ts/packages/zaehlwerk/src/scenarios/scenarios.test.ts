@@ -48,19 +48,7 @@ afterAll(async () => {
 const KNOWN_FAILING: Record<
   string,
   { step: number; kind: string; reason: string }
-> = {
-  'Z06-visitor-days.yaml internal-betrvg sqlite': {
-    step: 3,
-    kind: 'tables:zw_events',
-    reason:
-      'step 3 (12-02 09:00) expects the raw 12-01 events; the request finds day close overdue (Z13 rule), which removes them first; 5 rows found, 10 expected',
-  },
-  'Z06-visitor-days.yaml internal-betrvg postgres': {
-    step: 3,
-    kind: 'tables:zw_events',
-    reason: 'same as the sqlite case',
-  },
-};
+> = {};
 
 describe('conformance scenarios (spec/scenarios)', () => {
   const generated = new Set<string>();
