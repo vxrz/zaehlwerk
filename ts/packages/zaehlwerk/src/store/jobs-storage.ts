@@ -275,7 +275,8 @@ function firstTs(row: Raw | undefined): number | undefined {
     : num(row.ts);
 }
 
-export function sqliteJobs(db: SyncExecutor, prefix: string): JobStorage {
+/** Jobs over a synchronous executor of either dialect. */
+export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
   const q = sqls(prefix);
   return {
     getMeta: (name) =>
@@ -361,7 +362,8 @@ export function sqliteJobs(db: SyncExecutor, prefix: string): JobStorage {
   };
 }
 
-export function postgresJobs(db: AsyncExecutor, prefix: string): JobStorage {
+/** Jobs over an asynchronous executor of either dialect. */
+export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
   const q = sqls(prefix);
   return {
     async getMeta(name) {

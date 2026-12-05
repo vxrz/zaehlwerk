@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import { parse } from 'yaml';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { pgSyncBridge } from '../db/pg-sync.fixture.js';
+import { sqliteAsync } from '../db/sqlite-async.fixture.js';
+import { sqliteSync } from '../db/sqlite.js';
 import type { ZwWarning } from '../jobs/index.js';
 import type { ProfileId } from '../profiles.js';
 import type { RecordInput, ZaehlwerkConfig } from './config.js';
@@ -66,9 +69,48 @@ const postgres: Backend = {
     (await (db as pg.Pool).query(sql)).rows as Record<string, unknown>[],
 };
 
+// How to read back what a database given as a custom executor holds.
+const readers = new WeakMap<
+  object,
+  (sql: string) => Record<string, unknown>[]
+>();
+
+/** SQLite behind an asynchronous executor: needs `dialect: 'sqlite'`. */
+const sqliteAsyncExecutor: Backend = {
+  database: () => {
+    const sync = sqliteSync(new DatabaseSync(':memory:'));
+    const database = { async: sqliteAsync(sync), dialect: 'sqlite' as const };
+    readers.set(database, (sql) => sync.all(sql));
+    return { database, tablePrefix: 'zw_' };
+  },
+  all: (db, sql) => Promise.resolve(readers.get(db)?.(sql) ?? []),
+};
+
+/** PostgreSQL behind a synchronous executor: needs `dialect: 'postgres'`. */
+const postgresSyncExecutor: Backend = {
+  database: () => {
+    if (pgUrl === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+    const bridge = pgSyncBridge(pgUrl);
+    const tablePrefix = `c${randomBytes(6).toString('hex')}_`;
+    const database = { sync: bridge, dialect: 'postgres' as const };
+    readers.set(database, (sql) => bridge.all(sql));
+    drops.push(async () => {
+      const rows = bridge.all<{ t: string }>(
+        `SELECT table_name AS t FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${tablePrefix}'`,
+      );
+      for (const r of rows) bridge.run(`DROP TABLE IF EXISTS ${r.t}`);
+      await bridge.close();
+    });
+    return { database, tablePrefix };
+  },
+  all: (db, sql) => Promise.resolve(readers.get(db)?.(sql) ?? []),
+};
+
 const backends: [string, Backend, boolean][] = [
   ['sqlite', sqlite, false],
   ['postgres', postgres, pgUrl === undefined],
+  ['sqlite (async executor)', sqliteAsyncExecutor, false],
+  ['postgres (sync executor)', postgresSyncExecutor, pgUrl === undefined],
 ];
 
 const view = (extra: Partial<RecordInput> = {}): RecordInput => ({
@@ -258,15 +300,11 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       });
       if ('error' in a) throw new Error(a.detail);
       // /audit is below k; /monitors is hidden too, so /audit cannot be
-      // computed from the total.
-      expect(a.rows).toHaveLength(3);
-      expect(a.rows).toEqual(
-        expect.arrayContaining([
-          { route: '/processes', events: 6, visitors: 6 },
-          { route: '/monitors', events: null, visitors: null },
-          { route: '/audit', events: null, visitors: null },
-        ]),
-      );
+      // computed from the total. internal-betrvg leaves both rows out
+      // (decision 0007).
+      expect(a.suppressed_rows).toBe('hide');
+      expect(a.rows).toEqual([{ route: '/processes', events: 6, visitors: 6 }]);
+      expect(a.suppressed).toEqual([]);
     });
 
     it('a request starts an overdue day close in the background (Z13)', async () => {

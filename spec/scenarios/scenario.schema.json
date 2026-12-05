@@ -269,6 +269,7 @@
       "additionalProperties": false,
       "properties": {
         "profile": { "$ref": "#/$defs/profile" },
+        "suppressed_rows": { "enum": ["show", "hide"] },
         "k": { "type": "integer", "minimum": 1 },
         "rows": { "type": "array", "items": { "type": "object" } },
         "suppressed": {
