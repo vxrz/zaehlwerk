@@ -1,6 +1,7 @@
 import type { RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
+import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
 import type {
@@ -51,6 +52,7 @@ export function createQuery(config: QueryConfig): Query {
   if (!accessLog && profile.access_log.required)
     throw new Error(`${profileId} requires the access log`);
   const rules = {
+    moduleDepth: config.modules?.depth ?? 1,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
     country:
@@ -155,12 +157,24 @@ interface DayCell extends Cell {
   key: string;
 }
 
-/** Reads a member's value from a rollup row; `''` when absent. */
+/**
+ * Reads a member's value from a rollup row; `''` when absent. Day rows
+ * store a `module.<depth>` member in `name` (decision 0008); hour rows
+ * have the route, so `moduleDepth` is given for them and the module is
+ * computed at that depth.
+ */
 function valueOf(
   row: RollupDims,
   member: Member,
   props: () => unknown,
+  moduleDepth?: number,
 ): string {
+  if (isModuleMember(member))
+    return moduleDepth === undefined
+      ? row.name
+      : row.kind === 'view'
+        ? moduleOf(row.name, moduleDepth)
+        : '';
   if (!member.startsWith('prop.')) return row[member as keyof RollupDims];
   const obj = props();
   if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return '';
@@ -177,7 +191,11 @@ function valueOf(
  * for routes). Filters are not applied here: they pick cells only after
  * suppression, so a filter can never reveal a cell the breakdown hides.
  */
-function scoped(row: RollupDims, p: Plan): string[] | undefined {
+function scoped(
+  row: RollupDims,
+  p: Plan,
+  moduleDepth?: number,
+): string[] | undefined {
   let parsed: unknown;
   let done = false;
   const props = () => {
@@ -192,8 +210,31 @@ function scoped(row: RollupDims, p: Plan): string[] | undefined {
     return parsed;
   };
   for (const [m, v] of Object.entries(p.scope) as [Member, string][])
-    if (valueOf(row, m, props) !== v) return undefined;
-  return p.members.map((m) => valueOf(row, m, props));
+    if (valueOf(row, m, props, moduleDepth) !== v) return undefined;
+  return p.members.map((m) => valueOf(row, m, props, moduleDepth));
+}
+
+/**
+ * Module lines (spec "Day-cells"): when cells group by `name`, the names
+ * of one module that share every other value form a line.
+ */
+function moduleLines(
+  cells: readonly Cell[],
+  p: Plan,
+  depth: number,
+): number[][] {
+  const at = p.members.indexOf('name');
+  if (at < 0) return [];
+  const byModule = new Map<string, number[]>();
+  cells.forEach((c, i) => {
+    const name = c.values[at] ?? '';
+    if (name === '') return;
+    const key = c.values
+      .map((v, j) => (j === at ? moduleOf(name, depth) : v))
+      .join(SEP);
+    byModule.set(key, [...(byModule.get(key) ?? []), i]);
+  });
+  return [...byModule.values()].filter((line) => line.length > 1);
 }
 
 /** Picks the question's values from member values if the filters match. */
@@ -204,9 +245,7 @@ function selector(
   const filters = (Object.entries(p.filters) as [Member, string][]).map(
     ([m, v]) => [at(m), v] as const,
   );
-  const dims = p.dimensions.map((d) =>
-    at(d === 'route' ? 'name' : (d as Member)),
-  );
+  const dims = p.columns.map((m) => at(m));
   return (values) => {
     for (const [i, v] of filters) if (values[i] !== v) return undefined;
     return dims.map((i) => values[i] ?? '');
@@ -218,6 +257,10 @@ function cellOf(p: Plan, values: readonly string[], bucket?: string) {
   p.dimensions.forEach((d, i) => (cell[d] = values[i] ?? ''));
   if (bucket !== undefined) cell.bucket = bucket;
   return cell;
+}
+
+function moduleDepthOf(config: QueryConfig): number {
+  return config.modules?.depth ?? 1;
 }
 
 function iso(ms: number): string {
@@ -266,8 +309,14 @@ async function dayCells(
     perDay.set(r.day, [...(perDay.get(r.day) ?? []), cell]);
   }
   const hidden = new Map<DayCell, SuppressionReason>();
+  const depth = moduleDepthOf(config);
   for (const cells of perDay.values())
-    for (const [i, reason] of suppress(cells, k)) {
+    for (const [i, reason] of suppress(
+      cells,
+      k,
+      undefined,
+      moduleLines(cells, p, depth),
+    )) {
       const c = cells[i];
       if (c !== undefined) hidden.set(c, reason);
     }
@@ -331,8 +380,9 @@ async function answerHours(
 
   // Sum the hourly rows into hour cells of every grouped member.
   const perHour = new Map<number, Map<string, DayCell>>();
+  const depth = moduleDepthOf(config);
   for (const r of rows) {
-    const values = scoped(r, p);
+    const values = scoped(r, p, depth);
     if (values === undefined) continue;
     const key = values.join(SEP);
     const hour = perHour.get(r.bucket) ?? new Map<string, DayCell>();
@@ -369,7 +419,7 @@ async function answerHours(
         const reason = dayReason.get(`${c.day}${SEP}${c.key}`);
         if (reason !== null) initial.set(i, reason ?? 'below_k');
       });
-      hidden = suppress(cells, k, initial);
+      hidden = suppress(cells, k, initial, moduleLines(cells, p, depth));
     }
     cells.forEach((c, i) => {
       const values = select(c.values);

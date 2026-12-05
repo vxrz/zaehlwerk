@@ -1,0 +1,88 @@
+id: Z05
+title: A module is counted and checked for k on its own, and a route hidden in it cannot be derived
+profiles: [product]
+config: { app: steward, modules: { depth: 1 } }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # One day, one view per user, k = 5. Module /processes has three routes,
+  # one of them (3 users) below k; module /settings has one route.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z05m-a, count: 20 }
+  - at: "2026-12-01T09:10:00Z"
+    view: { path: "/processes/4711", route: "/processes/:id" }
+    as_users: { prefix: z05m-b, count: 12 }
+  - at: "2026-12-01T09:20:00Z"
+    view: { path: "/processes/4711/runs", route: "/processes/:id/runs" }
+    as_users: { prefix: z05m-c, count: 3 }
+  - at: "2026-12-01T09:30:00Z"
+    view: { path: "/settings", route: "/settings" }
+    as_users: { prefix: z05m-d, count: 8 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # The module total is its own day-cell: 35 distinct users, at least k.
+  - query:
+      actor: z05m-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [module]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { module: /processes, events: 35, visitors: 35 }
+          - { module: /settings, events: 8, visitors: 8 }
+        suppressed: []
+  # By route, /processes/:id/runs is below k. Across all routes /settings
+  # is its complementary partner; within module /processes, /processes/:id
+  # is hidden too (module line), so 35 - 20 = 15 is the sum of two hidden
+  # routes. Without the module line, 35 - 20 - 12 would give 3.
+  - query:
+      actor: z05m-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { route: /processes, events: 20, visitors: 20 }
+          - { route: "/processes/:id", events: null, visitors: null }
+          - { route: "/processes/:id/runs", events: null, visitors: null }
+          - { route: /settings, events: null, visitors: null }
+        suppressed:
+          - { cell: { route: "/processes/:id" }, reason: complementary }
+          - { cell: { route: "/processes/:id/runs" }, reason: below_k }
+          - { cell: { route: /settings }, reason: complementary }
+  # A filter on module picks the module's cell after suppression.
+  - query:
+      actor: z05m-admin
+      question:
+        metrics: [events]
+        filters: { module: [/processes] }
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { events: 35 }
+        suppressed: []
+  # module already means kind = view and is derived from the route.
+  - query:
+      actor: z05m-admin
+      question:
+        metrics: [events]
+        dimensions: [module, route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }
+  - query:
+      actor: z05m-admin
+      question:
+        metrics: [events]
+        dimensions: [module]
+        filters: { kind: [view] }
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }
