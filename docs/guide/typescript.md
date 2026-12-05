@@ -335,9 +335,12 @@ const answer = await query.ask('admin-1', {
 
 ### Answer
 
+Asked under `product` (`suppressed_rows: show`), the same question gives:
+
 ```json
 {
-  "profile": "internal-betrvg",
+  "profile": "product",
+  "suppressed_rows": "show",
   "k": 5,
   "rows": [
     { "route": "/audit", "events": null, "visitors": null },
@@ -358,6 +361,13 @@ const answer = await query.ask('admin-1', {
   has `null` for every metric.
 - `suppressed` names every hidden cell and why. `partial` names cells
   spanning several days whose numbers leave out hidden days.
+- `suppressed_rows` is the profile's rule for rows below k (decision
+  0007). Under `internal-betrvg` it is `hide`: the same question answers
+  only `/monitors` and `/processes`, and `suppressed` and `partial` are
+  always empty, so neither a hidden row nor how many there are can be
+  read. Read a missing row or bucket there as "none, or fewer than k
+  people", never as 0, and say once that groups and days with fewer than
+  k people are left out.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 

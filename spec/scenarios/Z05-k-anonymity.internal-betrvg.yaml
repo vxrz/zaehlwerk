@@ -1,0 +1,55 @@
+id: Z05
+title: Under internal-betrvg, a group below k and the next smallest are left out entirely
+profiles: [internal-betrvg]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # One view per user, so events equal distinct visitors in every group:
+  # /processes 20, /monitors 12, /settings 8, /audit 3.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z05-p, count: 20 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/monitors", route: "/monitors" }
+    as_users: { prefix: z05-m, count: 12 }
+  - at: "2026-12-01T11:00:00Z"
+    view: { path: "/settings", route: "/settings" }
+    as_users: { prefix: z05-s, count: 8 }
+  - at: "2026-12-01T12:00:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z05-a, count: 3 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z05-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    # /audit (3) is below k and /settings (8) is hidden with it, as under
+    # product; here both rows are left out, and nothing says they exist
+    # (decision 0007).
+    expect:
+      answer:
+        suppressed_rows: hide
+        k: 5
+        rows:
+          - { route: "/processes", events: 20, visitors: 20 }
+          - { route: "/monitors", events: 12, visitors: 12 }
+        suppressed: []
+        partial: []
+  # The total of the day is 43: minus the visible rows it gives 11, the sum
+  # of two hidden rows, never the value or the existence of one.
+  - query:
+      actor: z05-admin
+      question:
+        metrics: [events, visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        rows:
+          - { events: 43, visitors: 43 }
+        suppressed: []
