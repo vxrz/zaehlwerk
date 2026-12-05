@@ -329,6 +329,8 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       expect(await dayRows(db, '')).toMatchObject([{ events: 2, visitors: 2 }]);
     });
 
+    // Only the async pg backend runs the two in parallel; on the synchronous
+    // and queued backends this checks idempotence, not locking.
     it('two concurrent runs give the same rows as one', async () => {
       const one = await fresh();
       const two = await fresh();

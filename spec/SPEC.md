@@ -305,6 +305,9 @@ A synchronous PostgreSQL executor (for example a host's bridge over a blocking c
 - BIGINT columns come back as a number when the value is a safe integer and as a bigint otherwise (not as a string), and `bytea` as a `Uint8Array` or `Buffer`; the store also accepts numeric strings;
 - `tx(fn)` runs `fn` in one transaction (`BEGIN`, then `COMMIT`, or `ROLLBACK` when `fn` throws) on a single connection, and nested calls become savepoints; every statement `fn` runs must use that connection. A statement outside `tx` may run on any connection;
 - a failed statement throws, and a missing table carries SQLSTATE `42P01` as `code`, which the migrator relies on.
+- parameters are numbers, strings, `null`, bigints and `Uint8Array`; a `Uint8Array` goes in as `bytea` (with node-postgres, convert it to a `Buffer` first).
+
+A synchronous executor blocks the host's thread for every statement, including the jobs that `jobs: 'auto'` runs; that is the host's trade-off to make.
 
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |

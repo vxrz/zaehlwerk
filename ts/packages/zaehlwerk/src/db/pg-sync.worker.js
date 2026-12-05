@@ -17,12 +17,18 @@ const types = {
       : pg.types.getTypeParser(oid, format),
 };
 
+// A failed connect or a dropped connection is answered as an error to
+// every call, so a test run fails fast instead of waiting on Atomics.wait.
+let broken;
 const client = new pg.Client({ connectionString: url });
-await client.connect();
+client.on('error', (e) => (broken ??= e));
+const ready = client.connect().catch((e) => (broken ??= e));
 
 parentPort.on('message', async ({ text, values }) => {
   let out;
   try {
+    await ready;
+    if (broken) throw broken;
     const r = await client.query({
       text,
       values: values.map((v) => (v instanceof Uint8Array ? Buffer.from(v) : v)),
@@ -36,5 +42,3 @@ parentPort.on('message', async ({ text, values }) => {
   Atomics.store(signal, 0, 1);
   Atomics.notify(signal, 0);
 });
-
-parentPort.on('close', () => void client.end());

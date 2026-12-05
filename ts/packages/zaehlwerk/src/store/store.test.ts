@@ -392,8 +392,9 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(Buffer.from(salt).toString('hex')).toBe(hex);
     });
 
-    // On SQLite the two calls do not interleave (the driver is
-    // synchronous), so the insert race is only exercised on Postgres.
+    // Only the async pg backend lets the two calls interleave. On SQLite
+    // and the synchronous PostgreSQL executor each call runs to the end,
+    // so there this checks agreement, not the insert race.
     it('two stores on the same database agree on the salt', async () => {
       const h = backend.fresh();
       const one = h.open();

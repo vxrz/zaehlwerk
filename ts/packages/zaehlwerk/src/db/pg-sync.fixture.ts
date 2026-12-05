@@ -46,8 +46,11 @@ export function pgSyncBridge(url: string, timeoutMs = 30_000): PgSyncBridge {
       text: rewritePlaceholders(sql),
       values: [...params],
     });
-    if (Atomics.wait(signal, 0, 0, timeoutMs) === 'timed-out')
-      throw new Error('pg-sync: no answer from the worker');
+    if (Atomics.wait(signal, 0, 0, timeoutMs) === 'timed-out') {
+      // A late answer would put the next call out of step: give up.
+      failed = new Error('pg-sync: no answer from the worker');
+      throw failed;
+    }
     const message = receiveMessageOnPort(port1);
     if (message === undefined) throw new Error('pg-sync: empty answer');
     const r = message.message as Reply;
@@ -70,11 +73,9 @@ export function pgSyncBridge(url: string, timeoutMs = 30_000): PgSyncBridge {
       const sp = `zw_sp_${String(depth)}`;
       call(outer ? 'BEGIN' : `SAVEPOINT ${sp}`);
       depth++;
+      let r: T;
       try {
-        const r = fn();
-        depth--;
-        call(outer ? 'COMMIT' : `RELEASE ${sp}`);
-        return r;
+        r = fn();
       } catch (err) {
         depth--;
         try {
@@ -88,6 +89,20 @@ export function pgSyncBridge(url: string, timeoutMs = 30_000): PgSyncBridge {
         }
         throw err;
       }
+      depth--;
+      try {
+        call(outer ? 'COMMIT' : `RELEASE ${sp}`);
+      } catch (err) {
+        if (outer) {
+          try {
+            call('ROLLBACK');
+          } catch {
+            // the failed commit is the one to report
+          }
+        }
+        throw err;
+      }
+      return r;
     },
     async close() {
       await worker.terminate();

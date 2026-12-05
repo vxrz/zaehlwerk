@@ -185,6 +185,11 @@ It must behave like the `pg` executor:
 - `tx` is one transaction on one connection, nested calls are savepoints,
   and every statement inside `fn` uses that connection;
 - a missing table throws an error whose `code` is `42P01`.
+- parameters are numbers, strings, `null`, bigints and `Uint8Array`;
+  pass a `Uint8Array` as `bytea` (node-postgres wants a `Buffer`).
+
+Every statement blocks your thread until PostgreSQL answers, including
+the rollup and day-close jobs that `jobs: 'auto'` runs in-process.
 
 With this the migrations, ingestion, jobs and questions run over the
 synchronous executor. The test suite does this against a real PostgreSQL
@@ -196,8 +201,8 @@ helper, not something Zählwerk ships.
 
 `sqliteStore` takes a synchronous executor and `postgresStore` an
 asynchronous one (`syncStore(executor, dialect)` and
-`asyncStore(executor, dialect)` take either dialect). `toExecutor(database)` makes either from your database
-handle (`node:sqlite`, better-sqlite3 or a `pg` pool). Both stores return
+`asyncStore(executor, dialect)` take either dialect).
+`toExecutor(database)` makes either from your database handle (`node:sqlite`, better-sqlite3 or a `pg` pool). Both stores return
 the same `Store`.
 
 ```ts
