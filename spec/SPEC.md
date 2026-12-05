@@ -64,6 +64,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 | Smallest group shown (k) | 1 | 5 | 5, never lower |
 | Per-person views | Never | Never | Never |
 | Access log | Optional | On | On, exportable |
+| Rows below k | Shown without numbers | Shown without numbers | Left out entirely |
 
 **Legal framing** (design intent, not legal advice; each installation should have its data protection officer review it once)
 
@@ -117,7 +118,8 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - Dimensions and granularity the profile does not allow are refused with `not_allowed_by_profile`; nothing is silently widened.
 - **k-anonymity:** a cell with fewer than k distinct visitors is suppressed: the answer gives no value for it and lists it as suppressed, and displays show it as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
 - Time buckets never go below the profile's resolution.
-- Each answer carries the profile name and the list of suppressed cells, so a consumer can say why a number is missing.
+- Each answer carries the profile name, `suppressed_rows` and the list of suppressed cells, so a consumer can say why a number is missing.
+- **Rows below k** (profile field `query.suppressed_rows`, decision 0007). With `show`, a suppressed cell is a row whose metrics are `null`, listed in `suppressed`, and a multi-day cell missing some days is listed in `partial`. With `hide` (`internal-betrvg`), suppression is computed the same way, but every fully suppressed row (`below_k` and `complementary`) is left out of `rows`, and `suppressed` and `partial` are always empty: neither a hidden row nor the number of hidden rows can be read from the answer. A consumer must then read a missing row or bucket as "none, or fewer than k", never as 0, and explains every number once ("groups and days with fewer than k people are left out").
 
 **`kind` and `route`.** `kind` (`view` or `event`) is a dimension and a filter like any other and counts among the four grouped members. `name` stays the name of any event, views included; `route` stands for `kind` = `view` and `name`. A question that has `route` and `kind` (each as a dimension or as a filter) is refused with `invalid_question`, because `route` already means `kind` = `view`. Questions with `kind` are answered with the same day-cell suppression. Hour buckets work with `kind` the same way: the hourly rollups store `kind`, and an hour cell is suppressed when its day-cell is. Day close writes `kind` also without `name` (every subset of up to four members); days closed before that change have no `kind`-only cells, and a question that groups by `kind` without `name` answers those days as empty, and asked by hour it reports their hours as suppressed (`below_k`, failing closed), because no day-cell exists to check (pre-release: no backfill). Writing `kind`-only subsets adds about a third more grouping rows per closed day.
 
@@ -125,7 +127,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 
 - On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the day's breakdown by all the grouped dimensions (all cells together and, along each dimension, the cells that share the values of all the others: with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values, compared member by member, the members taken in byte-sorted order and each value compared as UTF-8 bytes) is suppressed too (`complementary`), until no line has exactly one.
 - Filters pick cells only after suppression: a filtered dimension is part of the breakdown, so a question with a filter gets the same cells as the question that has that dimension instead of the filter. `[route]` filtered on `device` = `mobile` is the `mobile` slice of the `route` × `device` table, whose suppression may differ from the plain `[route]` table. A filter cannot reveal a cell its breakdown hides.
-- A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out.
+- A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out (with `suppressed_rows: hide` the row is left out, or kept unmarked, see "Rows below k").
 - `visitors` is answered only for buckets of one day (granularity `day`, or a one-day period without granularity); across days the metric is `visitor_days`, the sum of the daily distinct counts.
 - Hour buckets exist only where the profile keeps hourly rollups and answer `events` only. An hour cell is suppressed when its day-cell is, and complementary suppression applies within each hour.
 - Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
@@ -323,7 +325,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z02 | Request to `/processes/4711` | Stored as `/processes/:id` |
 | Z03 | `internal-betrvg`, then scan every table | No IP, user agent, user id or raw URL anywhere |
 | Z04 | Hourly question under `internal-betrvg` | Refused `not_allowed_by_profile` |
-| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension |
+| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension; under `internal-betrvg` both rows are left out and cannot be derived from the total |
 | Z06 | Same visitor on two days | Counted as 2 visitor-days, not linkable |
 | Z07 | Day close | Salt deleted, raw events purged as the profile says |
 | Z08 | Rollup job crashes and repeats | Same rows, no double counts |
