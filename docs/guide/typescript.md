@@ -689,16 +689,96 @@ Router 6 (`react-router-dom` 6) is not supported.
 - List the templates in `collector.routes`, and set `views: 'none'` when
   the server answers the shell for every path (see Fastify above).
 
+## Plain Node and fetch runtimes
+
+`zaehlwerk/node` and `zaehlwerk/web` need no framework (no peer
+dependency). Neither knows your router, so **you give the route
+template** (`/processes/:id`); the core decides what is a view, exactly as
+for Fastify: only a `GET` answered 2xx with HTML (the `views` option), not
+a prefetch, never a route that is only a catch-all, never a raw path.
+Both mount the core's handler under `basePath` (API, collector,
+dashboard) and never record those requests. Recording happens after the
+response is produced, is not awaited, and a failure goes to `onWarning`
+as `record_failed`; it never reaches the response.
+
+**`zaehlwerk/node`** returns two functions for a `node:http` server:
+
+```ts
+import { createServer } from 'node:http';
+import { zaehlwerkNode } from 'zaehlwerk/node';
+
+const zwNode = zaehlwerkNode(zw);
+createServer(async (req, res) => {
+  if (await zwNode.handle(req, res)) return; // under basePath: answered
+  const route = match(req.url); // your router: '/processes/:id' or null
+  zwNode.record(req, res, route); // recorded when `res` finishes
+  // ... your response
+});
+```
+
+`handle(req, res)` converts the request (a body is buffered up to 64 KiB,
+the collector's own limit decides; larger is `413`), calls `zw.handler`
+with the socket's address, and writes status, headers and body back. It
+returns `false` for any other request, so the host falls through.
+`record(req, res, route)` reads method, headers and address from the
+request and status and `Content-Type` from the response; only the first
+call per response counts. It does not read `X-Forwarded-For`: set
+`trustProxy` and the core does. The path that decides `basePath` comes
+from `req.url` alone; a `Host` header that is not a plain `host[:port]`
+is ignored, so it cannot move a request into or out of the mount.
+
+**`zaehlwerk/web`** wraps a fetch handler (Deno, Bun, Workers, or any
+`(Request) => Response`):
+
+```ts
+import { withZaehlwerk } from 'zaehlwerk/web';
+
+export default {
+  fetch: withZaehlwerk(
+    zw,
+    {
+      route: (request) => matchRoute(request), // template or null
+      clientAddress: (request) => request.headers.get('cf-connecting-ip'),
+      waitUntil: (promise, _request, _env, ctx) => ctx.waitUntil(promise),
+    },
+    (request, env, ctx) => app.fetch(request, env, ctx),
+  ),
+};
+```
+
+Extra handler arguments (Workers' `env, ctx`, Deno's `info`, Bun's `server`)
+are passed to all three callbacks. `route` is called after the handler has
+answered. `clientAddress` is optional because fetch runtimes expose the
+connection differently (Deno `info.remoteAddr.hostname`, Bun
+`server.requestIP(request)?.address`, Workers the `CF-Connecting-IP`
+header). **Without an address** views are still counted, but the core has
+no IP: no country, no per-client rate limit on the collector (all clients
+share one), no IP-based visitor hash (a visitor then exists only through
+`identify` where the profile allows a user id, otherwise a view counts as
+an event but not as a unique visitor), and `X-Forwarded-For` is ignored
+even with `trustProxy`, because it needs the connection's address to
+anchor the chain. Pass `waitUntil` on Workers so the runtime does not end
+before the view is stored.
+
+**`track()`**: unlike Fastify, neither adapter wraps your handler, so
+`zw.track()` does not find the request by itself. Run the handler inside
+`zw.withRequest(req, fn)` (or the `Request` on fetch runtimes), or pass
+it per call: `zw.track(name, props, { request: req })`.
+
+Decision: both are one small function over the core rather than a
+framework-style plugin, because the host owns routing. The
+`IncomingMessage` and `ServerResponse` bridge is internal and is shared
+with the Express adapter that follows.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
 the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
-**Other adapters** (planned; decisions 0004 and 0005): Express, Hono,
-Next.js (route handler and a client `<Pageview />`), plain Node and
-fetch-style runtimes follow the pattern of the Fastify adapter. Each
-takes the route template from its router, so `/api/processes/:id` is
+**Other adapters** (planned; decisions 0004 and 0005): Express, Hono and
+Next.js (route handler and a client `<Pageview />`) follow the pattern of
+the Fastify adapter. Each takes the route template from its router, so `/api/processes/:id` is
 recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
 page-view collector (`POST <basePath>/collect`). Rights come from
