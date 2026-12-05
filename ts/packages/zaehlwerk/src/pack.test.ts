@@ -28,6 +28,7 @@ import * as next from 'zaehlwerk/next';
 
 // React is not installed here: the entry fails alone, the main entry is fine.
 const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
+const nextClient = await import('zaehlwerk/next/client').then(() => 'loaded', (e) => e.code);
 
 // The route handlers need neither React nor Next.
 const nextEntry = Object.keys(next).sort();
@@ -75,6 +76,7 @@ console.log(JSON.stringify({
   rows: answer.rows,
   fastify: Object.keys(fastify),
   nextEntry,
+  nextClient,
   reactRouter,
   main: import.meta.resolve('zaehlwerk'),
 }));
@@ -111,6 +113,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/next/index.js');
     expect(paths).toContain('dist/next/index.d.ts');
     expect(paths).toContain('dist/next/cli.js');
+    expect(paths).toContain('dist/next/client.js');
+    expect(paths).toContain('dist/next/client.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
@@ -152,6 +156,7 @@ describe('packed package', () => {
       rows: unknown[];
       reactRouter: string;
       nextEntry: string[];
+      nextClient: string;
       main: string;
     };
 
@@ -165,6 +170,15 @@ describe('packed package', () => {
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
+    // The client entry needs React and Next, and says so alone.
+    expect(result.nextClient).toBe('ERR_MODULE_NOT_FOUND');
+    // Its directive survives the build: Next reads it from the first line.
+    expect(
+      readFileSync(
+        join(nm, 'zaehlwerk', 'dist', 'next', 'client.js'),
+        'utf8',
+      ).split('\n')[0],
+    ).toBe("'use client';");
     expect(result.nextEntry).toEqual([
       'PAGE_EXTENSIONS',
       'generateManifest',
