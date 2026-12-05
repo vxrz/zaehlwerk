@@ -228,6 +228,7 @@ export function createHandler(deps: HttpDeps) {
       app: cfg.app,
       metrics: ['events', 'visitors', 'visitor_days'],
       dimensions: query.dimensions,
+      modules: cfg.modules,
       granularities: hour ? ['day', 'hour'] : ['day'],
       k: query.k,
       max_period_days: cfg.maxPeriodDays,

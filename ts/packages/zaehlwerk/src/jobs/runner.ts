@@ -53,6 +53,8 @@ export interface JobRunnerOptions {
   profile: Profile;
   /** The props allow-list, passed to day close. */
   props?: Record<string, readonly string[]>;
+  /** The module depth, passed to day close. */
+  modules?: { depth: number };
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /** `'auto'` (default) runs a timer; `'manual'` leaves `runJobs()` to the host. */
@@ -157,7 +159,12 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     );
     const d = await settle(
       leased(LEASE_DAY_CLOSE, now, () =>
-        dayClose(store, { now, profile, props: opts.props }),
+        dayClose(store, {
+          now,
+          profile,
+          props: opts.props,
+          modules: opts.modules,
+        }),
       ),
       errors,
     );

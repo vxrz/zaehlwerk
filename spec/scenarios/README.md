@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`. The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 

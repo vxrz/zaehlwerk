@@ -58,12 +58,14 @@ function lines(cells: readonly Cell[]): number[][] {
  * Suppresses the cells of one bucket (spec "Day-cells"): cells with fewer
  * than k visitors (unless `initial` already decides them), then, in every
  * line holding exactly one suppressed cell, the smallest other cell, until
- * no such line is left. Returns the reason per suppressed cell index.
+ * no such line is left. `extra` adds lines of cell indexes (module lines,
+ * spec "Day-cells"). Returns the reason per suppressed cell index.
  */
 export function suppress(
   cells: readonly Cell[],
   k: number,
   initial?: ReadonlyMap<number, SuppressionReason>,
+  extra: readonly (readonly number[])[] = [],
 ): Map<number, SuppressionReason> {
   const hidden = new Map<number, SuppressionReason>(initial ?? []);
   if (initial === undefined && k > 1) {
@@ -72,7 +74,7 @@ export function suppress(
     });
   }
   if (hidden.size === 0) return hidden;
-  const all = lines(cells);
+  const all: (readonly number[])[] = [...lines(cells), ...extra];
   for (let changed = true; changed;) {
     changed = false;
     for (const line of all) {

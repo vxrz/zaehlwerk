@@ -72,6 +72,51 @@ describe('plan', () => {
     ).toBe('invalid_question');
   });
 
+  it('groups module as kind and module, fixed to view, also as a filter', () => {
+    const d = plan(
+      { metrics: ['events'], dimensions: ['module', 'device'], period: day },
+      rules('internal-betrvg'),
+    );
+    expect(d.members).toEqual(['device', 'kind', 'module.1']);
+    expect(d.columns).toEqual(['module.1', 'device']);
+    expect(d.scope).toEqual({ kind: 'view' });
+    const f = plan(
+      {
+        metrics: ['events'],
+        dimensions: ['device'],
+        filters: { module: ['/processes'] },
+        period: day,
+      },
+      rules('product'),
+    );
+    expect(f.members).toEqual(['device', 'kind', 'module.1']);
+    expect(f.scope).toEqual({ kind: 'view' });
+    expect(f.filters).toEqual({ 'module.1': '/processes' });
+    // The depth is part of the member, so other depths are other cells.
+    const deep = plan(
+      { metrics: ['events'], dimensions: ['module'], period: day },
+      rules('product', { moduleDepth: 2 }),
+    );
+    expect(deep.members).toEqual(['kind', 'module.2']);
+  });
+
+  it.each([
+    ['module and route', ['module', 'route'], {}],
+    ['module and name', ['module', 'name'], {}],
+    ['module and kind', ['module', 'kind'], {}],
+    ['module, route filter', ['module'], { route: ['/a'] }],
+    ['module, name filter', ['module'], { name: ['/a'] }],
+    ['module, kind filter', ['module'], { kind: ['view'] }],
+    ['route, module filter', ['route'], { module: ['/a'] }],
+  ])('refuses %s', (_l, dimensions, filters) => {
+    expect(
+      refusal(
+        { metrics: ['events'], dimensions, filters, period: day },
+        rules('product'),
+      ),
+    ).toBe('invalid_question');
+  });
+
   it('counts kind among the four members', () => {
     const q = (extra: object) => ({
       metrics: ['events'],

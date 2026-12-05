@@ -1,4 +1,5 @@
 import type { Profile } from '../profiles.js';
+import { isModuleMember, moduleMember, moduleOf } from '../query/module.js';
 import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
 import { compareBytes } from '../query/suppress.js';
@@ -23,6 +24,8 @@ export interface DayCloseOptions {
    * added.
    */
   props?: Record<string, readonly string[]>;
+  /** Route segments that form a module; default 1 (decision 0008). */
+  modules?: { depth: number };
 }
 
 export interface DayCloseReport {
@@ -71,7 +74,13 @@ function parseProps(props: string): Record<string, unknown> {
     : {};
 }
 
-function valueOf(g: DayGroup, m: Member, props: Record<string, unknown>) {
+function valueOf(
+  g: DayGroup,
+  m: Member,
+  props: Record<string, unknown>,
+  depth: number,
+) {
+  if (isModuleMember(m)) return moduleOf(g.name, depth);
   if (m.startsWith('prop.'))
     return Object.hasOwn(props, m.slice(5)) ? propValue(props[m.slice(5)]) : '';
   return g[m as 'country' | 'device' | 'kind' | 'name' | 'referrer_host'];
@@ -87,13 +96,16 @@ interface Cell {
  * `spec/schema/README.md`: columns outside the grouping hold `''`, prop
  * members are stored in `props` as canonical JSON of their dimension
  * values (a value that is not a string as its JSON text, an absent or
- * empty value left out), visitors are exact distinct counts.
+ * empty value left out), visitors are exact distinct counts. Groupings
+ * with `module.<depth>` hold views only, always with `kind` and never with
+ * `name`, and store the module in the `name` column (decision 0008).
  */
 export function buildDayRows(
   groups: readonly DayGroup[],
   base: readonly Member[],
   extraPropKeys: ReadonlySet<string>,
   hashed: boolean,
+  moduleDepth = 1,
 ): DayRollupRow[] {
   const parsed = groups.map((g) => parseProps(g.props));
   const keys = new Set(extraPropKeys);
@@ -101,11 +113,15 @@ export function buildDayRows(
   const all = groupings([
     ...base,
     ...[...keys].map((k) => `prop.${k}` as Member),
-  ]);
+  ]).filter(
+    (ms) =>
+      !ms.some(isModuleMember) || (ms.includes('kind') && !ms.includes('name')),
+  );
   const cells = new Map<string, Cell>();
   groups.forEach((g, i) => {
     const props = parsed[i] ?? {};
     for (const members of all) {
+      if (members.some(isModuleMember) && g.kind !== 'view') continue;
       const grouping = members.join(',');
       const row: DayRollupRow = {
         app: g.app,
@@ -121,10 +137,11 @@ export function buildDayRows(
       };
       const propOut: Record<string, string> = {};
       for (const m of members) {
-        const v = valueOf(g, m, props);
+        const v = valueOf(g, m, props, moduleDepth);
         if (m.startsWith('prop.')) {
           if (v !== '') propOut[m.slice(5)] = v;
-        } else row[m as 'country'] = v;
+        } else if (isModuleMember(m)) row.name = v;
+        else row[m as 'country'] = v;
       }
       // Members are sorted, so prop keys are already in canonical order.
       if (Object.keys(propOut).length > 0) row.props = JSON.stringify(propOut);
@@ -154,8 +171,8 @@ export function buildDayRows(
 }
 
 /** The base members the profile allows, before prop keys. */
-function baseMembers(profile: Profile): Member[] {
-  const m: Member[] = ['device', 'kind', 'name'];
+function baseMembers(profile: Profile, moduleDepth: number): Member[] {
+  const m: Member[] = ['device', 'kind', moduleMember(moduleDepth), 'name'];
   if (profile.referrer_host) m.push('referrer_host');
   if (profile.country.allowed) m.push('country');
   return m;
@@ -184,11 +201,12 @@ export async function dayClose(
   }
   const jobs = store.jobs;
   const purge = purgeOf(profile);
-  const base = baseMembers(profile);
+  const depth = opts.modules?.depth ?? 1;
+  const base = baseMembers(profile, depth);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
   const build = (groups: DayGroup[]) =>
-    buildDayRows(groups, base, propKeys, hashed);
+    buildDayRows(groups, base, propKeys, hashed, depth);
 
   // The last day that is closable: its end plus the grace is not after now.
   const lastClosable = toDay(

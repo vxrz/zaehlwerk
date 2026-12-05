@@ -409,6 +409,98 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       expect(a.suppressed).toEqual([]);
     });
 
+    it('adds a line per module to route breakdowns, at the configured depth', async () => {
+      const db = await fresh();
+      await z05(db, D1, {
+        '/a/b': 30,
+        '/a/b/:id': 20,
+        '/a/c': 25,
+        '/a/c/:id': 2,
+      });
+      const hiddenAt = async (depth: number) =>
+        answer(
+          await query(db, 'product', { modules: { depth } }).ask(
+            'admin',
+            byRoute,
+          ),
+        ).suppressed;
+      // Depth 1: one module /a; /a/b/:id is the smallest other cell.
+      expect(await hiddenAt(1)).toEqual([
+        { cell: { route: '/a/b/:id' }, reason: 'complementary' },
+        { cell: { route: '/a/c/:id' }, reason: 'below_k' },
+      ]);
+      // Depth 2: /a/b and /a/c each need a second hidden route.
+      expect(await hiddenAt(2)).toEqual([
+        { cell: { route: '/a/b' }, reason: 'complementary' },
+        { cell: { route: '/a/b/:id' }, reason: 'complementary' },
+        { cell: { route: '/a/c' }, reason: 'complementary' },
+        { cell: { route: '/a/c/:id' }, reason: 'below_k' },
+      ]);
+    });
+
+    it('answers module hours from the hourly routes, checked on module day-cells', async () => {
+      const db = await fresh();
+      await day(
+        db,
+        D1,
+        'kind,module.1',
+        { kind: 'view', name: '/processes' },
+        30,
+      );
+      await day(
+        db,
+        D1,
+        'kind,module.1',
+        { kind: 'view', name: '/settings' },
+        8,
+      );
+      await hour(db, H(D1, 9), { name: '/processes' }, 20);
+      await hour(db, H(D1, 9), { name: '/processes/:id' }, 10);
+      await hour(db, H(D1, 10), { name: '/settings' }, 8);
+      await hour(db, H(D1, 10), { kind: 'event', name: '/settings' }, 5);
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['module'],
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { module: '/processes', bucket: `${D1}T09:00:00Z`, events: 30 },
+        { module: '/settings', bucket: `${D1}T10:00:00Z`, events: 8 },
+      ]);
+      expect(a.suppressed).toEqual([]);
+    });
+
+    it('reads modules of the current depth only; hours of other depths fail closed', async () => {
+      const db = await fresh();
+      // The day was closed at depth 2: /a holds only /a and /a/:id, and
+      // /a/b (2 people) is a module of its own, below k.
+      await day(db, D1, 'kind,module.2', { kind: 'view', name: '/a' }, 30);
+      await day(db, D1, 'kind,module.2', { kind: 'view', name: '/a/b' }, 2);
+      await hour(db, H(D1, 9), { name: '/a' }, 30);
+      await hour(db, H(D1, 9), { name: '/a/b/:id' }, 2);
+      const q = query(db, 'product', { modules: { depth: 1 } });
+      const ask = async (granularity?: 'hour') =>
+        answer(
+          await q.ask('admin', {
+            metrics: ['events'],
+            dimensions: ['module'],
+            period: { from: D1, to: D1 },
+            ...(granularity === undefined ? {} : { granularity }),
+          }),
+        );
+      // At depth 1 the day has no module cells: it answers as empty.
+      expect((await ask()).rows).toEqual([]);
+      // Hour cell /a would hold /a/b's 2 events; without a depth-1
+      // day-cell it is suppressed, so nothing can be subtracted.
+      expect(await ask('hour')).toMatchObject({
+        rows: [{ module: '/a', bucket: `${D1}T09:00:00Z`, events: null }],
+        suppressed: [{ cell: { module: '/a' }, reason: 'below_k' }],
+      });
+    });
+
     it('breaks a tie between equal cells in UTF-8 byte order', async () => {
       const db = await fresh();
       await z05(db, D1, {
