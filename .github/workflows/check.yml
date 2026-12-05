@@ -43,11 +43,14 @@ jobs:
   # from outside) the job is skipped; `check` above never needs it.
   laufzettel:
     runs-on: ubuntu-latest
-    env:
-      LAUFZETTEL_TOKEN: ${{ secrets.LAUFZETTEL_TOKEN }}
     steps:
+      # Only this step sees the token in its environment; the checkout
+      # reads the secret itself, and later steps (npm, builds, tests) get
+      # neither.
       - name: Look for the token
         id: token
+        env:
+          LAUFZETTEL_TOKEN: ${{ secrets.LAUFZETTEL_TOKEN }}
         run: echo "present=${{ env.LAUFZETTEL_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.token.outputs.present == 'true'
@@ -55,7 +58,9 @@ jobs:
         if: steps.token.outputs.present == 'true'
         with:
           repository: vxrz/laufzettel
+          # No `ref`: this tracks Laufzettel's default branch on purpose.
           token: ${{ secrets.LAUFZETTEL_TOKEN }}
+          persist-credentials: false
           path: laufzettel
       - uses: actions/setup-node@v4
         if: steps.token.outputs.present == 'true'

@@ -2,6 +2,7 @@
 // is an optional peer dependency of this entry point only and is never
 // imported: the host passes its instance, typed here by the few members
 // used, so this file compiles and loads without Laufzettel installed.
+import { ZaehlwerkConfigError } from '../core/config.js';
 import {
   ROLLUP_GRACE_MS,
   dayClose,
@@ -30,6 +31,8 @@ export interface LaufzettelLike {
     input: JobInput,
     opts?: { idempotencyKey?: string },
   ): Promise<{ runId: string }>;
+  /** The run's stored state; only its status is read. */
+  inspect(runId: string): Promise<{ status: string }>;
   /** Asks a started worker to poll now; a hint that never throws. */
   wake?(): void;
 }
@@ -76,13 +79,35 @@ const RETRY = {
   retry: { max: 5, backoff: 'exponential', base: '10s' },
 } as const;
 
-/** Laufzettel retries only errors that say so; a job failure may be transient. */
+/**
+ * Laufzettel retries only errors that say so. A failing job may be a
+ * transient database error, so it says so, on a copy: the caller's error
+ * stays as it is (it may be frozen). Programming and configuration errors
+ * fail at once.
+ */
 function retryable(error: unknown): never {
+  if (
+    error instanceof TypeError ||
+    error instanceof RangeError ||
+    error instanceof ZaehlwerkConfigError
+  )
+    throw error;
+  const copy = new Error(
+    error instanceof Error ? error.message : String(error),
+    {
+      cause: error,
+    },
+  );
   if (error instanceof Error) {
-    throw Object.assign(error, { retryable: true });
+    copy.name = error.name;
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === 'string') Object.assign(copy, { code });
   }
-  throw Object.assign(new Error(String(error)), { retryable: true });
+  throw Object.assign(copy, { retryable: true });
 }
+
+/** Runs a round may start again under a new key after the first failed. */
+export const MAX_RESTARTS = 5;
 
 /**
  * `jobs: laufzettel(lz)`: rollup, day close and retention run as the
@@ -99,10 +124,21 @@ function retryable(error: unknown): never {
 export function laufzettel(lz: LaufzettelLike): JobsDriver {
   return {
     bind(ctx: JobsContext) {
-      const register = (name: string, job: (now: number) => Promise<unknown>) =>
-        lz.workflow(name, { version: 1, policy: 'retry' }, (c, input) =>
-          c.step('run', () => job(input.now).catch(retryable), RETRY),
-        );
+      const register = (
+        name: string,
+        job: (now: number) => Promise<unknown>,
+      ) => {
+        try {
+          lz.workflow(name, { version: 1, policy: 'retry' }, (c, input) =>
+            c.step('run', () => job(input.now).catch(retryable), RETRY),
+          );
+        } catch (cause) {
+          throw new Error(
+            `zaehlwerk/laufzettel: cannot register the workflow ${name}; use one Zählwerk per Laufzettel instance`,
+            { cause },
+          );
+        }
+      };
       const { store, profile } = ctx;
       register(WORKFLOW_ROLLUP, (now) => rollup(store, { now, profile }));
       register(WORKFLOW_DAY_CLOSE, (now) =>
@@ -112,15 +148,34 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
         retention(store, { now, profile, retention: ctx.retention }),
       );
 
+      /**
+       * Starts the run for `key`. Laufzettel returns the existing run for a
+       * key whatever its status, so a run that failed for good would block
+       * the key; then the job starts again under `key/retry-n`.
+       */
       const queue = async (
         name: string,
         key: string,
         now: number,
-      ): Promise<JobResult<never>> => ({
-        ran: false,
-        reason: 'queued',
-        runId: (await lz.start(name, { now }, { idempotencyKey: key })).runId,
-      });
+      ): Promise<JobResult<never>> => {
+        let runId = '';
+        for (let n = 0; n <= MAX_RESTARTS; n++) {
+          const idempotencyKey = n === 0 ? key : `${key}/retry-${String(n)}`;
+          runId = (await lz.start(name, { now }, { idempotencyKey })).runId;
+          const { status } = await lz.inspect(runId);
+          if (status !== 'failed' && status !== 'cancelled')
+            return { ran: false, reason: 'queued', runId };
+          const again =
+            n < MAX_RESTARTS
+              ? 'starting it again'
+              : 'giving up until the next key';
+          ctx.warn({
+            code: 'job_failed',
+            message: `Zählwerk: the Laufzettel run ${runId} of ${name} (${idempotencyKey}) ${status}; ${again}`,
+          });
+        }
+        return { ran: false, reason: 'queued', runId };
+      };
       return async (now): Promise<RunReport> => {
         // Start all three, as `runJobs` does; the first failure is thrown
         // after the others were tried.

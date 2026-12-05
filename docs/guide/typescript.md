@@ -490,6 +490,10 @@ await runner.close();             // stops the timer, waits for a run
 
 ### Jobs as Laufzettel workflows
 
+> `JobResult` gained a third member, `{ ran: false, reason: 'queued',
+> runId }`, so code that switches on `reason` of `runJobs()` must handle
+> it. It only occurs with a jobs driver such as `laufzettel(lz)`.
+
 A host that already runs Laufzettel can have the jobs run as its
 workflows. Pass the Laufzettel instance, on the same database if you like:
 
@@ -516,6 +520,16 @@ await lz.worker().start(); // your existing worker runs the jobs too
   the same round; it runs once. After starting runs Zählwerk calls
   `lz.wake()`, so a started worker picks them up at once. No `zw_meta`
   leases are taken.
+- A run that failed for good (its retries are used up, for example during a
+  database outage) would block its key, because Laufzettel returns the
+  existing run for a key whatever its status. Zählwerk therefore checks the
+  run after starting it; if it `failed` or was cancelled, it warns through
+  `onWarning` (`job_failed`) and starts the job again under
+  `<key>/retry-1`, `/retry-2` and so on, up to 5 times per key, with a
+  warning each time and a last one when it gives up.
+- Job errors are retried, except `TypeError`, `RangeError` and
+  `ZaehlwerkConfigError`, which fail at once. The error Laufzettel sees is
+  a copy with the original as `cause`.
 - `zw.runJobs()` returns `{ ran: false, reason: 'queued', runId }` for each
   job. It does not wait for the worker; use `lz.awaitResult(runId)` or
   `lz.inspect(runId)`.

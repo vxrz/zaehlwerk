@@ -59,6 +59,8 @@ export interface JobsContext {
   profile: Profile;
   props?: Record<string, readonly string[]>;
   retention?: RetentionOverrides;
+  /** The runner's `onWarning`; never throws. */
+  warn: (warning: ZwWarning) => void;
 }
 
 /**
@@ -133,6 +135,9 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     profile,
     props: opts.props,
     retention: opts.retention,
+    warn: (w) => {
+      warn(w);
+    },
   });
   const clock = opts.now ?? Date.now;
   const warn = (w: ZwWarning): void => {
