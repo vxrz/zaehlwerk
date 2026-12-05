@@ -7,7 +7,13 @@ import {
   formatShortDate,
   formatTime,
 } from '../i18n.js';
-import { UiElement, baseStyles, visible, type Num } from './base.js';
+import {
+  UiElement,
+  baseStyles,
+  isSuppressed,
+  visible,
+  type Num,
+} from './base.js';
 
 /**
  * One point of a series. `at` is a UTC day ("2026-11-14") for a daily
@@ -306,9 +312,11 @@ export class ZwLineChart extends UiElement {
 
   #longReason(n: Num & { hidden: true }) {
     return this.tr(
-      n.reason === 'below_k'
-        ? 'hidden_below_k_long'
-        : 'hidden_complementary_long',
+      n.reason === 'missing'
+        ? 'missing_long'
+        : n.reason === 'below_k'
+          ? 'hidden_below_k_long'
+          : 'hidden_complementary_long',
       { k: this.k },
     );
   }
@@ -325,7 +333,7 @@ export class ZwLineChart extends UiElement {
 
   /** "2 days hidden (< 5, hidden)": what is hidden, so a gap is never the only signal. */
   #hiddenNote(): string {
-    const hidden = this.series.filter((p) => p.value.hidden);
+    const hidden = this.series.filter((p) => isSuppressed(p.value));
     if (hidden.length === 0) return '';
     const reasons = [
       ...new Set(hidden.map((p) => (p.value.hidden ? p.value.reason : 'x'))),
@@ -336,9 +344,25 @@ export class ZwLineChart extends UiElement {
     });
   }
 
+  /**
+   * "2 days without a number": days the answer leaves out. They are a gap in
+   * the line, not a hatched band, because nothing says why they are missing.
+   */
+  #missingNote(): string {
+    const n = this.series.filter(
+      (p) => p.value.hidden && p.value.reason === 'missing',
+    ).length;
+    return n === 0
+      ? ''
+      : this.tr(this.#hourly ? 'hours_missing' : 'days_missing', {
+          n,
+          k: this.k,
+        });
+  }
+
   /** "1 day of the previous period hidden": the comparison line breaks there too. */
   #previousNote(): string {
-    const n = this.comparison?.filter((p) => p.value.hidden).length ?? 0;
+    const n = this.comparison?.filter((p) => isSuppressed(p.value)).length ?? 0;
     return n === 0
       ? ''
       : this.tr(
@@ -358,7 +382,7 @@ export class ZwLineChart extends UiElement {
       from: this.#dateText(first.at),
       to: this.#dateText(last.at),
     });
-    return [base, this.#hiddenNote(), this.#previousNote()]
+    return [base, this.#hiddenNote(), this.#missingNote(), this.#previousNote()]
       .filter(Boolean)
       .reduce((a, b, i) => (i === 0 ? b : `${a} ${b}.`), '');
   }
@@ -588,7 +612,7 @@ export class ZwLineChart extends UiElement {
       g,
       own: this.#paths(this.series, g),
       cmp: this.comparison ? this.#paths(this.comparison, g) : undefined,
-      bands: runs(n, (i) => Boolean(this.series[i]?.value.hidden)),
+      bands: runs(n, (i) => isSuppressed(this.series[i]?.value)),
       xTicks,
     };
     this.#memo = {
@@ -715,6 +739,8 @@ export class ZwLineChart extends UiElement {
   }
 
   #cell(n: Num): TemplateResult {
+    if (n.hidden && n.reason === 'missing')
+      return html`${this.tr('missing_long', { k: this.k })}`;
     // Hidden from view, the table has no buttons that Tab could land on.
     if (this._table) return this.renderNum(n);
     return html`<span class="num">${this.numText(n)}</span
@@ -774,6 +800,7 @@ export class ZwLineChart extends UiElement {
     const L = this.#layout();
     const note = this.#hiddenNote();
     const prev = this.#previousNote();
+    const missing = this.#missingNote();
     return html`<div lang=${this.locale}>
       <div
         class="chart"
@@ -803,6 +830,7 @@ export class ZwLineChart extends UiElement {
       <span id="hint" class="vh">${this.tr('chart_keys_hint')}</span>
       <div class="vh" role="status" aria-live="polite">${this._live}</div>
       ${note ? html`<p class="note muted">${note}</p>` : nothing}
+      ${missing ? html`<p class="note muted">${missing}</p>` : nothing}
       ${prev ? html`<p class="note muted">${prev}</p>` : nothing}
       <div class="controls">
         <button

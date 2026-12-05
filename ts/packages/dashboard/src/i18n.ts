@@ -54,6 +54,9 @@ const en = {
   utc_days: 'Days in UTC',
   below_k: '< {k}',
   complementary: 'hidden',
+  missing: '–',
+  missing_long: 'none, or fewer than {k} people',
+  left_out: 'Groups and days with fewer than {k} people are left out.',
   partial: '{h} of {n} days hidden in this number',
   totals_include_hidden: 'The total includes hidden rows.',
   today_later: 'Today appears after day close.',
@@ -76,7 +79,10 @@ const en = {
   custom_retention: 'The start is further back than the numbers are kept.',
   explain_title: 'Why some numbers are hidden',
   explain_body:
-    'This dashboard uses the profile {profile}. It never shows a group of fewer than {k} people on a day, so no single person can be picked out. When one number is hidden, a second may be hidden too, so the first cannot be worked out from the total. Numbers are counted per day, and people are not recognised from one day to the next, so "visitor-days" adds up each day\'s people. Totals include the hidden numbers.',
+    'This dashboard uses the profile {profile}. It never shows a group of fewer than {k} people on a day, so no single person can be picked out. When one number is hidden, a second may be hidden too, so the first cannot be worked out from the total. Numbers are counted per day, and people are not recognised from one day to the next, so "visitor-days" adds up each day\'s people. ',
+  explain_totals: 'Totals include the hidden numbers.',
+  explain_totals_hide:
+    'Groups and days with fewer than {k} people are left out, so totals and rows may not add up.',
   explain_collects: 'What this profile can break numbers down by: {list}.',
   explain_never:
     'What it never collects: names, IP addresses, the full addresses of pages.',
@@ -113,6 +119,7 @@ const en = {
   change_partial: 'This period or the previous one has hidden days',
   change_hidden: 'A number is hidden',
   change_zero: 'The previous period had none',
+  change_missing: 'No number for one period: none, or too few people',
   group_by: 'Group by',
   group_route: 'Route',
   group_module: 'Module',
@@ -134,6 +141,7 @@ const en = {
   events_no_route:
     'Events have no route. Remove the route filter to see events.',
   no_views_period: 'No views in this period.',
+  empty_hide: 'No groups with at least {k} people in this period.',
   last_period_with_data: 'Go to the last period with data',
   all_hidden:
     'All numbers in this period are hidden: fewer than {k} people on each day.',
@@ -153,6 +161,14 @@ const en = {
   hours_hidden: {
     one: '{n} hour hidden ({reasons})',
     other: '{n} hours hidden ({reasons})',
+  },
+  days_missing: {
+    one: '{n} day without a number (none, or fewer than {k} people)',
+    other: '{n} days without a number (none, or fewer than {k} people)',
+  },
+  hours_missing: {
+    one: '{n} hour without a number (none, or fewer than {k} people)',
+    other: '{n} hours without a number (none, or fewer than {k} people)',
   },
   previous_days_hidden: {
     one: '{n} day of the previous period hidden',
@@ -188,6 +204,14 @@ const en = {
     'Known pages with no views at all. Rarely used pages are not listed here: they were used, by fewer than {k} people on each day they were used.',
   unused_events_help:
     'Known events that never happened. Rarely used events are not listed here: they happened, but with fewer than {k} people on each day they happened.',
+  unused_title_hide: 'Not listed in the last {n} days',
+  unused_title_range_hide: 'Not listed from {range}',
+  unused_pages_help_hide:
+    'Known pages with no row: unused, or used by fewer than {k} people on each day.',
+  unused_events_help_hide:
+    'Known events with no row: they never happened, or happened with fewer than {k} people on each day.',
+  unused_none_pages_hide: 'Every known page is listed in this period.',
+  unused_none_events_hide: 'Every known event is listed in this period.',
   unused_kind: 'List',
   unused_no_routes:
     'Pages cannot be listed: the host gave no fixed list of its pages (for example because they are set by a function). Events can still be listed.',
@@ -293,6 +317,9 @@ const de: Record<keyof typeof en, Message> = {
   utc_days: 'Tage in UTC',
   below_k: '< {k}',
   complementary: 'ausgeblendet',
+  missing: '–',
+  missing_long: 'keine oder weniger als {k} Personen',
+  left_out: 'Gruppen und Tage mit weniger als {k} Personen werden ausgelassen.',
   partial: '{h} von {n} Tagen in dieser Zahl ausgeblendet',
   totals_include_hidden: 'Die Summe enthält ausgeblendete Zeilen.',
   today_later: 'Heute erscheint nach dem Tagesabschluss.',
@@ -317,7 +344,10 @@ const de: Record<keyof typeof en, Message> = {
     'Der Beginn liegt weiter zurück, als Zahlen aufbewahrt werden.',
   explain_title: 'Warum manche Zahlen ausgeblendet sind',
   explain_body:
-    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage“ zählt deshalb die Personen jedes Tages zusammen. Summen enthalten die ausgeblendeten Zahlen.',
+    'Diese Auswertung nutzt das Profil {profile}. Sie zeigt nie eine Gruppe von weniger als {k} Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro Tag, und Personen werden von einem Tag zum nächsten nicht wiedererkannt; „Personentage“ zählt deshalb die Personen jedes Tages zusammen. ',
+  explain_totals: 'Summen enthalten die ausgeblendeten Zahlen.',
+  explain_totals_hide:
+    'Gruppen und Tage mit weniger als {k} Personen werden ausgelassen, daher passen Summen und Zeilen womöglich nicht zusammen.',
   explain_collects: 'Danach kann dieses Profil Zahlen aufschlüsseln: {list}.',
   explain_never:
     'Was es nie erfasst: Namen, IP-Adressen, die vollständigen Adressen von Seiten.',
@@ -354,6 +384,8 @@ const de: Record<keyof typeof en, Message> = {
   change_partial: 'In diesem oder dem Zeitraum davor sind Tage ausgeblendet',
   change_hidden: 'Eine Zahl ist ausgeblendet',
   change_zero: 'Im Zeitraum davor gab es keine',
+  change_missing:
+    'Für einen Zeitraum fehlt die Zahl: keine oder zu wenige Personen',
   group_by: 'Gruppieren nach',
   group_route: 'Seite',
   group_module: 'Modul',
@@ -375,6 +407,7 @@ const de: Record<keyof typeof en, Message> = {
   events_no_route:
     'Ereignisse haben keine Seite. Entfernen Sie den Seitenfilter, um Ereignisse zu sehen.',
   no_views_period: 'Keine Aufrufe in diesem Zeitraum.',
+  empty_hide: 'Keine Gruppen mit mindestens {k} Personen in diesem Zeitraum.',
   last_period_with_data: 'Zum letzten Zeitraum mit Daten',
   all_hidden:
     'Alle Zahlen in diesem Zeitraum sind ausgeblendet: weniger als {k} Personen an jedem Tag.',
@@ -394,6 +427,14 @@ const de: Record<keyof typeof en, Message> = {
   hours_hidden: {
     one: '{n} Stunde ausgeblendet ({reasons})',
     other: '{n} Stunden ausgeblendet ({reasons})',
+  },
+  days_missing: {
+    one: '{n} Tag ohne Zahl (keine oder weniger als {k} Personen)',
+    other: '{n} Tage ohne Zahl (keine oder weniger als {k} Personen)',
+  },
+  hours_missing: {
+    one: '{n} Stunde ohne Zahl (keine oder weniger als {k} Personen)',
+    other: '{n} Stunden ohne Zahl (keine oder weniger als {k} Personen)',
   },
   previous_days_hidden: {
     one: '{n} Tag des Zeitraums davor ausgeblendet',
@@ -430,6 +471,16 @@ const de: Record<keyof typeof en, Message> = {
     'Bekannte Seiten ganz ohne Aufrufe. Selten genutzte Seiten fehlen hier: Sie wurden genutzt, nur von weniger als {k} Personen pro Tag.',
   unused_events_help:
     'Bekannte Ereignisse, die nie eingetreten sind. Selten genutzte Ereignisse fehlen hier: Sie sind eingetreten, nur bei weniger als {k} Personen pro Tag.',
+  unused_title_hide: 'Nicht aufgeführt in den letzten {n} Tagen',
+  unused_title_range_hide: 'Nicht aufgeführt im Zeitraum {range}',
+  unused_pages_help_hide:
+    'Bekannte Seiten ohne Zeile: ungenutzt oder an jedem Tag von weniger als {k} Personen genutzt.',
+  unused_events_help_hide:
+    'Bekannte Ereignisse ohne Zeile: nie eingetreten oder an jedem Tag bei weniger als {k} Personen eingetreten.',
+  unused_none_pages_hide:
+    'Jede bekannte Seite ist in diesem Zeitraum aufgeführt.',
+  unused_none_events_hide:
+    'Jedes bekannte Ereignis ist in diesem Zeitraum aufgeführt.',
   unused_kind: 'Liste',
   unused_no_routes:
     'Seiten lassen sich nicht auflisten: Der Betreiber hat keine feste Liste seiner Seiten angegeben (zum Beispiel, weil sie von einer Funktion bestimmt werden). Ereignisse lassen sich weiter auflisten.',

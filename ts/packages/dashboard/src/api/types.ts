@@ -40,13 +40,26 @@ export interface StatsQuestion {
 
 export type SuppressionReason = 'below_k' | 'complementary';
 
+/**
+ * What the profile does with rows below k (decision 0007). With `hide` a
+ * suppressed row is left out, so a missing row or bucket means "none, or
+ * fewer than k", never 0.
+ */
+export type SuppressedRows = 'show' | 'hide';
+
 export interface StatsAnswer {
   profile: string;
+  /** Absent in answers of an older server: read as `show`. */
+  suppressed_rows?: SuppressedRows;
   k: number;
   rows: Record<string, string | number | null>[];
   suppressed: { cell: Record<string, string>; reason: SuppressionReason }[];
   partial: { cell: Record<string, string> }[];
 }
+
+/** Whether an answer leaves out rows below k. */
+export const leavesOut = (answer: StatsAnswer): boolean =>
+  answer.suppressed_rows === 'hide';
 
 /** What an entry records: answered, or the refusal code. */
 export type AccessOutcome =
