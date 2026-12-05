@@ -24,11 +24,15 @@ import {
   sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
+import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
 import { withZaehlwerk } from 'zaehlwerk/web';
 
 // React is not installed here: the entry fails alone, the main entry is fine.
 const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
+
+// The route handlers need neither React nor Next.
+const nextEntry = Object.keys(next).sort();
 
 const executor = toExecutor(new DatabaseSync(':memory:'));
 const store = sqliteStore(executor);
@@ -77,6 +81,7 @@ console.log(JSON.stringify({
   stored: executor.all('SELECT COUNT(*) AS n FROM zw_events')[0].n,
   rows: answer.rows,
   fastify: Object.keys(fastify),
+  nextEntry,
   viaWeb,
   nodeApi,
   reactRouter,
@@ -112,6 +117,9 @@ describe('packed package', () => {
     expect(paths).toContain('dist/fastify/index.d.ts');
     expect(paths).toContain('dist/react-router/index.js');
     expect(paths).toContain('dist/react-router/index.d.ts');
+    expect(paths).toContain('dist/next/index.js');
+    expect(paths).toContain('dist/next/index.d.ts');
+    expect(paths).toContain('dist/next/cli.js');
     expect(paths).toContain('dist/node/index.js');
     expect(paths).toContain('dist/node/index.d.ts');
     expect(paths).toContain('dist/web/index.js');
@@ -156,6 +164,7 @@ describe('packed package', () => {
       stored: number;
       rows: unknown[];
       reactRouter: string;
+      nextEntry: string[];
       viaWeb: number;
       nodeApi: string[];
       main: string;
@@ -173,6 +182,26 @@ describe('packed package', () => {
     expect(result.viaWeb).toBe(200);
     expect(result.nodeApi).toEqual(['handle', 'record']);
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
+    expect(result.nextEntry).toEqual([
+      'PAGE_EXTENSIONS',
+      'generateManifest',
+      'matchTemplate',
+      'templatesFromFile',
+      'writeManifest',
+      'zaehlwerkNext',
+    ]);
+
+    // The manifest command runs from the installed package.
+    mkdirSync(join(project, 'app', 'orders', '[id]'), { recursive: true });
+    writeFileSync(join(project, 'app', 'orders', '[id]', 'page.tsx'), '');
+    const bin = join(nm, 'zaehlwerk', 'dist', 'next', 'cli.js');
+    execFileSync('node', [bin, 'app', 'zw-manifest.json'], { cwd: project });
+    expect(
+      JSON.parse(readFileSync(join(project, 'zw-manifest.json'), 'utf8')),
+    ).toEqual(['/orders/:id']);
+    expect(shipped).toMatchObject({
+      bin: { 'zaehlwerk-next-manifest': './dist/next/cli.js' },
+    });
     const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
     expect(result.migrated).toEqual(all);
     expect(result.migrations).toEqual(all);
