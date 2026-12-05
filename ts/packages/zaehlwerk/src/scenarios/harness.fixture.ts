@@ -8,6 +8,7 @@
  * Not built: the `.fixture.ts` suffix keeps `vitest` out of the package.
  */
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -26,6 +27,24 @@ import type { ProfileId } from '../profiles.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 
 type Row = Record<string, unknown>;
+
+/** The keys an `answer` expectation may hold, as the schema lists them. */
+const ANSWER_KEYS = Object.keys(
+  (
+    JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../../../spec/scenarios/scenario.schema.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as { $defs: { answer: { properties: Row } } }
+  ).$defs.answer.properties,
+);
+
+/** The `config` keys `baseConfig` passes on; any other key fails the load. */
+const CONFIG_KEYS = ['app', 'k', 'jobs', 'views', 'collector', 'props'];
 
 export interface Scenario {
   id: string;
@@ -233,6 +252,9 @@ export function loadScenario(text: string): Scenario {
     throw new Error('scenario needs an id and steps');
   if (!Array.isArray(s.profiles) || s.profiles.length === 0)
     throw new Error(`${s.id}: profiles is empty`);
+  for (const k of Object.keys(s.config ?? {}))
+    if (!CONFIG_KEYS.includes(k))
+      throw new Error(`${s.id}: the harness does not pass config.${k} on`);
   s.steps.forEach((st, i) => {
     const where = `${s.id} step ${String(i + 1)}`;
     for (const k of Object.keys(st))
@@ -256,11 +278,7 @@ export function loadScenario(text: string): Scenario {
         only(['answer', 'error'], Object.keys(e), 'query expect');
         if ((e.answer === undefined) === (e.error === undefined))
           throw new Error(`${where}: a query expects answer or error`);
-        only(
-          ['profile', 'k', 'rows', 'suppressed', 'partial'],
-          Object.keys(e.answer ?? {}),
-          'answer',
-        );
+        only(ANSWER_KEYS, Object.keys(e.answer ?? {}), 'answer');
       } else if (a === 'configure') {
         only(
           ['error', 'setting', 'started'],
@@ -606,8 +624,10 @@ async function checkQuery(st: Step, env: Env): Promise<void> {
       );
     env.checks++;
   };
-  if (e.profile !== undefined) diff('profile', a.profile, e.profile);
-  if (e.k !== undefined) diff('k', a.k, e.k);
+  // Scalars (profile, k, suppressed_rows, ...) compare exactly.
+  const fields = a as unknown as Row;
+  for (const [k, v] of Object.entries(e))
+    if (!['rows', 'suppressed', 'partial'].includes(k)) diff(k, fields[k], v);
   if (e.rows !== undefined) diff('rows', multiset(a.rows), multiset(e.rows));
   if (e.suppressed !== undefined)
     diff('suppressed', multiset(a.suppressed), multiset(e.suppressed));
