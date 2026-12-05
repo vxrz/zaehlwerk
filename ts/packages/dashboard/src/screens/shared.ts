@@ -10,12 +10,18 @@ import {
 import type { ApiClient } from '../api/client.js';
 import { roomFor } from '../api/members.js';
 import { ApiError } from '../api/errors.js';
-import type { Meta, Metric, StatsAnswer, StatsQuestion } from '../api/types.js';
+import {
+  leavesOut,
+  type Meta,
+  type Metric,
+  type StatsAnswer,
+  type StatsQuestion,
+} from '../api/types.js';
 import { t, type Key, type Locale } from '../i18n.js';
 import { comparisonFor, resolve, type DayRange } from '../period.js';
 import { styles } from '../styles.js';
 import type { BarRow, BarText, ZwBarTable } from '../ui/bar-table.js';
-import type { Num } from '../ui/base.js';
+import { MISSING, isSuppressed, type Num } from '../ui/base.js';
 import type { CardState } from '../ui/card.js';
 import type { ChartPoint } from '../ui/line-chart.js';
 import type { ViewState } from '../view-state.js';
@@ -117,15 +123,22 @@ const cellKey = (cell: Record<string, string>) =>
  * Reads an answer: each row's metric as a `Num`. A `null` is hidden, with
  * the reason the answer lists for that cell; a cell the answer lists as
  * partial carries the mark. Nothing is added up.
+ *
+ * Under `suppressed_rows: hide` the answer leaves out every row below k, so
+ * a day or row it does not have is `MISSING` ("none, or fewer than k"),
+ * never 0.
  */
 export class Cells {
   readonly #hidden = new Map<string, Num & { hidden: true }>();
   readonly #partial = new Set<string>();
+  /** The answer leaves out rows below k. */
+  readonly hide: boolean;
 
   constructor(
     readonly answer: StatsAnswer,
     private readonly dimensions: string[] = [],
   ) {
+    this.hide = leavesOut(answer);
     for (const s of answer.suppressed)
       this.#hidden.set(cellKey(s.cell), { hidden: true, reason: s.reason });
     for (const p of answer.partial) this.#partial.add(cellKey(p.cell));
@@ -147,6 +160,7 @@ export class Cells {
         ? { hidden: false, value: v, partial: true }
         : { hidden: false, value: v };
     }
+    if (this.hide) return MISSING;
     return (
       this.#hidden.get(cellKey(this.cell(row))) ?? {
         hidden: true,
@@ -158,16 +172,20 @@ export class Cells {
   /**
    * A question without dimensions or granularity has one row: the total.
    * No row means nothing was counted, which is a visible 0 and not a
-   * hidden number.
+   * hidden number; under `hide` it may also be fewer than k people, so it
+   * is missing.
    */
   total(metric: Metric): Num {
     const row = this.answer.rows[0];
-    return row === undefined
-      ? { hidden: false, value: 0 }
-      : this.num(row, metric);
+    if (row === undefined)
+      return this.hide ? MISSING : { hidden: false, value: 0 };
+    return this.num(row, metric);
   }
 
-  /** One point for each day of `days`, in order; a day with no row had no events. */
+  /**
+   * One point for each day of `days`, in order. A day with no row had no
+   * events, or, under `hide`, none or fewer than k people: a gap.
+   */
   series(metric: Metric, days: string[]): ChartPoint[] {
     const byDay = new Map<string, StatsAnswer['rows'][number]>();
     for (const row of this.answer.rows)
@@ -179,7 +197,9 @@ export class Cells {
         at,
         value:
           row === undefined
-            ? { hidden: false, value: 0 }
+            ? this.hide
+              ? MISSING
+              : { hidden: false, value: 0 }
             : this.num(row, metric),
       };
     });
@@ -230,8 +250,12 @@ export function changeCell(
 ): BarText {
   const c = changeOf(current, previous);
   if (c !== undefined) return { text: formatChange(locale, c) };
-  const hint =
-    current?.hidden === true || previous?.hidden === true
+  const missing =
+    (current?.hidden === true && current.reason === 'missing') ||
+    (previous?.hidden === true && previous.reason === 'missing');
+  const hint = missing
+    ? tr('change_missing')
+    : current?.hidden === true || previous?.hidden === true
       ? tr('change_hidden')
       : current?.partial === true || previous?.partial === true
         ? tr('change_partial')
@@ -239,9 +263,9 @@ export function changeCell(
   return { text: '–', hint };
 }
 
-/** Whether any number of any row is hidden. */
+/** Whether any number of any row is hidden (a left-out number is not). */
 export const anyHidden = (rows: BarRow[]) =>
-  rows.some((r) => Object.values(r.values).some((v) => v.hidden));
+  rows.some((r) => Object.values(r.values).some(isSuppressed));
 
 const percent = new Map<Locale, Intl.NumberFormat>();
 /** "↑ +18 %" for a change; the arrow follows the rounded value. */
@@ -264,7 +288,8 @@ export function formatChange(locale: Locale, change: number): string {
 
 export type Loaded<T> =
   | { status: 'loading' }
-  | { status: 'ready'; data: T; busy: boolean }
+  /** `hide`: the answers leave out rows below k (`suppressed_rows: hide`). */
+  | { status: 'ready'; data: T; busy: boolean; hide: boolean }
   | { status: 'error'; error: ApiError };
 
 export interface Plan<T> {
@@ -317,12 +342,17 @@ export class Resource<T> implements ReactiveController {
     const prev = this.state;
     this.state =
       prev.status === 'ready'
-        ? { status: 'ready', data: prev.data, busy: true }
+        ? { status: 'ready', data: prev.data, busy: true, hide: prev.hide }
         : { status: 'loading' };
     try {
       const answers = await client.statsAll(plan.questions);
       if (seq !== this.#seq) return;
-      this.state = { status: 'ready', data: plan.build(answers), busy: false };
+      this.state = {
+        status: 'ready',
+        data: plan.build(answers),
+        busy: false,
+        hide: answers.some(leavesOut),
+      };
     } catch (e) {
       if (seq !== this.#seq) return;
       this.state = {
@@ -556,6 +586,8 @@ export abstract class ScreenElement extends LitElement {
         return load.error.state;
       case 'ready': {
         const s = shape?.(load.data) ?? 'data';
+        // Left out, "no use" and "too few people" cannot be told apart.
+        if (load.hide && s !== 'data') return 'empty-hide';
         if (s === 'empty') return 'empty-period';
         if (s === 'all-hidden') return 'all-hidden';
         return load.busy ? 'refetching' : 'ready';
@@ -601,6 +633,8 @@ export abstract class ScreenElement extends LitElement {
     content: (data: T) => TemplateResult | typeof nothing,
     shape?: (data: T) => 'empty' | 'all-hidden' | 'data',
     extra?: TemplateResult | typeof nothing,
+    /** Say "left out" in the card; false where one note serves several cards. */
+    note = true,
   ): TemplateResult {
     const s = load.state;
     return html`<zw-card
@@ -609,6 +643,7 @@ export abstract class ScreenElement extends LitElement {
       .locale=${this.loc}
       .k=${this.k}
       .state=${this.cardState(s, shape)}
+      .leftOut=${note && s.status === 'ready' && s.hide}
       .message=${this.message(s)}
       @zw-retry=${() => {
         load.retry();

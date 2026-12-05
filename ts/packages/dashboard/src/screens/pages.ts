@@ -3,7 +3,7 @@ import type { StatsAnswer } from '../api/types.js';
 import { fitsMembers } from '../api/members.js';
 import { canGroupByModule } from '../sections.js';
 import type { BarColumn, BarRow } from '../ui/bar-table.js';
-import type { Num } from '../ui/base.js';
+import { MISSING, type Num } from '../ui/base.js';
 import type { ChartPoint } from '../ui/line-chart.js';
 import {
   Cells,
@@ -113,7 +113,11 @@ export class ZwPages extends ScreenElement {
                 this.loc,
                 (k) => this.tr(k),
                 r.values['events'],
-                previous.get(r.key) ?? { hidden: false, value: 0 },
+                previous.get(r.key) ??
+                  // Under `hide` a row missing before is not a 0.
+                  (before?.hide === true
+                    ? MISSING
+                    : { hidden: false, value: 0 }),
               ),
             };
         }

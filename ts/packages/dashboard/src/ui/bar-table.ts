@@ -1,6 +1,12 @@
 import { css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { UiElement, baseStyles, visible, type Num } from './base.js';
+import {
+  UiElement,
+  baseStyles,
+  isSuppressed,
+  visible,
+  type Num,
+} from './base.js';
 
 export interface BarColumn {
   key: string;
@@ -246,7 +252,7 @@ export class ZwBarTable extends UiElement {
    * is geometry only, never shown as a number.
    */
   #scale(key: string): number | undefined {
-    const hidden = this.rows.some((r) => r.values[key]?.hidden);
+    const hidden = this.rows.some((r) => isSuppressed(r.values[key]));
     if (hidden) {
       const t = this.total;
       return t?.hidden === false && t.value > 0 ? t.value : undefined;
@@ -294,8 +300,8 @@ export class ZwBarTable extends UiElement {
     // `styleMap` writes one on its first render. The inner svg clips a
     // rounded rect, so the end is round (4 px) and the baseline square.
     let bar: unknown = nothing;
-    if (v.hidden) bar = html`<span class="stub hatch"></span>`;
-    else if (scale !== undefined)
+    if (isSuppressed(v)) bar = html`<span class="stub hatch"></span>`;
+    else if (visible(v) && scale !== undefined)
       bar = html`<svg class="bar" height="12" aria-hidden="true">
         <svg
           width="${String(Math.min(100, (v.value / scale) * 100))}%"
@@ -318,8 +324,9 @@ export class ZwBarTable extends UiElement {
     if (main === undefined) return nothing;
     const scale = this.#scale(main.key);
     const rows = this.#sorted();
+    // A left-out number (`missing`) is no hidden row: the card says so once.
     const anyHidden = this.rows.some((r) =>
-      Object.values(r.values).some((v) => v.hidden),
+      Object.values(r.values).some(isSuppressed),
     );
     return html`<table>
         <caption class="vh">

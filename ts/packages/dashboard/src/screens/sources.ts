@@ -7,6 +7,7 @@ import {
   askBreakdown,
   tooManyNote,
   breakdownState,
+  leftOutOf,
   type Breakdown,
 } from './common53.js';
 
@@ -33,6 +34,10 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
       range,
       (v) => (v === DIRECT ? this.tr('direct_or_unknown') : v),
     );
+  }
+
+  protected override leftOut(data: Breakdown): boolean {
+    return leftOutOf(data);
   }
 
   protected override cardState(data: Breakdown): CardState {

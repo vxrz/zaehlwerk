@@ -8,6 +8,7 @@ import {
   askBreakdown,
   tooManyNote,
   breakdownState,
+  leftOutOf,
   regionName,
   type Breakdown,
 } from './common53.js';
@@ -33,6 +34,10 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
       range,
       (v) => (v === '' ? this.tr('unknown') : regionName(this.locale, v)),
     );
+  }
+
+  protected override leftOut(data: Breakdown): boolean {
+    return leftOutOf(data);
   }
 
   protected override cardState(data: Breakdown): CardState {

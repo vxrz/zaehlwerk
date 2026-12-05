@@ -10,6 +10,7 @@ import {
   askBreakdown,
   tooManyNote,
   breakdownState,
+  leftOutOf,
   type Breakdown,
 } from './common53.js';
 
@@ -21,8 +22,8 @@ const KNOWN: Record<string, Key> = {
 const ORDER = ['desktop', 'mobile', 'tablet'];
 
 /**
- * Devices: one segmented bar (not drawn when any device is hidden, because
- * the shares would not add up) and a table of views and visitor-days.
+ * Devices: one segmented bar (not drawn when any device is hidden or the
+ * answer leaves out rows below k, because the shares would not add up) and a table of views and visitor-days.
  * No share is computed here; the bar scales its own widths. Two questions:
  * the breakdown by `device` with both metrics, and the total.
  */
@@ -65,6 +66,10 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     );
   }
 
+  protected override leftOut(data: Breakdown): boolean {
+    return leftOutOf(data);
+  }
+
   protected override cardState(data: Breakdown): CardState {
     return breakdownState(data, 'events');
   }
@@ -83,7 +88,10 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     if (data.tooMany === true) return tooManyNote(this.locale);
     // A row that is none of the three (for example no device at all) is part
     // of the whole, so a bar of the three would claim shares that are not.
-    const wholeIsThree = data.rows.every((r) => ORDER.includes(r.key));
+    // Under `hide` a device or a group without a row may exist: the parts
+    // cannot be told to add up to the whole, so no bar is drawn.
+    const wholeIsThree =
+      !leftOutOf(data) && data.rows.every((r) => ORDER.includes(r.key));
     return html`${
         wholeIsThree
           ? html`<zw-segmented-bar

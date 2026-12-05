@@ -9,6 +9,7 @@ export type CardState =
   | 'empty-install'
   | 'empty-period'
   | 'all-hidden'
+  | 'empty-hide'
   | 'refused'
   | 'no-rights'
   | 'error';
@@ -30,6 +31,7 @@ export class ZwCard extends UiElement {
     nextClose: { type: Number, attribute: 'next-close' },
     canJump: { type: Boolean, attribute: 'can-jump' },
     today: { type: Boolean },
+    leftOut: { type: Boolean, attribute: 'left-out' },
     showUpdating: { state: true },
   };
   declare heading: string;
@@ -42,6 +44,11 @@ export class ZwCard extends UiElement {
   declare canJump: boolean;
   /** The period includes today, so the footnote shows. */
   declare today: boolean;
+  /**
+   * The answer leaves out rows below k (`suppressed_rows: hide`): the card
+   * says so once, under its content.
+   */
+  declare leftOut: boolean;
   declare showUpdating: boolean;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #hadFocus = false;
@@ -53,6 +60,7 @@ export class ZwCard extends UiElement {
     this.message = '';
     this.canJump = false;
     this.today = false;
+    this.leftOut = false;
     this.showUpdating = false;
   }
 
@@ -187,6 +195,10 @@ export class ZwCard extends UiElement {
       case 'ready':
       case 'refetching':
         return html`<slot></slot>${
+            this.leftOut
+              ? html`<p class="foot">${this.tr('left_out', { k: this.k })}</p>`
+              : nothing
+          }${
             this.today
               ? html`<p class="foot">${this.tr('today_later')}</p>`
               : nothing
@@ -214,6 +226,11 @@ export class ZwCard extends UiElement {
               ? this.#button(this.tr('last_period_with_data'), 'zw-last-data')
               : nothing
           }
+        </div>`;
+      case 'empty-hide':
+        // Without the hidden rows nothing tells "no use" from "too few people".
+        return html`<div class="state">
+          <p>${this.tr('empty_hide', { k: this.k })}</p>
         </div>`;
       case 'all-hidden':
         return html`<div class="state">

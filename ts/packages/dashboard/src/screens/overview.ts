@@ -201,26 +201,46 @@ export class ZwOverview extends ScreenElement {
     const tile = (t: Trend, heading: string) =>
       this.#filters(t) === undefined
         ? nothing
-        : this.card(heading, this.totals[t], (d) => {
-            const spark = points(t);
-            return html`<zw-stat-tile
-              .locale=${this.loc}
-              .k=${this.k}
-              .value=${d.value}
-              .previous=${d.previous}
-              >${
-                spark === undefined || spark.length < 2 || d.value.hidden
-                  ? nothing
-                  : html`<zw-sparkline
-                      .values=${spark.map((p) => p.value)}
-                    ></zw-sparkline>`
-              }</zw-stat-tile
-            >`;
-          });
+        : this.card(
+            heading,
+            this.totals[t],
+            (d) => {
+              const spark = points(t);
+              return html`<zw-stat-tile
+                .locale=${this.loc}
+                .k=${this.k}
+                .value=${d.value}
+                .previous=${d.previous}
+                >${
+                  spark === undefined || spark.length < 2 || d.value.hidden
+                    ? nothing
+                    : html`<zw-sparkline
+                        .values=${spark.map((p) => p.value)}
+                      ></zw-sparkline>`
+                }</zw-stat-tile
+              >`;
+            },
+            undefined,
+            undefined,
+            // One note under the three tiles, not one in each.
+            false,
+          );
     return html`<div class="grid three">
-      ${tile('views', this.tr('views'))} ${tile('events', this.tr('events'))}
-      ${tile('visitors', people)}
-    </div>`;
+        ${tile('views', this.tr('views'))} ${tile('events', this.tr('events'))}
+        ${tile('visitors', people)}
+      </div>
+      ${this.#leftOutNote()}`;
+  }
+
+  /** Under `hide` the tiles' numbers leave out groups and days below k. */
+  #leftOutNote() {
+    const hide = TRENDS.some((t) => {
+      const s = this.totals[t].state;
+      return s.status === 'ready' && s.hide;
+    });
+    return hide
+      ? html`<p class="note">${this.tr('left_out', { k: this.k })}</p>`
+      : nothing;
   }
 
   #chart() {
@@ -321,7 +341,14 @@ export class ZwOverview extends ScreenElement {
         heading=${this.tr('views')}
         .locale=${this.loc}
         .k=${this.k}
-        state="empty-period"
+        .state=${
+          TRENDS.some((t) => {
+            const s = this.totals[t].state;
+            return s.status === 'ready' && s.hide;
+          })
+            ? 'empty-hide'
+            : 'empty-period'
+        }
       ></zw-card>`;
     return html`${this.#kpis()}
       <div class="stack">${this.#chart()}</div>
