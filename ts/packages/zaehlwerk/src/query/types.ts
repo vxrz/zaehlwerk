@@ -1,4 +1,4 @@
-import type { Profile, ProfileId } from '../profiles.js';
+import type { Profile, ProfileId, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
 
 export type Metric = 'events' | 'visitors' | 'visitor_days';
@@ -25,6 +25,12 @@ export type CellValues = Record<string, string | number | null>;
 
 export interface Answer {
   profile: ProfileId;
+  /**
+   * The profile's rule for rows below k (decision 0007). With `hide`,
+   * suppressed rows are left out and `suppressed` and `partial` are empty:
+   * a missing row means "none, or fewer than k", never 0.
+   */
+  suppressed_rows: SuppressedRows;
   k: number;
   rows: CellValues[];
   suppressed: { cell: Record<string, string>; reason: SuppressionReason }[];

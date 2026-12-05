@@ -36,6 +36,10 @@
 #                     access-log export is offered (works council review).
 #   collector         routes_required: the page-view collector can be
 #                     turned on only with its allow-list of routes.
+#   query             suppressed_rows: show (a suppressed cell is a row
+#                     without numbers, listed in the answer) or hide (rows
+#                     below k, and their complementary partners, are left
+#                     out and neither listed nor counted; decision 0007).
 
 version: 1
 
@@ -58,6 +62,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
     collector: { routes_required: false }
+    query: { suppressed_rows: show }
 
   product:
     for: Customer-facing apps
@@ -79,6 +84,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
     collector: { routes_required: false }
+    query: { suppressed_rows: show }
 
   internal-betrvg:
     for: Tools used by employees
@@ -103,3 +109,6 @@ profiles:
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: true }
     collector: { routes_required: true }
+    # A row's existence would tell that someone used the page or event
+    # that day; under a works agreement that is itself a disclosure.
+    query: { suppressed_rows: hide }

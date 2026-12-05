@@ -213,7 +213,8 @@ together hold 11. The answer looks like this (rows are sorted by value):
 
 ```json
 {
-  "profile": "internal-betrvg",
+  "profile": "product",
+  "suppressed_rows": "show",
   "k": 5,
   "rows": [
     { "route": "/audit", "events": null, "visitors": null },
@@ -229,6 +230,32 @@ together hold 11. The answer looks like this (rows are sorted by value):
 }
 ```
 
+### Rows below k under `internal-betrvg`
+
+Under `product` the answer above lists the hidden rows without numbers.
+Under `internal-betrvg` the rows themselves are left out (profile field
+`query.suppressed_rows: hide`, decision 0007), because a row would say
+that someone used `/audit` that day:
+
+```json
+{
+  "profile": "internal-betrvg",
+  "suppressed_rows": "hide",
+  "k": 5,
+  "rows": [
+    { "route": "/monitors", "events": 12, "visitors": 12 },
+    { "route": "/processes", "events": 20, "visitors": 20 }
+  ],
+  "suppressed": [],
+  "partial": []
+}
+```
+
+Suppression is the same; only the hidden rows, and the lists that name
+them, are gone. A missing row means "none, or fewer than k people", never
+0. A reader who compares the day's total (43) with these rows can still
+tell that 11 visits are hidden, spread over at least two rows.
+
 ## Cells spanning several days
 
 When a question covers several days and no day granularity, each cell is
@@ -243,7 +270,8 @@ day that was hidden is left out of the sum.
 | None | The cell is shown |
 
 A consumer should therefore treat a `partial` cell as "at least this
-much", not as a total.
+much", not as a total. Under `suppressed_rows: hide` the same rows are
+summed but not marked, and fully hidden ones are left out.
 
 ## Hour buckets
 

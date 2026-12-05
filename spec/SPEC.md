@@ -64,6 +64,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 | Smallest group shown (k) | 1 | 5 | 5, never lower |
 | Per-person views | Never | Never | Never |
 | Access log | Optional | On | On, exportable |
+| Rows below k | Shown without numbers | Shown without numbers | Left out entirely |
 
 **Legal framing** (design intent, not legal advice; each installation should have its data protection officer review it once)
 
@@ -117,7 +118,8 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - Dimensions and granularity the profile does not allow are refused with `not_allowed_by_profile`; nothing is silently widened.
 - **k-anonymity:** a cell with fewer than k distinct visitors is suppressed: the answer gives no value for it and lists it as suppressed, and displays show it as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
 - Time buckets never go below the profile's resolution.
-- Each answer carries the profile name and the list of suppressed cells, so a consumer can say why a number is missing.
+- Each answer carries the profile name, `suppressed_rows` and the list of suppressed cells, so a consumer can say why a number is missing.
+- **Rows below k** (profile field `query.suppressed_rows`, decision 0007). With `show`, a suppressed cell is a row whose metrics are `null`, listed in `suppressed`, and a multi-day cell missing some days is listed in `partial`. With `hide` (`internal-betrvg`), suppression is computed the same way, but every fully suppressed row (`below_k` and `complementary`) is left out of `rows`, and `suppressed` and `partial` are always empty: no single answer tells which rows were hidden or how many. A consumer must then read a missing row or bucket as "none, or fewer than k", never as 0, and explain every number once ("groups and days with fewer than k people are left out").
 
 **`kind` and `route`.** `kind` (`view` or `event`) is a dimension and a filter like any other and counts among the four grouped members. `name` stays the name of any event, views included; `route` stands for `kind` = `view` and `name`. A question that has `route` and `kind` (each as a dimension or as a filter) is refused with `invalid_question`, because `route` already means `kind` = `view`. Questions with `kind` are answered with the same day-cell suppression. Hour buckets work with `kind` the same way: the hourly rollups store `kind`, and an hour cell is suppressed when its day-cell is. Day close writes `kind` also without `name` (every subset of up to four members); days closed before that change have no `kind`-only cells, and a question that groups by `kind` without `name` answers those days as empty, and asked by hour it reports their hours as suppressed (`below_k`, failing closed), because no day-cell exists to check (pre-release: no backfill). Writing `kind`-only subsets adds about a third more grouping rows per closed day.
 
@@ -128,11 +130,11 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the day's breakdown by all the grouped dimensions (all cells together and, along each dimension, the cells that share the values of all the others: with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values, compared member by member, the members taken in byte-sorted order and each value compared as UTF-8 bytes) is suppressed too (`complementary`), until no line has exactly one.
 - **Module lines.** When the day-cells group by `name`, the cells that share the values of all other members and the same module of their name (at the configured depth) form a line too. So a route hidden in a module always hides a second one in the same module, and the module total minus its visible routes is the sum of at least two hidden routes, never one.
 - Filters pick cells only after suppression: a filtered dimension is part of the breakdown, so a question with a filter gets the same cells as the question that has that dimension instead of the filter. `[route]` filtered on `device` = `mobile` is the `mobile` slice of the `route` × `device` table, whose suppression may differ from the plain `[route]` table. A filter cannot reveal a cell its breakdown hides.
-- A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out.
+- A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out (with `suppressed_rows: hide`, a cell whose days were all suppressed is left out, and one with some visible days is kept without a mark; see "Rows below k").
 - `visitors` is answered only for buckets of one day (granularity `day`, or a one-day period without granularity); across days the metric is `visitor_days`, the sum of the daily distinct counts.
 - Hour buckets exist only where the profile keeps hourly rollups and answer `events` only. An hour cell is suppressed when its day-cell is, and complementary suppression applies within each hour.
 - Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
-- Known limit: suppression is consistent within one grouping. Across groupings (a total, a breakdown and its margins, or a breakdown and the same breakdown with a filter added) a reader can still learn the sum of the hidden cells, and in some cases a hidden cell exactly. k is the main protection; a host that needs more raises it.
+- Known limit: suppression is consistent within one grouping. Across groupings (a total, a breakdown and its margins, or a breakdown and the same breakdown with a filter added) a reader can still learn the sum of the hidden cells, and in some cases a hidden cell exactly. Under `suppressed_rows: hide` the same comparison shows that some hidden use existed on a day, and the hidden sum bounds how many rows were hidden. k is the main protection; a host that needs more raises it.
 
 **Access log.** Every question is recorded with the actor, the time, its outcome (`answered` or the refusal code) and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
 
@@ -250,14 +252,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
-`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. A database given as `{ sync }` or as a SQLite driver uses the SQLite schema, and `{ async }` or a `pg` driver the PostgreSQL schema; a synchronous PostgreSQL executor is not supported yet.
+`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, and `{ async }` or a `pg` driver is PostgreSQL; a custom executor states its own dialect with `dialect`.
 
 `record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
 | `profile` | required | `public-site`, `product` or `internal-betrvg` |
-| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor |
+| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |
 | `basePath` | `'/zw'` | API under `<basePath>/api/v1`, collector, dashboard |
@@ -299,6 +301,19 @@ interface AsyncExecutor {
 
 The interfaces have the same shape as Laufzettel's, checked by a compile-time test, so a Laufzettel executor works unchanged. Because a synchronous and an asynchronous executor cannot be told apart by shape, a host passes its own as `database: { sync: e }` or `database: { async: e }`; driver objects are recognised directly.
 
+**Dialect.** Whether an executor is synchronous or asynchronous says how it is called; the dialect says which SQL it speaks and so which schema is installed (`schema/<dialect>/`). They are independent. Statements are the same for both dialects (portable SQL, `?` placeholders), and only the migrations differ. A custom executor may state its dialect: `database: { sync: e, dialect: 'postgres' }` or `database: { async: e, dialect: 'sqlite' }`. Without `dialect` the default is `sqlite` for `sync` and `postgres` for `async`, and driver objects (`node:sqlite`, better-sqlite3, `pg`) are detected as before. `dialect` is `'sqlite'` or `'postgres'`; any other value, and a `dialect` given with a driver object (which has its own), is refused at startup with `invalid_config` and `setting: 'database'`.
+
+A synchronous PostgreSQL executor (for example a host's bridge over a blocking client) behaves like the asynchronous one, minus the promises:
+
+- it accepts `?` placeholders in `sql` and rewrites them to `$1` to `$n` itself, leaving `?` inside quoted strings, quoted identifiers and comments alone (the asynchronous `pg` executor does the same);
+- `run` returns `{ changes }` with the number of rows affected (`rowCount`); `get` the first row or `undefined`; `all` the rows, each an object keyed by column name;
+- BIGINT columns come back as a number when the value is a safe integer and as a bigint otherwise (not as a string), and `bytea` as a `Uint8Array` or `Buffer`; the store also accepts numeric strings;
+- `tx(fn)` runs `fn` in one transaction (`BEGIN`, then `COMMIT`, or `ROLLBACK` when `fn` throws) on a single connection, and nested calls become savepoints; every statement `fn` runs must use that connection. A statement outside `tx` may run on any connection;
+- a failed statement throws, and a missing table carries SQLSTATE `42P01` as `code`, which the migrator relies on.
+- parameters are numbers, strings, `null`, bigints and `Uint8Array`; a `Uint8Array` goes in as `bytea` (with node-postgres, convert it to a `Buffer` first).
+
+A synchronous executor blocks the host's thread for every statement, including the jobs that `jobs: 'auto'` runs; that is the host's trade-off to make.
+
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |
 | TypeScript | Core plus Fastify, Express, Hono, Next.js, React Router, Node and web adapters | Web component at `basePath` | 1 |
@@ -326,7 +341,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z02 | Request to `/processes/4711` | Stored as `/processes/:id` |
 | Z03 | `internal-betrvg`, then scan every table | No IP, user agent, user id or raw URL anywhere |
 | Z04 | Hourly question under `internal-betrvg` | Refused `not_allowed_by_profile` |
-| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension |
+| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension; under `internal-betrvg` both rows are left out and cannot be derived from the total |
 | Z06 | Same visitor on two days | Counted as 2 visitor-days, not linkable |
 | Z07 | Day close | Salt deleted, raw events purged as the profile says |
 | Z08 | Rollup job crashes and repeats | Same rows, no double counts |

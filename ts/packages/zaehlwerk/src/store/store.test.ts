@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { splitStatements } from '../db/migrate.js';
 import { pgAsync } from '../db/pg.js';
+import { pgSyncBridge } from '../db/pg-sync.fixture.js';
+import { sqliteAsync } from '../db/sqlite-async.fixture.js';
 import { sqliteSync } from '../db/sqlite.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import pg from 'pg';
@@ -9,7 +11,13 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { ingest } from '../ingest/index.js';
 import type { EventRow } from '../ingest/index.js';
 import { loadProfiles } from '../profiles.js';
-import { loadMigrations, postgresStore, sqliteStore } from './index.js';
+import {
+  asyncStore,
+  loadMigrations,
+  postgresStore,
+  sqliteStore,
+  syncStore,
+} from './index.js';
 import type { Dialect, Store } from './index.js';
 
 const TABLES = [
@@ -74,6 +82,33 @@ function sqliteBackend(): Backend {
   };
 }
 
+/** SQLite behind an asynchronous executor, `dialect: 'sqlite'`. */
+function sqliteAsyncBackend(): Backend {
+  return {
+    dialect: 'sqlite',
+    fresh() {
+      const sync = sqliteSync(new DatabaseSync(':memory:'));
+      const ex = sqliteAsync(sync);
+      return {
+        prefix: 'zw_',
+        open: (prefix) =>
+          asyncStore(ex, 'sqlite', prefix === undefined ? {} : { prefix }),
+        all: (sql) => ex.all(sql),
+        run: async (sql) => {
+          await ex.run(sql);
+        },
+        tables: async () =>
+          (
+            await ex.all<{ name: string }>(
+              `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+            )
+          ).map((r) => r.name),
+        cleanup: () => Promise.resolve(),
+      };
+    },
+  };
+}
+
 const pgUrl = process.env.ZW_TEST_PG_URL;
 const pool =
   pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
@@ -112,6 +147,41 @@ function postgresBackend(): Backend {
           );
           for (const r of rows)
             await ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
+        },
+      };
+      handles.push(handle);
+      return handle;
+    },
+  };
+}
+
+/** PostgreSQL behind a synchronous executor, `dialect: 'postgres'`. */
+function postgresSyncBackend(): Backend {
+  return {
+    dialect: 'postgres',
+    fresh() {
+      if (pgUrl === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+      const ex = pgSyncBridge(pgUrl);
+      const prefix = `t${randomBytes(6).toString('hex')}_`;
+      const root = prefix.slice(0, 10);
+      const list = () =>
+        ex
+          .all<{ table_name: string }>(
+            `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, ${String(root.length)}) = '${root}'`,
+          )
+          .map((r) => r.table_name);
+      const handle: Handle = {
+        prefix,
+        open: (p) => syncStore(ex, 'postgres', { prefix: p ?? prefix }),
+        all: (sql) => attempt(() => ex.all(sql)),
+        run: (sql) =>
+          attempt(() => {
+            ex.run(sql);
+          }),
+        tables: () => attempt(list),
+        cleanup: async () => {
+          for (const t of list()) ex.run(`DROP TABLE IF EXISTS ${t}`);
+          await ex.close();
         },
       };
       handles.push(handle);
@@ -159,6 +229,8 @@ describe('migration files', () => {
 const backends: [string, Backend, boolean][] = [
   ['sqlite (in memory)', sqliteBackend(), false],
   ['postgres', postgresBackend(), pgUrl === undefined],
+  ['sqlite (async executor)', sqliteAsyncBackend(), false],
+  ['postgres (sync executor)', postgresSyncBackend(), pgUrl === undefined],
 ];
 
 describe.each(backends)('store on %s', (_label, backend, skip) => {
@@ -320,8 +392,9 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(Buffer.from(salt).toString('hex')).toBe(hex);
     });
 
-    // On SQLite the two calls do not interleave (the driver is
-    // synchronous), so the insert race is only exercised on Postgres.
+    // Only the async pg backend lets the two calls interleave. On SQLite
+    // and the synchronous PostgreSQL executor each call runs to the end,
+    // so there this checks agreement, not the insert race.
     it('two stores on the same database agree on the salt', async () => {
       const h = backend.fresh();
       const one = h.open();

@@ -346,6 +346,8 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       expect(await dayRows(db, '')).toMatchObject([{ events: 2, visitors: 2 }]);
     });
 
+    // Only the async pg backend runs the two in parallel; on the synchronous
+    // and queued backends this checks idempotence, not locking.
     it('two concurrent runs give the same rows as one', async () => {
       const one = await fresh();
       const two = await fresh();
@@ -545,6 +547,16 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
           });
           if ('error' in a) throw new Error(a.detail);
           expect(a.k).toBe(5);
+          if (profile.query.suppressed_rows === 'hide') {
+            // spec/scenarios/Z05-k-anonymity.internal-betrvg.yaml: the hidden
+            // rows are left out, and nothing lists them (decision 0007).
+            expect(a.rows).toEqual([
+              { route: '/monitors', events: 12, visitors: 12 },
+              { route: '/processes', events: 20, visitors: 20 },
+            ]);
+            expect(a.suppressed).toEqual([]);
+            return;
+          }
           expect(a.rows).toEqual(
             expect.arrayContaining([
               { route: '/processes', events: 20, visitors: 20 },
@@ -562,7 +574,7 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
           );
         });
 
-        // spec/scenarios/Z05-kind.yaml, run directly (no generic scenario runner yet).
+        // spec/scenarios/Z05-kind.<profile>.yaml, run directly (no generic scenario runner yet).
         it('Z05-kind: views and events apart, with the same suppression', async () => {
           const db = await fresh();
           const track = (prefix: string, n: number, at: string): TrackInput[] =>
@@ -600,15 +612,24 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
             { kind: 'view', events: 20, visitors: 20 },
           ]);
           expect(d1.suppressed).toEqual([]);
+          const hide = profile.query.suppressed_rows === 'hide';
           const d2 = await ask({ dimensions: ['kind'] }, '2026-12-02');
-          expect(d2.rows).toEqual([
-            { kind: 'event', events: null, visitors: null },
-            { kind: 'view', events: null, visitors: null },
-          ]);
-          expect(d2.suppressed).toEqual([
-            { cell: { kind: 'event' }, reason: 'below_k' },
-            { cell: { kind: 'view' }, reason: 'complementary' },
-          ]);
+          expect(d2.rows).toEqual(
+            hide
+              ? []
+              : [
+                  { kind: 'event', events: null, visitors: null },
+                  { kind: 'view', events: null, visitors: null },
+                ],
+          );
+          expect(d2.suppressed).toEqual(
+            hide
+              ? []
+              : [
+                  { cell: { kind: 'event' }, reason: 'below_k' },
+                  { cell: { kind: 'view' }, reason: 'complementary' },
+                ],
+          );
           const f = await ask(
             {
               metrics: ['events'],
@@ -617,10 +638,14 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
             },
             '2026-12-02',
           );
-          expect(f.rows).toEqual([{ name: 'report.exported', events: null }]);
-          expect(f.suppressed).toEqual([
-            { cell: { name: 'report.exported' }, reason: 'below_k' },
-          ]);
+          expect(f.rows).toEqual(
+            hide ? [] : [{ name: 'report.exported', events: null }],
+          );
+          expect(f.suppressed).toEqual(
+            hide
+              ? []
+              : [{ cell: { name: 'report.exported' }, reason: 'below_k' }],
+          );
           const both = await query(db).ask('z05k-admin', {
             metrics: ['events'],
             dimensions: ['route'],

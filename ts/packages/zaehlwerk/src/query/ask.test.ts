@@ -1,13 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { pgAsync } from '../db/pg.js';
+import { pgSyncBridge } from '../db/pg-sync.fixture.js';
+import { sqliteAsync } from '../db/sqlite-async.fixture.js';
 import { sqliteSync } from '../db/sqlite.js';
 import type { Param } from '../db/types.js';
 import pg from 'pg';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadProfiles } from '../profiles.js';
 import type { ProfileId } from '../profiles.js';
-import { postgresStore, sqliteStore } from '../store/index.js';
+import {
+  asyncStore,
+  postgresStore,
+  sqliteStore,
+  syncStore,
+} from '../store/index.js';
 import type { Store } from '../store/index.js';
 import { createQuery } from './ask.js';
 import type {
@@ -77,6 +84,44 @@ async function postgresDb(): Promise<Db> {
       await ex.run(sql, params);
     },
     all: (sql) => ex.all(sql),
+  };
+}
+
+async function sqliteAsyncDb(): Promise<Db> {
+  const ex = sqliteAsync(sqliteSync(new DatabaseSync(':memory:')));
+  const store = asyncStore(ex, 'sqlite');
+  await store.migrate();
+  return {
+    store,
+    prefix: 'zw_',
+    run: async (sql, params) => {
+      await ex.run(sql, params);
+    },
+    all: (sql) => ex.all(sql),
+  };
+}
+
+async function postgresSyncDb(): Promise<Db> {
+  if (pgUrl === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+  const ex = pgSyncBridge(pgUrl);
+  const prefix = `t${randomBytes(6).toString('hex')}_`;
+  const store = syncStore(ex, 'postgres', { prefix });
+  await store.migrate();
+  cleanups.push(async () => {
+    const rows = ex.all<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${prefix}'`,
+    );
+    for (const r of rows) ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
+    await ex.close();
+  });
+  return {
+    store,
+    prefix,
+    run: (sql, params) => {
+      ex.run(sql, params);
+      return Promise.resolve();
+    },
+    all: (sql) => Promise.resolve(ex.all(sql)),
   };
 }
 
@@ -160,6 +205,27 @@ function query(db: Db, profileId: ProfileId, extra: Partial<QueryConfig> = {}) {
   });
 }
 
+/**
+ * internal-betrvg with suppressed rows shown, so the suppression itself
+ * (below_k, complementary, partial) stays visible to these tests. The
+ * profile's own `hide` is tested on its own below.
+ */
+function showing(db: Db, extra: Partial<QueryConfig> = {}) {
+  const base = profiles['internal-betrvg'];
+  return query(db, 'internal-betrvg', {
+    profile: { ...base, query: { ...base.query, suppressed_rows: 'show' } },
+    ...extra,
+  });
+}
+
+/** A profile with `suppressed_rows: hide`, for hour answers too. */
+function hiding(db: Db, id: ProfileId) {
+  const base = profiles[id];
+  return query(db, id, {
+    profile: { ...base, query: { ...base.query, suppressed_rows: 'hide' } },
+  });
+}
+
 function answer(a: Answer | Refusal): Answer {
   if ('error' in a) throw new Error(`refused: ${a.detail}`);
   return a;
@@ -174,11 +240,13 @@ const byRoute: Question = {
 const backends: [string, () => Promise<Db>, boolean][] = [
   ['sqlite (in memory)', sqliteDb, false],
   ['postgres', postgresDb, pgUrl === undefined],
+  ['sqlite (async executor)', sqliteAsyncDb, false],
+  ['postgres (sync executor)', postgresSyncDb, pgUrl === undefined],
 ];
 
 describe.each(backends)('query on %s', (_label, fresh, skip) => {
   describe.skipIf(skip)('suite', () => {
-    it.each<ProfileId>(['product', 'internal-betrvg'])(
+    it.each<ProfileId>(['product'])(
       'answers the Z05 scenario under %s',
       async (id) => {
         const db = await fresh();
@@ -186,6 +254,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         const a = answer(await query(db, id).ask('z05-admin', byRoute));
         expect(a).toEqual({
           profile: id,
+          suppressed_rows: 'show',
           k: 5,
           rows: [
             { route: '/audit', events: null, visitors: null },
@@ -201,6 +270,144 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         });
       },
     );
+
+    it('leaves suppressed rows out under internal-betrvg (Z05, decision 0007)', async () => {
+      const db = await fresh();
+      await z05(db);
+      const a = answer(
+        await query(db, 'internal-betrvg').ask('z05-admin', byRoute),
+      );
+      // /audit (3) is below k and /settings (8) its complementary partner:
+      // neither row, nor that there are any, can be read from the answer.
+      expect(a).toEqual({
+        profile: 'internal-betrvg',
+        suppressed_rows: 'hide',
+        k: 5,
+        rows: [
+          { route: '/monitors', events: 12, visitors: 12 },
+          { route: '/processes', events: 20, visitors: 20 },
+        ],
+        suppressed: [],
+        partial: [],
+      });
+      // The day's total (43) minus the visible rows gives 11, the sum of
+      // the two hidden rows, never one of them (the scenario's second step).
+      await day(db, D1, '', {}, 43);
+      const total = answer(
+        await query(db, 'internal-betrvg').ask('z05-admin', {
+          metrics: ['events', 'visitors'],
+          period: { from: D1, to: D1 },
+        }),
+      );
+      expect(total.rows).toEqual([{ events: 43, visitors: 43 }]);
+    });
+
+    it('under hide, sums only visible days without marking them partial', async () => {
+      const db = await fresh();
+      await z05(db);
+      await z05(db, D2, {
+        '/processes': 18,
+        '/monitors': 11,
+        '/settings': 9,
+        '/audit': 6,
+        '/export': 2,
+      });
+      const a = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events', 'visitor_days'],
+          dimensions: ['route'],
+          period: { from: D1, to: D2 },
+        }),
+      );
+      // The same numbers as with `show`: /settings leaves D1 out, but is
+      // not marked; /audit and /export are hidden on every day and gone.
+      expect(a.rows).toEqual([
+        { route: '/monitors', events: 23, visitor_days: 23 },
+        { route: '/processes', events: 38, visitor_days: 38 },
+        { route: '/settings', events: 9, visitor_days: 9 },
+      ]);
+      expect(a.suppressed).toEqual([]);
+      expect(a.partial).toEqual([]);
+    });
+
+    it('under hide, leaves hidden days out of a filtered series', async () => {
+      const db = await fresh();
+      await z05(db);
+      await z05(db, D2, { '/processes': 18, '/audit': 6 });
+      const series = answer(
+        await query(db, 'internal-betrvg').ask('admin', {
+          metrics: ['events'],
+          filters: { route: ['/audit'] },
+          period: { from: D1, to: D2 },
+          granularity: 'day',
+        }),
+      );
+      // /audit had 3 people on D1: that day is not in the series at all.
+      expect(series.rows).toEqual([{ bucket: `${D2}T00:00:00Z`, events: 6 }]);
+      expect(series.suppressed).toEqual([]);
+    });
+
+    it('under hide, keeps exactly the shown rows of a two-dimension table', async () => {
+      const db = await fresh();
+      const cells: [string, string, number][] = [
+        ['desktop', '/processes', 30],
+        ['mobile', '/processes', 25],
+        ['desktop', '/monitors', 20],
+        ['mobile', '/monitors', 18],
+        ['desktop', '/audit', 9],
+        ['mobile', '/audit', 2],
+      ];
+      for (const [device, name, n] of cells)
+        await day(
+          db,
+          D1,
+          'device,kind,name',
+          { kind: 'view', name, device },
+          n,
+        );
+      const q: Question = {
+        metrics: ['events'],
+        dimensions: ['route', 'device'],
+        period: { from: D1, to: D1 },
+      };
+      const show = answer(await query(db, 'product').ask('admin', q));
+      const hide = answer(await hiding(db, 'product').ask('admin', q));
+      // Along rows and columns: /audit mobile is below k, the rest of its
+      // row and column follow as complementary cells.
+      expect(show.suppressed.map((x) => x.reason)).toContain('complementary');
+      expect(hide.rows).toEqual(show.rows.filter((r) => r.events !== null));
+      expect(hide.rows).toEqual([
+        { route: '/processes', device: 'desktop', events: 30 },
+        { route: '/processes', device: 'mobile', events: 25 },
+      ]);
+      expect(hide.suppressed).toEqual([]);
+      expect(hide.partial).toEqual([]);
+    });
+
+    it('under hide, applies to hour answers as well', async () => {
+      const db = await fresh();
+      await z05(db, D1, { '/a': 20, '/c': 12, '/b': 2 });
+      for (const [name, n] of [
+        ['/a', 20],
+        ['/c', 12],
+        ['/b', 2],
+      ] as const)
+        await hour(db, H(D1, 9), { name }, n);
+      const a = answer(
+        await hiding(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['route'],
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      // /b is below k on its day and /c its complementary partner.
+      expect(a.suppressed_rows).toBe('hide');
+      expect(a.rows).toEqual([
+        { route: '/a', bucket: `${D1}T09:00:00Z`, events: 20 },
+      ]);
+      expect(a.suppressed).toEqual([]);
+    });
 
     it('adds a line per module to route breakdowns, at the configured depth', async () => {
       const db = await fresh();
@@ -352,7 +559,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         '/export': 2,
       });
       const a = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await showing(db).ask('admin', {
           metrics: ['events', 'visitor_days'],
           dimensions: ['route'],
           period: { from: D1, to: D2 },
@@ -397,7 +604,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       await z05(db);
       await z05(db, D2, { '/processes': 18, '/audit': 6 });
       const a = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await showing(db).ask('admin', {
           metrics: ['visitors'],
           dimensions: ['route'],
           period: { from: D1, to: D2 },
@@ -489,7 +696,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       const db = await fresh();
       await z05(db);
       await day(db, D1, '', {}, 43);
-      const q = query(db, 'internal-betrvg');
+      const q = showing(db);
       const one = (route: string) =>
         q.ask('admin', {
           metrics: ['events'],
@@ -667,7 +874,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       const db = await fresh();
       await z05(db);
       const seen: AccessEntry[] = [];
-      const q = query(db, 'internal-betrvg', {
+      const q = showing(db, {
         onAccess: (e) => {
           seen.push(e);
         },
@@ -733,7 +940,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       await day(db, D1, 'kind,name', { kind: 'view', name: '/a' }, 40);
       await day(db, D1, 'kind,name', { kind: 'event', name: 'x' }, 3);
       const a = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await showing(db).ask('admin', {
           metrics: ['events', 'visitors'],
           dimensions: ['kind'],
           period: { from: D1, to: D1 },
@@ -751,7 +958,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       await day(db, D2, 'kind', { kind: 'view' }, 40);
       await day(db, D2, 'kind', { kind: 'event' }, 9);
       const ok = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await showing(db).ask('admin', {
           metrics: ['events', 'visitors'],
           dimensions: ['kind'],
           period: { from: D2, to: D2 },
@@ -764,7 +971,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       expect(ok.suppressed).toEqual([]);
       // A filter picks cells only after suppression: events stay hidden.
       const f = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await showing(db).ask('admin', {
           metrics: ['events'],
           dimensions: ['name'],
           filters: { kind: ['event'] },

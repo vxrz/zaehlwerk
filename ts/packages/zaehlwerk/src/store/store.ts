@@ -3,9 +3,10 @@ import { migrateAsync, migrateSync } from '../db/migrate.js';
 import { validatePrefix } from '../db/prefix.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
-import { postgresJobs, sqliteJobs } from './jobs-storage.js';
+import { asyncJobs, syncJobs } from './jobs-storage.js';
 import type { JobStorage } from './jobs-storage.js';
 import { loadMigrations } from './migrations.js';
+import type { Dialect } from './migrations.js';
 
 export interface StoreOptions {
   /** Table prefix, `[a-z0-9_]{1,16}`. Default `zw_`. */
@@ -205,14 +206,22 @@ function readAccessSql(
   };
 }
 
-/** Store over a synchronous SQLite executor (`sqliteSync`). */
-export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
+/**
+ * Store over a synchronous executor speaking `dialect`. The SQL is the
+ * same for both dialects; the dialect picks the schema (migrations), and
+ * whether the executor is sync or async only picks how it is driven.
+ */
+export function syncStore(
+  db: SyncExecutor,
+  dialect: Dialect,
+  opts: StoreOptions = {},
+): Store {
   const prefix = validatePrefix(opts.prefix ?? 'zw_');
   const q = sqls(prefix);
-  const migrations = loadMigrations('sqlite');
+  const migrations = loadMigrations(dialect);
   return {
     migrate: () => Promise.resolve(migrateSync(db, prefix, migrations)),
-    jobs: sqliteJobs(db, prefix),
+    jobs: syncJobs(db, prefix),
     salts: {
       saltFor(day) {
         let row = db.get<SaltRow>(q.selectSalt, [day]);
@@ -248,17 +257,18 @@ export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
   };
 }
 
-/** Store over an asynchronous PostgreSQL executor (`pgAsync`). */
-export function postgresStore(
+/** Store over an asynchronous executor speaking `dialect`. */
+export function asyncStore(
   db: AsyncExecutor,
+  dialect: Dialect,
   opts: StoreOptions = {},
 ): Store {
   const prefix = validatePrefix(opts.prefix ?? 'zw_');
   const q = sqls(prefix);
-  const migrations = loadMigrations('postgres');
+  const migrations = loadMigrations(dialect);
   return {
     migrate: () => migrateAsync(db, prefix, migrations),
-    jobs: postgresJobs(db, prefix),
+    jobs: asyncJobs(db, prefix),
     salts: {
       async saltFor(day) {
         let row = await db.get<SaltRow>(q.selectSalt, [day]);
@@ -295,4 +305,17 @@ export function postgresStore(
       await db.run(q.insertAccess, accessParams(r));
     },
   };
+}
+
+/** Store over a synchronous SQLite executor (`sqliteSync`). */
+export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
+  return syncStore(db, 'sqlite', opts);
+}
+
+/** Store over an asynchronous PostgreSQL executor (`pgAsync`). */
+export function postgresStore(
+  db: AsyncExecutor,
+  opts: StoreOptions = {},
+): Store {
+  return asyncStore(db, 'postgres', opts);
 }

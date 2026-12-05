@@ -1,4 +1,5 @@
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
+import type { Dialect } from '../store/migrations.js';
 import type { RetentionOverrides, ZwWarning } from '../jobs/index.js';
 import { PROFILE_IDS, loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
@@ -48,8 +49,8 @@ export interface CollectorConfig {
 export type DatabaseInput =
   | { prepare: unknown; exec: unknown }
   | { query: unknown }
-  | { sync: SyncExecutor }
-  | { async: AsyncExecutor };
+  | { sync: SyncExecutor; dialect?: Dialect }
+  | { async: AsyncExecutor; dialect?: Dialect };
 
 export interface ZaehlwerkConfig {
   profile: ProfileId;
@@ -124,6 +125,28 @@ export class ZaehlwerkConfigError extends Error {
     this.name = 'ZaehlwerkConfigError';
     this.setting = setting;
   }
+}
+
+const DIALECTS: readonly unknown[] = ['sqlite', 'postgres'];
+
+/**
+ * `dialect` belongs to a custom executor (`{ sync }` or `{ async }`); a
+ * driver object is recognised by its shape and has no dialect to choose.
+ */
+function checkDialect(database: unknown): void {
+  const db = database as Record<string, unknown>;
+  if (typeof db !== 'object' || !('dialect' in db) || db.dialect === undefined)
+    return;
+  if (!('sync' in db) && !('async' in db))
+    throw new ZaehlwerkConfigError(
+      'database',
+      'dialect can only be given with a custom executor ({ sync } or { async })',
+    );
+  if (!DIALECTS.includes(db.dialect))
+    throw new ZaehlwerkConfigError(
+      'database',
+      "dialect must be 'sqlite' or 'postgres'",
+    );
 }
 
 /** The configuration with every default applied. */
@@ -332,6 +355,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
 
   if (input.database === undefined || input.database === null)
     throw new ZaehlwerkConfigError('database', 'is required');
+  checkDialect(input.database);
 
   const app = input.app ?? 'default';
   if (!nonEmpty(app) || app.length > 64)
