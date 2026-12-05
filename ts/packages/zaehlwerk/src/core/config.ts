@@ -1,6 +1,10 @@
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import type { Dialect } from '../store/migrations.js';
-import type { RetentionOverrides, ZwWarning } from '../jobs/index.js';
+import type {
+  JobsDriver,
+  RetentionOverrides,
+  ZwWarning,
+} from '../jobs/index.js';
 import { PROFILE_IDS, loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
@@ -73,7 +77,7 @@ export interface ZaehlwerkConfig {
   country?: (ip: string) => string | null | undefined;
   trustProxy?: false | number | readonly string[];
   collector?: boolean | CollectorConfig;
-  jobs?: 'auto' | 'manual';
+  jobs?: 'auto' | 'manual' | JobsDriver;
   authorize?: (request: unknown, action: Action) => boolean | Promise<boolean>;
   accessLog?: boolean;
   onAccess?: (entry: AccessEntry) => void | Promise<void>;
@@ -169,7 +173,7 @@ export interface ResolvedConfig {
   country: ZaehlwerkConfig['country'];
   trustProxy: false | number | string[];
   collector: false | CollectorConfig;
-  jobs: 'auto' | 'manual';
+  jobs: 'auto' | 'manual' | JobsDriver;
   authorize: NonNullable<ZaehlwerkConfig['authorize']>;
   accessLog: boolean;
   onAccess: ZaehlwerkConfig['onAccess'];
@@ -213,6 +217,15 @@ function oneOf<T extends string>(
       `must be one of ${allowed.map((a) => `'${a}'`).join(', ')}`,
     );
   return v as T;
+}
+
+function driverOf(v: object): JobsDriver {
+  if (typeof (v as { bind?: unknown }).bind !== 'function')
+    throw new ZaehlwerkConfigError(
+      'jobs',
+      "must be 'auto', 'manual' or a jobs driver such as laufzettel(lz)",
+    );
+  return v as JobsDriver;
 }
 
 function months(v: unknown, max: number, setting: string): number | undefined {
@@ -461,7 +474,10 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       throw new ZaehlwerkConfigError('country', `${id} keeps no country`);
   }
 
-  const jobs = oneOf(input.jobs, 'jobs', ['auto', 'manual'], 'auto');
+  const jobs =
+    typeof input.jobs === 'object' && input.jobs !== null
+      ? driverOf(input.jobs)
+      : oneOf(input.jobs, 'jobs', ['auto', 'manual'], 'auto');
 
   if (input.authorize !== undefined && !isFn(input.authorize))
     throw new ZaehlwerkConfigError(

@@ -38,14 +38,40 @@ export interface ZwWarning {
   error?: unknown;
 }
 
-/** A job's result: it ran, or another process held its lease. */
+/**
+ * A job's result: it ran, another process held its lease, or (with a
+ * `JobsDriver`) it was handed to a workflow engine under `runId`.
+ */
 export type JobResult<R> =
-  { ran: true; report: R } | { ran: false; reason: 'leased' };
+  | { ran: true; report: R }
+  | { ran: false; reason: 'leased' }
+  | { ran: false; reason: 'queued'; runId: string };
 
 export interface RunReport {
   rollup: JobResult<RollupReport>;
   dayClose: JobResult<DayCloseReport>;
   retention: JobResult<RetentionReport>;
+}
+
+/** What a `JobsDriver` gets to run the jobs with. */
+export interface JobsContext {
+  store: Store;
+  profile: Profile;
+  props?: Record<string, readonly string[]>;
+  retention?: RetentionOverrides;
+  /** The runner's `onWarning`; never throws. */
+  warn: (warning: ZwWarning) => void;
+}
+
+/**
+ * Runs the jobs somewhere else than in-process, for example as workflows
+ * (`laufzettel(lz)` from `zaehlwerk/laufzettel`). `bind` is called once;
+ * the function it returns hands one round of the three jobs, as of `now`,
+ * to the engine and must be idempotent for the same hour and day. The
+ * runner keeps the timer and the overdue check as in `'auto'` mode.
+ */
+export interface JobsDriver {
+  bind(ctx: JobsContext): (now: number) => Promise<RunReport>;
 }
 
 export interface JobRunnerOptions {
@@ -57,8 +83,11 @@ export interface JobRunnerOptions {
   modules?: { depth: number };
   /** Passed to retention. */
   retention?: RetentionOverrides;
-  /** `'auto'` (default) runs a timer; `'manual'` leaves `runJobs()` to the host. */
-  jobs?: 'auto' | 'manual';
+  /**
+   * `'auto'` (default) runs a timer; `'manual'` leaves `runJobs()` to the
+   * host; a `JobsDriver` hands the jobs to a workflow engine, on a timer.
+   */
+  jobs?: 'auto' | 'manual' | JobsDriver;
   /** Default: `console.warn(w.message)`. */
   onWarning?: (w: ZwWarning) => void;
   /** Current time in ms UTC; default `Date.now`. */
@@ -101,7 +130,17 @@ export function mustBeClosed(now: number): string {
 
 export function createJobRunner(opts: JobRunnerOptions): JobRunner {
   const { store, profile } = opts;
-  const mode = opts.jobs ?? 'auto';
+  const driver = typeof opts.jobs === 'object' ? opts.jobs : undefined;
+  const mode = typeof opts.jobs === 'string' ? opts.jobs : 'auto';
+  const handOver = driver?.bind({
+    store,
+    profile,
+    props: opts.props,
+    retention: opts.retention,
+    warn: (w) => {
+      warn(w);
+    },
+  });
   const clock = opts.now ?? Date.now;
   const warn = (w: ZwWarning): void => {
     try {
@@ -152,6 +191,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
 
   async function runJobs(at?: number): Promise<RunReport> {
     const now = at ?? clock();
+    if (handOver !== undefined) return handOver(now);
     const errors: unknown[] = [];
     const r = await settle(
       leased(LEASE_ROLLUP, now, () => rollup(store, { now, profile })),

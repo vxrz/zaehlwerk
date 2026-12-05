@@ -25,6 +25,7 @@ import {
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
 import { zaehlwerkExpress } from 'zaehlwerk/express';
+import { laufzettel } from 'zaehlwerk/laufzettel';
 import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
 import { withZaehlwerk } from 'zaehlwerk/web';
@@ -75,6 +76,8 @@ const wrapped = withZaehlwerk(zw, { route: () => '/p/:id' }, () => new Response(
 const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).status;
 const nodeApi = Object.keys(zaehlwerkNode(zw));
 const expressApi = typeof zaehlwerkExpress(zw);
+// The Laufzettel entry loads without Laufzettel installed.
+const lzDriver = typeof laufzettel({ workflow() {}, start() {} }).bind;
 
 await zw.close();
 
@@ -91,6 +94,7 @@ console.log(JSON.stringify({
   nodeApi,
   expressApi,
   honoEntry,
+  lzDriver,
   reactRouter,
   main: import.meta.resolve('zaehlwerk'),
 }));
@@ -122,6 +126,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/index.d.ts');
     expect(paths).toContain('dist/fastify/index.js');
     expect(paths).toContain('dist/fastify/index.d.ts');
+    expect(paths).toContain('dist/laufzettel/index.js');
+    expect(paths).toContain('dist/laufzettel/index.d.ts');
     expect(paths).toContain('dist/react-router/index.js');
     expect(paths).toContain('dist/react-router/index.d.ts');
     expect(paths).toContain('dist/next/index.js');
@@ -183,6 +189,7 @@ describe('packed package', () => {
       nodeApi: string[];
       expressApi: string;
       honoEntry: string;
+      lzDriver: string;
       main: string;
     };
 
@@ -200,6 +207,7 @@ describe('packed package', () => {
     // Express is only imported as types; Hono's route helper is a peer.
     expect(result.expressApi).toBe('function');
     expect(result.honoEntry).toBe('ERR_MODULE_NOT_FOUND');
+    expect(result.lzDriver).toBe('function');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
     // The client entry needs React and Next, and says so alone.
     expect(result.nextClient).toBe('ERR_MODULE_NOT_FOUND');
