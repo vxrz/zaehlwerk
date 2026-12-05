@@ -3,10 +3,17 @@ import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import { afterAll, afterEach } from 'vitest';
 import { pgAsync } from '../db/pg.js';
+import { pgSyncBridge } from '../db/pg-sync.fixture.js';
+import { sqliteAsync } from '../db/sqlite-async.fixture.js';
 import { sqliteSync } from '../db/sqlite.js';
 import type { Param } from '../db/types.js';
 import type { EventRow } from '../ingest/index.js';
-import { postgresStore, sqliteStore } from '../store/index.js';
+import {
+  asyncStore,
+  postgresStore,
+  sqliteStore,
+  syncStore,
+} from '../store/index.js';
 import type { Store } from '../store/index.js';
 
 /** A migrated store on a fresh database, with raw access for checks. */
@@ -77,10 +84,55 @@ async function postgresDb(): Promise<Db> {
   };
 }
 
+/** SQLite behind an asynchronous executor, `dialect: 'sqlite'`. */
+async function sqliteAsyncDb(): Promise<Db> {
+  const sync = sqliteSync(new DatabaseSync(':memory:'));
+  const ex = sqliteAsync(sync);
+  const store = asyncStore(ex, 'sqlite');
+  await store.migrate();
+  return {
+    store,
+    other: () => asyncStore(ex, 'sqlite'),
+    prefix: 'zw_',
+    run: async (sql, params) => {
+      await ex.run(sql, params);
+    },
+    all: (sql) => ex.all(sql),
+  };
+}
+
+/** PostgreSQL behind a synchronous executor, `dialect: 'postgres'`. */
+async function postgresSyncDb(): Promise<Db> {
+  if (pgUrl === undefined) throw new Error('ZW_TEST_PG_URL is not set');
+  const ex = pgSyncBridge(pgUrl);
+  const prefix = `t${randomBytes(6).toString('hex')}_`;
+  const store = syncStore(ex, 'postgres', { prefix });
+  await store.migrate();
+  cleanups.push(async () => {
+    const rows = ex.all<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${prefix}'`,
+    );
+    for (const r of rows) ex.run(`DROP TABLE IF EXISTS ${r.table_name}`);
+    await ex.close();
+  });
+  return {
+    store,
+    other: () => syncStore(ex, 'postgres', { prefix }),
+    prefix,
+    run: (sql, params) => {
+      ex.run(sql, params);
+      return Promise.resolve();
+    },
+    all: (sql) => Promise.resolve(ex.all(sql)),
+  };
+}
+
 /** `[label, fresh database, skip]` for `describe.each`. */
 export const backends: [string, () => Promise<Db>, boolean][] = [
   ['sqlite (in memory)', sqliteDb, false],
   ['postgres', postgresDb, pgUrl === undefined],
+  ['sqlite (async executor)', sqliteAsyncDb, false],
+  ['postgres (sync executor)', postgresSyncDb, pgUrl === undefined],
 ];
 
 export function ev(ts: number, extra: Partial<EventRow> = {}): EventRow {
