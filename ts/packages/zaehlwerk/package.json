@@ -41,6 +41,14 @@
       "types": "./dist/web/index.d.ts",
       "default": "./dist/web/index.js"
     },
+    "./express": {
+      "types": "./dist/express/index.d.ts",
+      "default": "./dist/express/index.js"
+    },
+    "./hono": {
+      "types": "./dist/hono/index.d.ts",
+      "default": "./dist/hono/index.js"
+    },
     "./browser": {
       "types": "./dist/browser/index.d.ts",
       "default": "./dist/browser/index.js"
@@ -50,14 +58,22 @@
     "zaehlwerk-next-manifest": "./dist/next/cli.js"
   },
   "peerDependencies": {
+    "express": "^5.0.0",
     "fastify": "^5.0.0",
+    "hono": "^4.9.0",
     "next": ">=14.0.0",
     "pg": "^8.0.0",
     "react": ">=18.0.0",
     "react-router": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
+    "express": {
+      "optional": true
+    },
     "fastify": {
+      "optional": true
+    },
+    "hono": {
       "optional": true
     },
     "next": {

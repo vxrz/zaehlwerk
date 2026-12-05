@@ -6,11 +6,12 @@ import { COLLECT_MAX_BODY_LIMIT } from '../core/collect.js';
 import type { Zaehlwerk } from '../core/index.js';
 import {
   BridgeError,
+  recordOnFinish,
   requestUrl,
   sendResponse,
   toRequest,
 } from '../internal/node-http.js';
-import { inMount, recordFailed } from '../internal/shared.js';
+import { inMount } from '../internal/shared.js';
 
 // Responses already hooked by `record`, so a second call records nothing.
 const hooked = new WeakSet<ServerResponse>();
@@ -66,26 +67,7 @@ export function zaehlwerkNode(zw: Zaehlwerk): ZaehlwerkNode {
     record(req, res, route) {
       if (hooked.has(res)) return;
       hooked.add(res);
-      res.once('finish', () => {
-        try {
-          const contentType = res.getHeader('content-type');
-          void zw
-            .record({
-              method: req.method ?? 'GET',
-              route,
-              status: res.statusCode,
-              contentType: typeof contentType === 'string' ? contentType : null,
-              headers: req.headers,
-              remoteAddress: req.socket.remoteAddress,
-              request: req,
-            })
-            .catch((error: unknown) => {
-              recordFailed(zw, error);
-            });
-        } catch (error) {
-          recordFailed(zw, error);
-        }
-      });
+      recordOnFinish(zw, req, res, () => route);
     },
   };
 }

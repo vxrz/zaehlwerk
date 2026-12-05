@@ -81,3 +81,18 @@ describe('zaehlwerk/web load graph', () => {
     }
   });
 });
+
+describe('zaehlwerk/hono load graph', () => {
+  it('imports no node: module at runtime, only hono/route and shared', () => {
+    const source = readFileSync(
+      new URL('../hono/index.ts', import.meta.url),
+      'utf8',
+    );
+    const runtime = source
+      .split('\n')
+      .filter((l) => /^import\s(?!type\s)/.test(l));
+    expect(runtime.join('\n')).not.toMatch(/['"]node:/);
+    for (const line of runtime)
+      expect(line).toMatch(/from '(hono\/route|\.\.\/internal\/shared\.js)'/);
+  });
+});
