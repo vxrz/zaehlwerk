@@ -750,9 +750,11 @@ a server component no route template, so the adapter records no server
 views (the handlers record nothing at all). Render `<Pageview />`, and do
 not also count the same pages on the server.
 
-**Prefetch.** A prefetch (`Next-Router-Prefetch`, `Purpose: prefetch`,
-`Sec-Purpose: prefetch`) never renders a client component, so it sends no
-beacon. The core's `record()` refuses these headers as well.
+**Prefetch.** Next's prefetch (`Next-Router-Prefetch`) fetches a page's
+payload without running client components' effects, so it sends no
+beacon, and the core's `record()` refuses prefetch headers as well. A page
+the browser itself prerenders (speculation rules), which Next does not do
+by default, does run effects and would be counted when prerendered.
 
 ### Route templates
 
@@ -762,14 +764,17 @@ files. `zaehlwerk-next-manifest` reads `app/` and writes the templates of
 its pages as JSON:
 
 ```sh
-npx zaehlwerk-next-manifest app src/zw-manifest.json
+npx zaehlwerk-next-manifest app zw-manifest.json
 ```
 
 Run it before `next build` and `next dev` (for example as `prebuild` and
 `predev` scripts). Without the package binary:
-`node -e "import('zaehlwerk/next').then(m => m.writeManifest('app', 'src/zw-manifest.json'))"`.
+`node -e "import('zaehlwerk/next').then(m => m.writeManifest('app', 'zw-manifest.json'))"`.
 From code, `generateManifest(appDir)` returns the list. Commit the file or
-generate it in CI, as you prefer.
+generate it in CI, as you prefer. The command also lists the page files
+that gave no template (see the table below), which are not counted unless
+they get a `route`. With `src/app/`, run it on `src/app` and adjust the
+import path.
 
 ```tsx
 // app/layout.tsx
@@ -827,10 +832,16 @@ referrer rule are the same as in the other adapters).
 - Without `route` or a manifest match it sends nothing.
 - One beacon per navigation to a different pathname. A query change, a
   re-render and StrictMode's second effect send nothing.
-- `route` is for a page the manifest cannot name. Never build it from
-  the URL.
+- `route` is for a page the manifest cannot name. Render that
+  `<Pageview route>` in the page itself, not in a shared layout, where
+  every navigation would send the same template. Never build it from the
+  URL.
 - List the templates in `collector.routes` (required under
   `internal-betrvg`); catch-alls are sent as `/prefix/*`.
+- With Next's own `basePath` (in `next.config`), the beacon is sent to
+  `endpoint` exactly as given, so include that prefix
+  (`endpoint="/app/zw/collect"`), and set Zählwerk's `basePath` to the
+  path the browser sees (`/app/zw`).
 
 ### A Next frontend with a Fastify backend
 
@@ -851,7 +862,7 @@ const zw = createZaehlwerk({
   database: pool,
   collector: { routes: ['/', '/processes/:id', '/docs/*'] },
   views: 'none', // the backend serves no pages: the beacon counts them
-  trustProxy: 1, // Next's rewrite is one proxy hop
+  trustProxy: 1, // Next's rewrite is one hop; add one per proxy in front of Next
   authorize: (req) => isAdmin(req),
 });
 const app = Fastify();
@@ -883,6 +894,10 @@ The dashboard is the backend's `<basePath>/`, reachable through the
 rewrite, or embedded in an admin page as
 `<zaehlwerk-dashboard api="/zw/api/v1">`. The frontend's session cookie
 reaches `authorize` and `identify` because the rewrite is same-origin.
+The collector's same-origin check sees the backend's host through the
+rewrite; it accepts the beacon because the browser sends
+`Sec-Fetch-Site: same-origin`. For browsers that do not send it, list the
+frontend's origin in `collector.origins`.
 
 ## Planned
 
