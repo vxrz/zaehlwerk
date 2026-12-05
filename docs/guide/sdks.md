@@ -67,26 +67,25 @@ finding.
 
 | Scenario | What it checks | Written |
 |---|---|---|
-| Z01 | Same events through each SDK give identical rollups and answers | No |
+| Z01 | Same events through each SDK give identical rollups and answers | Yes |
 | Z02 | A request to `/processes/4711` is stored as `/processes/:id` | Yes |
 | Z03 | Under `internal-betrvg`, no IP, user agent, user id or raw URL in any table | Yes |
-| Z04 | An hourly question under `internal-betrvg` is refused | No |
+| Z04 | An hourly question under `internal-betrvg` is refused | Yes |
 | Z05 | A group below k is suppressed, and so is the next smallest | Yes |
-| Z06 | The same visitor on two days counts as 2 visitor-days | No |
-| Z07 | Day close deletes the salt and purges raw events as the profile says | No |
-| Z08 | A crashed rollup job repeats with the same rows, no double counts | No |
-| Z09 | A prop not on the allow-list is dropped at ingestion | No |
+| Z06 | The same visitor on two days counts as 2 visitor-days | Yes |
+| Z07 | Day close deletes the salt and purges raw events as the profile says | Yes |
+| Z08 | A crashed rollup job repeats with the same rows, no double counts | Yes |
+| Z09 | A prop not on the allow-list is dropped at ingestion | Yes |
 
 The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/README.md)
 and defined by `scenario.schema.json`.
 
-**What runs today.** Three scenario files exist (Z02, Z03, Z05). The
-harness that runs scenario files against an SDK is part of task Z09 (a
-milestone task, numbered separately from the scenarios) and is not
-built; the TypeScript tests currently cover the same behaviour with unit
-tests (for example the Z05 case in `ts/packages/zaehlwerk/src/query/`).
-Until the harness exists, "passes the scenarios" is not yet an
-automated check. The gate for M1 is Z01 to Z09 green in TypeScript.
+**What runs today.** The scenario files for Z01 to Z13 exist in
+`spec/scenarios/`. The TypeScript harness (`ts/packages/zaehlwerk/src/scenarios/`)
+runs every file once per listed profile on SQLite and, when
+`ZW_TEST_PG_URL` is set, on PostgreSQL. Known failures are listed by
+name in `scenarios.test.ts`; that list is empty. The gate for M1 is
+Z01 to Z13 green in TypeScript.
 
 ## Adding an SDK
 

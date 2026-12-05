@@ -14,7 +14,7 @@ all read through that layer.
 | Component | Path | Responsibility |
 |---|---|---|
 | Spec | `spec/SPEC.md`, `spec/profiles.yaml` | Behaviour and privacy rules |
-| Scenarios | `spec/scenarios/` | Conformance cases Z01-Z09 |
+| Scenarios | `spec/scenarios/` | Conformance cases Z01-Z13 |
 | Schema | `spec/schema/` | Migrations per dialect |
 | Ingestion | `ts/packages/zaehlwerk/src/ingest/` | Normalise, hash, filter, truncate |
 | Store | `ts/packages/zaehlwerk/src/store/` | Executor interface and built-in drivers, migrator, event inserts, daily salt |
