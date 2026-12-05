@@ -5,6 +5,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeWebStream } from 'node:stream/web';
+import type { Zaehlwerk } from '../core/index.js';
+import { recordFailed } from './shared.js';
 
 /** A request the bridge refuses before the core sees it. */
 export class BridgeError extends Error {
@@ -94,4 +96,37 @@ export async function sendResponse(
     Readable.fromWeb(response.body as unknown as NodeWebStream),
     res,
   );
+}
+
+/**
+ * Records the request when `res` finishes. `route` is read then, so a
+ * router that only knows its match after handling can answer late. Returns
+ * at once; a failure goes to `record_failed` and never reaches the response.
+ */
+export function recordOnFinish(
+  zw: Zaehlwerk,
+  req: IncomingMessage,
+  res: ServerResponse,
+  route: () => string | null,
+): void {
+  res.once('finish', () => {
+    try {
+      const contentType = res.getHeader('content-type');
+      void zw
+        .record({
+          method: req.method ?? 'GET',
+          route: route(),
+          status: res.statusCode,
+          contentType: typeof contentType === 'string' ? contentType : null,
+          headers: req.headers,
+          remoteAddress: req.socket.remoteAddress,
+          request: req,
+        })
+        .catch((error: unknown) => {
+          recordFailed(zw, error);
+        });
+    } catch (error) {
+      recordFailed(zw, error);
+    }
+  });
 }
