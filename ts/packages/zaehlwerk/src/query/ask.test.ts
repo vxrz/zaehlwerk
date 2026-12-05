@@ -202,6 +202,64 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       },
     );
 
+    it('adds a line per module to route breakdowns, at the configured depth', async () => {
+      const db = await fresh();
+      await z05(db, D1, {
+        '/a/b': 30,
+        '/a/b/:id': 20,
+        '/a/c': 25,
+        '/a/c/:id': 2,
+      });
+      const hiddenAt = async (depth: number) =>
+        answer(
+          await query(db, 'product', { modules: { depth } }).ask(
+            'admin',
+            byRoute,
+          ),
+        ).suppressed;
+      // Depth 1: one module /a; /a/b/:id is the smallest other cell.
+      expect(await hiddenAt(1)).toEqual([
+        { cell: { route: '/a/b/:id' }, reason: 'complementary' },
+        { cell: { route: '/a/c/:id' }, reason: 'below_k' },
+      ]);
+      // Depth 2: /a/b and /a/c each need a second hidden route.
+      expect(await hiddenAt(2)).toEqual([
+        { cell: { route: '/a/b' }, reason: 'complementary' },
+        { cell: { route: '/a/b/:id' }, reason: 'complementary' },
+        { cell: { route: '/a/c' }, reason: 'complementary' },
+        { cell: { route: '/a/c/:id' }, reason: 'below_k' },
+      ]);
+    });
+
+    it('answers module hours from the hourly routes, checked on module day-cells', async () => {
+      const db = await fresh();
+      await day(
+        db,
+        D1,
+        'kind,module',
+        { kind: 'view', name: '/processes' },
+        30,
+      );
+      await day(db, D1, 'kind,module', { kind: 'view', name: '/settings' }, 8);
+      await hour(db, H(D1, 9), { name: '/processes' }, 20);
+      await hour(db, H(D1, 9), { name: '/processes/:id' }, 10);
+      await hour(db, H(D1, 10), { name: '/settings' }, 8);
+      await hour(db, H(D1, 10), { kind: 'event', name: '/settings' }, 5);
+      const a = answer(
+        await query(db, 'product').ask('admin', {
+          metrics: ['events'],
+          dimensions: ['module'],
+          period: { from: D1, to: D1 },
+          granularity: 'hour',
+        }),
+      );
+      expect(a.rows).toEqual([
+        { module: '/processes', bucket: `${D1}T09:00:00Z`, events: 30 },
+        { module: '/settings', bucket: `${D1}T10:00:00Z`, events: 8 },
+      ]);
+      expect(a.suppressed).toEqual([]);
+    });
+
     it('breaks a tie between equal cells in UTF-8 byte order', async () => {
       const db = await fresh();
       await z05(db, D1, {

@@ -305,7 +305,7 @@ const answer = await query.ask('admin-1', {
 | Field | Meaning |
 |---|---|
 | `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list) |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |

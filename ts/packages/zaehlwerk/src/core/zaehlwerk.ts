@@ -103,6 +103,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     store,
     profile,
     props: cfg.props,
+    modules: cfg.modules,
     retention: cfg.retention,
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,
@@ -115,6 +116,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     k: cfg.k,
     props: cfg.props,
     country: cfg.country !== undefined,
+    modules: cfg.modules,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
   });

@@ -208,11 +208,28 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       );
       expect(groupingsWritten).toEqual(
         new Set(
-          groupings(['country', 'device', 'kind', 'name', 'referrer_host']).map(
-            (m) => m.join(','),
-          ),
+          groupings([
+            'country',
+            'device',
+            'kind',
+            'module',
+            'name',
+            'referrer_host',
+          ])
+            // module only with kind and never with name (decision 0008)
+            .filter(
+              (m) =>
+                !m.includes('module') ||
+                (m.includes('kind') && !m.includes('name')),
+            )
+            .map((m) => m.join(',')),
         ),
       );
+      // A module is a day-cell of its own; its value is stored in `name`.
+      expect(await dayRows(db, 'kind,module')).toMatchObject([
+        { kind: 'view', name: '/audit', events: 1, visitors: 1 },
+        { kind: 'view', name: '/processes', events: 3, visitors: 3 },
+      ]);
       expect(await dayRows(db, '')).toMatchObject([{ events: 4, visitors: 3 }]);
       // `kind` is a grouping of its own, without `name`.
       expect(await dayRows(db, 'kind')).toMatchObject([
@@ -407,6 +424,92 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
         },
         { kind: 'view', name: '/processes/:id', props: '', events: 3 },
       ]);
+    });
+
+    // spec/scenarios/Z05-module.yaml, run directly (no generic scenario runner yet).
+    it('Z05-module: a module is its own day-cell, and its hidden route stays hidden', async () => {
+      const db = await fresh();
+      const profile = product;
+      await feed(db, profile, [
+        ...users('z05m-a', 20, '2026-12-01T09:00:00Z', '/processes'),
+        ...users('z05m-b', 12, '2026-12-01T09:10:00Z', '/processes/:id'),
+        ...users('z05m-c', 3, '2026-12-01T09:20:00Z', '/processes/:id/runs'),
+        ...users('z05m-d', 8, '2026-12-01T09:30:00Z', '/settings'),
+      ]);
+      await rollup(db.store, { now: T('2026-12-02T00:05:00Z'), profile });
+      await dayClose(db.store, { now: T('2026-12-02T00:05:00Z'), profile });
+      const q = createQuery({
+        profileId: 'product',
+        profile,
+        app: APP,
+        store: db.store,
+        now: () => 1,
+      });
+      const ask = async (question: Partial<Question>) =>
+        q.ask('z05m-admin', {
+          metrics: ['events', 'visitors'],
+          period: { from: '2026-12-01', to: '2026-12-01' },
+          ...question,
+        });
+      // The users of /processes are 20 + 12 + 3 different people: 35.
+      expect(await ask({ dimensions: ['module'] })).toMatchObject({
+        rows: [
+          { module: '/processes', events: 35, visitors: 35 },
+          { module: '/settings', events: 8, visitors: 8 },
+        ],
+        suppressed: [],
+      });
+      // The module line hides /processes/:id too: 35 - 20 is two routes.
+      expect(await ask({ dimensions: ['route'] })).toMatchObject({
+        rows: [
+          { route: '/processes', events: 20, visitors: 20 },
+          { route: '/processes/:id', events: null, visitors: null },
+          { route: '/processes/:id/runs', events: null, visitors: null },
+          { route: '/settings', events: null, visitors: null },
+        ],
+        suppressed: [
+          { cell: { route: '/processes/:id' }, reason: 'complementary' },
+          { cell: { route: '/processes/:id/runs' }, reason: 'below_k' },
+          { cell: { route: '/settings' }, reason: 'complementary' },
+        ],
+      });
+      expect(
+        await ask({ metrics: ['events'], filters: { module: ['/processes'] } }),
+      ).toMatchObject({ rows: [{ events: 35 }], suppressed: [] });
+      const refused: Partial<Question>[] = [
+        { dimensions: ['module', 'route'] },
+        { dimensions: ['module'], filters: { kind: ['view'] } },
+        { dimensions: ['module'], filters: { name: ['/settings'] } },
+      ];
+      for (const bad of refused)
+        expect(await ask(bad)).toMatchObject({ error: 'invalid_question' });
+    });
+
+    it('writes modules at the configured depth, from views only', async () => {
+      const db = await fresh();
+      await feed(db, product, [
+        ...users('d2-a', 2, '2026-12-01T09:00:00Z', '/processes/:id/runs'),
+        ...users('d2-b', 2, '2026-12-01T09:00:00Z', '/admin/users/:id'),
+        ...users('d2-c', 1, '2026-12-01T09:00:00Z', '/'),
+        {
+          kind: 'event',
+          name: '/admin/users',
+          userId: 'd2-e',
+          at: T('2026-12-01T10:00:00Z'),
+        },
+      ]);
+      await dayClose(db.store, {
+        now: T('2026-12-02T00:05:00Z'),
+        profile: product,
+        modules: { depth: 2 },
+      });
+      expect(await dayRows(db, 'kind,module')).toMatchObject([
+        { kind: 'view', name: '/', events: 1, visitors: 1 },
+        { kind: 'view', name: '/admin/users', events: 2, visitors: 2 },
+        { kind: 'view', name: '/processes', events: 2, visitors: 2 },
+      ]);
+      expect(await dayRows(db, 'kind,module,name')).toEqual([]);
+      expect(await dayRows(db, 'module')).toEqual([]);
     });
 
     describe.each(['product', 'internal-betrvg'] as const)(

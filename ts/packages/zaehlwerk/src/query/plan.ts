@@ -7,6 +7,7 @@ const BASE_DIMENSIONS = [
   'kind',
   'name',
   'route',
+  'module',
   'referrer_host',
   'country',
   'device',
@@ -16,7 +17,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A grouping member as stored in `rollup_day.grouping`. */
 export type Member =
-  'country' | 'device' | 'kind' | 'name' | 'referrer_host' | `prop.${string}`;
+  | 'country'
+  | 'device'
+  | 'kind'
+  | 'module'
+  | 'name'
+  | 'referrer_host'
+  | `prop.${string}`;
 
 export interface Plan {
   metrics: Metric[];
@@ -27,7 +34,7 @@ export interface Plan {
   days: string[];
   /** Sorted members the day-cells group by; joined, the `grouping` key. */
   members: Member[];
-  /** Rows outside this scope are not part of the breakdown (`kind` = `view` for routes). */
+  /** Rows outside this scope are not part of the breakdown (`kind` = `view` for routes and modules). */
   scope: Partial<Record<Member, string>>;
   /** Filter values; they pick cells after suppression. */
   filters: Partial<Record<Member, string>>;
@@ -56,6 +63,7 @@ export interface PlanRules {
 /** The members a question dimension stands for. */
 export function membersOf(dim: string): Member[] {
   if (dim === 'route') return ['kind', 'name'];
+  if (dim === 'module') return ['kind', 'module'];
   return [dim as Member];
 }
 
@@ -160,7 +168,8 @@ export function plan(q: Question, rules: PlanRules): Plan {
   };
   const members = new Set<Member>();
   for (const d of dimensions) for (const m of membersOf(d)) members.add(m);
-  if (dimensions.includes('route')) scope.kind = 'view';
+  if (dimensions.includes('route') || dimensions.includes('module'))
+    scope.kind = 'view';
   const askedFilters: unknown = q.filters ?? {};
   if (
     typeof askedFilters !== 'object' ||
@@ -182,6 +191,11 @@ export function plan(q: Question, rules: PlanRules): Plan {
       members.add('name');
       scope.kind = 'view';
       filter('name', value);
+    } else if (dim === 'module') {
+      members.add('kind');
+      members.add('module');
+      scope.kind = 'view';
+      filter('module', value);
     } else {
       members.add(dim as Member);
       filter(dim as Member, value);
@@ -191,6 +205,10 @@ export function plan(q: Question, rules: PlanRules): Plan {
     dimensions.includes(d) || Object.hasOwn(askedFilters, d);
   if (has('route') && has('kind'))
     throw invalid('route already means kind = view; ask for one of them');
+  if (has('module') && (has('route') || has('name') || has('kind')))
+    throw invalid(
+      'module already means kind = view and comes from the route; ask for one of them',
+    );
   if (members.size > MAX_GROUPED)
     throw invalid(
       `a question may group by at most ${String(MAX_GROUPED)} dimensions`,

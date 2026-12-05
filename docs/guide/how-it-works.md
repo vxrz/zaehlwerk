@@ -256,6 +256,25 @@ An hour cell is hidden when its day-cell is hidden, and complementary
 suppression is applied again within each hour. Where k is 1 nothing is
 hidden.
 
+## Modules
+
+A module is the leading segments of a route template, at the depth set
+in `modules.depth` (default 1), up to the first parameter or wildcard:
+`/processes/:id/runs` is `/processes`. Day close stores a day-cell for
+each module with its exact distinct visitors, so k is checked on the
+module itself. Adding up route rows would undercount (hidden routes are
+missing, and people do not add up across routes).
+
+A module answer next to a route answer could reveal a hidden route: the
+module total minus the visible routes. So in a route breakdown the routes
+of one module form a line of their own for complementary suppression.
+When one route of a module is hidden, a second route of that module is
+hidden too, and the subtraction gives only the sum of at least two. A
+deeper module setting can therefore hide more routes (decision 0008).
+
+A changed depth applies from the next day close. Days closed earlier keep
+the modules they were closed with.
+
 ## Filters pick cells after suppression
 
 A filter does not shrink the data before k is checked. Suppression runs
