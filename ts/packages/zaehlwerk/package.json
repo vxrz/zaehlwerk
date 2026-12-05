@@ -25,6 +25,10 @@
       "types": "./dist/fastify/index.d.ts",
       "default": "./dist/fastify/index.js"
     },
+    "./laufzettel": {
+      "types": "./dist/laufzettel/index.d.ts",
+      "default": "./dist/laufzettel/index.js"
+    },
     "./react-router": {
       "types": "./dist/react-router/index.d.ts",
       "default": "./dist/react-router/index.js"
@@ -65,6 +69,7 @@
     "express": "^5.0.0",
     "fastify": "^5.0.0",
     "hono": "^4.9.0",
+    "laufzettel": ">=0.0.0",
     "next": ">=14.0.0",
     "pg": "^8.0.0",
     "react": ">=18.0.0",
@@ -78,6 +83,9 @@
       "optional": true
     },
     "hono": {
+      "optional": true
+    },
+    "laufzettel": {
       "optional": true
     },
     "next": {

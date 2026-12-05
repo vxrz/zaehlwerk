@@ -95,7 +95,7 @@ How they run is configuration (`jobs`):
 
 - `'auto'` (default): an in-process scheduler. Each job has its own lease in `{{prefix}}meta`, so several processes never run the same job at once and a long rollup does not hold up day close; the jobs are idempotent either way. A lease is the row `lease/rollup`, `lease/day_close` or `lease/retention`, whose `value` is its owner and whose `expires_at` is 10 minutes ahead; the owner clears `expires_at` when the job ends, and an expired lease may be taken over.
 - `'manual'`: the host calls `zw.runJobs()` from its own cron or scheduled function, for serverless hosts.
-- `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel.
+- `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel. The workflows are `zw.rollup`, `zw.day-close` and `zw.retention`, each one retried step that runs the job. Zählwerk keeps the timer and the overdue check as in `'auto'`; each round only starts the three runs, with the idempotency keys `hour/2026-12-02T10` (the last closed hour), `day/2026-12-01` (the last day that must be closed) and `day/2026-12-02` (retention), so any number of processes start a round once. The host's Laufzettel worker executes them, and `runJobs()` reports each job as `queued` with its run id. The leases are not used: the idempotency keys and the idempotent jobs take their place.
 
 **Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed; before the first day close, only once an event of such a day exists, so a fresh install is not overdue. Whatever `jobs` says:
 
@@ -276,7 +276,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `country` | off | A local lookup function, where the profile allows country |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
 | `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60); under `internal-betrvg` only with `routes` |
-| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` (planned, #35) |
+| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |
 | `onWarning` | `console.warn` | Receives `{ code, message }` for an overdue day close (`day_close_overdue`), an ignored `X-Forwarded-For` (`forwarded_for_ignored`), a failed background job (`job_failed`) and a view or beacon that could not be recorded (`record_failed`) |

@@ -16,6 +16,7 @@
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
+| Jobs as Laufzettel workflows, `zaehlwerk/laufzettel` (#35) | Available; see [Jobs as Laufzettel workflows](#jobs-as-laufzettel-workflows) |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
 | React Router `<Pageview />`, `zaehlwerk/react-router` (#32) | Available; see [React Router](#react-router) |
 | Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
@@ -523,7 +524,7 @@ const runner = createJobRunner({
   store,
   profile,
   props,                          // the allow-list, for day close
-  jobs: 'auto',                   // default; or 'manual'
+  jobs: 'auto',                   // default; or 'manual', or laufzettel(lz)
   onWarning: (w) => log.warn(w.code, w.message), // default: console.warn
 });
 
@@ -557,6 +558,57 @@ await runner.close();             // stops the timer, waits for a run
 - A database where no day was closed yet counts as overdue only once it
   holds an event of a day that should be closed by now, so a fresh
   install does not warn.
+
+### Jobs as Laufzettel workflows
+
+> `JobResult` gained a third member, `{ ran: false, reason: 'queued',
+> runId }`, so code that switches on `reason` of `runJobs()` must handle
+> it. It only occurs with a jobs driver such as `laufzettel(lz)`.
+
+A host that already runs Laufzettel can have the jobs run as its
+workflows. Pass the Laufzettel instance, on the same database if you like:
+
+```ts
+import { Laufzettel, sqliteSync } from 'laufzettel';
+import { createZaehlwerk } from 'zaehlwerk';
+import { laufzettel } from 'zaehlwerk/laufzettel';
+
+const lz = new Laufzettel({ store: sqliteSync(db) });
+const zw = createZaehlwerk({ profile: 'product', database: db, jobs: laufzettel(lz) });
+await lz.migrate();
+await lz.worker().start(); // your existing worker runs the jobs too
+```
+
+- `laufzettel(lz)` registers the workflows `zw.rollup`, `zw.day-close` and
+  `zw.retention` (version 1, policy `retry`) on `lz`, so call it before the
+  worker starts, and once per Laufzettel instance (Laufzettel has no
+  get-or-register, so a second call throws). Each is one step that
+  runs the job and, if it throws, is retried up to 5 attempts from 10
+  seconds, backing off exponentially.
+- Zählwerk keeps its timer and the day-close catch-up (`nudge`), but a
+  round only starts runs, with the idempotency keys `hour/2026-12-02T10`,
+  `day/2026-12-01` and `day/2026-12-02`. Any number of processes may start
+  the same round; it runs once. After starting runs Zählwerk calls
+  `lz.wake()`, so a started worker picks them up at once. No `zw_meta`
+  leases are taken.
+- A run that failed for good (its retries are used up, for example during a
+  database outage) would block its key, because Laufzettel returns the
+  existing run for a key whatever its status. Zählwerk therefore checks the
+  run after starting it; if it `failed` or was cancelled, it warns through
+  `onWarning` (`job_failed`) and starts the job again under
+  `<key>/retry-1`, `/retry-2` and so on, up to 5 times per key, with a
+  warning each time and a last one when it gives up.
+- Job errors are retried, except `TypeError`, `RangeError` and
+  `ZaehlwerkConfigError`, which fail at once. The error Laufzettel sees is
+  a copy with the original as `cause`.
+- `zw.runJobs()` returns `{ ran: false, reason: 'queued', runId }` for each
+  job. It does not wait for the worker; use `lz.awaitResult(runId)` or
+  `lz.inspect(runId)`.
+- If no Laufzettel worker runs, the runs stay queued. Day close still
+  matters for privacy, so watch `day_close_overdue` as with `'manual'`.
+- `laufzettel` is an optional peer dependency of this entry point only; the
+  entry never imports it, it takes your instance. Its tests run in the
+  `laufzettel` CI job, which needs the repository secret `LAUFZETTEL_TOKEN`.
 
 ## HTTP API and collector
 
@@ -1156,9 +1208,6 @@ page-view collector (`POST <basePath>/collect`). Rights come from
 routes that look like templates; under `internal-betrvg` it needs an
 allow-list of routes. See the spec section "SDK integration" for the full list of
 settings.
-
-**Laufzettel jobs** (#35): the jobs as Laufzettel workflows
-(`zaehlwerk/laufzettel`), for hosts that already run Laufzettel.
 
 **Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
