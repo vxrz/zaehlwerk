@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit';
-import type { StatsAnswer } from '../api/types.js';
+import { leavesOut, type StatsAnswer } from '../api/types.js';
 import { fitsMembers } from '../api/members.js';
 import { canGroupByModule } from '../sections.js';
 import type { BarColumn, BarRow } from '../ui/bar-table.js';
@@ -34,6 +34,7 @@ interface Detail {
 interface Devices {
   rows: BarRow[];
   total: Num;
+  hide: boolean;
 }
 
 /**
@@ -195,6 +196,7 @@ export class ZwPages extends ScreenElement {
           unset,
         ),
         total: new Cells(total as StatsAnswer).total('events'),
+        hide: leavesOut(now as StatsAnswer),
       }),
     };
   }
@@ -259,6 +261,7 @@ export class ZwPages extends ScreenElement {
               .columns=${this.#columns()}
               .rows=${rows}
               .total=${d.total.total('events')}
+              .leftOut=${d.total.hide}
               .hiddenRows=${anyHidden(d.rows)}
               @zw-open=${(e: CustomEvent<string>) => {
                 this.openDetail(e.detail, e.detail);
@@ -327,6 +330,7 @@ export class ZwPages extends ScreenElement {
                         ]}
                         .rows=${d.rows}
                         .total=${d.total}
+                        .leftOut=${d.hide}
                       ></zw-bar-table>
                       ${this.explainLink(d.rows)}`,
                 )

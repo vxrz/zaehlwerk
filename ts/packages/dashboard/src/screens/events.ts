@@ -254,6 +254,7 @@ export class ZwEvents extends ScreenElement {
               .columns=${columns}
               .rows=${rows}
               .total=${d.total.total('events')}
+              .leftOut=${d.total.hide}
               .hiddenRows=${anyHidden(d.rows)}
               @zw-open=${(e: CustomEvent<string>) => {
                 this.openDetail(e.detail, e.detail);
@@ -316,6 +317,7 @@ export class ZwEvents extends ScreenElement {
             .columns=${COLUMNS((k) => this.tr(k))}
             .rows=${p.rows}
             .total=${s.data.total}
+            .leftOut=${s.hide}
           ></zw-bar-table
           >${this.explainLink(p.rows)}</zw-card
         >`;

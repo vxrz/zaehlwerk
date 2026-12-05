@@ -48,6 +48,7 @@ export class ZwBarTable extends UiElement {
     rows: { attribute: false },
     total: { attribute: false },
     hiddenRows: { type: Boolean },
+    leftOut: { type: Boolean, attribute: 'left-out' },
     sortKey: { state: true },
     dir: { state: true },
     open: { state: true },
@@ -60,6 +61,12 @@ export class ZwBarTable extends UiElement {
   declare total: Num | undefined;
   /** Some row is hidden in the full list, though `rows` was narrowed. */
   declare hiddenRows: boolean;
+  /**
+   * The answer leaves out rows below k (`suppressed_rows: hide`). A left-out
+   * row may be larger than every visible one, so bars are a share of the
+   * API's `total`, or are not drawn.
+   */
+  declare leftOut: boolean;
   declare sortKey: string;
   declare dir: Dir;
   declare open: Set<string>;
@@ -71,6 +78,7 @@ export class ZwBarTable extends UiElement {
     this.columns = [];
     this.rows = [];
     this.hiddenRows = false;
+    this.leftOut = false;
     this.sortKey = '';
     this.dir = 'descending';
     this.open = new Set();
@@ -248,11 +256,12 @@ export class ZwBarTable extends UiElement {
    * scaling to the largest visible value would let the top visible bar claim
    * 100%. With no hidden row: the largest visible value. With hidden rows:
    * the API's `total`, so each bar is a share of the whole; with no usable
-   * total, no bars at all (the numbers and the hatched stubs remain). This
+   * total, no bars at all. Left-out rows (`hide`) count as hidden ones (the numbers and the hatched stubs remain). This
    * is geometry only, never shown as a number.
    */
   #scale(key: string): number | undefined {
-    const hidden = this.rows.some((r) => isSuppressed(r.values[key]));
+    const hidden =
+      this.leftOut || this.rows.some((r) => isSuppressed(r.values[key]));
     if (hidden) {
       const t = this.total;
       return t?.hidden === false && t.value > 0 ? t.value : undefined;

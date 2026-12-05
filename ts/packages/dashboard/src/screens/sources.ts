@@ -7,7 +7,6 @@ import {
   askBreakdown,
   tooManyNote,
   breakdownState,
-  leftOutOf,
   type Breakdown,
 } from './common53.js';
 
@@ -37,7 +36,7 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
   }
 
   protected override leftOut(data: Breakdown): boolean | undefined {
-    return leftOutOf(data);
+    return data.hide;
   }
 
   protected override cardState(data: Breakdown): CardState {
@@ -54,6 +53,7 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
       .columns=${[{ key: 'events', label: this.tr('views') }]}
       .rows=${data.rows}
       .total=${data.total}
+      .leftOut=${data.hide === true}
     ></zw-bar-table>`;
   }
 }

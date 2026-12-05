@@ -221,7 +221,6 @@ export abstract class Screen53<D> extends UiElement {
       case 'ready':
         state = load.refetching ? 'refetching' : this.cardState(load.data);
         leftOut = this.leftOut(load.data) === true;
-
         if (load.refetching || state === 'ready')
           body = this.renderData(load.data);
         break;
@@ -253,9 +252,6 @@ export interface Breakdown {
   /** The answers leave out rows below k (`suppressed_rows: hide`). */
   hide?: boolean;
 }
-
-/** Whether a breakdown's answers leave out rows below k. */
-export const leftOutOf = (b: Breakdown) => b.hide;
 
 /**
  * Rows for a bar table from a breakdown answer and the answer to the same

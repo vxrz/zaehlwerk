@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit';
-import type { Metric, StatsAnswer } from '../api/types.js';
+import { leavesOut, type Metric, type StatsAnswer } from '../api/types.js';
 import type { BarRow } from '../ui/bar-table.js';
 import { visible, type Num } from '../ui/base.js';
 import type { ChartPoint } from '../ui/line-chart.js';
@@ -37,6 +37,8 @@ interface Series {
 interface Top {
   rows: BarRow[];
   total: Num;
+  /** The answers leave out rows below k. */
+  hide: boolean;
 }
 
 /** The best five by their main number; hidden rows come after the visible ones. */
@@ -185,6 +187,7 @@ export class ZwOverview extends ScreenElement {
           'events',
         ),
         total: new Cells(total as StatsAnswer).total('events'),
+        hide: leavesOut(rows as StatsAnswer),
       }),
     };
   }
@@ -300,6 +303,7 @@ export class ZwOverview extends ScreenElement {
             ]}
             .rows=${d.rows}
             .total=${d.total}
+            .leftOut=${d.hide}
             .hiddenRows=${anyHidden(d.rows)}
             @zw-open=${(e: CustomEvent<string>) => {
               this.#open(l, e.detail);

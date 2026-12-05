@@ -441,3 +441,101 @@ describe('the explanation dialog', () => {
     );
   });
 });
+
+describe('suppressed_rows: hide, review fixes', () => {
+  const widths = (el: ZaehlwerkDashboard) =>
+    [
+      ...(table(el, 'Pages').shadowRoot?.querySelectorAll('svg.bar > svg') ??
+        []),
+    ].map((b) => b.getAttribute('width'));
+
+  it('scales bars to the API total, as a left-out row may be larger than every visible one', async () => {
+    const { el } = await mount({ hash: '#section=pages' });
+    // /processes 1,650 and /monitors 1,050 of the total 3,000.
+    const w = widths(el)
+      .map((x) => Number.parseFloat(x ?? ''))
+      .sort((a, b) => a - b);
+    expect(w).toHaveLength(2);
+    expect(w[0]).toBeCloseTo(35, 5);
+    expect(w[1]).toBeCloseTo(55, 5);
+  });
+
+  it('draws no bars when there is no usable total', async () => {
+    const { el } = await mount({
+      hash: '#section=pages',
+      stats: (a) => {
+        const r = hidden(a);
+        if (a.dimensions.length === 0) r.rows = [];
+        return r;
+      },
+    });
+    expect(table(el, 'Pages').rows.length).toBe(2);
+    // No row for the total: missing, so there is nothing to scale to.
+    expect(table(el, 'Pages').total).toEqual({
+      hidden: true,
+      reason: 'missing',
+    });
+    expect(widths(el)).toEqual([]);
+  });
+
+  it('gives a missing previous value the same hint in a tile as in a table', async () => {
+    const { el } = await mount({
+      stats: (a) => {
+        const r = hidden(a);
+        if (
+          a.dimensions.length === 0 &&
+          a.granularity === undefined &&
+          a.from !== THIS_FROM
+        )
+          r.rows = [];
+        return r;
+      },
+    });
+    const tile = all<ZwStatTile>(el, 'zw-stat-tile')[0] as ZwStatTile;
+    const change = tile.shadowRoot?.querySelector('.change');
+    expect(change?.getAttribute('title')).toBe(
+      'No number for one period: none, or too few people',
+    );
+    expect(change?.querySelector('.vh')?.textContent).toContain(
+      'No number for one period: none, or too few people',
+    );
+  });
+
+  it('reads an answer without suppressed_rows as show', async () => {
+    const { el } = await mount({ stats: world, hash: '#section=pages' });
+    const body = screenText(el);
+    expect(body).toContain('/settings/sso');
+    expect(body).toContain('< 5');
+    expect(body).not.toContain(SENTENCE);
+    expect(table(el, 'Pages').leftOut).toBe(false);
+  });
+
+  it('keeps the screen reader text of a missing day, in the chart table', async () => {
+    const { el } = await mount();
+    const chart = all<ZwLineChart>(el, 'zw-line-chart')[0] as ZwLineChart;
+    const vh = [...(chart.shadowRoot?.querySelectorAll('.vh') ?? [])]
+      .map((n) => n.textContent)
+      .join(' ');
+    expect(vh).toContain('none, or fewer than 5 people');
+  });
+
+  it('writes the chart note in German', async () => {
+    const { el } = await mount({ attrs: { locale: 'de' } });
+    const chart = all<ZwLineChart>(el, 'zw-line-chart')[0] as ZwLineChart;
+    expect(text(chart)).toContain('1 Tag ohne Zahl');
+    expect(text(chart)).toContain('keine oder weniger als 5 Personen');
+  });
+
+  it('forgets what the old answers said when the client changes', async () => {
+    const { el } = await mount();
+    expect(el.rows).toBe('hide');
+    const before = el.fetch as NonNullable<typeof el.fetch>;
+    el.fetch = (u: string, i?: RequestInit) =>
+      u.includes('/stats')
+        ? new Promise<Response>(() => undefined)
+        : before(u, i);
+    el.api = '/other-zw';
+    await el.updateComplete;
+    expect(el.rows).toBeUndefined();
+  });
+});

@@ -265,6 +265,8 @@ export class ZaehlwerkDashboard extends LitElement {
   }
 
   override willUpdate(changed: PropertyValues<this>): void {
+    // A new client asks new questions: what the old answers said is stale.
+    if (this.hasUpdated && changed.has('api')) this.rows = undefined;
     if (!this.hasUpdated || changed.has('syncUrl')) {
       const base = this.#initialView();
       this.view =
