@@ -29,9 +29,13 @@ function fake() {
   >();
   const runs = new Map<string, { name: string; input: JobInput }>();
   const steps: { key: string; opts: unknown }[] = [];
+  const wakes = { n: 0 };
   const lz: LaufzettelLike = {
     workflow(name, opts, fn) {
       defs.set(name, { policy: opts.policy, fn });
+    },
+    wake() {
+      wakes.n++;
     },
     start(name, input, opts) {
       const id = `${name}:${opts?.idempotencyKey ?? ''}`;
@@ -54,7 +58,7 @@ function fake() {
       input,
     );
   };
-  return { lz, defs, runs, steps, exec };
+  return { lz, defs, runs, steps, wakes, exec };
 }
 
 const open: Zaehlwerk[] = [];
@@ -114,6 +118,7 @@ describe('laufzettel(lz)', () => {
       { now: NOW },
       { now: NOW },
     ]);
+    expect(f.wakes.n).toBeGreaterThan(0);
     // The same hour and day again is the same run.
     await zw.runJobs(NOW + 60_000);
     expect(f.runs.size).toBe(3);

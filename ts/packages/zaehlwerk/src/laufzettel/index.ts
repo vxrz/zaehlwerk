@@ -30,6 +30,8 @@ export interface LaufzettelLike {
     input: JobInput,
     opts?: { idempotencyKey?: string },
   ): Promise<{ runId: string }>;
+  /** Asks a started worker to poll now; a hint that never throws. */
+  wake?(): void;
 }
 
 /** The part of Laufzettel's workflow context used here. */
@@ -90,7 +92,8 @@ function retryable(error: unknown): never {
  * of processes may start the same round and it runs once.
  *
  * Zählwerk keeps the timer and the overdue check as with `'auto'`, and
- * starting a run only queues it: the host's Laufzettel worker executes it.
+ * starting a run only queues it and wakes the host's worker
+ * (`lz.worker().start()`), which executes it.
  * Register at most one Zählwerk per Laufzettel instance.
  */
 export function laufzettel(lz: LaufzettelLike): JobsDriver {
@@ -126,6 +129,8 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
           queue(WORKFLOW_DAY_CLOSE, dayCloseKey(now), now),
           queue(WORKFLOW_RETENTION, retentionKey(now), now),
         ]);
+        // Whatever was started should not wait for the next poll.
+        lz.wake?.();
         const failed = results.find((r) => r.status === 'rejected');
         if (failed !== undefined) throw failed.reason;
         const [rollupRun, dayCloseRun, retentionRun] = results.map(

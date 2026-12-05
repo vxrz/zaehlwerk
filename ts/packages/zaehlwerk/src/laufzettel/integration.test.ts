@@ -12,7 +12,11 @@ import type { LaufzettelLike } from './index.js';
 /** What the tests use of the real Laufzettel, typed here on purpose. */
 interface RealLaufzettel extends LaufzettelLike {
   migrate(): Promise<string[]>;
-  engine(): Promise<{ runUntilIdle(): Promise<void> }>;
+  worker(): {
+    start(): Promise<void>;
+    stop(): Promise<void>;
+    runUntilIdle(): Promise<void>;
+  };
   inspect(runId: string): Promise<{ status: string; result: unknown }>;
 }
 interface Module {
@@ -76,7 +80,10 @@ describe.skipIf(mod === undefined)('with Laufzettel', () => {
     // Queued only: nothing ran yet.
     expect(count('zw_rollup_hour')).toBe(0);
 
-    await (await lz.engine()).runUntilIdle();
+    const worker = lz.worker();
+    await worker.start();
+    await worker.runUntilIdle();
+    await worker.stop();
 
     expect(count('zw_rollup_hour')).toBeGreaterThan(0);
     expect(count('zw_rollup_day')).toBeGreaterThan(0);

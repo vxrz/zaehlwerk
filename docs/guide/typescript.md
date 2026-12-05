@@ -501,21 +501,25 @@ import { laufzettel } from 'zaehlwerk/laufzettel';
 const lz = new Laufzettel({ store: sqliteSync(db) });
 const zw = createZaehlwerk({ profile: 'product', database: db, jobs: laufzettel(lz) });
 await lz.migrate();
-// Run Laufzettel's worker as usual: it executes what Zählwerk starts.
+await lz.worker().start(); // your existing worker runs the jobs too
 ```
 
 - `laufzettel(lz)` registers the workflows `zw.rollup`, `zw.day-close` and
   `zw.retention` (version 1, policy `retry`) on `lz`, so call it before the
-  worker starts, and once per Laufzettel instance. Each is one step that
+  worker starts, and once per Laufzettel instance (Laufzettel has no
+  get-or-register, so a second call throws). Each is one step that
   runs the job and, if it throws, is retried up to 5 attempts from 10
   seconds, backing off exponentially.
 - Zählwerk keeps its timer and the day-close catch-up (`nudge`), but a
   round only starts runs, with the idempotency keys `hour/2026-12-02T10`,
   `day/2026-12-01` and `day/2026-12-02`. Any number of processes may start
-  the same round; it runs once. No `zw_meta` leases are taken.
+  the same round; it runs once. After starting runs Zählwerk calls
+  `lz.wake()`, so a started worker picks them up at once. No `zw_meta`
+  leases are taken.
 - `zw.runJobs()` returns `{ ran: false, reason: 'queued', runId }` for each
-  job. It does not wait for the worker; use `lz.inspect(runId)`.
-- If no Laufzettel worker runs, nothing is executed. Day close still
+  job. It does not wait for the worker; use `lz.awaitResult(runId)` or
+  `lz.inspect(runId)`.
+- If no Laufzettel worker runs, the runs stay queued. Day close still
   matters for privacy, so watch `day_close_overdue` as with `'manual'`.
 - `laufzettel` is an optional peer dependency of this entry point only; the
   entry never imports it, it takes your instance. Its tests run in the
