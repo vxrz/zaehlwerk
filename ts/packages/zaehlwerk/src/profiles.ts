@@ -4,6 +4,8 @@ export type ProfileId = 'public-site' | 'product' | 'internal-betrvg';
 export type IdentitySource = 'user_id' | 'ip_ua';
 export type HashKept = 'with_raw_events' | 'until_day_close';
 export type TimeResolution = 'hour' | 'day';
+/** Whether rows below k are shown without numbers or left out (decision 0007). */
+export type SuppressedRows = 'show' | 'hide';
 
 export interface Rollup {
   enabled: boolean;
@@ -24,6 +26,7 @@ export interface Profile {
   per_person_views: boolean;
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
   collector: { routes_required: boolean };
+  query: { suppressed_rows: SuppressedRows };
 }
 
 export const PROFILE_IDS: readonly ProfileId[] = [
@@ -89,6 +92,7 @@ function profile(v: unknown, id: string): Profile {
   const k = obj(o.k, `${p}.k`);
   const log = obj(o.access_log, `${p}.access_log`);
   const collector = obj(o.collector, `${p}.collector`);
+  const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
   return {
     for: str(o.for, `${p}.for`),
@@ -137,6 +141,13 @@ function profile(v: unknown, id: string): Profile {
       routes_required: bool(
         collector.routes_required,
         `${p}.collector.routes_required`,
+      ),
+    },
+    query: {
+      suppressed_rows: oneOf(
+        query.suppressed_rows,
+        `${p}.query.suppressed_rows`,
+        ['show', 'hide'],
       ),
     },
   };

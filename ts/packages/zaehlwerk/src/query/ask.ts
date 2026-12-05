@@ -106,7 +106,12 @@ export function createQuery(config: QueryConfig): Query {
         p.granularity === 'hour'
           ? await answerHours(p, k, app, config)
           : await answerDays(p, k, app, config);
-      return { profile: profileId, ...answer };
+      const rule = config.profile.query.suppressed_rows;
+      return {
+        profile: profileId,
+        suppressed_rows: rule,
+        ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
+      };
     },
   };
 }
@@ -124,7 +129,26 @@ function shapeOf(question: unknown): unknown {
   }
 }
 
-type Body = Omit<Answer, 'profile'>;
+type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
+
+/**
+ * `suppressed_rows: hide` (decision 0007): the same suppression, but the
+ * fully suppressed rows (`below_k` and `complementary`) are left out, and
+ * neither they, their number nor `partial` days can be read from the answer.
+ */
+function hideSuppressed(body: Body, p: Plan): Body {
+  const key = (cell: CellValues): string =>
+    [cell.bucket, ...p.dimensions.map((d) => cell[d])]
+      .map((v) => String(v ?? ''))
+      .join(SEP);
+  const gone = new Set(body.suppressed.map((s) => key(s.cell)));
+  return {
+    k: body.k,
+    rows: body.rows.filter((r) => !gone.has(key(r))),
+    suppressed: [],
+    partial: [],
+  };
+}
 
 interface DayCell extends Cell {
   day: string;

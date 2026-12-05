@@ -258,15 +258,11 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       });
       if ('error' in a) throw new Error(a.detail);
       // /audit is below k; /monitors is hidden too, so /audit cannot be
-      // computed from the total.
-      expect(a.rows).toHaveLength(3);
-      expect(a.rows).toEqual(
-        expect.arrayContaining([
-          { route: '/processes', events: 6, visitors: 6 },
-          { route: '/monitors', events: null, visitors: null },
-          { route: '/audit', events: null, visitors: null },
-        ]),
-      );
+      // computed from the total. internal-betrvg leaves both rows out
+      // (decision 0007).
+      expect(a.suppressed_rows).toBe('hide');
+      expect(a.rows).toEqual([{ route: '/processes', events: 6, visitors: 6 }]);
+      expect(a.suppressed).toEqual([]);
     });
 
     it('a request starts an overdue day close in the background (Z13)', async () => {
