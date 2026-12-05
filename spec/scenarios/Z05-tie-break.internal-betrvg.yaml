@@ -1,0 +1,42 @@
+id: Z05
+title: Equal cells tie-break in UTF-8 byte order, not UTF-16 order
+profiles: [internal-betrvg]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # One view per user, so events equal distinct visitors in every group:
+  # /big 20, "/😀" (U+1F600) 8, "/！" (U+FF01) 8, /small 3.
+  # The two 8-cells tie. In UTF-8, U+FF01 (EF BC 81) sorts before
+  # U+1F600 (F0 9F 98 80); in UTF-16 code units the order is the reverse.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/big", route: "/big" }
+    as_users: { prefix: z05t-b, count: 20 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/😀", route: "/😀" }
+    as_users: { prefix: z05t-e, count: 8 }
+  - at: "2026-12-01T11:00:00Z"
+    view: { path: "/！", route: "/！" }
+    as_users: { prefix: z05t-w, count: 8 }
+  - at: "2026-12-01T12:00:00Z"
+    view: { path: "/small", route: "/small" }
+    as_users: { prefix: z05t-s, count: 3 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z05t-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { route: "/big", events: 20, visitors: 20 }
+          - { route: "/😀", events: 8, visitors: 8 }
+        # "/！" is the complementary partner, as under product; it is left
+        # out with /small rather than shown without numbers.
+        suppressed_rows: hide
+        suppressed: []

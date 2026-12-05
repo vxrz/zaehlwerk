@@ -31,6 +31,7 @@ import { withZaehlwerk } from 'zaehlwerk/web';
 
 // React is not installed here: the entry fails alone, the main entry is fine.
 const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
+const nextClient = await import('zaehlwerk/next/client').then(() => 'loaded', (e) => e.code);
 
 const honoEntry = await import('zaehlwerk/hono').then(() => 'loaded', (e) => e.code);
 // The route handlers need neither React nor Next.
@@ -85,6 +86,7 @@ console.log(JSON.stringify({
   rows: answer.rows,
   fastify: Object.keys(fastify),
   nextEntry,
+  nextClient,
   viaWeb,
   nodeApi,
   expressApi,
@@ -125,6 +127,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/next/index.js');
     expect(paths).toContain('dist/next/index.d.ts');
     expect(paths).toContain('dist/next/cli.js');
+    expect(paths).toContain('dist/next/client.js');
+    expect(paths).toContain('dist/next/client.d.ts');
     expect(paths).toContain('dist/node/index.js');
     expect(paths).toContain('dist/node/index.d.ts');
     expect(paths).toContain('dist/web/index.js');
@@ -174,6 +178,7 @@ describe('packed package', () => {
       rows: unknown[];
       reactRouter: string;
       nextEntry: string[];
+      nextClient: string;
       viaWeb: number;
       nodeApi: string[];
       expressApi: string;
@@ -196,6 +201,15 @@ describe('packed package', () => {
     expect(result.expressApi).toBe('function');
     expect(result.honoEntry).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
+    // The client entry needs React and Next, and says so alone.
+    expect(result.nextClient).toBe('ERR_MODULE_NOT_FOUND');
+    // Its directive survives the build: Next reads it from the first line.
+    expect(
+      readFileSync(
+        join(nm, 'zaehlwerk', 'dist', 'next', 'client.js'),
+        'utf8',
+      ).split('\n')[0],
+    ).toBe("'use client';");
     expect(result.nextEntry).toEqual([
       'PAGE_EXTENSIONS',
       'generateManifest',

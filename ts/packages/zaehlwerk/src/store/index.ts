@@ -1,7 +1,9 @@
 export { loadMigrations, type Dialect } from './migrations.js';
 export {
+  asyncStore,
   postgresStore,
   sqliteStore,
+  syncStore,
   type AccessFilter,
   type AccessRow,
   type RollupDayRow,

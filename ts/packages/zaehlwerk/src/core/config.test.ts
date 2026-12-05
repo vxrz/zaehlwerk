@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { sqliteAsync } from '../db/sqlite-async.fixture.js';
+import { sqliteSync } from '../db/sqlite.js';
 import type { ProfileId } from '../profiles.js';
 import {
   CONFIG_SETTINGS,
@@ -201,6 +203,58 @@ describe('resolveConfig', () => {
     expect(refused({ profile: 'everything', database })).toBe('profile');
     expect(refused({ profile: 'product' })).toBe('database');
     expect(() => resolveConfig(null)).toThrow(ZaehlwerkConfigError);
+  });
+
+  describe('database.dialect', () => {
+    const sync = sqliteSync(new DatabaseSync(':memory:'));
+    const asyncEx = sqliteAsync(sync);
+
+    it.each([
+      ['sync', { sync }],
+      ['async', { async: asyncEx }],
+    ])('accepts sqlite and postgres with { %s }', (_kind, ex) => {
+      for (const dialect of ['sqlite', 'postgres'] as const) {
+        const c = resolveConfig({
+          profile: 'product',
+          database: { ...ex, dialect } as never,
+        });
+        expect((c.database as { dialect?: string }).dialect).toBe(dialect);
+      }
+    });
+
+    it('is optional, also when given as undefined', () => {
+      for (const db of [{ sync, dialect: undefined }, { sync }])
+        expect(() =>
+          resolveConfig({ profile: 'product', database: db }),
+        ).not.toThrow();
+    });
+
+    it.each(['mysql', 'SQLite', '', null, 3, {}])(
+      'refuses the unknown dialect %j naming database',
+      (dialect) => {
+        for (const ex of [{ sync }, { async: asyncEx }])
+          expect(
+            refused({ profile: 'product', database: { ...ex, dialect } }),
+          ).toBe('database');
+      },
+    );
+
+    it('refuses a dialect on a driver object, which has its own', () => {
+      expect(
+        refused({
+          profile: 'product',
+          database: Object.assign(new DatabaseSync(':memory:'), {
+            dialect: 'sqlite',
+          }),
+        }),
+      ).toBe('database');
+      expect(
+        refused({
+          profile: 'product',
+          database: { query: () => 1, connect: () => 1, dialect: 'postgres' },
+        }),
+      ).toBe('database');
+    });
   });
 
   it('lists exactly the settings of the spec configuration table', () => {

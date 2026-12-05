@@ -296,6 +296,8 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         );
       });
 
+      // Only the async pg backend runs the two in parallel; on the synchronous
+      // and queued backends this checks idempotence, not locking.
       it('two concurrent runs give the same rows', async () => {
         const reference = await fresh();
         const db = await fresh();

@@ -26,6 +26,25 @@ describe('parseProfiles', () => {
     expect(p['internal-betrvg'].raw_retention).toBe('day_close');
     expect(p['internal-betrvg'].k.min).toBe(5);
     expect(p['public-site'].raw_retention).toBe(30);
+    // Decision 0007: only internal-betrvg leaves rows below k out.
+    expect(p['public-site'].query.suppressed_rows).toBe('show');
+    expect(p['product'].query.suppressed_rows).toBe('show');
+    expect(p['internal-betrvg'].query.suppressed_rows).toBe('hide');
+  });
+
+  it('rejects an unknown or missing suppressed_rows', () => {
+    const text = readFileSync(repoYaml, 'utf8');
+    const wrong = text.replace(
+      'query: { suppressed_rows: hide }',
+      'query: { suppressed_rows: blur }',
+    );
+    expect(() => parseProfiles(parse(wrong))).toThrow(
+      /internal-betrvg\.query\.suppressed_rows/,
+    );
+    const missing = text.replace('    query: { suppressed_rows: hide }\n', '');
+    expect(() => parseProfiles(parse(missing))).toThrow(
+      /internal-betrvg\.query/,
+    );
   });
 
   it('keeps spec/profiles.json identical to spec/profiles.yaml', () => {
