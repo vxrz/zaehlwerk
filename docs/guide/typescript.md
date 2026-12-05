@@ -18,6 +18,7 @@
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
 | React Router `<Pageview />`, `zaehlwerk/react-router` (#32) | Available; see [React Router](#react-router) |
+| Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
 | Dashboard web component (Z08) | **In progress**: build, browser tests and API client exist (#49); no screens yet |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -689,6 +690,200 @@ Router 6 (`react-router-dom` 6) is not supported.
 - List the templates in `collector.routes`, and set `views: 'none'` when
   the server answers the shell for every path (see Fastify above).
 
+## Next.js
+
+`zaehlwerk/next` has two entry points. React and Next are optional peer
+dependencies, and only the second one needs them:
+
+- `zaehlwerk/next` is for the server: route handlers for the core, the
+  mapping from `app/` files to route templates, the manifest generator
+  and the matcher. It imports neither React nor Next.
+- `zaehlwerk/next/client` is `<Pageview />` (a client component, with its
+  `'use client'` directive in the build). React 18 or later and Next 14
+  or later (App Router).
+
+Pages Router and the Edge runtime are not supported.
+
+### Route handlers
+
+A catch-all route handler in the Node runtime serves the API, the
+collector and the dashboard under `basePath`. `[[...zw]]` (optional), not
+`[...zw]`, so that `/zw` itself is served too:
+
+```ts
+// app/zw/[[...zw]]/route.ts
+import { zaehlwerkNext } from 'zaehlwerk/next';
+import { zw } from '@/lib/zw'; // createZaehlwerk({ ... }), created once
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const { GET, POST, OPTIONS } = zaehlwerkNext(zw);
+```
+
+Each handler is `(request: Request) => Promise<Response>` and calls
+`zw.handler(request, { request })`, so `authorize` and `identify` receive
+the web `Request`. The folder must match `basePath` (`app/zw/...` for the
+default `/zw`; a `basePath` of `/admin/analytics` needs
+`app/admin/analytics/[[...zw]]/route.ts`). The adapter holds no rules:
+the core answers `403` where `authorize` says no, `404` outside
+`basePath`, and so on.
+
+**Client address.** Next gives a route handler no socket address, so
+without help the core has none: every beacon shares one rate-limit bucket
+(`429` for everyone after the limit), and the visitor hash has no IP
+address in it. Pass `clientAddress` to name it:
+
+```ts
+export const { GET, POST, OPTIONS } = zaehlwerkNext(zw, {
+  // The address your platform sets itself, never a header a client can choose.
+  clientAddress: (request) => request.headers.get('x-real-ip') ?? undefined,
+});
+```
+
+Behind proxies, also set `trustProxy` on the core (a hop count or the
+proxies' addresses). The core reads `X-Forwarded-For` through it; the
+adapter never parses that header. If you return nothing, the header is
+ignored, as without `trustProxy`.
+
+**Page views are counted by the beacon.** Next gives a route handler or
+a server component no route template, so the adapter records no server
+views (the handlers record nothing at all). Render `<Pageview />`, and do
+not also count the same pages on the server.
+
+**Prefetch.** A prefetch (`Next-Router-Prefetch`, `Purpose: prefetch`,
+`Sec-Purpose: prefetch`) never renders a client component, so it sends no
+beacon. The core's `record()` refuses these headers as well.
+
+### Route templates
+
+Next has no runtime API for the matched route pattern, and a template must
+never be rebuilt from the URL. So the template comes from the app's own
+files. `zaehlwerk-next-manifest` reads `app/` and writes the templates of
+its pages as JSON:
+
+```sh
+npx zaehlwerk-next-manifest app src/zw-manifest.json
+```
+
+Run it before `next build` and `next dev` (for example as `prebuild` and
+`predev` scripts). Without the package binary:
+`node -e "import('zaehlwerk/next').then(m => m.writeManifest('app', 'src/zw-manifest.json'))"`.
+From code, `generateManifest(appDir)` returns the list. Commit the file or
+generate it in CI, as you prefer.
+
+```tsx
+// app/layout.tsx
+import { Pageview } from 'zaehlwerk/next/client';
+import manifest from '../zw-manifest.json';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <Pageview manifest={manifest} />
+        {children}
+      </body>
+    </html>
+  );
+}
+```
+
+How a page file becomes a template (relative to `app/`, `page.*` files
+only; `route.ts`, `layout.tsx` and the like are not pages):
+
+| File | Template |
+| --- | --- |
+| `page.tsx` | `/` |
+| `processes/[id]/page.tsx` | `/processes/:id` |
+| `(shop)/products/page.tsx` | `/products` (route groups are dropped) |
+| `docs/[...slug]/page.tsx` | `/docs/*` |
+| `[...slug]/page.tsx` | none: a catch-all at the root says nothing about the page, and the core never records it |
+| `docs/[[...slug]]/page.tsx` | `/docs` and `/docs/*` |
+| `[[...slug]]/page.tsx` | `/` only |
+| `dashboard/@team/members/page.tsx` | `/dashboard/members` (a parallel-route slot is not part of the URL; duplicates are merged) |
+| `@modal/(.)photo/[id]/page.tsx` | none: an intercepting route (`(.)`, `(..)`, `(..)(..)`, `(...)`) shows a page that has its own file, which gives the template |
+| `_components/page.tsx` | none: a private folder is not a route |
+
+A dynamic folder whose name is not a plain identifier (`[user-id]`), a
+catch-all that is not the last segment, and a static segment containing
+`:` or `*` give no template either, because the collector would reject
+them. Non-default page extensions: `generateManifest(app, { pageExtensions })`.
+
+The matcher follows Next's precedence, comparing from the first segment:
+a static segment wins over a dynamic one, and a dynamic one over a
+catch-all (`/processes/new` beats `/processes/:id`). A pathname that
+matches no template sends nothing; the pathname itself is never sent.
+`usePathname()` is relative to Next's own `basePath`, so the manifest
+does not contain it.
+
+### `<Pageview />`
+
+Props: `manifest` (the generated list), `route` (a fixed template for
+this component, which wins), `endpoint` (the collector; default
+`/zw/collect`, set it when `basePath` is not `/zw`) and `respectGpc`
+(passed to `pageview()` from `zaehlwerk/browser`, so the beacon and the
+referrer rule are the same as in the other adapters).
+
+- Without `route` or a manifest match it sends nothing.
+- One beacon per navigation to a different pathname. A query change, a
+  re-render and StrictMode's second effect send nothing.
+- `route` is for a page the manifest cannot name. Never build it from
+  the URL.
+- List the templates in `collector.routes` (required under
+  `internal-betrvg`); catch-alls are sent as `/prefix/*`.
+
+### A Next frontend with a Fastify backend
+
+Zählwerk runs in the backend, next to the database and the Fastify
+adapter. Next does not run the core: it has no route handler and no
+`zaehlwerk` import except `<Pageview />`. Next rewrites `<basePath>/*` to
+the backend, so the collector, API and dashboard are same-origin for the
+browser and need no CORS.
+
+```ts
+// backend: Fastify on port 3001
+import Fastify from 'fastify';
+import { createZaehlwerk } from 'zaehlwerk';
+import { zaehlwerk } from 'zaehlwerk/fastify';
+
+const zw = createZaehlwerk({
+  profile: 'product',
+  database: pool,
+  collector: { routes: ['/', '/processes/:id', '/docs/*'] },
+  views: 'none', // the backend serves no pages: the beacon counts them
+  trustProxy: 1, // Next's rewrite is one proxy hop
+  authorize: (req) => isAdmin(req),
+});
+const app = Fastify();
+await app.register(zaehlwerk, { zw });
+await app.listen({ port: 3001 });
+```
+
+```ts
+// frontend: next.config.ts
+export default {
+  async rewrites() {
+    return [
+      {
+        source: '/zw/:path*', // `<basePath>/:path*`, also matches `/zw`
+        destination: 'http://localhost:3001/zw/:path*',
+      },
+    ];
+  },
+};
+```
+
+```tsx
+// frontend: app/layout.tsx, as above
+<Pageview manifest={manifest} />
+// with another basePath: <Pageview manifest={manifest} endpoint="/admin/analytics/collect" />
+```
+
+The dashboard is the backend's `<basePath>/`, reachable through the
+rewrite, or embedded in an admin page as
+`<zaehlwerk-dashboard api="/zw/api/v1">`. The frontend's session cookie
+reaches `authorize` and `identify` because the rewrite is same-origin.
+
 ## Planned
 
 Everything in this section is **planned** and does not run today. It is
@@ -696,8 +891,7 @@ the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
 **Other adapters** (planned; decisions 0004 and 0005): Express, Hono,
-Next.js (route handler and a client `<Pageview />`), plain Node and
-fetch-style runtimes follow the pattern of the Fastify adapter. Each
+plain Node and fetch-style runtimes follow the pattern of the Fastify adapter. Each
 takes the route template from its router, so `/api/processes/:id` is
 recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
