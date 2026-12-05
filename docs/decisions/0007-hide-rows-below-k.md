@@ -44,12 +44,20 @@ Under `hide`:
   it must read a missing row as "none, or fewer than k", never as 0.
 
 Totals. Under `hide`, complementary suppression still leaves either no
-row of a line hidden or at least two. So the total of a separate,
-coarser question minus the visible rows of a breakdown is the sum of at
-least two hidden rows, never one hidden row's value. The spec's known
-limit across groupings stays as it is. A reader who has the list of
-known routes and only two unlisted routes can still learn that both were
-used. k is the main protection; a host that needs more raises it.
+row of a line hidden or at least two. So within one grouping, the total
+of a separate, coarser question minus the visible rows of a breakdown is
+the sum of at least two hidden rows, never one hidden row's value. The
+spec's known limit across groupings stays as it is: comparing different
+groupings can in some cases still give a hidden cell exactly.
+
+What `hide` does not prevent:
+- A total minus the visible rows that is above 0 shows that some hidden
+  use existed on that day, and that sum bounds how many rows were hidden.
+  Which rows they were stays unknown.
+- A reader who has the list of known routes and only two unlisted
+  routes can still learn that both were used.
+
+k is the main protection; a host that needs more raises it.
 
 Hour answers follow the same rule. `internal-betrvg` keeps no hourly
 rollups, but the field is not tied to one profile.

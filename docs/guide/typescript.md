@@ -274,6 +274,8 @@ const answer = await query.ask('admin-1', {
 
 ### Answer
 
+Asked under `product` (`suppressed_rows: show`), the same question gives:
+
 ```json
 {
   "profile": "product",
