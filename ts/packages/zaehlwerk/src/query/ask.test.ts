@@ -300,6 +300,43 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       expect(series.suppressed).toEqual([]);
     });
 
+    it('under hide, keeps exactly the shown rows of a two-dimension table', async () => {
+      const db = await fresh();
+      const cells: [string, string, number][] = [
+        ['desktop', '/processes', 30],
+        ['mobile', '/processes', 25],
+        ['desktop', '/monitors', 20],
+        ['mobile', '/monitors', 18],
+        ['desktop', '/audit', 9],
+        ['mobile', '/audit', 2],
+      ];
+      for (const [device, name, n] of cells)
+        await day(
+          db,
+          D1,
+          'device,kind,name',
+          { kind: 'view', name, device },
+          n,
+        );
+      const q: Question = {
+        metrics: ['events'],
+        dimensions: ['route', 'device'],
+        period: { from: D1, to: D1 },
+      };
+      const show = answer(await query(db, 'product').ask('admin', q));
+      const hide = answer(await hiding(db, 'product').ask('admin', q));
+      // Along rows and columns: /audit mobile is below k, the rest of its
+      // row and column follow as complementary cells.
+      expect(show.suppressed.map((x) => x.reason)).toContain('complementary');
+      expect(hide.rows).toEqual(show.rows.filter((r) => r.events !== null));
+      expect(hide.rows).toEqual([
+        { route: '/processes', device: 'desktop', events: 30 },
+        { route: '/processes', device: 'mobile', events: 25 },
+      ]);
+      expect(hide.suppressed).toEqual([]);
+      expect(hide.partial).toEqual([]);
+    });
+
     it('under hide, applies to hour answers as well', async () => {
       const db = await fresh();
       await z05(db, D1, { '/a': 20, '/c': 12, '/b': 2 });
