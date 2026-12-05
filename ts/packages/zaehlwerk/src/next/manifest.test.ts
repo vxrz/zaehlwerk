@@ -97,6 +97,17 @@ describe('writeManifest and the command', () => {
     expect(() => runManifestCli([app, out, 'extra'])).toThrow(/Usage/);
   });
 
+  it('lists the page files that give no template', () => {
+    tree(['a/page.tsx', '[user-id]/page.tsx', '_x/page.tsx', 'a/layout.tsx']);
+    const text = runManifestCli([app, join(tmp, 'm.json')]);
+    expect(text).toContain('1 route templates');
+    expect(text.split('\n').slice(1)).toEqual([
+      '2 page files have no template (give them <Pageview route> if they should count):',
+      '  [user-id]/page.tsx',
+      '  _x/page.tsx',
+    ]);
+  });
+
   it('runs as a process', () => {
     tree(['page.tsx', 'a/[id]/page.tsx']);
     const out = join(tmp, 'm.json');

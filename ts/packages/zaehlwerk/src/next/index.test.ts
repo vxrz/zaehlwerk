@@ -112,9 +112,12 @@ describe('zaehlwerkNext', () => {
   });
 
   describe('prefetch requests', () => {
-    // Next prefetches a page with a GET carrying these headers. The handlers
-    // are not a page: they record nothing for any request, and the core's
-    // `record` (the one entry for server views) refuses a prefetch.
+    // Next prefetches a page with a GET carrying these headers. The criterion
+    // "prefetch is never a view" holds by construction: views come only from
+    // <Pageview />'s beacon, sent from an effect, and a Next prefetch fetches
+    // the payload without running client effects. What can be tested here:
+    // the handlers record nothing for any request, and the core's `record`
+    // (the one entry for server views) refuses a prefetch.
     const PREFETCH = [
       ['Next-Router-Prefetch', { 'next-router-prefetch': '1' }],
       ['Purpose: prefetch', { purpose: 'prefetch' }],
