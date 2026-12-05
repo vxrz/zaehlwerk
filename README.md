@@ -34,7 +34,7 @@ a dashboard has nothing to show.** The table says what runs today.
 | Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Available as functions and as a job runner with a timer, leases and overdue catch-up (Z06, #27, Z13, #28); created by `createZaehlwerk`; in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Available (#29) | `ts/packages/zaehlwerk/src/core/` |
-| HTTP API, framework adapters, page-view beacon | HTTP API, page-view beacon, `zaehlwerk/fastify`, `zaehlwerk/react-router` and `zaehlwerk/next` exist; the other adapters are planned (#34) | `src/fastify/`, `src/react-router/`, `src/next/` |
+| HTTP API, framework adapters, page-view beacon | HTTP API, page-view beacon, `zaehlwerk/fastify`, `zaehlwerk/react-router`, `zaehlwerk/node`, `zaehlwerk/web` and `zaehlwerk/next` exist; Express and Hono are planned (#34) | `src/fastify/`, `src/react-router/`, `src/node/`, `src/web/`, `src/next/` |
 | Dashboard web component | In progress (Z08): build, tests, API client and the page frame exist, screens are planned | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
 
