@@ -24,6 +24,7 @@ import {
   sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
+import { laufzettel } from 'zaehlwerk/laufzettel';
 import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
 import { withZaehlwerk } from 'zaehlwerk/web';
@@ -71,6 +72,8 @@ const dashboard = [
 const wrapped = withZaehlwerk(zw, { route: () => '/p/:id' }, () => new Response('ok'));
 const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).status;
 const nodeApi = Object.keys(zaehlwerkNode(zw));
+// The Laufzettel entry loads without Laufzettel installed.
+const lzDriver = typeof laufzettel({ workflow() {}, start() {} }).bind;
 
 await zw.close();
 
@@ -84,6 +87,7 @@ console.log(JSON.stringify({
   nextEntry,
   viaWeb,
   nodeApi,
+  lzDriver,
   reactRouter,
   main: import.meta.resolve('zaehlwerk'),
 }));
@@ -115,6 +119,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/index.d.ts');
     expect(paths).toContain('dist/fastify/index.js');
     expect(paths).toContain('dist/fastify/index.d.ts');
+    expect(paths).toContain('dist/laufzettel/index.js');
+    expect(paths).toContain('dist/laufzettel/index.d.ts');
     expect(paths).toContain('dist/react-router/index.js');
     expect(paths).toContain('dist/react-router/index.d.ts');
     expect(paths).toContain('dist/next/index.js');
@@ -167,6 +173,7 @@ describe('packed package', () => {
       nextEntry: string[];
       viaWeb: number;
       nodeApi: string[];
+      lzDriver: string;
       main: string;
     };
 
@@ -181,6 +188,7 @@ describe('packed package', () => {
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.viaWeb).toBe(200);
     expect(result.nodeApi).toEqual(['handle', 'record']);
+    expect(result.lzDriver).toBe('function');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.nextEntry).toEqual([
       'PAGE_EXTENSIONS',

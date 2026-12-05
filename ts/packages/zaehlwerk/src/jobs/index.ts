@@ -26,6 +26,8 @@ export {
 export type {
   JobResult,
   JobRunner,
+  JobsContext,
+  JobsDriver,
   JobRunnerOptions,
   JobStatus,
   RunReport,
