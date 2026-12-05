@@ -1,0 +1,85 @@
+// The bridge between node:http and fetch-style Request/Response, shared by
+// the adapters that run on node:http (zaehlwerk/node, later Express). It
+// holds no analytics behaviour (decision 0005).
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeWebStream } from 'node:stream/web';
+
+/** A request the bridge refuses before the core sees it. */
+export class BridgeError extends Error {
+  constructor(
+    readonly status: 400 | 413,
+    readonly code: 'bad_request' | 'payload_too_large',
+  ) {
+    super(code);
+  }
+}
+
+/** The absolute URL of a node request, or null if it cannot be one. */
+export function requestUrl(req: IncomingMessage): URL | null {
+  const scheme = 'encrypted' in req.socket ? 'https' : 'http';
+  try {
+    return new URL(
+      `${scheme}://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Converts the request, buffering the body up to `limit` bytes (the
+ * collector's own, smaller limit decides in the core).
+ */
+export async function toRequest(
+  req: IncomingMessage,
+  url: URL,
+  limit: number,
+): Promise<Request> {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined || name.startsWith(':')) continue;
+    for (const v of Array.isArray(value) ? value : [value])
+      headers.append(name, v);
+  }
+  const method = req.method ?? 'GET';
+  let body: Uint8Array<ArrayBuffer> | null = null;
+  if (method !== 'GET' && method !== 'HEAD') {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > limit) throw new BridgeError(413, 'payload_too_large');
+      chunks.push(chunk);
+    }
+    body = new Uint8Array(Buffer.concat(chunks));
+  }
+  try {
+    return new Request(url, { method, headers, body });
+  } catch {
+    throw new BridgeError(400, 'bad_request');
+  }
+}
+
+/** Writes a `Response` to the node response: status, headers, streamed body. */
+export async function sendResponse(
+  res: ServerResponse,
+  response: Response,
+  head = false,
+): Promise<void> {
+  res.statusCode = response.status;
+  for (const [name, value] of response.headers) {
+    if (name !== 'set-cookie') res.setHeader(name, value);
+  }
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length > 0) res.setHeader('set-cookie', cookies);
+  if (head || response.body === null) {
+    res.end();
+    return;
+  }
+  await pipeline(
+    Readable.fromWeb(response.body as unknown as NodeWebStream),
+    res,
+  );
+}

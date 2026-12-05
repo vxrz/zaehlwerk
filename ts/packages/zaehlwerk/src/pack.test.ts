@@ -24,6 +24,8 @@ import {
   sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
+import { zaehlwerkNode } from 'zaehlwerk/node';
+import { withZaehlwerk } from 'zaehlwerk/web';
 
 // React is not installed here: the entry fails alone, the main entry is fine.
 const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
@@ -53,7 +55,7 @@ const answer = await query.ask('admin', {
 // The dashboard is served from the files the tarball ships.
 const zw = createZaehlwerk({
   profile: 'product', database: new DatabaseSync(':memory:'), jobs: 'manual',
-  onWarning: () => {},
+  authorize: () => true, onWarning: () => {},
 });
 const page = await zw.handler(new Request('http://localhost/zw/'));
 const script = await zw.handler(new Request('http://localhost/zw/dashboard.js'));
@@ -61,6 +63,11 @@ const dashboard = [
   page.status, script.status,
   (await script.text()).includes('zaehlwerk-dashboard'),
 ];
+// The node and web entries run from the tarball, with no framework installed.
+const wrapped = withZaehlwerk(zw, { route: () => '/p/:id' }, () => new Response('ok'));
+const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).status;
+const nodeApi = Object.keys(zaehlwerkNode(zw));
+
 await zw.close();
 
 console.log(JSON.stringify({
@@ -70,6 +77,8 @@ console.log(JSON.stringify({
   stored: executor.all('SELECT COUNT(*) AS n FROM zw_events')[0].n,
   rows: answer.rows,
   fastify: Object.keys(fastify),
+  viaWeb,
+  nodeApi,
   reactRouter,
   main: import.meta.resolve('zaehlwerk'),
 }));
@@ -103,6 +112,10 @@ describe('packed package', () => {
     expect(paths).toContain('dist/fastify/index.d.ts');
     expect(paths).toContain('dist/react-router/index.js');
     expect(paths).toContain('dist/react-router/index.d.ts');
+    expect(paths).toContain('dist/node/index.js');
+    expect(paths).toContain('dist/node/index.d.ts');
+    expect(paths).toContain('dist/web/index.js');
+    expect(paths).toContain('dist/web/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
@@ -143,6 +156,8 @@ describe('packed package', () => {
       stored: number;
       rows: unknown[];
       reactRouter: string;
+      viaWeb: number;
+      nodeApi: string[];
       main: string;
     };
 
@@ -155,6 +170,8 @@ describe('packed package', () => {
     // The installed copy ran, not the checkout.
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
+    expect(result.viaWeb).toBe(200);
+    expect(result.nodeApi).toEqual(['handle', 'record']);
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
     const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
     expect(result.migrated).toEqual(all);
