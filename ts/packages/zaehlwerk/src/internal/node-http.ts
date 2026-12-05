@@ -16,12 +16,24 @@ export class BridgeError extends Error {
   }
 }
 
-/** The absolute URL of a node request, or null if it cannot be one. */
+// A Host header that is a plain host[:port]; anything else (a path, query,
+// credentials or spaces smuggled in) is not trusted to build the URL.
+const HOST = /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
+
+/**
+ * The absolute URL of a node request, or null if it cannot be one. The path
+ * always comes from `req.url` alone, so a crafted Host header cannot move a
+ * request into or out of `basePath`; an invalid Host becomes `localhost`.
+ * Absolute-form and asterisk-form targets (proxy requests) are not ours.
+ */
 export function requestUrl(req: IncomingMessage): URL | null {
+  const target = req.url ?? '/';
+  if (!target.startsWith('/')) return null;
   const scheme = 'encrypted' in req.socket ? 'https' : 'http';
+  const host = req.headers.host;
   try {
     return new URL(
-      `${scheme}://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`,
+      `${scheme}://${host !== undefined && HOST.test(host) ? host : 'localhost'}${target}`,
     );
   } catch {
     return null;

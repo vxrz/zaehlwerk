@@ -12,6 +12,9 @@ import {
 } from '../internal/node-http.js';
 import { inMount, recordFailed } from '../internal/shared.js';
 
+// Responses already hooked by `record`, so a second call records nothing.
+const hooked = new WeakSet<ServerResponse>();
+
 export interface ZaehlwerkNode {
   /**
    * Answers the request when it is under `basePath` (API, collector,
@@ -23,7 +26,7 @@ export interface ZaehlwerkNode {
    * Records the request when `res` finishes, with the route template the
    * host matched (`/processes/:id`) or null for none. Never pass the raw
    * path. Returns at once; a failure goes to `onWarning` and never reaches
-   * the response.
+   * the response. Only the first call per response counts.
    */
   record(req: IncomingMessage, res: ServerResponse, route: string | null): void;
 }
@@ -61,6 +64,8 @@ export function zaehlwerkNode(zw: Zaehlwerk): ZaehlwerkNode {
     },
 
     record(req, res, route) {
+      if (hooked.has(res)) return;
+      hooked.add(res);
       res.once('finish', () => {
         try {
           const contentType = res.getHeader('content-type');

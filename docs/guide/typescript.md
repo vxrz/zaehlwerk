@@ -721,8 +721,11 @@ the collector's own limit decides; larger is `413`), calls `zw.handler`
 with the socket's address, and writes status, headers and body back. It
 returns `false` for any other request, so the host falls through.
 `record(req, res, route)` reads method, headers and address from the
-request and status and `Content-Type` from the response. It does not
-read `X-Forwarded-For`: set `trustProxy` and the core does.
+request and status and `Content-Type` from the response; only the first
+call per response counts. It does not read `X-Forwarded-For`: set
+`trustProxy` and the core does. The path that decides `basePath` comes
+from `req.url` alone; a `Host` header that is not a plain `host[:port]`
+is ignored, so it cannot move a request into or out of the mount.
 
 **`zaehlwerk/web`** wraps a fetch handler (Deno, Bun, Workers, or any
 `(Request) => Response`):
@@ -757,6 +760,11 @@ even with `trustProxy`, because it needs the connection's address to
 anchor the chain. Pass `waitUntil` on Workers so the runtime does not end
 before the view is stored.
 
+**`track()`**: unlike Fastify, neither adapter wraps your handler, so
+`zw.track()` does not find the request by itself. Run the handler inside
+`zw.withRequest(req, fn)` (or the `Request` on fetch runtimes), or pass
+it per call: `zw.track(name, props, { request: req })`.
+
 Decision: both are one small function over the core rather than a
 framework-style plugin, because the host owns routing. The
 `IncomingMessage` and `ServerResponse` bridge is internal and is shared
@@ -769,8 +777,8 @@ the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
 **Other adapters** (planned; decisions 0004 and 0005): Express, Hono and
-Next.js (route handler and a client `<Pageview />`) follow the pattern of the Fastify adapter. Each
-takes the route template from its router, so `/api/processes/:id` is
+Next.js (route handler and a client `<Pageview />`) follow the pattern of
+the Fastify adapter. Each takes the route template from its router, so `/api/processes/:id` is
 recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
 page-view collector (`POST <basePath>/collect`). Rights come from

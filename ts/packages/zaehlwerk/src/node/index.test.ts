@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,6 +35,9 @@ function setup(
   });
   open.push(zw);
   const pending: Promise<unknown>[] = [];
+  // Responses still open: record() runs on 'finish', which can come after
+  // the client has the response, so events() waits for 'close' first.
+  const closing: Promise<unknown>[] = [];
   const record = zw.record.bind(zw);
   zw.record = (input) => {
     const p = record(input);
@@ -43,6 +46,7 @@ function setup(
   };
   const node = zaehlwerkNode(zw);
   const server = createServer((req, res) => {
+    closing.push(new Promise((r) => res.once('close', r)));
     void (async () => {
       if (await node.handle(req, res)) return;
       // The host's own "router": the route template it matched.
@@ -74,6 +78,7 @@ function setup(
     });
   });
   const events = async () => {
+    await Promise.all(closing.splice(0));
     await Promise.all(pending.splice(0));
     return (
       database
@@ -84,7 +89,32 @@ function setup(
       }[]
     ).map((r) => `${r.kind} ${r.name}`);
   };
-  return { zw, warnings, events, base: () => ready };
+  return { zw, warnings, events, base: () => ready, closing };
+}
+
+/** A raw request, so the Host header can be anything. */
+function raw(base: string, path: string, host: string) {
+  const { port } = new URL(base);
+  return new Promise<{ status: number; type: string; body: string }>(
+    (resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path, headers: { host, 'user-agent': UA } },
+        (res) => {
+          let body = '';
+          res.on('data', (c: Buffer) => (body += c.toString()));
+          res.on('end', () => {
+            resolve({
+              status: res.statusCode ?? 0,
+              type: String(res.headers['content-type']),
+              body,
+            });
+          });
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    },
+  );
 }
 
 const get = (url: string, headers: Record<string, string> = {}, init = {}) =>
@@ -211,6 +241,43 @@ describe('zaehlwerk/node', () => {
     const { events, base } = setup({ trustProxy: false }, () => '/a');
     await get(`${await base()}/a`, { 'x-forwarded-for': '203.0.113.9' });
     expect(await events()).toEqual(['view /a']);
+  });
+
+  it('decides the mount on the path alone: a prefix sibling falls through', async () => {
+    const { events, base } = setup({}, () => '/zwx');
+    const res = await get(`${await base()}/zwx/api/v1/meta`);
+    expect(await res.text()).toBe('<html></html>');
+    expect(await events()).toEqual(['view /zwx']);
+  });
+
+  it('a crafted Host header cannot move a request into or out of basePath', async () => {
+    const { events, base } = setup({}, () => '/p');
+    const b = await base();
+    // Host smuggling a path: the request for /p stays the host's.
+    const smuggled = await raw(b, '/p', 'x/zw/api/v1/meta?');
+    expect(smuggled.body).toBe('<html></html>');
+    // Host with a path of its own: /zw/... is still answered by the core.
+    const mounted = await raw(b, '/zw/api/v1/meta', 'a/x');
+    expect(mounted.status).toBe(200);
+    expect(mounted.type).toContain('application/json');
+    expect(await events()).toEqual(['view /p']);
+  });
+
+  it('records a response once even if record is called twice', async () => {
+    const { zw, events, closing } = setup();
+    const node = zaehlwerkNode(zw);
+    const server = createServer((req, res) => {
+      closing.push(new Promise((r) => res.once('close', r)));
+      node.record(req, res, '/twice');
+      node.record(req, res, '/twice');
+      res.setHeader('content-type', 'text/html');
+      res.end('<html></html>');
+    });
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = String((server.address() as AddressInfo).port);
+    await (await get(`http://127.0.0.1:${port}/twice`)).text();
+    expect(await events()).toEqual(['view /twice']);
   });
 
   it('requires a core', () => {

@@ -129,6 +129,11 @@ describe('zaehlwerk/web', () => {
     expect(await (await call('/zw/api/v1/meta')).text()).toBe('<html></html>');
   });
 
+  it("a prefix sibling of basePath is the app's, not the core's", async () => {
+    const { call } = setup();
+    expect(await (await call('/zwx/api/v1/meta')).text()).toBe('<html></html>');
+  });
+
   it('passes a binary, streamed app response through untouched', async () => {
     const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
     const stream = new ReadableStream<Uint8Array>({
