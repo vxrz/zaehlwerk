@@ -7,8 +7,8 @@ import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
-import { postgresStore, sqliteStore } from '../store/index.js';
-import type { Store } from '../store/index.js';
+import { asyncStore, syncStore } from '../store/index.js';
+import type { Dialect, Store } from '../store/index.js';
 import { ZaehlwerkConfigError, resolveConfig } from './config.js';
 import { createCollector } from './collect.js';
 import { createHandler } from './http.js';
@@ -74,12 +74,20 @@ function openStore(cfg: ResolvedConfig): Store {
   const sync =
     'sync' in db ||
     (typeof db.prepare === 'function' && typeof db.exec === 'function');
+  // The default dialect follows the kind: sync is SQLite, async PostgreSQL.
+  const dialect =
+    (db.dialect as Dialect | undefined) ?? (sync ? 'sqlite' : 'postgres');
   const opts = { prefix: cfg.tablePrefix };
   try {
     return sync
-      ? sqliteStore(toExecutor(db as unknown as { sync: SyncExecutor }), opts)
-      : postgresStore(
+      ? syncStore(
+          toExecutor(db as unknown as { sync: SyncExecutor }),
+          dialect,
+          opts,
+        )
+      : asyncStore(
           toExecutor(db as unknown as { async: AsyncExecutor }),
+          dialect,
           opts,
         );
   } catch (e) {
