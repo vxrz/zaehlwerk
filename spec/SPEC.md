@@ -95,7 +95,7 @@ How they run is configuration (`jobs`):
 
 - `'auto'` (default): an in-process scheduler. Each job has its own lease in `{{prefix}}meta`, so several processes never run the same job at once and a long rollup does not hold up day close; the jobs are idempotent either way. A lease is the row `lease/rollup`, `lease/day_close` or `lease/retention`, whose `value` is its owner and whose `expires_at` is 10 minutes ahead; the owner clears `expires_at` when the job ends, and an expired lease may be taken over.
 - `'manual'`: the host calls `zw.runJobs()` from its own cron or scheduled function, for serverless hosts.
-- `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel.
+- `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel. The workflows are `zw.rollup`, `zw.day-close` and `zw.retention`, each one retried step that runs the job. Zählwerk keeps the timer and the overdue check as in `'auto'`; each round only starts the three runs, with the idempotency keys `hour/2026-12-02T10` (the last closed hour), `day/2026-12-01` (the last day that must be closed) and `day/2026-12-02` (retention), so any number of processes start a round once. The host's Laufzettel worker executes them, and `runJobs()` reports each job as `queued` with its run id. The leases are not used: the idempotency keys and the idempotent jobs take their place.
 
 **Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed; before the first day close, only once an event of such a day exists, so a fresh install is not overdue. Whatever `jobs` says:
 
@@ -111,7 +111,7 @@ SQLite is the default store and PostgreSQL the shared one, both through Zählwer
 
 Every reader (dashboard, API, MCP server, exports) goes through one query function, and the profile's rules are applied there, so no consumer can ask for more than the profile allows.
 
-**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`kind`, `name`, `route`, `referrer_host`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
+**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`kind`, `name`, `route`, `module`, `referrer_host`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
 
 **Rules applied to every answer**
 
@@ -123,9 +123,12 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 
 **`kind` and `route`.** `kind` (`view` or `event`) is a dimension and a filter like any other and counts among the four grouped members. `name` stays the name of any event, views included; `route` stands for `kind` = `view` and `name`. A question that has `route` and `kind` (each as a dimension or as a filter) is refused with `invalid_question`, because `route` already means `kind` = `view`. Questions with `kind` are answered with the same day-cell suppression. Hour buckets work with `kind` the same way: the hourly rollups store `kind`, and an hour cell is suppressed when its day-cell is. Day close writes `kind` also without `name` (every subset of up to four members); days closed before that change have no `kind`-only cells, and a question that groups by `kind` without `name` answers those days as empty, and asked by hour it reports their hours as suppressed (`below_k`, failing closed), because no day-cell exists to check (pre-release: no backfill). Writing `kind`-only subsets adds about a third more grouping rows per closed day.
 
+**`module`.** A module is the leading segments of a view's route template, at the depth set in `modules.depth` (default 1, at most 8). Segments are taken from the left until the depth is reached or a segment is a parameter (`:id`) or a wildcard (`*`); the module is `/` followed by the taken segments joined with `/`, or `/` when none is taken. At depth 1, `/processes/:id/runs` is `/processes`; at depth 2 it is still `/processes`, because `:id` ends the prefix; `/` and `/:lang/home` are `/`. Like `route`, `module` stands for `kind` = `view`, and it is a dimension and a filter like any other; it counts as two of the four grouped members (`kind` and `module`). A question that has `module` and `route`, `name` or `kind` is refused with `invalid_question`. The day-close job stores module day-cells with exact distinct visitors, so k is checked on the module itself, never on a sum of route rows (decision 0008). The depth is part of the stored member (`module.<depth>`), so a question reads only module cells of the configured depth: after the depth changes, days closed before have no module cells at the new depth and answer as empty, and asked by hour their hours are suppressed (`below_k`, failing closed), as for `kind` above.
+
 **Day-cells.** Distinct visitors are exact only within one UTC day, so k is checked on *day-cells*: one day and one combination of the values of the dimensions a question groups by. Those are its dimensions plus every filtered dimension, where `route` stands for `kind` = `view` and `name`; at most four. The day-close job stores events and distinct visitors for every such combination of up to four dimensions the profile allows. Questions that need more are refused with `invalid_question`, and so are filters with more than one value.
 
 - On each day, a day-cell with fewer than k distinct visitors is suppressed (`below_k`). Then, on that day, in every line of the day's breakdown by all the grouped dimensions (all cells together and, along each dimension, the cells that share the values of all the others: with two dimensions, each row and each column), if exactly one cell is suppressed, the smallest other cell (fewest visitors, then fewest events, then lowest values, compared member by member, the members taken in byte-sorted order and each value compared as UTF-8 bytes) is suppressed too (`complementary`), until no line has exactly one.
+- **Module lines.** When the day-cells group by `name`, the cells that share the values of all other members and the same module of their name (at the configured depth) form a line too. So a route hidden in a module always hides a second one in the same module, and the module total minus its visible routes is the sum of at least two hidden routes, never one.
 - Filters pick cells only after suppression: a filtered dimension is part of the breakdown, so a question with a filter gets the same cells as the question that has that dimension instead of the filter. `[route]` filtered on `device` = `mobile` is the `mobile` slice of the `route` × `device` table, whose suppression may differ from the plain `[route]` table. A filter cannot reveal a cell its breakdown hides.
 - A cell spanning several days adds up only its day-cells that were not suppressed. If all were, it is suppressed (`below_k` if any of them was below k, else `complementary`); if some were, it is listed as `partial`, because its numbers leave those days out (with `suppressed_rows: hide`, a cell whose days were all suppressed is left out, and one with some visible days is kept without a mark; see "Rows below k").
 - `visitors` is answered only for buckets of one day (granularity `day`, or a one-day period without granularity); across days the metric is `visitor_days`, the sum of the daily distinct counts.
@@ -156,7 +159,7 @@ Rights come from the host through `authorize(request, action)` with the actions 
 - `GET <basePath>` (no trailing slash) is answered `308` with `Location: <basePath>/` and the query kept; with `basePath` `/` there is no such path.
 - These paths follow the handler rules above: another method (`HEAD` too) is `405` with `Allow: GET`, and after `close()` they answer `503`.
 
-**`/meta`** is `{ profile, app, metrics, dimensions, granularities, k, max_period_days, retention, last_day_close, day_close_overdue, rights, access_log, access_log_exportable, routes, events, collector, collector_rejected }`. `collector` says whether the collector is on and `collector_rejected` how many beacons it dropped (all processes, since installation, without their content). `dimensions` are exactly those the query layer accepts (the same rules, from the profile and configuration). `rights` is `{ view, admin, audit }`, each from `authorize` for this request. `access_log_exportable` is the profile's `access_log.exportable` while the access log is on. `routes` is the list in `collector.routes` (empty when it is a function or the collector is off) and `events` the event names in `props` plus `events`, both built from the configuration on each request; nothing is stored for them and no raw data is exposed.
+**`/meta`** is `{ profile, app, metrics, dimensions, modules, granularities, k, max_period_days, retention, last_day_close, day_close_overdue, rights, access_log, access_log_exportable, routes, events, collector, collector_rejected }`. `collector` says whether the collector is on and `collector_rejected` how many beacons it dropped (all processes, since installation, without their content). `dimensions` are exactly those the query layer accepts (the same rules, from the profile and configuration); `modules` is `{ depth }`, the configured module depth. `rights` is `{ view, admin, audit }`, each from `authorize` for this request. `access_log_exportable` is the profile's `access_log.exportable` while the access log is on. `routes` is the list in `collector.routes` (empty when it is a function or the collector is off) and `events` the event names in `props` plus `events`, both built from the configuration on each request; nothing is stored for them and no raw data is exposed.
 
 **`/stats`** parameters: `metrics` (required, comma-separated), `dimension` (repeatable or comma-separated, at most two), `filter.<dimension>=<value>` (one value per dimension), `granularity` (`day` or `hour`) and the period, given as exactly one of `period=<N>d` (the N whole UTC days before today, ending yesterday), `period=<YYYY-MM-DD>..<YYYY-MM-DD>` or `from` and `to`. An unknown or repeated parameter, a malformed value or a period longer than `maxPeriodDays` (default 366, HTTP API only; `ask` has no cap) is `400 { "error": "invalid_question", "message" }`, and is not written to the access log because no question was asked. Otherwise the answer of `ask` is returned: `200` with the answer, `403 { "error": "not_allowed_by_profile", "message" }` or `400 { "error": "invalid_question", "message" }` for a refusal.
 
@@ -249,14 +252,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
-`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. A database given as `{ sync }` or as a SQLite driver uses the SQLite schema, and `{ async }` or a `pg` driver the PostgreSQL schema; a synchronous PostgreSQL executor is not supported yet.
+`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, and `{ async }` or a `pg` driver is PostgreSQL; a custom executor states its own dialect with `dialect`.
 
 `record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
 | `profile` | required | `public-site`, `product` or `internal-betrvg` |
-| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor |
+| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |
 | `basePath` | `'/zw'` | API under `<basePath>/api/v1`, collector, dashboard |
@@ -265,7 +268,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `retention` | profile defaults | Raw events and rollups; never longer than the profile allows |
 | `props` | none | Allow-listed prop keys per event name |
 | `events` | none | Further known event names, listed in meta so the dashboard can show names that were never used |
-| `modules` | `{ depth: 1 }` | Leading route segments that form a module (#44) |
+| `modules` | `{ depth: 1 }` | Leading route segments that form a module (`module` dimension); 1 to 8 |
 | `routes` | all | `exclude` patterns, for example health checks: a template, or a prefix ending in `*` (`/health*`) |
 | `views` | `'html'` | Which requests count as page views: `'html'`, `'all'`, `'none'` (beacon only) or a predicate |
 | `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart (planned; refused at startup until then) |
@@ -273,7 +276,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `country` | off | A local lookup function, where the profile allows country |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
 | `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60); under `internal-betrvg` only with `routes` |
-| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` (planned, #35) |
+| `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |
 | `onWarning` | `console.warn` | Receives `{ code, message }` for an overdue day close (`day_close_overdue`), an ignored `X-Forwarded-For` (`forwarded_for_ignored`), a failed background job (`job_failed`) and a view or beacon that could not be recorded (`record_failed`) |
@@ -297,6 +300,19 @@ interface AsyncExecutor {
 ```
 
 The interfaces have the same shape as Laufzettel's, checked by a compile-time test, so a Laufzettel executor works unchanged. Because a synchronous and an asynchronous executor cannot be told apart by shape, a host passes its own as `database: { sync: e }` or `database: { async: e }`; driver objects are recognised directly.
+
+**Dialect.** Whether an executor is synchronous or asynchronous says how it is called; the dialect says which SQL it speaks and so which schema is installed (`schema/<dialect>/`). They are independent. Statements are the same for both dialects (portable SQL, `?` placeholders), and only the migrations differ. A custom executor may state its dialect: `database: { sync: e, dialect: 'postgres' }` or `database: { async: e, dialect: 'sqlite' }`. Without `dialect` the default is `sqlite` for `sync` and `postgres` for `async`, and driver objects (`node:sqlite`, better-sqlite3, `pg`) are detected as before. `dialect` is `'sqlite'` or `'postgres'`; any other value, and a `dialect` given with a driver object (which has its own), is refused at startup with `invalid_config` and `setting: 'database'`.
+
+A synchronous PostgreSQL executor (for example a host's bridge over a blocking client) behaves like the asynchronous one, minus the promises:
+
+- it accepts `?` placeholders in `sql` and rewrites them to `$1` to `$n` itself, leaving `?` inside quoted strings, quoted identifiers and comments alone (the asynchronous `pg` executor does the same);
+- `run` returns `{ changes }` with the number of rows affected (`rowCount`); `get` the first row or `undefined`; `all` the rows, each an object keyed by column name;
+- BIGINT columns come back as a number when the value is a safe integer and as a bigint otherwise (not as a string), and `bytea` as a `Uint8Array` or `Buffer`; the store also accepts numeric strings;
+- `tx(fn)` runs `fn` in one transaction (`BEGIN`, then `COMMIT`, or `ROLLBACK` when `fn` throws) on a single connection, and nested calls become savepoints; every statement `fn` runs must use that connection. A statement outside `tx` may run on any connection;
+- a failed statement throws, and a missing table carries SQLSTATE `42P01` as `code`, which the migrator relies on.
+- parameters are numbers, strings, `null`, bigints and `Uint8Array`; a `Uint8Array` goes in as `bytea` (with node-postgres, convert it to a `Buffer` first).
+
+A synchronous executor blocks the host's thread for every statement, including the jobs that `jobs: 'auto'` runs; that is the host's trade-off to make.
 
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |

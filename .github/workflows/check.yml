@@ -37,3 +37,49 @@ jobs:
         env:
           ZW_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: make check
+
+  # The optional Laufzettel integration (decision 0004) needs the private
+  # Laufzettel repository. Without the LAUFZETTEL_TOKEN secret (forks, PRs
+  # from outside) the job is skipped; `check` above never needs it.
+  laufzettel:
+    runs-on: ubuntu-latest
+    steps:
+      # Only this step sees the token in its environment; the checkout
+      # reads the secret itself, and later steps (npm, builds, tests) get
+      # neither.
+      - name: Look for the token
+        id: token
+        env:
+          LAUFZETTEL_TOKEN: ${{ secrets.LAUFZETTEL_TOKEN }}
+        run: echo "present=${{ env.LAUFZETTEL_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.present == 'true'
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.present == 'true'
+        with:
+          repository: vxrz/laufzettel
+          # No `ref`: this tracks Laufzettel's default branch on purpose.
+          token: ${{ secrets.LAUFZETTEL_TOKEN }}
+          persist-credentials: false
+          path: laufzettel
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.present == 'true'
+        with:
+          node-version: 24
+      - name: Build Laufzettel
+        if: steps.token.outputs.present == 'true'
+        working-directory: laufzettel/ts
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Install Zählwerk and link Laufzettel
+        if: steps.token.outputs.present == 'true'
+        working-directory: ts
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund ../laufzettel/ts
+          npm run build -w zaehlwerk
+      - name: Run the Laufzettel integration tests
+        if: steps.token.outputs.present == 'true'
+        working-directory: ts
+        env:
+          ZW_REQUIRE_LAUFZETTEL: '1'
+        run: npx vitest run --project node packages/zaehlwerk/src/laufzettel

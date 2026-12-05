@@ -25,6 +25,10 @@
       "types": "./dist/fastify/index.d.ts",
       "default": "./dist/fastify/index.js"
     },
+    "./laufzettel": {
+      "types": "./dist/laufzettel/index.d.ts",
+      "default": "./dist/laufzettel/index.js"
+    },
     "./react-router": {
       "types": "./dist/react-router/index.d.ts",
       "default": "./dist/react-router/index.js"
@@ -33,6 +37,10 @@
       "types": "./dist/next/index.d.ts",
       "default": "./dist/next/index.js"
     },
+    "./next/client": {
+      "types": "./dist/next/client.d.ts",
+      "default": "./dist/next/client.js"
+    },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
@@ -40,6 +48,14 @@
     "./web": {
       "types": "./dist/web/index.d.ts",
       "default": "./dist/web/index.js"
+    },
+    "./express": {
+      "types": "./dist/express/index.d.ts",
+      "default": "./dist/express/index.js"
+    },
+    "./hono": {
+      "types": "./dist/hono/index.d.ts",
+      "default": "./dist/hono/index.js"
     },
     "./browser": {
       "types": "./dist/browser/index.d.ts",
@@ -50,14 +66,26 @@
     "zaehlwerk-next-manifest": "./dist/next/cli.js"
   },
   "peerDependencies": {
+    "express": "^5.0.0",
     "fastify": "^5.0.0",
+    "hono": "^4.9.0",
+    "laufzettel": ">=0.0.0",
     "next": ">=14.0.0",
     "pg": "^8.0.0",
     "react": ">=18.0.0",
     "react-router": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
+    "express": {
+      "optional": true
+    },
     "fastify": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    },
+    "laufzettel": {
       "optional": true
     },
     "next": {

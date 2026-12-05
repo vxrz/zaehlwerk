@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import { matchRoutes, useLocation, type RouteObject } from 'react-router';
 import { pageview, type BeaconOptions } from '../browser/index.js';
+import { beaconOptions } from '../internal/beacon-options.js';
 
 export interface PageviewProps extends BeaconOptions {
   /**
@@ -91,10 +92,7 @@ export function Pageview(props: PageviewProps): null {
     else if (routes !== undefined)
       template = templateFor(routes, location.pathname);
     if (template === null) return;
-    const options: BeaconOptions = {};
-    if (endpoint !== undefined) options.endpoint = endpoint;
-    if (respectGpc !== undefined) options.respectGpc = respectGpc;
-    pageview(template, options);
+    pageview(template, beaconOptions({ endpoint, respectGpc }));
   }, [location.key, location.pathname, routes, route, endpoint, respectGpc]);
 
   return null;
