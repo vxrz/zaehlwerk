@@ -134,14 +134,69 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
 - `record` and `track` reject when they fail (for example a failed
   migration or a throwing `identify`); catch around them so an analytics
   failure never fails your request. Adapters will do this for you.
-- A database given as `{ sync }` or as a SQLite driver uses the SQLite
-  schema; `{ async }` or a `pg` driver uses the PostgreSQL schema. A
-  synchronous PostgreSQL executor is not supported yet.
+- The schema follows the database's **dialect**: a database given as
+  `{ sync }` or as a SQLite driver is SQLite, `{ async }` or a `pg`
+  driver is PostgreSQL. See "Database and dialect" below to say otherwise.
+
+### Database and dialect
+
+`database` is a driver object (`node:sqlite`, better-sqlite3, a `pg` Pool
+or Client), which is detected, or your own executor. Whether an executor is
+synchronous or asynchronous only says how it is called; the `dialect` says
+which SQL it speaks. State it when it is not the default:
+
+| `database` | Dialect |
+| --- | --- |
+| driver object | detected; do not pass `dialect` |
+| `{ sync: e }` | `'sqlite'` |
+| `{ async: e }` | `'postgres'` |
+| `{ sync: e, dialect: 'postgres' }` | `'postgres'`, over a synchronous executor |
+| `{ async: e, dialect: 'sqlite' }` | `'sqlite'`, over an asynchronous executor |
+
+`dialect` is `'sqlite'` or `'postgres'`. Any other value, or a `dialect`
+next to a driver object, is refused at startup (`invalid_config`,
+`setting: 'database'`).
+
+A synchronous PostgreSQL executor, for example a bridge over a blocking
+client, looks like this:
+
+```ts
+const executor: SyncExecutor = {
+  run: (sql, params) => ({ changes: bridge.exec(rewrite(sql), params).rowCount }),
+  get: (sql, params) => bridge.exec(rewrite(sql), params).rows[0],
+  all: (sql, params) => bridge.exec(rewrite(sql), params).rows,
+  tx: (fn) => bridge.transaction(fn), // BEGIN/COMMIT, savepoints when nested
+};
+
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database: { sync: executor, dialect: 'postgres' },
+});
+```
+
+It must behave like the `pg` executor:
+
+- `?` placeholders in, `$1`…`$n` out (`rewrite` above; skip `?` inside
+  quoted strings and comments);
+- `run` returns `{ changes }` with the rows affected; `get` the first row
+  or `undefined`; `all` the rows as objects keyed by column name;
+- BIGINT columns as a number when safe and a bigint otherwise (the store
+  also copes with numeric strings), `bytea` as `Uint8Array` or `Buffer`;
+- `tx` is one transaction on one connection, nested calls are savepoints,
+  and every statement inside `fn` uses that connection;
+- a missing table throws an error whose `code` is `42P01`.
+
+With this the migrations, ingestion, jobs and questions run over the
+synchronous executor. The test suite does this against a real PostgreSQL
+through a worker thread that holds the `pg` connection while the caller
+waits on `Atomics.wait` (`src/db/pg-sync.fixture.ts`); that is a test
+helper, not something Zählwerk ships.
 
 ## Store and migrate
 
 `sqliteStore` takes a synchronous executor and `postgresStore` an
-asynchronous one. `toExecutor(database)` makes either from your database
+asynchronous one (`syncStore(executor, dialect)` and
+`asyncStore(executor, dialect)` take either dialect). `toExecutor(database)` makes either from your database
 handle (`node:sqlite`, better-sqlite3 or a `pg` pool). Both stores return
 the same `Store`.
 
