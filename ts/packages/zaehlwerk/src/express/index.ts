@@ -55,28 +55,28 @@ function fits(mount: string, baseUrl: string): boolean {
 /**
  * The route template Express matched, or null. `req.route` exists only for
  * a route-level match, so `app.use` middleware, `express.static` and a 404
- * give null. Express's own syntax stays (`/{*splat}`, `*`, `/:path(*)`):
- * the core knows which segments are catch-alls. A nested router's mount
- * path comes from the router tree, never from `req.baseUrl`, which holds
- * the concrete values. If the tree does not show it (a sub-app, a RegExp
- * mount), the request is not recorded.
+ * give null. Express's own syntax stays (`/{*splat}`, `/*splat`):
+ * the core knows which segments are catch-alls. The mount path comes from
+ * the router tree, never from `req.baseUrl`, which holds the concrete
+ * values; `baseUrl` only has to fit it. The tree is walked for top-level
+ * routes too: when an error handler answers, the router has already reset
+ * `baseUrl` while `req.route` is still the nested route, and that must not
+ * pass for a top-level one. If the tree does not show the route (a
+ * sub-app, a RegExp mount, a router without `rawPath`), the request is not
+ * recorded.
  */
 function template(req: Request): string | null {
   const route = req.route as { path?: unknown } | undefined;
   const path = route?.path;
   if (typeof path !== 'string') return null; // no match, a RegExp or an array
-  let mount = '';
-  if (req.baseUrl !== '') {
-    const app = req.app as unknown as {
-      router?: RouterLike;
-      _router?: RouterLike;
-    };
-    const found: string[] = [];
-    mounts((app.router ?? app._router)?.stack, req.route, '', found);
-    const hit = found.find((m) => fits(m, req.baseUrl));
-    if (hit === undefined) return null;
-    mount = hit;
-  }
+  const app = req.app as unknown as {
+    router?: RouterLike;
+    _router?: RouterLike;
+  };
+  const found: string[] = [];
+  mounts((app.router ?? app._router)?.stack, req.route, '', found);
+  const mount = found.find((m) => fits(m, req.baseUrl));
+  if (mount === undefined) return null;
   const joined = mount + (path === '/' && mount !== '' ? '' : path);
   return joined === '' ? null : joined;
 }

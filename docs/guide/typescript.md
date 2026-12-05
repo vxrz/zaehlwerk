@@ -794,7 +794,7 @@ when its response finishes, with the route Express matched:
 `/app/processes/:id/runs/:run`. Only a route-level match counts. A request
 that only reached `app.use` middleware, `express.static` or the 404
 handler has no route and is not recorded. A catch-all (`/{*splat}`,
-`/*splat`, `*`, `/:path(*)`) alone is never a view; after a fixed prefix
+`/*splat`) alone is never a view; after a fixed prefix
 it is recorded as that prefix and `*`. The core decides all of this, the
 same way as for Fastify; methods, status and content type follow the rules
 of the `views` option.
@@ -806,7 +806,14 @@ Notes:
 - `req.baseUrl` holds the concrete mount path (`/processes/4711`), so the
   adapter finds the template in the router tree instead. A mount it cannot
   find there (a sub-app, a RegExp or array path) leaves the request
-  unrecorded rather than recording a raw path.
+  unrecorded rather than recording a raw path. Reading the tree needs
+  `router` 2.3 or later, which a current Express 5 install has; with an
+  older one, routes under a nested router are not recorded.
+- When an error handler answers for a route, the view is not recorded
+  (the router has already left the nested router). A handler that calls
+  `next()` in the same tick after sending its response may be recorded
+  under the route that runs next. A router mounted at two paths that both
+  fit a request is recorded under the first.
 - `zw.track()` and `zw.withRequest` work inside sync and async handlers:
   the adapter calls `next()` inside `zw.withRequest`.
 - Recording is not awaited and never throws into the response; a failure

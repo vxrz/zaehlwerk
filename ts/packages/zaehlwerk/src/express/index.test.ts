@@ -110,6 +110,39 @@ describe('zaehlwerk/express', () => {
     ]);
   });
 
+  it('records nothing when an error handler answers for a nested route', async () => {
+    const { events, base } = setup((app) => {
+      const r = express.Router();
+      r.get('/err', (_req, _res, next) => {
+        next(new Error('boom'));
+      });
+      app.use('/a', r);
+      app.get('/err', html());
+      // Express knows an error handler by its four parameters.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      app.use(((_err, _req, res, _next) => {
+        res.type('html').send('<html>sorry</html>');
+      }) satisfies express.ErrorRequestHandler);
+    });
+    const b = await base();
+    // The router resets baseUrl before the error handler; req.route is
+    // still /err under /a, which is no top-level /err.
+    expect((await get(`${b}/a/err`)).status).toBe(200);
+    expect(await events()).toEqual([]);
+    await get(`${b}/err`);
+    expect(await events()).toEqual(['view /err']);
+  });
+
+  it('keeps param routers and mergeParams on their templates', async () => {
+    const { events, base } = setup((app) => {
+      const r = express.Router({ mergeParams: true });
+      r.get('/q', html());
+      app.use('/processes/:id', r);
+    });
+    await get(`${await base()}/processes/4711/q`);
+    expect(await events()).toEqual(['view /processes/:id/q']);
+  });
+
   it('records nothing for catch-alls, middleware, static files and 404s', async () => {
     const { events, base } = setup((app) => {
       app.get('/known/:id', html());
