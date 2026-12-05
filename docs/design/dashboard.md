@@ -27,7 +27,10 @@ Contents:
   as an answer to a question. The dashboard never computes new counts
   from visible rows, because hidden rows would silently drop out. A hidden
   number is never shown as zero or interpolated, and it always says why it
-  is hidden.
+  is hidden. Under `suppressed_rows: hide` (decision 0007) the answer
+  leaves rows out and nothing says why, so a missing row or day is never
+  shown as 0 either: it is "none, or fewer than k people", said once per
+  card.
 - **The profile is visible.** The active profile and k are always on
   screen. One click explains them in plain language, also for a works
   council.
@@ -94,7 +97,10 @@ meta lists the known names (open question in the spec).
   part of the total. A filtered slice can also hide different cells than
   the unfiltered table (see "Known limit" in the spec). Every table with
   hidden rows therefore says "The total includes hidden rows" under it,
-  and the dashboard never adds rows up itself.
+  and the dashboard never adds rows up itself. Under `suppressed_rows:
+  hide` there are no hidden rows to point at: each card that shows
+  numbers says once "Groups and days with fewer than 5 people are left
+  out." instead, and no row carries a mark.
 - **Detail is a filter.** Opening a route or an event adds the filter
   `route = …` or `name = …` and shows its detail view. Back (the browser,
   or `Esc`) removes the filter. A filter chip holds one value, because the
@@ -344,6 +350,12 @@ This answers Steward's question "which features are never used".
 - **Zero versus hidden:** a name is listed only when it has no events at
   all, hidden or not. A name with a hidden count was used, so it is not
   listed.
+- **Under `suppressed_rows: hide`** a missing row is no longer a true 0:
+  the name is unused, or used by fewer than k people on each day. The
+  screen is then titled "Not listed in the last 90 days", the help text
+  reads "Known pages with no row: unused, or used by fewer than 5 people
+  on each day.", and the general "left out" note shows. It never says
+  "unused" or "never happened" on its own.
 - **Questions:** one breakdown by `route` and one by `name`, only for the
   lists meta has. "Known since" dates are not shown: nothing is stored
   for the names, so there is no date to show.
@@ -397,10 +409,12 @@ This answers Steward's question "which features are never used".
 | Loading, refetch | The period or a filter changed | The previous render stays at full contrast. A 2 px progress line runs along the top of the card, and "Updating…" appears in the card's header after 1 s. The layout does not jump |
 | Empty, new install | No day has been closed yet | "No numbers yet. They appear after the first day close, shortly after midnight UTC." Plus the time of the next day close |
 | Empty, period | Closed days exist, but the answer has no cells at all in the period | "No views in this period." Plus a button to the last period with data |
+| Empty, `hide` | `suppressed_rows` is `hide` and the answer has no rows (no use, or fewer than k people everywhere) | "No groups with at least 5 people in this period." One state for "Empty, period" and "All hidden", which cannot be told apart. Never "No views", no explanation link |
 | All hidden | The answer has cells, but all of them are suppressed | "All numbers in this period are hidden: fewer than 5 people on each day." Plus the explanation link. Never "No views" |
 | Today | The period includes the current day | The current day is not in the chart, and a footnote says "Today appears after day close" |
 | Suppressed, `below_k` | Fewer than k people on a day | `< 5` in secondary ink, the hatch in charts, and an ⓘ that explains |
 | Suppressed, `complementary` | Hidden so another hidden value cannot be worked out | "hidden" in secondary ink, the hatch, and an ⓘ that explains |
+| Left out, `hide` | `suppressed_rows` is `hide` and a day or row has no entry | A gap in the line, no hatch, no `0`; a table has no row. Where a number is shown for it, "–" with the text "none, or fewer than 5 people". Its change reads "–". The card says "Groups and days with fewer than 5 people are left out." once. Rows carry no partial mark, and no segmented bar is drawn for devices |
 | Partial | Some days of a multi-day cell were hidden | The value with a ◐ mark and the text "2 of 30 days hidden in this number". Its change reads "–" |
 | Refused | `not_allowed_by_profile` or `invalid_question`, for example from an old link | An inline message in the card, such as "This profile does not answer questions by hour", and a button that resets to the nearest allowed question |
 | Day close overdue | Meta reports `day_close_overdue` | A banner under the header with a warning icon and text: "Day close is overdue. Last run: 1 Dec, 00:14 UTC." With `admin`, a link to the jobs docs. The header's status chip reads "⚠ Day close overdue" |
@@ -698,6 +712,10 @@ so "1 day" and "2 days" are both correct.
 | complementary_help | Hidden so another hidden number cannot be worked out from the total. | Ausgeblendet, damit sich eine andere verborgene Zahl nicht aus der Summe errechnen lässt. |
 | partial | {h} of {n} days hidden in this number | {h} von {n} Tagen in dieser Zahl ausgeblendet |
 | totals_include_hidden | The total includes hidden rows. | Die Summe enthält ausgeblendete Zeilen. |
+| left_out | Groups and days with fewer than {k} people are left out. | Gruppen und Tage mit weniger als {k} Personen werden ausgelassen. |
+| empty_hide | No groups with at least {k} people in this period. | Keine Gruppen mit mindestens {k} Personen in diesem Zeitraum. |
+| missing_long | none, or fewer than {k} people | keine oder weniger als {k} Personen |
+| change_missing | No number for one period: none, or too few people | Für einen Zeitraum fehlt die Zahl: keine oder zu wenige Personen |
 | all_hidden | All numbers in this period are hidden: fewer than {k} people on each day. | Alle Zahlen in diesem Zeitraum sind ausgeblendet: weniger als {k} Personen an jedem Tag. |
 | utc_days | Days in UTC | Tage in UTC |
 | today_later | Today appears after day close. | Heute erscheint nach dem Tagesabschluss. |
@@ -710,6 +728,8 @@ so "1 day" and "2 days" are both correct.
 | show_table | Show as table | Als Tabelle zeigen |
 | why_hidden | Why are numbers hidden? | Warum sind Zahlen ausgeblendet? |
 | unused_help | Known pages with no views at all. Rarely used pages are not listed: they were used, by fewer than {k} people on each day. | Bekannte Seiten ganz ohne Aufrufe. Selten genutzte Seiten fehlen hier: Sie wurden genutzt, nur von weniger als {k} Personen pro Tag. |
+| unused_title_hide | Not listed in the last {n} days | Nicht aufgeführt in den letzten {n} Tagen |
+| unused_help_hide | Known pages with no row: unused, or used by fewer than {k} people on each day. | Bekannte Seiten ohne Zeile: ungenutzt oder an jedem Tag von weniger als {k} Personen genutzt. |
 | outcome_answered | Answered | Beantwortet |
 | outcome_refused | Refused | Abgelehnt |
 | access_log_help | Shows who asked which question, never the answer. | Zeigt, wer welche Frage gestellt hat, nie die Antwort. |

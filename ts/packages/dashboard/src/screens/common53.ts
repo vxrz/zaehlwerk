@@ -2,10 +2,16 @@ import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { ApiClient } from '../api/client.js';
 import { ApiError } from '../api/errors.js';
 import { fitsMembers } from '../api/members.js';
-import type { Meta, Metric, StatsAnswer } from '../api/types.js';
+import {
+  leavesOut,
+  type Meta,
+  type Metric,
+  type StatsAnswer,
+} from '../api/types.js';
 import type { DayRange } from '../period.js';
 import { t, type Locale } from '../i18n.js';
-import { UiElement, baseStyles } from '../ui/base.js';
+import { announceRows } from './shared.js';
+import { MISSING, UiElement, baseStyles } from '../ui/base.js';
 import type { Num } from '../ui/base.js';
 import type { BarRow } from '../ui/bar-table.js';
 import type { CardState } from '../ui/card.js';
@@ -28,7 +34,7 @@ const sameCell = (a: Record<string, string>, b: Record<string, string>) => {
  * One metric of one cell as the API gave it: a value (marked partial where
  * the answer lists the cell as partial) or hidden with its reason. A null
  * value without a suppressed entry is treated as hidden `complementary`;
- * it is never shown as zero.
+ * it is never shown as zero. Under `suppressed_rows: hide` it is missing.
  */
 export function numOf(
   answer: StatsAnswer,
@@ -41,6 +47,8 @@ export function numOf(
       ? { hidden: false, value, partial: true }
       : { hidden: false, value };
   }
+  // Under `hide` there is no entry to name a reason: the answer left it out.
+  if (leavesOut(answer)) return MISSING;
   const s = answer.suppressed.find((x) => sameCell(x.cell, cell));
   return { hidden: true, reason: s?.reason ?? 'complementary' };
 }
@@ -141,6 +149,14 @@ export abstract class Screen53<D> extends UiElement {
     range: DayRange,
   ): Promise<D>;
   protected abstract renderData(data: D): TemplateResult;
+  /**
+   * Whether the data's answers leave out rows below k (`suppressed_rows:
+   * hide`); `undefined` where no answer was seen.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  protected leftOut(_data: D): boolean | undefined {
+    return undefined;
+  }
   /** `empty-period` or `all-hidden` where the data has nothing to show. */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected cardState(_data: D): CardState {
@@ -180,8 +196,11 @@ export abstract class Screen53<D> extends UiElement {
         : { status: 'loading' };
     try {
       const data = await this.fetchData(client, meta, range);
-      if (seq === this.#seq)
+      if (seq === this.#seq) {
         this.load = { status: 'ready', data, refetching: false };
+        const rows = this.leftOut(data);
+        if (rows !== undefined) announceRows(this, rows);
+      }
     } catch (e) {
       if (seq !== this.#seq) return;
       const error =
@@ -197,9 +216,11 @@ export abstract class Screen53<D> extends UiElement {
     let state: CardState = 'loading';
     let message = '';
     let body: unknown = nothing;
+    let leftOut = false;
     switch (load.status) {
       case 'ready':
         state = load.refetching ? 'refetching' : this.cardState(load.data);
+        leftOut = this.leftOut(load.data) === true;
         if (load.refetching || state === 'ready')
           body = this.renderData(load.data);
         break;
@@ -211,6 +232,7 @@ export abstract class Screen53<D> extends UiElement {
       .heading=${this.heading()}
       .state=${state}
       .message=${message}
+      .leftOut=${leftOut}
       .locale=${this.locale}
       .k=${this.k}
       @zw-retry=${() => {
@@ -227,6 +249,8 @@ export interface Breakdown {
   rows: BarRow[];
   /** The total, from its own question; `undefined` when it has no cell. */
   total: Num | undefined;
+  /** The answers leave out rows below k (`suppressed_rows: hide`). */
+  hide?: boolean;
 }
 
 /**
@@ -251,14 +275,21 @@ export function breakdownOf(
       ),
     };
   });
-  return { rows, total: totalOf(totalAnswer, metrics[0] ?? '') };
+  return {
+    rows,
+    total: totalOf(totalAnswer, metrics[0] ?? ''),
+    hide: leavesOut(answer) || leavesOut(totalAnswer),
+  };
 }
 
 /** `empty-period`, `all-hidden` or `ready` for a breakdown's main column. */
 export function breakdownState(b: Breakdown, main: string): CardState {
   if (b.tooMany === true) return 'ready';
-  if (b.rows.length === 0) return 'empty-period';
-  return b.rows.every((r) => r.values[main]?.hidden) ? 'all-hidden' : 'ready';
+  // Left out, "no use" and "too few people" cannot be told apart.
+  if (b.rows.length === 0)
+    return b.hide === true ? 'empty-hide' : 'empty-period';
+  if (!b.rows.every((r) => r.values[main]?.hidden)) return 'ready';
+  return b.hide === true ? 'empty-hide' : 'all-hidden';
 }
 
 /** The filter row's filters without `kind`: the screens set `kind` themselves. */

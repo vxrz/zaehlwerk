@@ -2,7 +2,7 @@ import { html, nothing } from 'lit';
 import type { StatsAnswer } from '../api/types.js';
 import { fitsMembers } from '../api/members.js';
 import type { BarColumn, BarRow } from '../ui/bar-table.js';
-import type { Num } from '../ui/base.js';
+import { MISSING, type Num } from '../ui/base.js';
 import type { ChartPoint } from '../ui/line-chart.js';
 import {
   Cells,
@@ -125,7 +125,11 @@ export class ZwEvents extends ScreenElement {
                 this.loc,
                 (k) => this.tr(k),
                 r.values['events'],
-                previous.get(r.key) ?? { hidden: false, value: 0 },
+                previous.get(r.key) ??
+                  // Under `hide` a row missing before is not a 0.
+                  (before?.hide === true
+                    ? MISSING
+                    : { hidden: false, value: 0 }),
               ),
             };
         }
@@ -250,6 +254,7 @@ export class ZwEvents extends ScreenElement {
               .columns=${columns}
               .rows=${rows}
               .total=${d.total.total('events')}
+              .leftOut=${d.total.hide}
               .hiddenRows=${anyHidden(d.rows)}
               @zw-open=${(e: CustomEvent<string>) => {
                 this.openDetail(e.detail, e.detail);
@@ -303,6 +308,7 @@ export class ZwEvents extends ScreenElement {
           .locale=${this.loc}
           .k=${this.k}
           .state=${s.busy ? 'refetching' : 'ready'}
+          .leftOut=${s.hide}
           ><zw-bar-table
             .locale=${this.loc}
             .k=${this.k}
@@ -311,6 +317,7 @@ export class ZwEvents extends ScreenElement {
             .columns=${COLUMNS((k) => this.tr(k))}
             .rows=${p.rows}
             .total=${s.data.total}
+            .leftOut=${s.hide}
           ></zw-bar-table
           >${this.explainLink(p.rows)}</zw-card
         >`;
