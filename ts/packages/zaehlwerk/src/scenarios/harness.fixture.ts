@@ -44,7 +44,15 @@ const ANSWER_KEYS = Object.keys(
 );
 
 /** The `config` keys `baseConfig` passes on; any other key fails the load. */
-const CONFIG_KEYS = ['app', 'k', 'jobs', 'views', 'collector', 'props'];
+const CONFIG_KEYS = [
+  'app',
+  'k',
+  'jobs',
+  'views',
+  'collector',
+  'props',
+  'modules',
+];
 
 export interface Scenario {
   id: string;
@@ -57,6 +65,7 @@ export interface Scenario {
     views?: 'html' | 'all' | 'none';
     collector?: { routes?: string[]; origins?: string[] };
     props?: Record<string, string[]>;
+    modules?: { depth: number };
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -884,6 +893,7 @@ function baseConfig(
   };
   if (c.k !== undefined) base.k = c.k;
   if (c.props !== undefined) base.props = c.props;
+  if (c.modules !== undefined) base.modules = c.modules;
   if (c.collector !== undefined)
     base.collector = {
       routes: c.collector.routes,
