@@ -86,7 +86,10 @@ profile keeps an access log and the person has `audit`. \*\*\* Only once
 meta lists the known names (open question in the spec).
 
 - **One filter row scopes everything below it.** Period, comparison and
-  filters apply to every tile, chart and table in every section.
+  filters apply to every tile, chart and table in every section. Unused
+  and the access log are the exceptions: they take no filters, so the
+  filters part of the row is not shown there (Unused follows the period;
+  the access log has its own actor and outcome filters).
 - **Totals can differ from the sum of the rows**, because hidden rows are
   part of the total. A filtered slice can also hide different cells than
   the unfiltered table (see "Known limit" in the spec). Every table with
@@ -305,6 +308,17 @@ are formatted for the locale; the examples use English. Symbols:
 - **Countries:** a ranked bar table, shown only where the profile allows
   country and the host enabled it. There is no map: a map draws attention
   to area, not count.
+- **Counts and totals:** each card asks two questions, the breakdown
+  and the same question without the dimension, and the bar table's total
+  is the second answer. Both carry the filter `kind` = `view`, so every
+  number counts views (events of other kinds are left out). No share or
+  sum is computed from visible rows, so the devices bar and table show
+  counts only, no percentages and no change column.
+- **Direct or unknown** is the `referrer_host` value `''`: views with no
+  referrer, or one the profile does not keep.
+- **Devices bar:** it is also left out when a row is none of the three
+  devices (for example no device at all), because the three would then
+  not be the whole.
 
 ### Unused
 
@@ -330,6 +344,16 @@ This answers Steward's question "which features are never used".
 - **Zero versus hidden:** a name is listed only when it has no events at
   all, hidden or not. A name with a hidden count was used, so it is not
   listed.
+- **Questions:** one breakdown by `route` and one by `name`, only for the
+  lists meta has. "Known since" dates are not shown: nothing is stored
+  for the names, so there is no date to show.
+- **Period:** the screen looks back 90 days while the period is still the
+  host's default one (the `period` attribute, 30 days unless set). Once
+  the person picks another period, it follows the filter row. The title
+  always names the days it used.
+- **No routes:** when meta lists no routes (the collector's `routes` is a
+  function, or the collector is off), the Pages list says pages cannot be
+  listed and the Events list still works.
 
 ### Access log
 
@@ -351,10 +375,19 @@ This answers Steward's question "which features are never used".
 - **Question:** each question is written out in plain words from its
   shape. The raw JSON is in a disclosure on the row.
 - **Outcome:** an icon and a word, never colour alone.
+- **Filters:** actor (an exact name, typed) and outcome are sent to the
+  API. A change of either restarts paging from the newest entry. The
+  outcome column is always shown; an entry from before the column existed
+  reads "– Unknown".
 - **CSV export** of the filtered log, only where the profile marks the log
   exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
   a tab or a carriage return get a leading `'`, so spreadsheet programs
-  do not run them as formulas.
+  do not run them as formulas. The server writes the CSV and that guard;
+  the screen passes the same filters, follows the pages until `next` ends
+  and downloads one file through the host's `fetch`, so the file matches
+  what is shown. The filters are taken when the export starts, it stops at 50 pages
+  (50 000 entries) with an error, and each page it fetches is itself an
+  access-log read and is logged.
 
 ## States
 

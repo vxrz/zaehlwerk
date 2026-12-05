@@ -13,7 +13,9 @@ const membersOf = (dim: string): string[] =>
   dim === 'route' ? ['kind', 'name'] : [dim];
 
 /** The members a question groups by, counted the way the core does. */
-export function memberCount(q: StatsQuestion): number {
+export function memberCount(
+  q: Pick<StatsQuestion, 'dimensions' | 'filters'>,
+): number {
   const members = new Set<string>();
   for (const d of q.dimensions ?? [])
     for (const m of membersOf(d)) members.add(m);
@@ -23,12 +25,14 @@ export function memberCount(q: StatsQuestion): number {
 }
 
 /** Whether the core would accept the question's grouping. */
-export const fitsMembers = (q: StatsQuestion): boolean =>
-  memberCount(q) <= MAX_MEMBERS;
+export const fitsMembers = (
+  q: Pick<StatsQuestion, 'dimensions' | 'filters'>,
+): boolean => memberCount(q) <= MAX_MEMBERS;
 
 /**
  * How many members more a screen's main questions allow: the limit less the
  * widest of them. Zero or less means no filter can be added.
  */
-export const roomFor = (questions: StatsQuestion[]): number =>
-  MAX_MEMBERS - Math.max(0, ...questions.map(memberCount));
+export const roomFor = (
+  questions: Pick<StatsQuestion, 'dimensions' | 'filters'>[],
+): number => MAX_MEMBERS - Math.max(0, ...questions.map(memberCount));

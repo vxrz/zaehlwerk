@@ -173,4 +173,49 @@ describe('error mapping', () => {
       status: 502,
     });
   });
+
+  it('reads the access log as CSV, with the next id from the header', async () => {
+    const f = fakeFetch(
+      () =>
+        new Response('at,actor\n1,a\n', {
+          headers: { 'x-zaehlwerk-next': '42' },
+        }),
+    );
+    const page = await client(f).accessLogCsv({ limit: 1000, before: '99' });
+    expect(page).toEqual({ csv: 'at,actor\n1,a\n', next: '42' });
+    expect(f.calls).toEqual([
+      '/zw/api/v1/access-log?format=csv&limit=1000&before=99',
+    ]);
+    expect(f.inits[0]).toMatchObject({ headers: { accept: 'text/csv' } });
+  });
+
+  it('has no next id on the last CSV page, and maps a refusal', async () => {
+    const last = await client(
+      fakeFetch(() => new Response('x\n')),
+    ).accessLogCsv();
+    expect(last.next).toBeNull();
+    await expect(
+      client(
+        fakeFetch(() => jsonResponse({ error: 'not_allowed_by_profile' }, 403)),
+      ).accessLogCsv(),
+    ).rejects.toMatchObject({ state: 'refused' });
+    await expect(
+      client(fakeFetch(() => new Response('', { status: 500 }))).accessLogCsv(),
+    ).rejects.toMatchObject({ state: 'error' });
+  });
+
+  it('sends the access-log filters, also for the CSV', async () => {
+    const f = fakeFetch((url) =>
+      url.searchParams.get('format') === 'csv'
+        ? new Response('x\n')
+        : jsonResponse({ entries: [], next: null }),
+    );
+    const c = client(f);
+    await c.accessLog({ limit: 50, actor: 'a.b', outcome: 'answered' });
+    await c.accessLogCsv({ actor: 'a.b', outcome: 'invalid_question' });
+    expect(f.calls).toEqual([
+      '/zw/api/v1/access-log?limit=50&actor=a.b&outcome=answered',
+      '/zw/api/v1/access-log?format=csv&actor=a.b&outcome=invalid_question',
+    ]);
+  });
 });

@@ -5,7 +5,7 @@ import './screens/overview.js';
 import './screens/pages.js';
 import { defineUi } from './ui/index.js';
 
-defineUi();
+if (typeof customElements !== 'undefined') defineUi();
 
 export const DASHBOARD_NAME = '@zaehlwerk/dashboard' as const;
 

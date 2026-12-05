@@ -26,9 +26,15 @@ import {
 } from './i18n.js';
 import { allowedSections, canView, hasAnyRight } from './sections.js';
 import { CATALOG_KEYS } from './i18n.js';
-import { MAX_MEMBERS } from './api/members.js';
+import { MAX_MEMBERS, roomFor } from './api/members.js';
+import { breakdownShape } from './screens/common53.js';
 import type { ScreenContext, ViewChange } from './screens/shared.js';
 import { styles, tokens } from './styles.js';
+import './screens/sources.js';
+import './screens/devices.js';
+import './screens/countries.js';
+import './screens/unused.js';
+import './screens/access-log.js';
 import {
   SECTIONS,
   defaultView,
@@ -59,6 +65,16 @@ const GRACE_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 /** The design's breakpoint for the component's own width. */
 const NARROW_PX = 600;
+
+/** The one dimension each breakdown screen groups by. */
+const BREAKDOWN_DIMENSION: Partial<Record<Section, string>> = {
+  sources: 'referrer_host',
+  devices: 'device',
+  countries: 'country',
+};
+
+/** Sections whose screens ignore the filter row, so it is not shown. */
+const NO_FILTER_ROW: ReadonlySet<Section> = new Set(['unused', 'access-log']);
 
 /**
  * `<zaehlwerk-dashboard>`: the frame (header, filter row, sections and page
@@ -536,10 +552,15 @@ export class ZaehlwerkDashboard extends LitElement {
           ? nothing
           : html`<span id="compare-hint" class="muted">${hint}</span>`
       }
-      <zw-filter-bar
-        .ctx=${this.#screenContext(meta)}
-        .room=${this.room}
-      ></zw-filter-bar>
+      ${
+        // Unused and the access log take no filters: no row that does nothing.
+        NO_FILTER_ROW.has(this.#active(meta) ?? 'overview')
+          ? nothing
+          : html`<zw-filter-bar
+              .ctx=${this.#screenContext(meta)}
+              .room=${this.#filterRoom(meta)}
+            ></zw-filter-bar>`
+      }
       ${
         isEmpty(range)
           ? nothing
@@ -705,11 +726,137 @@ export class ZaehlwerkDashboard extends LitElement {
     return html`${nav}
       <div
         id="panel"
-        role=${this.narrow ? 'region' : 'tabpanel'}
+        role=${this.narrow ? 'group' : 'tabpanel'}
         aria-labelledby=${this.narrow ? 'section-select' : `tab-${active}`}
       >
         ${this.#renderScreen(meta, active)}
       </div>`;
+  }
+
+  /** The sections whose screens take their props directly. */
+  #renderBody(meta: Meta, active: Section) {
+    switch (active) {
+      case 'sources':
+        return html`<zw-sources-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${this.#range()}
+          .filters=${this.view.filters}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-sources-screen>`;
+      case 'devices':
+        return html`<zw-devices-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${this.#range()}
+          .filters=${this.view.filters}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-devices-screen>`;
+      case 'countries':
+        return html`<zw-countries-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${this.#range()}
+          .filters=${this.view.filters}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-countries-screen>`;
+      case 'unused': {
+        const { period, lastDays } = this.#unusedPeriod();
+        return html`<zw-unused-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${resolve(period, this.now())}
+          .lastDays=${lastDays}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-unused-screen>`;
+      }
+      case 'access-log':
+        return html`<zw-access-log-screen
+          .client=${this.client}
+          .meta=${meta}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+        ></zw-access-log-screen>`;
+      default:
+        return html`<div class="card" part="card">
+          <h3>${this.#label(active)}</h3>
+          <p class="muted">${this.#t('section_placeholder')}</p>
+        </div>`;
+    }
+  }
+
+  #range(): DayRange {
+    return resolve(this.view.period, this.now());
+  }
+
+  /**
+   * Unused looks back 90 days while the period is still the default one;
+   * once the person picks another, it follows the filter row. This compares
+   * with the host's initial period because the view state has no
+   * chosen-period flag: picking the default preset again still reads as
+   * "default" and shows 90 days. The title names the days used.
+   */
+  #unusedPeriod(): { period: PeriodSpec; lastDays: number | undefined } {
+    const chosen = this.view.period;
+    const initial = this.#initialView().period;
+    const period: PeriodSpec =
+      chosen.preset !== undefined && chosen.preset === initial.preset
+        ? { preset: '90d' }
+        : chosen;
+    const m = /^(\d+)d$/.exec(period.preset ?? '');
+    return {
+      period,
+      lastDays: m?.[1] === undefined ? undefined : Number(m[1]),
+    };
+  }
+
+  readonly #onExplain53 = (e: Event) => {
+    const from = e.composedPath()[0];
+    this.showExplanation(from instanceof HTMLElement ? from : undefined);
+  };
+
+  /** "Reset to the nearest allowed question": back to the first section. */
+  #reset53(meta: Meta): void {
+    const first = this.#sections(meta)[0];
+    if (first !== undefined && first !== this.view.section)
+      this.setView({ section: first });
+  }
+
+  /**
+   * How many more grouped members the filter row may add. The Overview,
+   * Pages and Events screens report it (`zw-room`); the breakdown screens
+   * ask one question whose shape is known here.
+   */
+  #filterRoom(meta: Meta): number {
+    const section = this.#active(meta);
+    const dim =
+      section === undefined ? undefined : BREAKDOWN_DIMENSION[section];
+    if (dim !== undefined)
+      return roomFor([breakdownShape(dim, this.view.filters)]);
+    return section === 'overview' || section === 'pages' || section === 'events'
+      ? this.room
+      : MAX_MEMBERS;
   }
 
   /** The body of a section: one element for each screen. */
@@ -723,10 +870,7 @@ export class ZaehlwerkDashboard extends LitElement {
       case 'events':
         return html`<zw-events .ctx=${ctx} exportparts="card"></zw-events>`;
       default:
-        return html`<div class="card" part="card">
-          <h3>${this.#label(section)}</h3>
-          <p class="muted">${this.#t('section_placeholder')}</p>
-        </div>`;
+        return this.#renderBody(meta, section);
     }
   }
 

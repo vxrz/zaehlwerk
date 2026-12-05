@@ -5,7 +5,8 @@ import type { ZaehlwerkDashboard } from './dashboard.js';
 import type { Meta } from './api/types.js';
 import { expectNoAxeViolations } from './test/axe.js';
 import { fakeApi } from './test/api-fake.js';
-import { fakeFetch, jsonResponse } from './test/fakes.js';
+import { META, fakeFetch, jsonResponse } from './test/fakes.js';
+import { answer, fakeApi53 } from './screens/fakes53.js';
 
 const NOW = Date.parse('2026-12-03T10:00:00Z');
 const mounted: Element[] = [];
@@ -534,6 +535,22 @@ describe('strict content security policy', () => {
       });
       deepAll<HTMLButtonElement>(el, '#add-filter')[0]?.click();
       await el.updateComplete;
+      // A data screen: the devices card, with its segmented bar and table.
+      el.fetch = fakeApi53({
+        meta: { ...META, day_close_overdue: true },
+        stats: (dims) =>
+          answer(
+            dims.length === 0
+              ? [{ events: 10, visitor_days: 4 }]
+              : [{ device: 'desktop', events: 10, visitor_days: 4 }],
+          ),
+      });
+      el.setView({ section: 'devices' });
+      await vi.waitFor(() => {
+        expect(
+          q(el, 'zw-devices-screen')?.shadowRoot?.querySelector('zw-bar-table'),
+        ).not.toBeNull();
+      });
       // No inline style and no data: URL anywhere, in any shadow tree.
       expect(deepAll(el, '[style]')).toEqual([]);
       expect(deepAll(el, '[src^="data:"], [href^="data:"]')).toEqual([]);
