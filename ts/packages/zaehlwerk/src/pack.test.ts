@@ -24,6 +24,7 @@ import {
   sqliteStore, toExecutor,
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
+import { zaehlwerkExpress } from 'zaehlwerk/express';
 import { laufzettel } from 'zaehlwerk/laufzettel';
 import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
@@ -32,6 +33,7 @@ import { withZaehlwerk } from 'zaehlwerk/web';
 // React is not installed here: the entry fails alone, the main entry is fine.
 const reactRouter = await import('zaehlwerk/react-router').then(() => 'loaded', (e) => e.code);
 
+const honoEntry = await import('zaehlwerk/hono').then(() => 'loaded', (e) => e.code);
 // The route handlers need neither React nor Next.
 const nextEntry = Object.keys(next).sort();
 
@@ -72,6 +74,7 @@ const dashboard = [
 const wrapped = withZaehlwerk(zw, { route: () => '/p/:id' }, () => new Response('ok'));
 const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).status;
 const nodeApi = Object.keys(zaehlwerkNode(zw));
+const expressApi = typeof zaehlwerkExpress(zw);
 // The Laufzettel entry loads without Laufzettel installed.
 const lzDriver = typeof laufzettel({ workflow() {}, start() {} }).bind;
 
@@ -87,6 +90,8 @@ console.log(JSON.stringify({
   nextEntry,
   viaWeb,
   nodeApi,
+  expressApi,
+  honoEntry,
   lzDriver,
   reactRouter,
   main: import.meta.resolve('zaehlwerk'),
@@ -130,6 +135,10 @@ describe('packed package', () => {
     expect(paths).toContain('dist/node/index.d.ts');
     expect(paths).toContain('dist/web/index.js');
     expect(paths).toContain('dist/web/index.d.ts');
+    expect(paths).toContain('dist/express/index.js');
+    expect(paths).toContain('dist/express/index.d.ts');
+    expect(paths).toContain('dist/hono/index.js');
+    expect(paths).toContain('dist/hono/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
@@ -173,6 +182,8 @@ describe('packed package', () => {
       nextEntry: string[];
       viaWeb: number;
       nodeApi: string[];
+      expressApi: string;
+      honoEntry: string;
       lzDriver: string;
       main: string;
     };
@@ -188,6 +199,9 @@ describe('packed package', () => {
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.viaWeb).toBe(200);
     expect(result.nodeApi).toEqual(['handle', 'record']);
+    // Express is only imported as types; Hono's route helper is a peer.
+    expect(result.expressApi).toBe('function');
+    expect(result.honoEntry).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.lzDriver).toBe('function');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.nextEntry).toEqual([
