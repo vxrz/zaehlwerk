@@ -769,7 +769,96 @@ it per call: `zw.track(name, props, { request: req })`.
 Decision: both are one small function over the core rather than a
 framework-style plugin, because the host owns routing. The
 `IncomingMessage` and `ServerResponse` bridge is internal and is shared
-with the Express adapter that follows.
+with the Express adapter.
+
+## Express
+
+`zaehlwerk/express` is a middleware for Express 5. Express is an optional
+peer dependency of this entry point only.
+
+```ts
+import express from 'express';
+import { zaehlwerkExpress } from 'zaehlwerk/express';
+
+const app = express();
+app.use(zaehlwerkExpress(zw)); // first: before body parsers and routes
+app.get('/processes/:id', (req, res) => {
+  void zw.track('process.opened'); // finds the visitor, as with Fastify
+  res.render('process');
+});
+```
+
+Requests under `basePath` are answered through the same bridge as
+`zaehlwerk/node`; any other request goes on with `next()` and is recorded
+when its response finishes, with the route Express matched:
+`/processes/:id`, and for a nested router the mount path plus the route,
+`/app/processes/:id/runs/:run`. Only a route-level match counts. A request
+that only reached `app.use` middleware, `express.static` or the 404
+handler has no route and is not recorded. A catch-all (`/{*splat}`,
+`/*splat`) alone is never a view; after a fixed prefix
+it is recorded as that prefix and `*`. The core decides all of this, the
+same way as for Fastify; methods, status and content type follow the rules
+of the `views` option.
+
+Notes:
+
+- Mount it on the app, not under a path, and before `express.json()` or
+  other body parsers: the collector reads the raw body.
+- `req.baseUrl` holds the concrete mount path (`/processes/4711`), so the
+  adapter finds the template in the router tree instead. A mount it cannot
+  find there (a sub-app, a RegExp or array path) leaves the request
+  unrecorded rather than recording a raw path. Reading the tree needs
+  `router` 2.3 or later, which a current Express 5 install has; with an
+  older one, routes under a nested router are not recorded.
+- When an error handler answers for a route, the view is not recorded
+  (the router has already left the nested router). A handler that calls
+  `next()` in the same tick after sending its response may be recorded
+  under the route that runs next. A router mounted at two paths that both
+  fit a request is recorded under the first.
+- `zw.track()` and `zw.withRequest` work inside sync and async handlers:
+  the adapter calls `next()` inside `zw.withRequest`.
+- Recording is not awaited and never throws into the response; a failure
+  goes to `onWarning` as `record_failed`.
+
+## Hono
+
+`zaehlwerk/hono` is a middleware for Hono (4.9 or later). Hono is an
+optional peer dependency of this entry point only. It imports no `node:`
+module, so it runs wherever Hono does.
+
+```ts
+import { Hono } from 'hono';
+import { getConnInfo } from 'hono/conninfo'; // the import differs per runtime
+import { zaehlwerkHono } from 'zaehlwerk/hono';
+
+const app = new Hono();
+app.use(
+  zaehlwerkHono(zw, {
+    clientAddress: (c) => getConnInfo(c).remote.address,
+  }),
+);
+app.get('/processes/:id', (c) => c.html('...'));
+```
+
+Requests under `basePath` go to `zw.handler`. For all others the adapter
+awaits `next()` and then reads the route that answered: the entry of
+Hono's matched routes at `c.req.routeIndex`, with the `route()` prefix
+included (`/app/processes/:id`). Regex constraints (`:id{[0-9]+}`) and
+optional markers are removed; `:rest{.*}` becomes `*`. Middleware
+(`app.use`), `app.all` handlers, catch-alls such as `*` and `/*` and
+unmatched requests give no template; a prefix catch-all (`/files/*`) is
+recorded as the prefix and `*`. Register the middleware before the routes
+it should observe.
+
+`clientAddress(c)` is optional, because Hono has no portable connection
+info. Without it the consequences are those of `zaehlwerk/web` (see
+[Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes)): views
+are counted, but with no country, no per-client collector rate limit and
+no IP-based visitor hash. On Cloudflare Workers the adapter passes the
+recording to `c.executionCtx.waitUntil` so the runtime stays alive.
+`zw.track()` works inside handlers on runtimes with
+`AsyncLocalStorage` (tested on Node); where there is none, pass
+`{ request: c.req.raw }`.
 
 ## Next.js
 
@@ -986,9 +1075,9 @@ Everything in this section is **planned** and does not run today. It is
 the API the spec describes ("SDK integration"), and it may change before
 it is built.
 
-**Other adapters** (planned; decisions 0004 and 0005): Express and
-Hono follow the pattern of the Fastify adapter. Each takes the route
-template from its router, so `/api/processes/:id` is
+**Other adapters** (planned; decisions 0004 and 0005): further framework
+adapters follow the pattern of the existing ones. Each
+takes the route template from its router, so `/api/processes/:id` is
 recorded and the id never is. The core serves the
 HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
 page-view collector (`POST <basePath>/collect`). Rights come from
