@@ -1,4 +1,5 @@
 import type { Profile } from '../profiles.js';
+import { moduleMember } from './module.js';
 import { compareBytes } from './suppress.js';
 import type { Granularity, Metric, Question, RefusalCode } from './types.js';
 
@@ -20,7 +21,7 @@ export type Member =
   | 'country'
   | 'device'
   | 'kind'
-  | 'module'
+  | `module.${number}`
   | 'name'
   | 'referrer_host'
   | `prop.${string}`;
@@ -29,6 +30,8 @@ export interface Plan {
   metrics: Metric[];
   /** The question's dimensions, in the order asked. */
   dimensions: string[];
+  /** The member each dimension reads, in the same order (`route` reads `name`). */
+  columns: Member[];
   granularity: Granularity | undefined;
   /** Inclusive list of UTC days. */
   days: string[];
@@ -58,13 +61,22 @@ export interface PlanRules {
   /** Prop keys allow-listed for any event. */
   propKeys: ReadonlySet<string>;
   country: boolean;
+  /** Route segments that form a module (`modules.depth`); default 1. */
+  moduleDepth?: number;
 }
 
 /** The members a question dimension stands for. */
-export function membersOf(dim: string): Member[] {
+export function membersOf(dim: string, moduleDepth = 1): Member[] {
   if (dim === 'route') return ['kind', 'name'];
-  if (dim === 'module') return ['kind', 'module'];
+  if (dim === 'module') return ['kind', moduleMember(moduleDepth)];
   return [dim as Member];
+}
+
+/** The member a question dimension reads its value from. */
+function columnOf(dim: string, moduleDepth: number): Member {
+  if (dim === 'route') return 'name';
+  if (dim === 'module') return moduleMember(moduleDepth);
+  return dim as Member;
 }
 
 /** The dimensions a question may use under these rules, in a fixed order. */
@@ -166,8 +178,10 @@ export function plan(q: Question, rules: PlanRules): Plan {
       throw invalid(`conflicting filters on ${m}`);
     filters[m] = v;
   };
+  const depth = rules.moduleDepth ?? 1;
   const members = new Set<Member>();
-  for (const d of dimensions) for (const m of membersOf(d)) members.add(m);
+  for (const d of dimensions)
+    for (const m of membersOf(d, depth)) members.add(m);
   if (dimensions.includes('route') || dimensions.includes('module'))
     scope.kind = 'view';
   const askedFilters: unknown = q.filters ?? {};
@@ -193,9 +207,9 @@ export function plan(q: Question, rules: PlanRules): Plan {
       filter('name', value);
     } else if (dim === 'module') {
       members.add('kind');
-      members.add('module');
+      members.add(moduleMember(depth));
       scope.kind = 'view';
-      filter('module', value);
+      filter(moduleMember(depth), value);
     } else {
       members.add(dim as Member);
       filter(dim as Member, value);
@@ -217,6 +231,7 @@ export function plan(q: Question, rules: PlanRules): Plan {
   return {
     metrics,
     dimensions,
+    columns: dimensions.map((d) => columnOf(d, depth)),
     granularity,
     days: dayList,
     members: [...members].sort(compareBytes),

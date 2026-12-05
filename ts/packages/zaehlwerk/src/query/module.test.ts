@@ -12,6 +12,9 @@ describe('moduleOf', () => {
     ['/', 1, '/'],
     ['/:lang/home', 1, '/'],
     ['/a/b/c', 3, '/a/b/c'],
+    ['processes/:id', 1, '/processes'],
+    ['/processes/', 2, '/processes'],
+    ['', 1, '/'],
   ])('%s at depth %i is %s', (route, depth, module) => {
     expect(moduleOf(route, depth)).toBe(module);
   });

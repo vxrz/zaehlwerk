@@ -236,11 +236,17 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       await day(
         db,
         D1,
-        'kind,module',
+        'kind,module.1',
         { kind: 'view', name: '/processes' },
         30,
       );
-      await day(db, D1, 'kind,module', { kind: 'view', name: '/settings' }, 8);
+      await day(
+        db,
+        D1,
+        'kind,module.1',
+        { kind: 'view', name: '/settings' },
+        8,
+      );
       await hour(db, H(D1, 9), { name: '/processes' }, 20);
       await hour(db, H(D1, 9), { name: '/processes/:id' }, 10);
       await hour(db, H(D1, 10), { name: '/settings' }, 8);
@@ -258,6 +264,34 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         { module: '/settings', bucket: `${D1}T10:00:00Z`, events: 8 },
       ]);
       expect(a.suppressed).toEqual([]);
+    });
+
+    it('reads modules of the current depth only; hours of other depths fail closed', async () => {
+      const db = await fresh();
+      // The day was closed at depth 2: /a holds only /a and /a/:id, and
+      // /a/b (2 people) is a module of its own, below k.
+      await day(db, D1, 'kind,module.2', { kind: 'view', name: '/a' }, 30);
+      await day(db, D1, 'kind,module.2', { kind: 'view', name: '/a/b' }, 2);
+      await hour(db, H(D1, 9), { name: '/a' }, 30);
+      await hour(db, H(D1, 9), { name: '/a/b/:id' }, 2);
+      const q = query(db, 'product', { modules: { depth: 1 } });
+      const ask = async (granularity?: 'hour') =>
+        answer(
+          await q.ask('admin', {
+            metrics: ['events'],
+            dimensions: ['module'],
+            period: { from: D1, to: D1 },
+            ...(granularity === undefined ? {} : { granularity }),
+          }),
+        );
+      // At depth 1 the day has no module cells: it answers as empty.
+      expect((await ask()).rows).toEqual([]);
+      // Hour cell /a would hold /a/b's 2 events; without a depth-1
+      // day-cell it is suppressed, so nothing can be subtracted.
+      expect(await ask('hour')).toMatchObject({
+        rows: [{ module: '/a', bucket: `${D1}T09:00:00Z`, events: null }],
+        suppressed: [{ cell: { module: '/a' }, reason: 'below_k' }],
+      });
     });
 
     it('breaks a tie between equal cells in UTF-8 byte order', async () => {

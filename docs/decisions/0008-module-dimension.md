@@ -23,16 +23,17 @@ not an additive migration.
 - **Modules are counted at day close.** Day close writes module day-cells
   with exact distinct visitors, and the query layer checks k on them like
   any other cell.
-- **`module` is a member that stands for `kind` = `view`, like `route`.**
-  - Its groupings always contain `kind` and never `name`.
+- **`module` is a dimension that stands for `kind` = `view`, like `route`.**
+  - It is stored as the member `module.<depth>`, for example `module.1`.
+    Its groupings always contain `kind` and never `name`.
   - Its value is stored in the `name` column. The `grouping` string tells
-    the two apart (`kind,module` and `kind,name`), so the primary key stays
-    unique and no migration is needed.
+    the two apart (`kind,module.1` and `kind,name`), so the primary key
+    stays unique and no migration is needed.
   - A question with `module` together with `route`, `name` or `kind` is
     refused with `invalid_question`. Within one module the route says
     everything the module does.
 - **Module lines in route answers.** When day-cells group by `name`,
-  route templates of the same module, with the same other values, form a
+  names of the same module, with the same other values, form a
   complementary-suppression line. A route hidden in a module therefore
   hides a second route of that module. The module total minus its visible
   routes is then the sum of at least two hidden routes.
@@ -40,9 +41,14 @@ not an additive migration.
   depth, and stop at a parameter or wildcard. This is the same rule in day
   close (for stored module cells) and in the query layer (for module lines
   and hour cells).
-- **A changed depth applies from the next day close.** Closed days keep
-  their modules. A question spanning the change can show modules of both
-  depths, each counted only on its own days.
+- **The depth is part of the member.** A question reads only module cells
+  of the configured depth. After a change, days closed before have no
+  cells at the new depth:
+  - grouped by module, they answer as empty;
+  - asked by hour, their hours are suppressed (`below_k`, failing closed).
+  Otherwise hour cells, computed from routes at the new depth, would be
+  checked against day-cells of the old depth, and an hour total minus a
+  day answer could give a hidden module.
 
 ## Alternatives considered
 - **A `module` column with a rebuilt table.** It is the cleanest schema,
@@ -54,14 +60,18 @@ not an additive migration.
   keeps none, and there are no exact distinct visitors there.
 - **No module lines.** Then the module answer and the route answer
   together reveal a route below k (scenario Z05-module).
-- **Marking days closed at another depth as `partial`.** This would mean
-  storing the depth per day for a configuration that changes rarely.
-  Every number shown is still a correct, k-checked count.
+- **Showing modules of the old depth for older days.** A question
+  spanning the change would mix depths. Hour answers would compute modules
+  at the new depth but check them against day-cells of the old one, which
+  can reveal a hidden module.
+- **Storing the depth per closed day.** More bookkeeping, and it would
+  have to be written in the same transaction as each day, for a setting
+  that changes rarely.
 
 ## Consequences
 - Route answers depend on `modules.depth`. A deeper module setting can
   hide more routes.
-- Module answers from days closed at an earlier depth are not protected by
-  today's module lines. The spec lists this under the known limit.
+- Changing the depth empties module answers for the days closed before.
+  This is the same pre-release trade-off as for `kind`-only cells.
 - A reader of the raw table has to read `name` through `grouping`. The
   schema README states the contract.

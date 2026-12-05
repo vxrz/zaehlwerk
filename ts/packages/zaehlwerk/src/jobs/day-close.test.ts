@@ -212,21 +212,21 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
             'country',
             'device',
             'kind',
-            'module',
+            'module.1',
             'name',
             'referrer_host',
           ])
             // module only with kind and never with name (decision 0008)
             .filter(
               (m) =>
-                !m.includes('module') ||
+                !m.includes('module.1') ||
                 (m.includes('kind') && !m.includes('name')),
             )
             .map((m) => m.join(',')),
         ),
       );
       // A module is a day-cell of its own; its value is stored in `name`.
-      expect(await dayRows(db, 'kind,module')).toMatchObject([
+      expect(await dayRows(db, 'kind,module.1')).toMatchObject([
         { kind: 'view', name: '/audit', events: 1, visitors: 1 },
         { kind: 'view', name: '/processes', events: 3, visitors: 3 },
       ]);
@@ -503,13 +503,15 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
         profile: product,
         modules: { depth: 2 },
       });
-      expect(await dayRows(db, 'kind,module')).toMatchObject([
+      // The depth is part of the member: only module.2 cells are written.
+      expect(await dayRows(db, 'kind,module.2')).toMatchObject([
         { kind: 'view', name: '/', events: 1, visitors: 1 },
         { kind: 'view', name: '/admin/users', events: 2, visitors: 2 },
         { kind: 'view', name: '/processes', events: 2, visitors: 2 },
       ]);
-      expect(await dayRows(db, 'kind,module,name')).toEqual([]);
-      expect(await dayRows(db, 'module')).toEqual([]);
+      expect(await dayRows(db, 'kind,module.1')).toEqual([]);
+      expect(await dayRows(db, 'kind,module.2,name')).toEqual([]);
+      expect(await dayRows(db, 'module.2')).toEqual([]);
     });
 
     describe.each(['product', 'internal-betrvg'] as const)(

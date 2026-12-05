@@ -1,5 +1,5 @@
 import type { Profile } from '../profiles.js';
-import { moduleOf } from '../query/module.js';
+import { isModuleMember, moduleMember, moduleOf } from '../query/module.js';
 import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
 import { compareBytes } from '../query/suppress.js';
@@ -80,7 +80,7 @@ function valueOf(
   props: Record<string, unknown>,
   depth: number,
 ) {
-  if (m === 'module') return moduleOf(g.name, depth);
+  if (isModuleMember(m)) return moduleOf(g.name, depth);
   if (m.startsWith('prop.'))
     return Object.hasOwn(props, m.slice(5)) ? propValue(props[m.slice(5)]) : '';
   return g[m as 'country' | 'device' | 'kind' | 'name' | 'referrer_host'];
@@ -97,8 +97,8 @@ interface Cell {
  * members are stored in `props` as canonical JSON of their dimension
  * values (a value that is not a string as its JSON text, an absent or
  * empty value left out), visitors are exact distinct counts. Groupings
- * with `module` hold views only, always with `kind` and never with `name`,
- * and store the module in the `name` column (decision 0008).
+ * with `module.<depth>` hold views only, always with `kind` and never with
+ * `name`, and store the module in the `name` column (decision 0008).
  */
 export function buildDayRows(
   groups: readonly DayGroup[],
@@ -115,13 +115,13 @@ export function buildDayRows(
     ...[...keys].map((k) => `prop.${k}` as Member),
   ]).filter(
     (ms) =>
-      !ms.includes('module') || (ms.includes('kind') && !ms.includes('name')),
+      !ms.some(isModuleMember) || (ms.includes('kind') && !ms.includes('name')),
   );
   const cells = new Map<string, Cell>();
   groups.forEach((g, i) => {
     const props = parsed[i] ?? {};
     for (const members of all) {
-      if (members.includes('module') && g.kind !== 'view') continue;
+      if (members.some(isModuleMember) && g.kind !== 'view') continue;
       const grouping = members.join(',');
       const row: DayRollupRow = {
         app: g.app,
@@ -140,7 +140,7 @@ export function buildDayRows(
         const v = valueOf(g, m, props, moduleDepth);
         if (m.startsWith('prop.')) {
           if (v !== '') propOut[m.slice(5)] = v;
-        } else if (m === 'module') row.name = v;
+        } else if (isModuleMember(m)) row.name = v;
         else row[m as 'country'] = v;
       }
       // Members are sorted, so prop keys are already in canonical order.
@@ -171,8 +171,8 @@ export function buildDayRows(
 }
 
 /** The base members the profile allows, before prop keys. */
-function baseMembers(profile: Profile): Member[] {
-  const m: Member[] = ['device', 'kind', 'module', 'name'];
+function baseMembers(profile: Profile, moduleDepth: number): Member[] {
+  const m: Member[] = ['device', 'kind', moduleMember(moduleDepth), 'name'];
   if (profile.referrer_host) m.push('referrer_host');
   if (profile.country.allowed) m.push('country');
   return m;
@@ -201,11 +201,12 @@ export async function dayClose(
   }
   const jobs = store.jobs;
   const purge = purgeOf(profile);
-  const base = baseMembers(profile);
+  const depth = opts.modules?.depth ?? 1;
+  const base = baseMembers(profile, depth);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
   const build = (groups: DayGroup[]) =>
-    buildDayRows(groups, base, propKeys, hashed, opts.modules?.depth ?? 1);
+    buildDayRows(groups, base, propKeys, hashed, depth);
 
   // The last day that is closable: its end plus the grace is not after now.
   const lastClosable = toDay(

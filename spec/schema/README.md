@@ -42,11 +42,11 @@ props, or `''`.
 
 `rollup_day.grouping` names the dimensions a row groups by, sorted in
 byte order and joined with `,` (for example `device,kind,name`); `''` is the day's
-total. Possible members: `country`, `device`, `kind`, `module`, `name`,
-`referrer_host` and `prop.<key>`. `module` only appears with `kind`
-(its rows are views, `kind` = `view`) and never with `name`; its value,
-the route's module at the depth configured when the day was closed, is
-stored in the `name` column (decision 0008). Columns outside the grouping hold
+total. Possible members: `country`, `device`, `kind`, `module.<depth>`,
+`name`, `referrer_host` and `prop.<key>`. `module.<depth>` (for example
+`module.1`) only appears with `kind` (its rows are views, `kind` =
+`view`) and never with `name`; its value, the route's module at that
+depth, is stored in the `name` column (decision 0008). Columns outside the grouping hold
 `''`; for `prop.<key>` members, `props` holds canonical JSON of just
 those keys; a prop value that is not a string is a dimension value as
 its JSON text (`3`, `false`). The day-close job stores each such key with

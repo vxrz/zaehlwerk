@@ -77,7 +77,8 @@ describe('plan', () => {
       { metrics: ['events'], dimensions: ['module', 'device'], period: day },
       rules('internal-betrvg'),
     );
-    expect(d.members).toEqual(['device', 'kind', 'module']);
+    expect(d.members).toEqual(['device', 'kind', 'module.1']);
+    expect(d.columns).toEqual(['module.1', 'device']);
     expect(d.scope).toEqual({ kind: 'view' });
     const f = plan(
       {
@@ -88,9 +89,15 @@ describe('plan', () => {
       },
       rules('product'),
     );
-    expect(f.members).toEqual(['device', 'kind', 'module']);
+    expect(f.members).toEqual(['device', 'kind', 'module.1']);
     expect(f.scope).toEqual({ kind: 'view' });
-    expect(f.filters).toEqual({ module: '/processes' });
+    expect(f.filters).toEqual({ 'module.1': '/processes' });
+    // The depth is part of the member, so other depths are other cells.
+    const deep = plan(
+      { metrics: ['events'], dimensions: ['module'], period: day },
+      rules('product', { moduleDepth: 2 }),
+    );
+    expect(deep.members).toEqual(['kind', 'module.2']);
   });
 
   it.each([

@@ -272,8 +272,9 @@ When one route of a module is hidden, a second route of that module is
 hidden too, and the subtraction gives only the sum of at least two. A
 deeper module setting can therefore hide more routes (decision 0008).
 
-A changed depth applies from the next day close. Days closed earlier keep
-the modules they were closed with.
+The depth is part of what is stored. After you change `modules.depth`,
+days closed before have no modules at the new depth: grouped by module
+they answer as empty, and asked by hour they are hidden.
 
 ## Filters pick cells after suppression
 

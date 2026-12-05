@@ -1,7 +1,7 @@
 import type { RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
-import { moduleOf } from './module.js';
+import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
 import type {
@@ -52,6 +52,7 @@ export function createQuery(config: QueryConfig): Query {
   if (!accessLog && profile.access_log.required)
     throw new Error(`${profileId} requires the access log`);
   const rules = {
+    moduleDepth: config.modules?.depth ?? 1,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
     country:
@@ -134,8 +135,9 @@ interface DayCell extends Cell {
 
 /**
  * Reads a member's value from a rollup row; `''` when absent. Day rows
- * store `module` in `name` (decision 0008); hour rows have the route, so
- * `moduleDepth` is given for them and the module is computed.
+ * store a `module.<depth>` member in `name` (decision 0008); hour rows
+ * have the route, so `moduleDepth` is given for them and the module is
+ * computed at that depth.
  */
 function valueOf(
   row: RollupDims,
@@ -143,7 +145,7 @@ function valueOf(
   props: () => unknown,
   moduleDepth?: number,
 ): string {
-  if (member === 'module')
+  if (isModuleMember(member))
     return moduleDepth === undefined
       ? row.name
       : row.kind === 'view'
@@ -189,8 +191,8 @@ function scoped(
 }
 
 /**
- * Module lines (spec "Day-cells"): when cells group by `name`, the route
- * templates of one module that share every other value form a line.
+ * Module lines (spec "Day-cells"): when cells group by `name`, the names
+ * of one module that share every other value form a line.
  */
 function moduleLines(
   cells: readonly Cell[],
@@ -202,7 +204,7 @@ function moduleLines(
   const byModule = new Map<string, number[]>();
   cells.forEach((c, i) => {
     const name = c.values[at] ?? '';
-    if (!name.startsWith('/')) return;
+    if (name === '') return;
     const key = c.values
       .map((v, j) => (j === at ? moduleOf(name, depth) : v))
       .join(SEP);
@@ -219,9 +221,7 @@ function selector(
   const filters = (Object.entries(p.filters) as [Member, string][]).map(
     ([m, v]) => [at(m), v] as const,
   );
-  const dims = p.dimensions.map((d) =>
-    at(d === 'route' ? 'name' : (d as Member)),
-  );
+  const dims = p.columns.map((m) => at(m));
   return (values) => {
     for (const [i, v] of filters) if (values[i] !== v) return undefined;
     return dims.map((i) => values[i] ?? '');
