@@ -11,9 +11,11 @@ steps:
   - at: "2026-12-01T09:00:00Z"
     track:
       name: report.exported
-      props: { format: pdf, z09_section: "z09-sec-9d1e", owner_note: "z09-note-7f3a" }
+      props: { format: pdf, z09_section: "z09-sec-9d1e-dropped", owner_note: "z09-note-4b2c-dropped" }
     user_id: z09-u-1
   # An event with no allow-listed key at all: its props are dropped whole.
+  # The spec does not say whether the stored value is NULL or {}, so the
+  # props column of this row is not compared; the scan covers the values.
   - at: "2026-12-01T09:05:00Z"
     track:
       name: report.opened
@@ -26,8 +28,8 @@ steps:
           - { kind: event, name: report.opened }
   - scan:
       forbid:
-        - z09-sec-9d1e
-        - z09-note-7f3a
+        - z09-sec-9d1e-dropped
+        - z09-note-4b2c-dropped
         - z09_section
         - owner_note
-        - z09-u-1
+        - z09-u-
