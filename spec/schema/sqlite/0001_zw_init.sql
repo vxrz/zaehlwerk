@@ -72,5 +72,5 @@ CREATE TABLE IF NOT EXISTS {{prefix}}meta (
 );
 
 INSERT INTO {{prefix}}meta (name, value, updated_at)
-  VALUES ('migration/0001_zw_init', 'applied', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+  VALUES ('migration/0001_zw_init', 'applied', CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER))
   ON CONFLICT (name) DO NOTHING;
