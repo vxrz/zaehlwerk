@@ -52,6 +52,63 @@ function expectInitRows(rows: MetaRow[], before: number, after: number) {
   });
 }
 
+/** The expression a migration stamps its meta row with. */
+function stampExpression(sql: string): string {
+  const m = /'applied', (.+)\)\s*ON CONFLICT/.exec(sql);
+  if (m?.[1] === undefined) throw new Error('no stamp in migration');
+  return m[1];
+}
+
+/** 2 000 consecutive milliseconds around a fixed instant. */
+const INSTANTS = Array.from(
+  { length: 2000 },
+  (_, i) => Date.UTC(2026, 11, 6, 13, 2, 23, 0) + i,
+);
+
+describe('migration stamps are the exact millisecond', () => {
+  // Integer ms UTC, as Date.now() gives it. Truncating SQLite's floating
+  // julianday lost a millisecond for about half of all instants.
+  it('sqlite', () => {
+    const db = new DatabaseSync(':memory:');
+    for (const m of loadMigrations('sqlite')) {
+      const expr = stampExpression(m.sql).replace(
+        "julianday('now')",
+        'julianday(?)',
+      );
+      const stmt = db.prepare(`SELECT ${expr} AS at`);
+      const wrong = INSTANTS.filter((ms) => {
+        const text = new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
+        return (stmt.get(text) as { at: number }).at !== ms;
+      });
+      expect(wrong, m.name).toEqual([]);
+    }
+  });
+
+  it.skipIf(pool === undefined)('postgres', async () => {
+    if (pool === undefined) return;
+    for (const m of loadMigrations('postgres')) {
+      const expr = stampExpression(m.sql).replace(
+        'clock_timestamp()',
+        '$1::timestamptz',
+      );
+      // Exactly on the millisecond, and 0.9 ms past it (rounding would
+      // give the next one).
+      const cases = INSTANTS.slice(0, 200).flatMap<[number, string]>((ms) => [
+        [ms, '000'],
+        [ms, '900'],
+      ]);
+      for (const [ms, micros] of cases) {
+        const at = new Date(ms).toISOString().replace('Z', `${micros}+00`);
+        const { rows } = await pool.query<{ at: string }>(
+          `SELECT ${expr} AS at`,
+          [at],
+        );
+        expect(Number(rows[0]?.at), `${m.name} at ${at}`).toBe(ms);
+      }
+    }
+  });
+});
+
 describe('migrator meta rows', () => {
   it('sqlite: writes migration/<name> = applied with integer ms', () => {
     const ex = sqliteSync(new DatabaseSync(':memory:'));
