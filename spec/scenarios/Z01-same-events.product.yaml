@@ -1,0 +1,104 @@
+id: Z01
+title: The same events give the same rollups and answers under product
+profiles: [product]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # Day 1 (2026-12-01): 5 users view a page, 5 users trigger an event.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z01-a, count: 5 }
+  - at: "2026-12-01T10:30:00Z"
+    track: { name: report.exported }
+    as_users: { prefix: z01-b, count: 5 }
+  # Day 1 closes: hour 10 and day 1 are rolled up and day close runs.
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # Day 2 (2026-12-02): 3 users view /processes, 2 users view /audit,
+  # 6 users trigger the event.
+  - at: "2026-12-02T09:15:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z01-c, count: 3 }
+  - at: "2026-12-02T09:20:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z01-d, count: 2 }
+  - at: "2026-12-02T11:00:00Z"
+    track: { name: report.exported }
+    as_users: { prefix: z01-e, count: 6 }
+  # Day 2 closes.
+  - at: "2026-12-03T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - expect:
+      tables:
+        # Five hour cells: one per hour and name, with the device.
+        zw_rollup_hour:
+          - { bucket: "2026-12-01T09:00:00Z", kind: view, name: "/processes", device: desktop, events: 5 }
+          - { bucket: "2026-12-01T10:00:00Z", kind: event, name: report.exported, device: desktop, events: 5 }
+          - { bucket: "2026-12-02T09:00:00Z", kind: view, name: "/processes", device: desktop, events: 3 }
+          - { bucket: "2026-12-02T09:00:00Z", kind: view, name: "/audit", device: desktop, events: 2 }
+          - { bucket: "2026-12-02T11:00:00Z", kind: event, name: report.exported, device: desktop, events: 6 }
+  # Day 1: both kinds reach k = 5.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [kind]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        profile: product
+        k: 5
+        rows:
+          - { kind: view, events: 5, visitors: 5 }
+          - { kind: event, events: 5, visitors: 5 }
+        suppressed: []
+  # Day 2: both /processes (3) and /audit (2) are below k; both are
+  # suppressed, the cells are shown without numbers.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { route: "/audit", events: null, visitors: null }
+          - { route: "/processes", events: null, visitors: null }
+        suppressed:
+          - { cell: { route: "/audit" }, reason: below_k }
+          - { cell: { route: "/processes" }, reason: below_k }
+  # Day 2 by kind: the views are 5 people (3 + 2), the event 6.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [kind]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { kind: view, events: 5, visitors: 5 }
+          - { kind: event, events: 6, visitors: 6 }
+        suppressed: []
+  # Over both days: /processes keeps day 1 (5 visitor-days) and leaves out
+  # day 2, which is below k: a partial cell. /audit has only day 2, which
+  # is suppressed.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitor_days]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { route: "/audit", events: null, visitor_days: null }
+          - { route: "/processes", events: 5, visitor_days: 5 }
+        suppressed:
+          - { cell: { route: "/audit" }, reason: below_k }
+        partial:
+          - { cell: { route: "/processes" } }
