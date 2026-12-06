@@ -12,8 +12,9 @@ used. Changes to `.claude/`, `AGENTS.md` and CI are reviewed by the
 maintainer, because they change how agents behave for everyone.
 
 ## Security
-Do not open public issues for vulnerabilities. Use the repository's
-private vulnerability reporting.
+Do not open public issues for vulnerabilities, privacy findings
+included. Use the repository's private vulnerability reporting; see
+[SECURITY.md](SECURITY.md).
 
 ## Releases
 Maintainers publish to npm by pushing a version tag; the release

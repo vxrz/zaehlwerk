@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in Zählwerk does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A security or privacy problem? Do not file it here: see
+        SECURITY.md. Do not paste personal data, IP addresses, real user
+        ids or database dumps.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The `zaehlwerk` version, Node.js version and database (SQLite or PostgreSQL, with version).
+      placeholder: zaehlwerk 0.1.0, Node.js 24.x, PostgreSQL 16
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options: [public-site, product, internal-betrvg]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest configuration and steps that show it.
+      render: ts
+    validations:
+      required: true
