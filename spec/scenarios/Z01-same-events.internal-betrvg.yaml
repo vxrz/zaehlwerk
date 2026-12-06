@@ -31,9 +31,52 @@ steps:
   - expect:
       tables:
         # No hour rollups under this profile, and no raw events or salt left.
+        # Only day rollups remain.
         zw_rollup_hour: []
         zw_events: []
         zw_salt: []
+        # Day cells, one set per grouping of up to four members (schema README):
+        # grouping is the sorted member names, '' is the day total, and
+        # members outside the grouping are ''. Visitors are exact per day.
+        zw_rollup_day:
+          - { day: "2026-12-01", grouping: "", kind: "", name: "", device: "", events: 10, visitors: 10 }
+          - { day: "2026-12-01", grouping: "kind", kind: "event", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind", kind: "view", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "name", kind: "", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "name", kind: "", name: "report.exported", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device", kind: "", name: "", device: "desktop", events: 10, visitors: 10 }
+          - { day: "2026-12-01", grouping: "kind,name", kind: "event", name: "report.exported", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind,name", kind: "view", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind", kind: "event", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind", kind: "view", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind,module.1", kind: "view", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,name", kind: "", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,name", kind: "", name: "report.exported", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,name", kind: "event", name: "report.exported", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,name", kind: "view", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,module.1", kind: "view", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "", kind: "", name: "", device: "", events: 11, visitors: 11 }
+          - { day: "2026-12-02", grouping: "kind", kind: "event", name: "", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "kind", kind: "view", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "report.exported", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device", kind: "", name: "", device: "desktop", events: 11, visitors: 11 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "event", name: "report.exported", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "view", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "view", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,kind", kind: "event", name: "", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind", kind: "view", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "kind,module.1", kind: "view", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "kind,module.1", kind: "view", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "/processes", device: "desktop", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "report.exported", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "event", name: "report.exported", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "view", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "view", name: "/processes", device: "desktop", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,kind,module.1", kind: "view", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,kind,module.1", kind: "view", name: "/processes", device: "desktop", events: 3, visitors: 3 }
   # Day 1: both kinds reach k = 5.
   - query:
       actor: z01-admin
