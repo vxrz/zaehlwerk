@@ -14,3 +14,8 @@ maintainer, because they change how agents behave for everyone.
 ## Security
 Do not open public issues for vulnerabilities. Use the repository's
 private vulnerability reporting.
+
+## Releases
+Maintainers publish to npm by pushing a version tag; the release
+workflow does the rest. Steps and one-time set-up:
+[docs/RELEASING.md](docs/RELEASING.md).
