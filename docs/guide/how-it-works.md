@@ -345,10 +345,9 @@ answer. Refused questions are recorded too.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
-- **The access log table has no outcome column.** Only `onAccess` gets
-  the outcome.
-- **No limit on period length yet.** A question may span any number of
-  days.
+- **Period length is capped only in the HTTP API.** `GET /stats`
+  refuses a period longer than `maxPeriodDays` (default 366); `ask()`
+  called from host code has no cap.
 - **Closed hours of a day that has not closed yet are reported as
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.
@@ -360,8 +359,5 @@ answer. Refused questions are recorded too.
   hash for it. The profile promises (hash deleted at day close, no
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
-- **Only the Fastify adapter exists.** `zaehlwerk/fastify` calls
-  `record()` and mounts the handler; the Express, Hono, Next.js and
-  other adapters follow (#32–#34).
 - `utm_source` is not stored; the access log has no retention job; the
   works-council exports and generated documents are not built.

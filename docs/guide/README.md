@@ -7,7 +7,7 @@ and data-protection officers who check what it does. The
 | Page | Read it to |
 |---|---|
 | [How it works](how-it-works.md) | Understand ingestion, the visitor hash, the three profiles, the storage tables, rollups, k-anonymity with complementary suppression, the access log and the known limits |
-| [Using the TypeScript SDK](typescript.md) | Install from source and call what exists today; see what is planned |
+| [Using the TypeScript SDK](typescript.md) | Install from npm, set up `createZaehlwerk`, adapters, jobs, the HTTP API and the dashboard |
 | [SDKs and conformance](sdks.md) | See which SDKs exist and how the spec, the profiles and the scenarios keep them alike |
 
 Reference material:

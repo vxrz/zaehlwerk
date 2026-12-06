@@ -24,7 +24,8 @@ all read through that layer.
 | Adapters | `zaehlwerk/fastify`, `/express`, `/hono`, `/next`, `/node`, `/web`, `/browser`, `/laufzettel` | Thin: request mapping, route template, authorization |
 | Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` web component |
 
-Jobs, core and most adapters are planned (decisions 0004 and 0005).
+Decisions 0004 and 0005 explain why the core has its own executors,
+migrator and job runner, and why adapters hold no behaviour.
 
 ## Data flow
 Request through a framework adapter, a browser beacon to the collector,

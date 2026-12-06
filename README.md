@@ -3,15 +3,13 @@
 Privacy-first usage analytics as a library. Events stay in your
 application's own database, a privacy profile decides what is collected
 and what can be seen, including a profile designed for works-council
-agreements in Germany, and administrators will get a built-in dashboard
-(planned). What exists today is listed under [Status](#status).
+agreements in Germany, and administrators get a built-in dashboard.
 
 - **Embedded.** Events go into the host application's SQLite or
-  PostgreSQL database. No separate service.
-- **Server-side.** Events are recorded on the server by route template,
-  not URL: today through the `ingest` function, later through framework
-  adapters (planned). Single-page apps can add a cookieless beacon
-  (planned). No cookies, nothing stored on the user's device.
+  PostgreSQL database. No separate service, nothing sent elsewhere.
+- **Server-side.** Framework adapters record page views on the server
+  by route template, not URL. Single-page apps can add a cookieless
+  beacon. No cookies, nothing stored on the user's device.
 - **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
   are data (`spec/profiles.yaml`), enforced in ingestion and in one query
   layer that every consumer goes through.
@@ -19,35 +17,44 @@ agreements in Germany, and administrators will get a built-in dashboard
   keep every SDK's behaviour alike. TypeScript comes first (Steward is
   the acceptance case), then Python, Go and Rust.
 
+## Install
+
+```sh
+npm install zaehlwerk
+```
+
+Node.js 24 or newer. Start with the
+[TypeScript guide](docs/guide/typescript.md); the package's
+[README](ts/packages/zaehlwerk/README.md) has a short example. The API
+can still change between minor versions until 1.0.
+
 ## Status
 
-Specification v0; implementation in milestone M1 (TypeScript). **The
-pieces are not yet connected end to end: nothing rolls events up yet, so
-a dashboard has nothing to show.** The table says what runs today.
+Specification v0; the TypeScript SDK is complete for milestone M1 and
+released as `0.x`.
 
 | Component | Status | Where |
 |---|---|---|
 | Spec, three profiles as data | Done | `spec/SPEC.md`, `spec/profiles.yaml` |
-| Conformance scenarios | Scenario files for Z02, Z03, Z05 to Z08; no runner yet (task Z09) | `spec/scenarios/` |
-| Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done (Z03) | `ts/packages/zaehlwerk/src/ingest/` |
-| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done (Z04) | `ts/packages/zaehlwerk/src/store/` |
-| Query layer (profile rules, k-anonymity, access log) | Done (Z05) | `ts/packages/zaehlwerk/src/query/` |
-| Jobs: rollup, day close, retention | Available as functions and as a job runner with a timer, leases and overdue catch-up (Z06, #27, Z13, #28); created by `createZaehlwerk`; in-process, Laufzettel optional | `ts/packages/zaehlwerk/src/jobs/` |
-| `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Available (#29) | `ts/packages/zaehlwerk/src/core/` |
-| HTTP API, framework adapters, page-view beacon | HTTP API, page-view beacon, `zaehlwerk/fastify`, `zaehlwerk/react-router`, `zaehlwerk/node`, `zaehlwerk/web`, `zaehlwerk/express`, `zaehlwerk/hono` and `zaehlwerk/next` exist | `src/fastify/`, `src/react-router/`, `src/node/`, `src/web/`, `src/express/`, `src/hono/`, `src/next/` |
-| Dashboard web component | In progress (Z08): build, tests, API client and the page frame exist, screens are planned | `ts/packages/dashboard/` |
+| Conformance scenarios Z01 to Z13 | Done; the TypeScript runner runs them on SQLite and PostgreSQL | `spec/scenarios/`, `src/scenarios/` |
+| Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done | `ts/packages/zaehlwerk/src/ingest/` |
+| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done | `ts/packages/zaehlwerk/src/store/` |
+| Query layer (profile rules, k-anonymity, module grouping, access log) | Done | `ts/packages/zaehlwerk/src/query/` |
+| Jobs: rollup, day close, retention | Done: an in-process runner with a timer, leases and overdue catch-up; or `jobs: 'manual'`, or Laufzettel workflows | `ts/packages/zaehlwerk/src/jobs/` |
+| `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Done | `ts/packages/zaehlwerk/src/core/` |
+| HTTP API, collector and page-view beacon | Done | `src/core/`, `src/browser/` |
+| Framework adapters | Fastify, Express, Hono, Next.js, React Router, plain Node.js and web-standard handlers | `src/fastify/`, `src/express/`, `src/hono/`, `src/next/`, `src/react-router/`, `src/node/`, `src/web/` |
+| Dashboard web component | Done: overview, pages, events, sources, devices, countries, unused and access log, served at `<basePath>/` | `ts/packages/dashboard/` |
 | MCP server, compliance documents | Planned, after M1 | `spec/SPEC.md` |
 
 | SDK | Status |
 |---|---|
-| TypeScript | In progress, the only SDK today (M1) |
+| TypeScript | Available (`zaehlwerk` on npm) |
 | Python | Planned (M2) |
 | Go | Planned (M3) |
 | Rust | Planned (M3) |
 
-The Z numbers in this table are milestone tasks. Conformance scenarios
-are numbered separately (scenario Z05 is the k-anonymity case, task Z05
-the query layer). Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).
+Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).
 
 ## How the data flows
 
@@ -55,19 +62,15 @@ Solid boxes exist in code today. Dashed boxes are planned.
 
 ```mermaid
 flowchart LR
-    req["HTTP request, beacon<br/>or track call"] --> hook["Framework adapter<br/>or collector<br/>(Fastify, React Router, Next.js, node, web, Express and Hono)"]
-    hook -.-> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
-    req --> ing
+    req["HTTP request, beacon<br/>or track call"] --> hook["Framework adapter<br/>or collector"]
+    hook --> ing["Ingestion<br/>route template, allow-listed props,<br/>daily visitor hash"]
     ing -->|"store.insertEvent"| ev[("zw_events")]
     ev --> jobs["Hourly rollup, day close,<br/>retention"]
-    jobs -.-> ro[("zw_rollup_hour<br/>zw_rollup_day")]
+    jobs --> ro[("zw_rollup_hour<br/>zw_rollup_day")]
     ro --> q["Query layer<br/>profile rules, k-anonymity,<br/>access log"]
-    q --> api["HTTP API and dashboard<br/>(planned, Z07, Z08)"]
+    q --> api["HTTP API and dashboard"]
     q --> mcp["MCP server<br/>(planned, after M1)"]
-    q --> lib["Your code:<br/>createQuery(...).ask()"]
-    style hook stroke-dasharray: 5 5
-    style jobs stroke-dasharray: 5 5
-    style api stroke-dasharray: 5 5
+    q --> lib["Your code:<br/>zw.ask()"]
     style mcp stroke-dasharray: 5 5
 ```
 
@@ -91,13 +94,14 @@ hashes. See [Known limits](docs/guide/how-it-works.md#known-limits).
 - [Guide index](docs/guide/README.md)
   - [How it works](docs/guide/how-it-works.md): ingestion, visitor hash,
     profiles, storage, rollups, k-anonymity, access log, known limits
-  - [Using the TypeScript SDK](docs/guide/typescript.md): what you can
-    call today, and what is planned
+  - [Using the TypeScript SDK](docs/guide/typescript.md)
   - [SDKs and conformance](docs/guide/sdks.md)
 - [Specification](spec/SPEC.md) (source of truth) and
   [profiles](spec/profiles.yaml)
 - [Architecture](docs/ARCHITECTURE.md), [decisions](docs/decisions/),
   [M1 plan](docs/plan/m1.md)
-- [Local setup](docs/SETUP-LOCAL.md), [cloud setup](docs/SETUP-CLOUD.md)
+- [Contributing](CONTRIBUTING.md), [security](SECURITY.md),
+  [releasing](docs/RELEASING.md),
+  [local setup](docs/SETUP-LOCAL.md), [cloud setup](docs/SETUP-CLOUD.md)
 
 Licensed under the Apache License 2.0.
