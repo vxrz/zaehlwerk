@@ -1,11 +1,8 @@
 # Using the TypeScript SDK
 
-> **Status.** The TypeScript SDK is in progress (milestone M1). Ingestion,
-> storage and the query layer exist. The jobs that fill the rollup
-> tables and the dashboard do **not** exist yet, so
-> from a request to a dashboard cannot be done today. This page shows the
-> parts you can call now and marks the rest **planned**. See the
-> [status table](../../README.md#status).
+> **Status.** The TypeScript SDK covers milestone M1 and is published as
+> `zaehlwerk` on npm (`0.x`: the API can still change between minor
+> versions). What is still planned is listed under [Planned](#planned).
 
 | Part | Status |
 |---|---|
@@ -20,33 +17,30 @@
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
 | React Router `<Pageview />`, `zaehlwerk/react-router` (#32) | Available; see [React Router](#react-router) |
 | Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
-| Dashboard web component (Z08) | **In progress**: build, browser tests and API client exist (#49); no screens yet |
+| Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
+| Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
+| Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
 
 `createZaehlwerk` is the way in for applications. The sections after
 it describe the parts it is built from, for hosts and tests that need
 them one by one.
 
-## Install from source
-
-> **Executors are here.** `toExecutor(database)` and the executor types
-> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
-> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
-> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
-> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
-> columns come back as a number when the value is a safe integer and as a
-> bigint otherwise (plain `pg` returns strings); this is set per query and
-> does not change your other queries. The store uses these executors and
-> Zählwerk's own migrator; Laufzettel is not needed.
-
-Zählwerk is not published to a registry yet. It has no runtime
-dependencies and needs no Laufzettel checkout
-([decision 0004](../decisions/0004-laufzettel-optional.md)).
-
-Needs Node.js 24 or newer.
+## Install
 
 ```sh
-mkdir work && cd work
-git clone git@github.com:vxrz/zaehlwerk.git
+npm install zaehlwerk
+```
+
+Needs Node.js 24 or newer. The package has no runtime dependencies and
+needs no Laufzettel ([decision 0004](../decisions/0004-laufzettel-optional.md));
+frameworks and `pg` are optional peer dependencies.
+
+### Build from source
+
+To work on Zählwerk itself:
+
+```sh
+git clone https://github.com/vxrz/zaehlwerk.git
 cd zaehlwerk
 make check            # runs lint, types, tests
 ```
@@ -56,8 +50,8 @@ PostgreSQL connection string to run the PostgreSQL tests as well.
 
 `npm test` (and so `make check`) builds the package first. To build it
 alone, run `npm run build -w zaehlwerk` in `ts/`. That writes
-`ts/packages/zaehlwerk/dist/` (ESM and `.d.ts`, for `zaehlwerk` and
-`zaehlwerk/fastify`) and writes `ts/packages/zaehlwerk/spec/profiles.json`
+`ts/packages/zaehlwerk/dist/` (ESM and `.d.ts`, for every entry point),
+builds the dashboard bundle into the package, and writes `ts/packages/zaehlwerk/spec/profiles.json`
 (`spec/profiles.yaml` parsed to JSON) and copies the SQL migrations from
 `spec/` into the same folder. `spec/` stays
 the single source; the copy is not committed. `npm pack` in the package
@@ -67,9 +61,6 @@ package does not need the checkout. A test installs the tarball into a
 temporary project and runs migrate, ingest and a query. The package has no
 runtime dependencies and no YAML parser at run time: `yaml` is a
 build-time and test dependency only.
-
-To use it in your own project today, `npm pack` the package and install
-the tarball. The examples below write `from 'zaehlwerk'`.
 
 ## Set up with createZaehlwerk
 
@@ -98,7 +89,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   setting throws `ZaehlwerkConfigError` with `code: 'invalid_config'`
   and `setting`, for example `retention.rawDays`. `bots: 'separate'` is
   refused until it exists.
-- **Server views.** Adapters (Fastify exists, the others follow) call
+- **Server views.** The framework adapters call
   `zw.record()` for every finished request:
 
   ```ts
@@ -200,6 +191,16 @@ waits on `Atomics.wait` (`src/db/pg-sync.fixture.ts`); that is a test
 helper, not something Zählwerk ships.
 
 ## Store and migrate
+
+> **Executors.** `toExecutor(database)` and the executor types
+> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
+> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
+> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
+> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
+> columns come back as a number when the value is a safe integer and as a
+> bigint otherwise (plain `pg` returns strings); this is set per query and
+> does not change your other queries. The store uses these executors and
+> Zählwerk's own migrator; Laufzettel is not needed.
 
 `sqliteStore` takes a synchronous executor and `postgresStore` an
 asynchronous one (`syncStore(executor, dialect)` and
@@ -628,7 +629,8 @@ app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
 ```
 
 `authorize` and `identify` receive `ctx.request` when given, else the web
-request. The actor in the access log is `ctx.actor`, else `identify(...)`,
+request. Rights are the actions `view`, `admin` and `audit`. The actor
+in the access log is `ctx.actor`, else `identify(...)`,
 else `anonymous`. `maxPeriodDays` (default 366) caps the period of
 `/stats`. See the spec, "Query layer and API", for parameters and status
 codes.
@@ -1191,29 +1193,13 @@ rewrite; it accepts the beacon because the browser sends
 `Sec-Fetch-Site: same-origin`. For browsers that do not send it, list the
 frontend's origin in `collector.origins`.
 
-## Planned
+## Dashboard web component
 
-Everything in this section is **planned** and does not run today. It is
-the API the spec describes ("SDK integration"), and it may change before
-it is built.
-
-**Other adapters** (planned; decisions 0004 and 0005): further framework
-adapters follow the pattern of the existing ones. Each
-takes the route template from its router, so `/api/processes/:id` is
-recorded and the id never is. The core serves the
-HTTP API (`GET <basePath>/api/v1/meta`, `/stats`, `/access-log`) and the
-page-view collector (`POST <basePath>/collect`). Rights come from
-`authorize(request, action)` with the actions `view`, `admin` and
-`audit`. The collector is public, off by default, and accepts only
-routes that look like templates; under `internal-betrvg` it needs an
-allow-list of routes. See the spec section "SDK integration" for the full list of
-settings.
-
-**Dashboard** (Z08): the `<zaehlwerk-dashboard>` web component, served
+The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
 build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
-now draws the frame (#50): the header with the profile badge, day-close
+draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
@@ -1227,7 +1213,10 @@ are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
 Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
-"< k", never 0. A funnel section is not built yet.
+"< k", never 0.
 
-Later (after M1): an MCP server, CSV export and generated compliance
-documents. See the [spec](../../spec/SPEC.md), "Consumers".
+## Planned
+
+- A funnel section in the dashboard.
+- After M1: an MCP server, CSV export and generated compliance
+  documents. See the [spec](../../spec/SPEC.md), "Consumers".

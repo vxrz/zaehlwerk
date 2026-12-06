@@ -1,16 +1,41 @@
 {
   "name": "zaehlwerk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Embedded, privacy-first usage analytics for Node.js applications.",
+  "keywords": [
+    "analytics",
+    "privacy",
+    "usage-analytics",
+    "sqlite",
+    "postgresql",
+    "fastify",
+    "express",
+    "hono",
+    "nextjs",
+    "betrvg",
+    "gdpr"
+  ],
+  "homepage": "https://github.com/vxrz/zaehlwerk#readme",
+  "bugs": {
+    "url": "https://github.com/vxrz/zaehlwerk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vxrz/zaehlwerk.git",
+    "directory": "ts/packages/zaehlwerk"
+  },
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "files": [
     "dist",
     "spec",
     "dashboard"
   ],
   "scripts": {
-    "prebuild": "node scripts/copy-spec.js && npm run build --prefix ../dashboard && node scripts/copy-dashboard.js",
+    "prebuild": "node scripts/copy-spec.js && node -e \"require('node:fs').copyFileSync('../../../LICENSE','LICENSE')\" && npm run build --prefix ../dashboard && node scripts/copy-dashboard.js",
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "copy-spec": "node scripts/copy-spec.js",
@@ -100,5 +125,9 @@
     "react-router": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

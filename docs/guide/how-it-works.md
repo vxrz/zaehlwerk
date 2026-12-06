@@ -4,7 +4,7 @@ This page explains what Zählwerk stores, what it computes and what a
 reader can see. It is written for developers and for works councils and
 data-protection officers who need to check the claims. The behaviour is
 defined in [`spec/SPEC.md`](../../spec/SPEC.md); this page follows it and
-says what is implemented today. For the status of each component see the
+names its known limits. For the status of each component see the
 [README](../../README.md).
 
 Contents: [ingestion](#ingestion) · [visitor hash](#the-visitor-hash-and-the-daily-salt) ·
@@ -128,11 +128,11 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 | Table | Holds | Written by |
 |---|---|---|
-| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` (today) |
-| `zw_salt` | One salt per UTC day | The store, on first use of a day (today) |
+| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` |
+| `zw_salt` | One salt per UTC day | The store, on first use of a day |
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
-| `zw_access_log` | Who asked which question, and when | The query layer (today) |
+| `zw_access_log` | Who asked which question, and when | The query layer |
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
 `zw_events` and `zw_salt` grow without bound unless the host calls
@@ -345,10 +345,9 @@ answer. Refused questions are recorded too.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
-- **The access log table has no outcome column.** Only `onAccess` gets
-  the outcome.
-- **No limit on period length yet.** A question may span any number of
-  days.
+- **Period length is capped only in the HTTP API.** `GET /stats`
+  refuses a period longer than `maxPeriodDays` (default 366); `ask()`
+  called from host code has no cap.
 - **Closed hours of a day that has not closed yet are reported as
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.
@@ -360,8 +359,5 @@ answer. Refused questions are recorded too.
   hash for it. The profile promises (hash deleted at day close, no
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
-- **Only the Fastify adapter exists.** `zaehlwerk/fastify` calls
-  `record()` and mounts the handler; the Express, Hono, Next.js and
-  other adapters follow (#32–#34).
 - `utm_source` is not stored; the access log has no retention job; the
   works-council exports and generated documents are not built.

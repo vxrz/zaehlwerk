@@ -1,5 +1,4 @@
 # Changes to agent behaviour and shared infrastructure need the owner.
-# Replace @vxrz with your GitHub username.
 /.claude/            @vxrz
 /AGENTS.md           @vxrz
 /CLAUDE.md           @vxrz

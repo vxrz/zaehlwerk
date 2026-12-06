@@ -1,0 +1,80 @@
+# Publishes the zaehlwerk npm package when a version tag is pushed.
+# Set-up and steps: docs/RELEASING.md.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']
+
+permissions: {}
+
+# Never two releases at once, and never cancel one half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    # Protected environment: limited to version tags, optionally with a
+    # required reviewer, and the only place a publishing secret may live.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/zaehlwerk
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to check that the tag is on main
+      # No dependency cache here: a release is built from a clean install.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag against the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./packages/zaehlwerk/package.json').version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the package version $version."
+            exit 1
+          fi
+          case "$version" in
+            *-*) echo "DIST_TAG=next" >> "$GITHUB_ENV" ;;
+            *) echo "DIST_TAG=latest" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main. Tag a commit of main."
+            exit 1
+          fi
+      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+        run: |
+          npm --version
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)" ||
+            { echo "::error::npm $(npm --version) is too old for trusted publishing."; exit 1; }
+      - name: Install (no dependency install scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Publish with provenance
+        # Trusted publishing (OIDC) needs no token. Only the very first
+        # release uses a short-lived NPM_TOKEN (docs/RELEASING.md); without
+        # it, setup-node's placeholder token stays and npm uses OIDC.
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; fi
+          npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public

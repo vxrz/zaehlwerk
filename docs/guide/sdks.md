@@ -2,9 +2,9 @@
 
 ## Which SDKs exist
 
-| SDK | Status | Hooks into (planned) | Dashboard (planned) | Milestone |
+| SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
-| TypeScript | **In progress**, the only SDK today. Ingestion, storage and query layer exist; adapters, jobs and dashboard do not | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
+| TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | Planned. No code yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | Planned. No code yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
@@ -29,7 +29,7 @@ flowchart LR
         sc["scenarios/<br/>conformance cases"]
     end
     subgraph sdks["SDKs"]
-        ts["TypeScript<br/>(in progress)"]
+        ts["TypeScript<br/>(available)"]
         py["Python (planned)"]
         go["Go (planned)"]
         rs["Rust (planned)"]
@@ -76,6 +76,10 @@ finding.
 | Z07 | Day close deletes the salt and purges raw events as the profile says | Yes |
 | Z08 | A crashed rollup job repeats with the same rows, no double counts | Yes |
 | Z09 | A prop not on the allow-list is dropped at ingestion | Yes |
+| Z10 | Under `internal-betrvg`, the collector drops beacons with a raw path, an id, an email or an unknown route and stores nothing of them | Yes |
+| Z11 | Only HTML pages are views; with `views: 'none'` the beacon of a single-page app records them | Yes |
+| Z12 | Configuration that weakens a profile stops start-up, naming the setting | Yes |
+| Z13 | A missed day close runs on the next request, warns and shows in meta | Yes |
 
 The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/README.md)
 and defined by `scenario.schema.json`.

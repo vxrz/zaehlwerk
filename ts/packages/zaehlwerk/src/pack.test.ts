@@ -158,6 +158,10 @@ describe('packed package', () => {
     );
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
+    // The npm page and the licence come with every release.
+    expect(paths).toContain('README.md');
+    expect(paths).toContain('LICENSE');
+    expect(paths.filter((p) => /\.fixture\./.test(p))).toEqual([]);
 
     // Install: extract the tarball into node_modules; nothing else is
     // linked, because the package has no runtime dependencies.
@@ -198,6 +202,22 @@ describe('packed package', () => {
       readFileSync(join(nm, 'zaehlwerk', 'package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> };
     expect(Object.keys(shipped.dependencies ?? {})).toEqual([]);
+
+    // Provenance is only accepted when the repository matches the one the
+    // release workflow runs in (docs/RELEASING.md).
+    expect(shipped).toMatchObject({
+      license: 'Apache-2.0',
+      engines: { node: '>=24' },
+      repository: {
+        type: 'git',
+        url: 'git+https://github.com/vxrz/zaehlwerk.git',
+        directory: 'ts/packages/zaehlwerk',
+      },
+      publishConfig: { access: 'public', provenance: true },
+    });
+    expect(readFileSync(join(nm, 'zaehlwerk', 'LICENSE'), 'utf8')).toContain(
+      'Apache License',
+    );
 
     // The installed copy ran, not the checkout.
     expect(result.main.startsWith(`file://${nm}/zaehlwerk/dist/`)).toBe(true);

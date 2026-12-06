@@ -1,0 +1,150 @@
+# Releasing
+
+The npm package `zaehlwerk` (`ts/packages/zaehlwerk`) is published by
+`.github/workflows/release.yml` when a version tag `v<version>` is
+pushed. The workflow runs the full check, then builds and publishes the
+package from a clean install, with npm provenance. Nobody publishes from
+a laptop.
+
+`@zaehlwerk/dashboard` is not published: its bundle ships inside
+`zaehlwerk`.
+
+## Versions
+
+- Semantic versioning. Before 1.0, a breaking change raises the minor
+  version (`0.1.0` → `0.2.0`), anything else the patch version.
+- A version with a suffix (`0.2.0-rc.1`) is a pre-release. It is
+  published under the dist-tag `next`, so `npm install zaehlwerk` does
+  not pick it up.
+- The version lives in `ts/packages/zaehlwerk/package.json`, in the
+  workspace entry of `ts/package-lock.json` and in the exported
+  `VERSION` (`src/index.ts`). The workflow refuses a tag
+  that does not match it.
+
+## One-time set-up
+
+Done once by a maintainer, in this order.
+
+### 1. GitHub repository
+
+1. **Make it public.** Provenance is only published for public
+   repositories, and users must be able to read the source that a
+   release was built from. Before switching (Settings → General →
+   Danger zone → Change visibility):
+   - check that no secret is in the history, for example with
+     `gitleaks git` over the full history of a fresh clone;
+   - read open issues and pull requests for anything private.
+2. **Protect `main`** (Settings → Rules → Rulesets → New branch
+   ruleset, target the default branch): require a pull request, require
+   the status check `check`, block force pushes and deletion.
+3. **Protect version tags** (New tag ruleset, target `v*`): restrict
+   creation, updates and deletion to maintainers (add yourself to the
+   bypass list). Only a maintainer can then start a release, and the
+   workflow refuses a tag whose commit is not on `main`.
+4. **Create the environment `npm`** (Settings → Environments → New
+   environment):
+   - Deployment branches and tags: _Selected branches and tags_, add the
+     tag rule `v*`.
+   - Required reviewers: yourself. Each release then waits for your
+     approval before anything is published. Optional, but recommended.
+
+5. **Turn on security reporting** (Settings → Code security):
+   private vulnerability reporting, which `CONTRIBUTING.md` points
+   to, and Dependabot alerts.
+
+### 2. npm account
+
+1. Sign in to npmjs.com (or create an account) and turn on two-factor
+   authentication for sign-in and writes.
+2. Check that the name is still free: `npm view zaehlwerk` answers
+   `404 Not Found`.
+
+### 3. The first release, with a short-lived token
+
+npm can only trust a publisher for a package that already exists, so
+the very first version is published with a token, still by the
+workflow and still with provenance.
+
+1. On npmjs.com, Access Tokens → Generate New Token → Granular Access
+   Token:
+   - expiration: 1 day;
+   - packages and scopes: read and write, all packages (the package
+     does not exist yet);
+   - allow it to bypass two-factor authentication, or the workflow
+     cannot publish.
+2. On GitHub, Settings → Environments → `npm` → Environment secrets:
+   add it as `NPM_TOKEN`. It is an environment secret, so only the
+   publish job, running for a version tag, can read it.
+3. Release `0.1.0` as described under _Each release_ below. The version
+   is already `0.1.0` on `main`, so tag the current `main`.
+
+### 4. Switch to trusted publishing, and remove the token
+
+1. On npmjs.com, the package `zaehlwerk` → Settings → Trusted
+   publishing → GitHub Actions:
+   - organisation or user: `vxrz`;
+   - repository: `zaehlwerk`;
+   - workflow file: `release.yml`;
+   - environment: `npm`.
+2. Delete the `NPM_TOKEN` environment secret on GitHub, and revoke the
+   token on npmjs.com.
+3. On the package's settings, Publishing access: require two-factor
+   authentication and disallow tokens. From now on only the release
+   workflow, from this repository and the `npm` environment, can
+   publish.
+
+## Each release
+
+1. On a branch, set the new version and update the lockfile entry:
+
+   ```sh
+   cd ts
+   npm version 0.2.0 -w zaehlwerk --no-git-tag-version
+   ```
+
+   Set the same version in `VERSION` in
+   `packages/zaehlwerk/src/index.ts`; a test compares the two. Check
+   that `git diff` shows only these three changes:
+   `packages/zaehlwerk/package.json`, `package-lock.json` and
+   `src/index.ts`. Open a pull request and merge it once `check`
+   is green.
+
+2. Tag the merge commit on `main` and push the tag:
+
+   ```sh
+   git fetch origin main
+   git tag -a v0.2.0 -m "zaehlwerk 0.2.0" origin/main
+   git push origin v0.2.0
+   ```
+
+3. Approve the `npm` deployment in the workflow run, if a reviewer is
+   required.
+
+4. Check the result:
+   - `npm view zaehlwerk@0.2.0` shows the version and the dist-tag;
+   - the package page on npmjs.com shows the provenance badge, linking
+     to this workflow run and commit;
+   - in an empty directory, `npm install zaehlwerk@0.2.0 && npm audit
+     signatures` reports a verified attestation.
+
+5. Write the release notes on GitHub (Releases → Draft a new release,
+   pick the tag).
+
+## When something goes wrong
+
+- **The workflow failed before publishing** (check, tag mismatch, tag
+  not on `main`, npm too old): nothing was published, so the version is
+  still free. Fix the cause on `main`, delete the tag (the tag ruleset
+  needs your bypass for that) and tag the fixed commit with the same
+  version.
+- **A broken version was published:** never unpublish it; others may
+  already depend on it. Publish a fixed version, then mark the broken
+  one with `npm deprecate zaehlwerk@<version> "<reason>"`.
+- **Never reuse a version number.** npm refuses it, even after an
+  unpublish.
+
+## Downstream
+
+Steward installs only releases at least 14 days old. Its integration can
+depend on a version 14 days after that version is published, not
+before.
