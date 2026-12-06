@@ -91,9 +91,14 @@ describe('migration stamps are the exact millisecond', () => {
         'clock_timestamp()',
         '$1::timestamptz',
       );
-      for (const ms of INSTANTS.slice(0, 50)) {
-        // 0.9 ms past the millisecond: rounding would give the next one.
-        const at = new Date(ms).toISOString().replace('Z', '900+00');
+      // Exactly on the millisecond, and 0.9 ms past it (rounding would
+      // give the next one).
+      const cases = INSTANTS.slice(0, 200).flatMap<[number, string]>((ms) => [
+        [ms, '000'],
+        [ms, '900'],
+      ]);
+      for (const [ms, micros] of cases) {
+        const at = new Date(ms).toISOString().replace('Z', `${micros}+00`);
         const { rows } = await pool.query<{ at: string }>(
           `SELECT ${expr} AS at`,
           [at],

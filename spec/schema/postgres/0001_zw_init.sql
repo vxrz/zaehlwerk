@@ -72,5 +72,5 @@ CREATE TABLE IF NOT EXISTS {{prefix}}meta (
 );
 
 INSERT INTO {{prefix}}meta (name, value, updated_at)
-  VALUES ('migration/0001_zw_init', 'applied', CAST(FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000) AS BIGINT))
+  VALUES ('migration/0001_zw_init', 'applied', CAST(EXTRACT(EPOCH FROM date_trunc('milliseconds', clock_timestamp())) * 1000 AS BIGINT))
   ON CONFLICT (name) DO NOTHING;
