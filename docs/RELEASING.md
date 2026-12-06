@@ -16,8 +16,9 @@ a laptop.
 - A version with a suffix (`0.2.0-rc.1`) is a pre-release. It is
   published under the dist-tag `next`, so `npm install zaehlwerk` does
   not pick it up.
-- The version lives in `ts/packages/zaehlwerk/package.json` and in the
-  workspace entry of `ts/package-lock.json`. The workflow refuses a tag
+- The version lives in `ts/packages/zaehlwerk/package.json`, in the
+  workspace entry of `ts/package-lock.json` and in the exported
+  `VERSION` (`src/index.ts`). The workflow refuses a tag
   that does not match it.
 
 ## One-time set-up
@@ -100,9 +101,11 @@ workflow and still with provenance.
    npm version 0.2.0 -w zaehlwerk --no-git-tag-version
    ```
 
-   Check that `git diff` shows only the version in
-   `packages/zaehlwerk/package.json` and the one in
-   `package-lock.json`. Open a pull request and merge it once `check`
+   Set the same version in `VERSION` in
+   `packages/zaehlwerk/src/index.ts`; a test compares the two. Check
+   that `git diff` shows only these three changes:
+   `packages/zaehlwerk/package.json`, `package-lock.json` and
+   `src/index.ts`. Open a pull request and merge it once `check`
    is green.
 
 2. Tag the merge commit on `main` and push the tag:
