@@ -23,7 +23,7 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     # Protected environment: limited to version tags, optionally with a
-    # required reviewer, and the only place a publishing secret may live.
+    # required reviewer. npm's trusted publisher names this environment.
     environment:
       name: npm
       url: https://www.npmjs.com/package/zaehlwerk
@@ -70,11 +70,6 @@ jobs:
       - name: Install (no dependency install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Publish with provenance
-        # Trusted publishing (OIDC) needs no token. Only the very first
-        # release uses a short-lived NPM_TOKEN (docs/RELEASING.md); without
-        # it, setup-node's placeholder token stays and npm uses OIDC.
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; fi
-          npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public
+        # Trusted publishing (OIDC): npm trusts this repository, this
+        # workflow file and the environment `npm`. No token is stored.
+        run: npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public
