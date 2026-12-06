@@ -31,15 +31,16 @@ Done once by a maintainer, in this order.
    repositories, and users must be able to read the source that a
    release was built from. Before switching (Settings → General →
    Danger zone → Change visibility):
-   - check that no secret is in the history: the gitleaks job in CI, or
-     `gitleaks git` locally, over the full history;
+   - check that no secret is in the history, for example with
+     `gitleaks git` over the full history of a fresh clone;
    - read open issues and pull requests for anything private.
 2. **Protect `main`** (Settings → Rules → Rulesets → New branch
    ruleset, target the default branch): require a pull request, require
    the status check `check`, block force pushes and deletion.
 3. **Protect version tags** (New tag ruleset, target `v*`): restrict
    creation, updates and deletion to maintainers (add yourself to the
-   bypass list). Only a maintainer can then start a release.
+   bypass list). Only a maintainer can then start a release, and the
+   workflow refuses a tag whose commit is not on `main`.
 4. **Create the environment `npm`** (Settings → Environments → New
    environment):
    - Deployment branches and tags: _Selected branches and tags_, add the
@@ -131,9 +132,11 @@ workflow and still with provenance.
 
 ## When something goes wrong
 
-- **The workflow failed before publishing** (check, tag mismatch, npm
-  too old): fix it on `main` with a new version number. Delete the tag
-  only if nothing was published.
+- **The workflow failed before publishing** (check, tag mismatch, tag
+  not on `main`, npm too old): nothing was published, so the version is
+  still free. Fix the cause on `main`, delete the tag (the tag ruleset
+  needs your bypass for that) and tag the fixed commit with the same
+  version.
 - **A broken version was published:** never unpublish it; others may
   already depend on it. Publish a fixed version, then mark the broken
   one with `npm deprecate zaehlwerk@<version> "<reason>"`.

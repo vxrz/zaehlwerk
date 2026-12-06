@@ -37,6 +37,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0 # to check that the tag is on main
       # No dependency cache here: a release is built from a clean install.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -55,6 +56,12 @@ jobs:
             *-*) echo "DIST_TAG=next" >> "$GITHUB_ENV" ;;
             *) echo "DIST_TAG=latest" >> "$GITHUB_ENV" ;;
           esac
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main. Tag a commit of main."
+            exit 1
+          fi
       - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
         run: |
           npm --version
@@ -63,8 +70,11 @@ jobs:
       - name: Install (no dependency install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Publish with provenance
-        # Empty once trusted publishing is set up; only the very first
-        # release uses a short-lived token (docs/RELEASING.md).
+        # Trusted publishing (OIDC) needs no token. Only the very first
+        # release uses a short-lived NPM_TOKEN (docs/RELEASING.md); without
+        # it, setup-node's placeholder token stays and npm uses OIDC.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; fi
+          npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public

@@ -16,9 +16,9 @@ npm install zaehlwerk
 ```
 
 Needs Node.js 24 or newer. There are no runtime dependencies. Frameworks
-(`fastify`, `express`, `hono`, `next`, `react`, `react-router`), `pg`
-and `laufzettel` are optional peer dependencies: install the ones you
-use.
+(`fastify`, `express`, `hono`, `next`, `react`, `react-router`) and
+`pg` are optional peer dependencies: install the ones you use. Running
+the jobs as Laufzettel workflows also needs `laufzettel`.
 
 ## Use
 
