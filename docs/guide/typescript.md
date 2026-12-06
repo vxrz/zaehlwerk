@@ -35,17 +35,6 @@ Needs Node.js 24 or newer. The package has no runtime dependencies and
 needs no Laufzettel ([decision 0004](../decisions/0004-laufzettel-optional.md));
 frameworks and `pg` are optional peer dependencies.
 
-
-> **Executors are here.** `toExecutor(database)` and the executor types
-> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
-> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
-> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
-> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
-> columns come back as a number when the value is a safe integer and as a
-> bigint otherwise (plain `pg` returns strings); this is set per query and
-> does not change your other queries. The store uses these executors and
-> Zählwerk's own migrator; Laufzettel is not needed.
-
 ### Build from source
 
 To work on Zählwerk itself:
@@ -202,6 +191,16 @@ waits on `Atomics.wait` (`src/db/pg-sync.fixture.ts`); that is a test
 helper, not something Zählwerk ships.
 
 ## Store and migrate
+
+> **Executors.** `toExecutor(database)` and the executor types
+> (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
+> `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
+> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
+> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
+> columns come back as a number when the value is a safe integer and as a
+> bigint otherwise (plain `pg` returns strings); this is set per query and
+> does not change your other queries. The store uses these executors and
+> Zählwerk's own migrator; Laufzettel is not needed.
 
 `sqliteStore` takes a synchronous executor and `postgresStore` an
 asynchronous one (`syncStore(executor, dialect)` and
@@ -630,7 +629,8 @@ app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
 ```
 
 `authorize` and `identify` receive `ctx.request` when given, else the web
-request. Rights are the actions `view`, `admin` and `audit`. The actor in the access log is `ctx.actor`, else `identify(...)`,
+request. Rights are the actions `view`, `admin` and `audit`. The actor
+in the access log is `ctx.actor`, else `identify(...)`,
 else `anonymous`. `maxPeriodDays` (default 366) caps the period of
 `/stats`. See the spec, "Query layer and API", for parameters and status
 codes.

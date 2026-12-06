@@ -4,7 +4,7 @@ This page explains what Zählwerk stores, what it computes and what a
 reader can see. It is written for developers and for works councils and
 data-protection officers who need to check the claims. The behaviour is
 defined in [`spec/SPEC.md`](../../spec/SPEC.md); this page follows it and
-says what is implemented today. For the status of each component see the
+names its known limits. For the status of each component see the
 [README](../../README.md).
 
 Contents: [ingestion](#ingestion) · [visitor hash](#the-visitor-hash-and-the-daily-salt) ·
@@ -128,11 +128,11 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 | Table | Holds | Written by |
 |---|---|---|
-| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` (today) |
-| `zw_salt` | One salt per UTC day | The store, on first use of a day (today) |
+| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` |
+| `zw_salt` | One salt per UTC day | The store, on first use of a day |
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
-| `zw_access_log` | Who asked which question, and when | The query layer (today) |
+| `zw_access_log` | Who asked which question, and when | The query layer |
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
 `zw_events` and `zw_salt` grow without bound unless the host calls
