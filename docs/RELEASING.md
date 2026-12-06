@@ -3,8 +3,9 @@
 The npm package `zaehlwerk` (`ts/packages/zaehlwerk`) is published by
 `.github/workflows/release.yml` when a version tag `v<version>` is
 pushed. The workflow runs the full check, then builds and publishes the
-package from a clean install, with npm provenance. Nobody publishes from
-a laptop.
+package from a clean install, with npm provenance, through npm trusted
+publishing: no npm token is stored anywhere. Nobody publishes a version
+from a laptop.
 
 `@zaehlwerk/dashboard` is not published: its bundle ships inside
 `zaehlwerk`.
@@ -59,39 +60,51 @@ Done once by a maintainer, in this order.
 2. Check that the name is still free: `npm view zaehlwerk` answers
    `404 Not Found`.
 
-### 3. The first release, with a short-lived token
+### 3. Reserve the name, then trust the workflow
 
-npm can only trust a publisher for a package that already exists, so
-the very first version is published with a token, still by the
-workflow and still with provenance.
+npm can only trust a publisher for a package that already exists. A
+token is no way round this: npm asks a token publish from a workflow
+for a one-time password (`EOTP`), even when the token may bypass
+two-factor authentication. So the name is reserved by hand with an
+empty placeholder, and every real version, the first one included, is
+published by the workflow with provenance.
 
-1. On npmjs.com, Access Tokens → Generate New Token → Granular Access
-   Token:
-   - expiration: 1 day;
-   - packages and scopes: read and write, all packages (the package
-     does not exist yet);
-   - allow it to bypass two-factor authentication, or the workflow
-     cannot publish.
-2. On GitHub, Settings → Environments → `npm` → Environment secrets:
-   add it as `NPM_TOKEN`. It is an environment secret, so only the
-   publish job, running for a version tag, can read it.
-3. Release `0.1.0` as described under _Each release_ below. The version
-   is already `0.1.0` on `main`, so tag the current `main`.
+1. On your machine, publish the placeholder `0.0.0`. npm asks for your
+   one-time password or opens the browser to confirm:
 
-### 4. Switch to trusted publishing, and remove the token
+   ```sh
+   mkdir zw-placeholder && cd zw-placeholder
+   cat > package.json <<'EOF'
+   {
+     "name": "zaehlwerk",
+     "version": "0.0.0",
+     "description": "Placeholder that reserves the name. Use zaehlwerk 0.1.0 or later.",
+     "license": "Apache-2.0",
+     "repository": { "type": "git", "url": "git+https://github.com/vxrz/zaehlwerk.git" }
+   }
+   EOF
+   printf '# zaehlwerk\n\nPlaceholder. Use 0.1.0 or later: https://github.com/vxrz/zaehlwerk\n' > README.md
+   npm login
+   npm publish --access public
+   ```
 
-1. On npmjs.com, the package `zaehlwerk` → Settings → Trusted
-   publishing → GitHub Actions:
+2. On npmjs.com, the package `zaehlwerk` → Settings → Trusted
+   publisher → GitHub Actions:
    - organisation or user: `vxrz`;
    - repository: `zaehlwerk`;
    - workflow file: `release.yml`;
-   - environment: `npm`.
-2. Delete the `NPM_TOKEN` environment secret on GitHub, and revoke the
-   token on npmjs.com.
-3. On the package's settings, Publishing access: require two-factor
-   authentication and disallow tokens. From now on only the release
-   workflow, from this repository and the `npm` environment, can
-   publish.
+   - environment: `npm`;
+   - allowed: `npm publish` only. The workflow sets the dist-tag as
+     part of the publish. Move a dist-tag later by hand, with your
+     one-time password (`npm dist-tag add zaehlwerk@<version> latest`).
+3. In the package's Settings, Publishing access: require two-factor
+   authentication and disallow tokens. Trusted publishing is not
+   affected. From now on only the release workflow, from this
+   repository and the `npm` environment, can publish.
+4. Release the first version as described under _Each release_ below.
+   If `main` already has that version, skip its step 1 and tag `main`.
+   Then mark the placeholder as outdated:
+   `npm deprecate zaehlwerk@0.0.0 "Placeholder, use 0.1.0 or later"`.
 
 ## Each release
 
@@ -120,7 +133,7 @@ workflow and still with provenance.
 3. Approve the `npm` deployment in the workflow run, if a reviewer is
    required.
 
-4. Check the result:
+4. Check the result. npm can take a few minutes to list a new version.
    - `npm view zaehlwerk@0.2.0` shows the version and the dist-tag;
    - the package page on npmjs.com shows the provenance badge, linking
      to this workflow run and commit;
@@ -137,6 +150,12 @@ workflow and still with provenance.
   still free. Fix the cause on `main`, delete the tag (the tag ruleset
   needs your bypass for that) and tag the fixed commit with the same
   version.
+- **The publish step failed** (`E404`, `ENEEDAUTH`, `EOTP`): npm did
+  not accept the workflow as a trusted publisher. Check that the
+  trusted publisher on npmjs.com names exactly this repository,
+  `release.yml` and `npm`. Nothing was published; once fixed, re-run
+  the failed job of the same run (Re-run failed jobs), without a new
+  tag.
 - **A broken version was published:** never unpublish it; others may
   already depend on it. Publish a fixed version, then mark the broken
   one with `npm deprecate zaehlwerk@<version> "<reason>"`.
