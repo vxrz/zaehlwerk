@@ -5,13 +5,15 @@ config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
 steps:
-  # Hour 09: 5 users view a page; hour 10: 5 other users do.
+  # Hour 09: 2 users view a page; hour 10: 8 other users do. The hour
+  # cell of 2 is below k, but its day cell (10 users) is not, so both are
+  # shown: an hour cell is suppressed only when its day cell is.
   - at: "2026-12-01T09:00:00Z"
     view: { path: "/processes", route: "/processes" }
-    as_users: { prefix: z04-a, count: 5 }
+    as_users: { prefix: z04-a, count: 2 }
   - at: "2026-12-01T10:00:00Z"
     view: { path: "/processes", route: "/processes" }
-    as_users: { prefix: z04-b, count: 5 }
+    as_users: { prefix: z04-b, count: 8 }
   # Hour 10 is closed at 11:00; the rollup stores both hours.
   - at: "2026-12-01T11:05:00Z"
     run: rollup
@@ -30,6 +32,6 @@ steps:
         profile: product
         k: 5
         rows:
-          - { bucket: "2026-12-01T09:00:00Z", route: "/processes", events: 5 }
-          - { bucket: "2026-12-01T10:00:00Z", route: "/processes", events: 5 }
+          - { bucket: "2026-12-01T09:00:00Z", route: "/processes", events: 2 }
+          - { bucket: "2026-12-01T10:00:00Z", route: "/processes", events: 8 }
         suppressed: []
