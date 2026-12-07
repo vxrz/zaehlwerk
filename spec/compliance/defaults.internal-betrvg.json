@@ -1,0 +1,20 @@
+{
+  "title": "internal-betrvg with nothing but the profile",
+  "config": {
+    "profile": "internal-betrvg"
+  },
+  "description": {
+    "format": 1,
+    "app": "default",
+    "profile": {"id":"internal-betrvg","for":"Tools used by employees","weakening_refused":true},
+    "page_views": {"name":"route_template","server":"html","excluded_routes":[],"bots":"excluded","collector":{"enabled":false,"routes":null,"routes_required":true,"origins":[]}},
+    "fields": {"time":"day","kind_and_name":true,"props":"allow_listed","visitor_hash":true,"referrer_host":false,"utm_source":false,"country":false,"device_class":true},
+    "visitor": {"identity":["ip_ua"],"hash":"sha256_daily_salt","hash_kept":"until_day_close","salt_kept":"until_day_close","linkable_across_days":false,"device_storage":"none"},
+    "events": {"declared":[],"props":{},"other_names":"recorded_without_props","other_props":"dropped"},
+    "retention": {"raw_events":"day_close","rollup_hour_months":false,"rollup_day_months":25,"access_log":"host","jobs":"auto"},
+    "answers": {"time_resolution":"day","k":{"value":5,"default":5,"min":5},"rows_below_k":"left_out","per_person_views":false,"max_period_days":366,"visitors_across_days":"visitor_days"},
+    "access": {"authorize":"host_callback","actor":"host_id_or_anonymous","access_log":{"enabled":true,"required":true,"exportable":true},"access_log_entry":["at","app","actor","action","question","outcome"]},
+    "never_recorded": ["full_urls","query_strings","ip_addresses","user_agents","visitor_user_ids","cookies_or_device_storage","referrer_host","utm_source","country"],
+    "fingerprint": "sha256:828978e2dacce86a7d07abe866509359524c063fe29006ff190862818ee157fc"
+  }
+}
