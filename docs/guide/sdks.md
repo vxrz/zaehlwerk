@@ -5,16 +5,17 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | Planned. No code yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | Planned. No code yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | v0.3 |
+| Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | v0.3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
-[Using the TypeScript SDK](typescript.md). Python, Go and Rust are
-described only in the spec and in [AGENTS.md](../../AGENTS.md); their
-directories (`python/`, `go/`, `rust/`) do not exist yet.
+[Using the TypeScript SDK](typescript.md). The Python and Go ports
+follow [Python and Go](#python-and-go) below; the v0.3 plan
+([`docs/plan/v0.3.md`](../plan/v0.3.md)) lists their tasks. Rust is
+described only in the spec; `rust/` does not exist yet.
 
 ## How SDKs behave the same
 
@@ -80,16 +81,53 @@ finding.
 | Z11 | Only HTML pages are views; with `views: 'none'` the beacon of a single-page app records them | Yes |
 | Z12 | Configuration that weakens a profile stops start-up, naming the setting | Yes |
 | Z13 | A missed day close runs on the next request, warns and shows in meta | Yes |
+| Z14 | A beacon that carries a time is dropped; the collector dates views by its own clock | Yes |
+| Z15 | An event with no person behind it is counted without the minimum of k; rows with people still follow k | Yes |
+| Z16 | A custom profile sets its own k and rules, and no setting can go below it | Yes |
 
 The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/README.md)
 and defined by `scenario.schema.json`.
 
-**What runs today.** The scenario files for Z01 to Z13 exist in
+**What runs today.** The scenario files for Z01 to Z16 exist in
 `spec/scenarios/`. The TypeScript harness (`ts/packages/zaehlwerk/src/scenarios/`)
 runs every file once per listed profile on SQLite and, when
 `ZW_TEST_PG_URL` is set, on PostgreSQL. Known failures are listed by
 name in `scenarios.test.ts`; that list is empty. The gate for M1 is
-Z01 to Z13 green in TypeScript.
+Z01 to Z13 green in TypeScript; Z14 to Z16 came with 0.2.1 and 0.2.2
+and pass too.
+
+## Python and Go
+
+[Decision 0010](../decisions/0010-sdk-ground-rules.md) sets the ground
+rules for both ports:
+
+| | Python | Go |
+|---|---|---|
+| Directory | `python/` | `go/` |
+| Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
+| Minimum | Python 3.11 | Go 1.26 |
+| Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
+| Runtime dependencies | None | None |
+| First version | 0.1.0, its own number | 0.1.0, its own number |
+
+Both ship the same generated files: `profiles.json`, the migrations and
+the dashboard bundle. [`scripts/sdk-assets.sh`](../../scripts/sdk-assets.sh)
+builds them from `spec/` and `ts/packages/dashboard` and copies them
+into `python/src/zaehlwerk/_assets/` and `go/internal/assets/files/`.
+They are not committed. A port is complete when it passes every scenario
+and every compliance case in `spec/compliance/`; until then its runner
+names the scenarios still pending.
+
+**What is there today.** Each directory holds a scaffold: a version,
+access to the generated files and a test that they are present. `make
+check` builds the generated files and runs ruff, mypy and pytest for
+`python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
+are installed; CI installs both.
+
+| SDK | Scenarios passing | Compliance cases passing |
+|---|---|---|
+| Python | None yet | None yet |
+| Go | None yet | None yet |
 
 ## Adding an SDK
 
