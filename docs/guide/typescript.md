@@ -1254,8 +1254,30 @@ description.fingerprint; // 'sha256:…'
 - `spec/compliance/` has example configurations with their expected
   descriptions, one of them Steward's.
 
+`renderCompliance(description, { locale })` turns a description into
+Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
+as or in an annex to a works agreement:
+
+```ts
+import { describeConfiguration, renderCompliance } from 'zaehlwerk';
+
+const annex = renderCompliance(describeConfiguration(config), {
+  locale: 'de',
+});
+```
+
+- The headings are fixed: purpose and limits, data recorded, data never
+  recorded, retention and deletion, evaluation and k-anonymity, access
+  and logging, and the configuration with its fingerprint.
+- The purpose is a placeholder for the operator. The text describes the
+  software and says that the legal assessment stays with the parties.
+- The output is stable under Prettier, so a host can check the generated
+  file in and compare it in CI.
+
 ## Planned
 
 - A funnel section in the dashboard.
-- After M1: an MCP server, CSV export and generated compliance
-  documents. See the [spec](../../spec/SPEC.md), "Consumers".
+- After M1: an MCP server, CSV export of answers, and the record of
+  processing activities and the technical and organisational measures,
+  built on the compliance description. See the
+  [spec](../../spec/SPEC.md), "Consumers".

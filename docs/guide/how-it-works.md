@@ -359,5 +359,6 @@ answer. Refused questions are recorded too.
   hash for it. The profile promises (hash deleted at day close, no
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
-- `utm_source` is not stored; the access log has no retention job; the
-  works-council exports and generated documents are not built.
+- `utm_source` is not stored; the access log has no retention job. Of
+  the generated documents, only the works-agreement annex is built
+  (`renderCompliance`).
