@@ -1,6 +1,6 @@
 {
   "name": "zaehlwerk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Embedded, privacy-first usage analytics for Node.js applications.",
   "keywords": [
     "analytics",
