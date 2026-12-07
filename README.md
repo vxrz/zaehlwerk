@@ -101,7 +101,8 @@ hashes. See [Known limits](docs/guide/how-it-works.md#known-limits).
   [profiles](spec/profiles.yaml)
 - [Architecture](docs/ARCHITECTURE.md), [decisions](docs/decisions/),
   [M1 plan](docs/plan/m1.md)
-- [Contributing](CONTRIBUTING.md), [security](SECURITY.md),
+- [Contributing](CONTRIBUTING.md), [security](SECURITY.md) and
+  [threat model](docs/security/threat-model.md),
   [releasing](docs/RELEASING.md),
   [local setup](docs/SETUP-LOCAL.md), [cloud setup](docs/SETUP-CLOUD.md)
 
