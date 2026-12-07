@@ -219,6 +219,38 @@ describe('customProfile', () => {
     );
   });
 
+  it('refuses keys that could reach a prototype, top-level and nested', () => {
+    const p = '"id":"ops","for":"Ops","extends":"product"';
+    expect(path(JSON.parse(`{${p},"__proto__":{"k":{"min":0}}}`))).toBe(
+      'profile.__proto__',
+    );
+    expect(
+      path(JSON.parse(`{${p},"k":{"__proto__":{"default":0,"min":0}}}`)),
+    ).toBe('profile.k.__proto__');
+    expect(path(JSON.parse(`{${p},"visitor":{"constructor":{}}}`))).toBe(
+      'profile.visitor.constructor',
+    );
+  });
+
+  it('takes for as one line of text', () => {
+    const p = { ...base, extends: 'product' };
+    expect(path({ ...p, for: 'Ops\n# Injected heading' })).toBe('profile.for');
+    expect(path({ ...p, for: 'x'.repeat(121) })).toBe('profile.for');
+    expect(path({ ...p, for: 'Für das Betriebsteam' })).toBeUndefined();
+  });
+
+  it('refuses hourly figures when day close deletes the raw events', () => {
+    const hourly = {
+      ...base,
+      extends: 'internal-betrvg',
+      time_resolution: 'hour',
+      rollups: { hour: { enabled: true, retention_months: 3 } },
+    };
+    expect(path(hourly)).toBe('profile.rollups.hour.enabled');
+    // Hashes kept until day close are fine: hourly figures count events only.
+    expect(path({ ...hourly, raw_retention: 7 })).toBeUndefined();
+  });
+
   it('allows the weakest profile the guarantees leave', () => {
     const c = customProfile(
       {

@@ -72,10 +72,10 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 
 **Custom profiles** (decision 0009). The three profiles above are examples for a quick start; a host may define its own. `profile` is then an object `{ id, for, extends?, ...fields }` with the fields of `spec/profiles.yaml`:
 
-- `id`: lowercase letters, digits and `-`, at most 32, not a built-in id; it appears in meta, answers and the compliance documents. `for`: who the profile is meant for, in the operator's words.
-- `extends`: a built-in profile that fills in every field not given; nested fields merge key by key, lists replace. Without `extends` every field is required. Unknown fields are refused.
+- `id`: lowercase letters, digits and `-`, at most 32, not a built-in id; it appears in meta, answers and the compliance documents. `for`: who the profile is meant for, in the operator's words: one line without control characters, at most 120 characters, because the annex quotes it.
+- `extends`: a built-in profile that fills in every field not given; nested fields merge key by key, lists replace. Without `extends` every field is required. Unknown fields, and keys such as `__proto__`, are refused.
 - A custom profile may set any field in either direction. `device_storage` is always `none` and `per_person_views` always `false` (technical guarantees); another value is refused.
-- Every profile, built-in or custom, must agree with itself: `k.default` ≥ `k.min` ≥ 1; `visitor.identity` is not empty and has no repeats; daily rollups are on; hourly rollups need `time_resolution: hour`; an enabled rollup keeps at least one month, and raw events at least one day or until `day_close`; `country.default` needs `country.allowed`; a required or exportable access log is enabled. A violation stops startup with `invalid_config`, naming the field (`profile.k.default`).
+- Every profile, built-in or custom, must agree with itself: `k.default` ≥ `k.min` ≥ 1; `visitor.identity` is not empty and has no repeats; daily rollups are on; hourly rollups need `time_resolution: hour` and raw events kept for days, not only until `day_close` (day close would delete raw events the hourly rollup may not have read); an enabled rollup keeps at least one month, and raw events at least one day or until `day_close`; `country.default` needs `country.allowed`; a required or exportable access log is enabled. A violation stops startup with `invalid_config`, naming the field (`profile.k.default`).
 - Settings may not weaken a custom profile either; it sets the floor in one place.
 - `spec/profile.schema.json` describes one profile; both `spec/profiles.yaml` and a custom profile follow it.
 

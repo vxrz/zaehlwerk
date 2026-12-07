@@ -23,7 +23,12 @@
     "query"
   ],
   "properties": {
-    "for": { "type": "string", "minLength": 1 },
+    "for": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
     "device_storage": { "const": "none" },
     "visitor": {
       "type": "object",

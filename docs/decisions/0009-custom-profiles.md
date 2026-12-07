@@ -35,17 +35,21 @@ compliance documents untrue for some installations.
   `{ id, for, extends?, ...fields }`.
   - `id` is lowercase letters, digits and `-` (at most 32), and must not
     be a built-in id.
-  - `for` says who the profile is meant for, in the operator's words.
+  - `for` says who the profile is meant for, in the operator's words: one
+    line, at most 120 characters, because the annex quotes it.
   - `extends` names a built-in profile that fills in every field not
     given. Nested fields merge key by key, and lists replace.
   - Without `extends`, every field is required.
-  - Unknown fields are refused, so a typo cannot pass silently.
+  - Unknown fields are refused, so a typo cannot pass silently, and so
+    are keys such as `__proto__`.
 - **Consistency.** Every profile, built-in or custom, must agree with
   itself:
   - `k.default >= k.min >= 1`;
   - `visitor.identity` is not empty and has no repeats;
   - daily rollups are on, because answers come from them;
-  - hourly rollups need `time_resolution: hour`;
+  - hourly rollups need `time_resolution: hour`, and raw events kept for
+    days: under `day_close`, day close could delete raw events the hourly
+    rollup has not read yet;
   - an enabled rollup keeps at least one month, and raw events at least
     one day or until `day_close`;
   - `country.default` needs `country.allowed`;

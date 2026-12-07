@@ -245,6 +245,9 @@ function consistent(out: Profile, o: Obj, p: string): void {
       fail(`${p}.rollups.${r}.retention_months`, 'at least 1');
   if (out.rollups.hour.enabled && out.time_resolution !== 'hour')
     fail(`${p}.rollups.hour.enabled`, 'false when time_resolution is day');
+  // Day close would delete raw events an hourly rollup may not have read.
+  if (out.rollups.hour.enabled && out.raw_retention === 'day_close')
+    fail(`${p}.rollups.hour.enabled`, 'false when raw_retention is day_close');
   if (out.country.default && !out.country.allowed)
     fail(`${p}.country.default`, 'false when country.allowed is false');
   if (
@@ -284,11 +287,25 @@ export interface CustomProfile {
 const isObj = (v: unknown): v is Obj =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Fills `over` into `base` key by key; lists and values replace. */
-function merge(base: unknown, over: unknown): unknown {
-  if (!isObj(base) || !isObj(over)) return over === undefined ? base : over;
-  const out: Obj = { ...base };
-  for (const [key, v] of Object.entries(over)) out[key] = merge(base[key], v);
+const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Fills `over` into `base` key by key; lists and values replace. Keys that
+ * could reach an object's prototype are refused, naming the field.
+ */
+function merge(base: unknown, over: unknown, path: string): unknown {
+  if (!isObj(over)) return over === undefined ? base : over;
+  const from = isObj(base) ? base : {};
+  const out: Obj = {};
+  for (const key of Object.keys(from)) out[key] = from[key];
+  for (const key of Object.keys(over)) {
+    if (UNSAFE.has(key)) fail(`${path}.${key}`, 'a known field');
+    out[key] = merge(
+      Object.hasOwn(from, key) ? from[key] : undefined,
+      over[key],
+      `${path}.${key}`,
+    );
+  }
   return out;
 }
 
@@ -309,8 +326,13 @@ export function customProfile(
     fail(`${path}.id`, 'lowercase letters, digits and -, at most 32');
   if ((PROFILE_IDS as readonly string[]).includes(id))
     fail(`${path}.id`, 'different from the built-in profiles');
-  if (typeof o.for !== 'string' || o.for.trim() === '')
-    fail(`${path}.for`, 'a non-empty string');
+  if (
+    typeof o.for !== 'string' ||
+    o.for.trim() === '' ||
+    o.for.length > 120 ||
+    /\p{Cc}/u.test(o.for)
+  )
+    fail(`${path}.for`, 'one line of text, at most 120 characters');
   const ext =
     o.extends === undefined
       ? undefined
@@ -320,8 +342,9 @@ export function customProfile(
   delete rest.id;
   delete rest.extends;
   const merged = merge(
-    merge(ext === undefined ? fixed : builtIn[ext], fixed),
+    merge(ext === undefined ? fixed : builtIn[ext], fixed, path),
     rest,
+    path,
   );
   return {
     id,

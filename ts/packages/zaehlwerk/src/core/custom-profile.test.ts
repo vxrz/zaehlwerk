@@ -48,6 +48,27 @@ describe('a custom profile', () => {
     expect(refused({ profile: 'intranet' as never })).toBe('profile');
   });
 
+  it('keeps the technical guarantees, naming the field', () => {
+    expect(
+      refused({
+        profile: { ...SMALL_TEAM, per_person_views: true } as never,
+      }),
+    ).toBe('profile.per_person_views');
+    expect(
+      refused({ profile: { ...SMALL_TEAM, device_storage: 'local' } as never }),
+    ).toBe('profile.device_storage');
+  });
+
+  it('applies its collector rule', () => {
+    expect(refused({ collector: true })).toBe('collector');
+    expect(
+      refused({
+        profile: { ...SMALL_TEAM, collector: { routes_required: false } },
+        collector: true,
+      }),
+    ).toBeUndefined();
+  });
+
   it('is a floor that settings cannot go below', () => {
     expect(refused({ k: 2 })).toBe('k');
     expect(refused({ k: 4 })).toBeUndefined();
