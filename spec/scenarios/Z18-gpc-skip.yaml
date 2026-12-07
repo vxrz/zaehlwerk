@@ -1,0 +1,54 @@
+id: Z18
+title: With gpc skip, a request with Sec-GPC 1 records nothing on the server, in track() and in the collector; the same without the header is recorded
+profiles: [product, public-site]
+config:
+  app: steward
+  gpc: skip
+  events_without_person: [monitor.check_ran]
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z18-ua-9d4e
+steps:
+  # With the signal: nothing is stored or counted, and the beacon is
+  # answered 204 like an accepted one (not counted as rejected).
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes/4711", route: "/processes/:id" }
+    ip: 203.0.113.18
+    sec_gpc: "1"
+  - track: { name: process.run_started }
+    ip: 203.0.113.18
+    sec_gpc: "1"
+  - collect: { route: "/processes/:id" }
+    ip: 203.0.113.18
+    sec_gpc: "1"
+  - expect:
+      tables:
+        zw_events: []
+      meta: { collector_rejected: 0 }
+  # Without the signal, or with another value: recorded.
+  - view: { path: "/processes/4711", route: "/processes/:id" }
+    ip: 203.0.113.19
+  - track: { name: process.run_started }
+    ip: 203.0.113.19
+  - collect: { route: "/processes/:id" }
+    ip: 203.0.113.19
+    sec_gpc: "0"
+  # An event with no person behind it reads no request, so it is recorded.
+  - track: { name: monitor.check_ran }
+    ip: 203.0.113.18
+    sec_gpc: "1"
+  - expect:
+      meta: { collector_rejected: 0 }
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id" }
+          - { kind: event, name: process.run_started }
+          - { kind: view, name: "/processes/:id" }
+          - { kind: event, name: monitor.check_ran, visitor: null }
+  - scan:
+      forbid:
+        - 203.0.113.18
+        - 203.0.113.19
+        - ZwConformance
+        - Z18-ua-9d4e
+        - "processes/4711"
