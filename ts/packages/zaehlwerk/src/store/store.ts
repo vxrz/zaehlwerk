@@ -175,8 +175,12 @@ function accessRow(r: Raw): StoredAccessRow {
 function sqls(prefix: string) {
   return {
     selectSalt: `SELECT salt FROM ${prefix}salt WHERE day = ?`,
-    // Never for a closed day: the check is part of the insert, so a salt
-    // day close deleted cannot come back, also from another process.
+    // A new salt takes the lock on the day-close marker that day close
+    // holds until it commits, then inserts only for a day that is not
+    // closed: a salt day close deleted cannot come back, also from another
+    // process. The marker row is created as day close creates it.
+    ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
+    lockMarker: `UPDATE ${prefix}meta SET value = value WHERE name = ?`,
     insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM ${prefix}meta WHERE name = ? AND value >= ?) ON CONFLICT (day) DO NOTHING`,
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
@@ -234,7 +238,11 @@ export function syncStore(
       saltFor(day) {
         let row = db.get<SaltRow>(q.selectSalt, [day]);
         if (row === undefined) {
-          db.run(q.insertSalt, saltParams(day));
+          db.tx(() => {
+            db.run(q.ensureMarker, [META_DAY_CLOSE_LAST, Date.now()]);
+            db.run(q.lockMarker, [META_DAY_CLOSE_LAST]);
+            db.run(q.insertSalt, saltParams(day));
+          });
           row = db.get<SaltRow>(q.selectSalt, [day]);
         }
         return Promise.resolve(row === undefined ? null : bytes(row.salt));
@@ -280,7 +288,11 @@ export function asyncStore(
       async saltFor(day) {
         let row = await db.get<SaltRow>(q.selectSalt, [day]);
         if (row === undefined) {
-          await db.run(q.insertSalt, saltParams(day));
+          await db.tx(async (tx) => {
+            await tx.run(q.ensureMarker, [META_DAY_CLOSE_LAST, Date.now()]);
+            await tx.run(q.lockMarker, [META_DAY_CLOSE_LAST]);
+            await tx.run(q.insertSalt, saltParams(day));
+          });
           row = await db.get<SaltRow>(q.selectSalt, [day]);
         }
         return row === undefined ? null : bytes(row.salt);

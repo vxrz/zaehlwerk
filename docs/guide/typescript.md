@@ -102,7 +102,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
     remoteAddress: req.socket.remoteAddress,
     request: req, // handed to identify()
   });
-  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' }
+  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' | 'day_closed' }
   ```
 
   A request is a view when it is a `GET`, not a prefetch, answered with
@@ -123,6 +123,10 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   with the configured `k`, `props`, access log and `onAccess`.
   `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
   overdue day close in the background.
+- **Clock.** `now: () => number` replaces the system clock for a demo or
+  test instance; see [Demo data](#demo-data). `record` answers
+  `day_closed` for an event dated on a day that day close has already
+  closed.
 - `zw.close()` stops the job runner; the database stays open.
 - `record` and `track` reject when they fail (for example a failed
   migration or a throwing `identify`); catch around them so an analytics
@@ -1256,9 +1260,9 @@ for (let day = 0; day < 14; day++) {
 }
 ```
 
-- The clock is used for every time Zählwerk reads: event times, the
-  collector and its rate limit, jobs, question periods and the access
-  log. It must return integer milliseconds UTC and must not go back.
+- The clock dates events, the collector and its rate limit, jobs,
+  question periods and the access log. Only the internal creation time
+  of a salt row stays on the system clock. It must return integer milliseconds UTC and must not go back.
 - An event dated on a day that is already closed is not recorded,
   whether it comes from a clock that went back or from `record({ at })`.
   Its salt is gone and never comes back.

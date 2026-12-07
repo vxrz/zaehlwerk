@@ -530,3 +530,33 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
     });
   });
 });
+
+describe.skipIf(pool === undefined)('salts and day close on postgres', () => {
+  it('a salt asked for while day close runs waits for it and is not created', async () => {
+    if (pool === undefined) return;
+    const h = postgresBackend().fresh();
+    const store = h.open();
+    await store.migrate();
+    await store.jobs.advanceDay(META_DAY_CLOSE_LAST, '2026-11-30', 1);
+    // Day close, as closeDay does it: claim the day, delete its salt, and
+    // commit only after the salt was asked for.
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`UPDATE ${h.prefix}meta SET value = $1 WHERE name = $2`, [
+        '2026-12-01',
+        META_DAY_CLOSE_LAST,
+      ]);
+      await c.query(`DELETE FROM ${h.prefix}salt WHERE day <= $1`, [
+        '2026-12-01',
+      ]);
+      const pending = store.salts.saltFor('2026-12-01');
+      await new Promise((r) => setTimeout(r, 200));
+      await c.query('COMMIT');
+      expect(await pending).toBeNull();
+    } finally {
+      c.release();
+    }
+    expect(await h.all(`SELECT day FROM ${h.prefix}salt`)).toEqual([]);
+  });
+});
