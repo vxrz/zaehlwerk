@@ -28,6 +28,7 @@
         "k": { "type": "integer", "minimum": 1 },
         "jobs": { "enum": ["auto", "manual"] },
         "views": { "enum": ["html", "all", "none"] },
+        "gpc": { "enum": ["ignore", "skip"] },
         "modules": {
           "type": "object",
           "required": ["depth"],
@@ -88,6 +89,7 @@
         "ip": { "type": "string" },
         "user_agent": { "type": "string" },
         "user_id": { "type": "string" },
+        "sec_gpc": { "type": "string" },
         "as_users": {
           "type": "object",
           "required": ["prefix", "count"],

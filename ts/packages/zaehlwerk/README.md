@@ -79,6 +79,8 @@ Generate it at build time and keep it next to your privacy documents.
 Events no person causes (`eventsWithoutPerson`, for example scheduled
 runs) are recorded without a visitor, counted without the minimum of k,
 and named in the annex.
+With `gpc: 'skip'`, requests that carry `Sec-GPC: 1` record nothing, and
+the annex says so.
 
 ## Documentation
 

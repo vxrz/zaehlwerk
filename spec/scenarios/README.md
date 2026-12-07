@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`, or custom profiles written as in the configuration (`{ id, for, extends?, ...fields }`, spec "Custom profiles"). The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them), `gpc` (`ignore` or `skip`; default `ignore`) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -89,7 +89,7 @@ recorded follows the view rules: excluded routes and bots are not). With
 (`malformed`, `invalid_route`, `unknown_route`) before anything is
 stored; dropped beacons count in meta's `collector_rejected`.
 
-**Identity fields** on `view`, `track` and `collect`: `ip`, `user_agent`, `user_id`.
+**Identity fields** on `view`, `track` and `collect`: `ip`, `user_agent`, `user_id`, and `sec_gpc`, the value of the request header `Sec-GPC` (a string such as `"1"`; no header when it is not set). A `collect` step with `sec_gpc` under `gpc: skip` is answered `204` like any accepted beacon, and nothing is stored or counted.
 `ip` and `user_agent` fall back to `defaults`. Instead of `user_id`, a
 step may give `as_users: { prefix: z05-u, count: 20 }`: the step then
 runs once per user, with `user_id` set to the prefix and a two-digit

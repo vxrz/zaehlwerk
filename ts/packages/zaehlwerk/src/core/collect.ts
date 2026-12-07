@@ -221,6 +221,8 @@ export interface CollectorDeps<C> {
     request: Request,
     ctx: C,
   ): string | null | undefined | Promise<string | null | undefined>;
+  /** Whether the request must not be recorded (Global Privacy Control). */
+  skip?(request: Request): boolean;
   /** Whether `X-Forwarded-Host` may name the page's own host. */
   trustProxy: boolean;
   /** Reports a failure to `onWarning` (`record_failed`). */
@@ -283,6 +285,9 @@ export function createCollector<C>(deps: CollectorDeps<C>) {
         { allow: origins.length > 0 ? 'POST, OPTIONS' : 'POST' },
       );
     if (!from.ok) return reply(403, { error: 'forbidden_origin' });
+    // Before the rate limit and the body: nothing about the request is
+    // read, counted or kept, not even its address in memory.
+    if (deps.skip?.(request) === true) return reply(204, undefined, cors);
     let hostKey: string | null | undefined;
     if (deps.hostKey !== undefined) {
       try {

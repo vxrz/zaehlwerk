@@ -94,6 +94,11 @@ export interface ZaehlwerkConfig {
   routes?: { exclude?: readonly (string | RegExp)[] };
   views?: 'html' | 'all' | 'none' | ((request: RecordInput) => boolean);
   bots?: 'exclude' | 'separate';
+  /**
+   * `'skip'`: a request with `Sec-GPC: 1` records nothing (server views,
+   * `track()` with a request, the collector). Default `'ignore'`.
+   */
+  gpc?: 'ignore' | 'skip';
   identify?: (
     request: unknown,
   ) => string | null | undefined | Promise<string | null | undefined>;
@@ -134,6 +139,7 @@ export const CONFIG_SETTINGS = [
   'routes',
   'views',
   'bots',
+  'gpc',
   'identify',
   'country',
   'trustProxy',
@@ -235,6 +241,7 @@ export interface ResolvedConfig {
   modules: { depth: number };
   exclude: (string | RegExp)[];
   views: NonNullable<ZaehlwerkConfig['views']>;
+  gpc: 'ignore' | 'skip';
   identify: ZaehlwerkConfig['identify'];
   country: ZaehlwerkConfig['country'];
   trustProxy: false | number | string[];
@@ -549,6 +556,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     ? (input.views as (r: RecordInput) => boolean)
     : oneOf(input.views, 'views', ['html', 'all', 'none'], 'html');
   const bots = oneOf(input.bots, 'bots', ['exclude', 'separate'], 'exclude');
+  const gpc = oneOf(input.gpc, 'gpc', ['ignore', 'skip'], 'ignore');
   if (bots === 'separate')
     throw new ZaehlwerkConfigError('bots', "'separate' is not available yet");
 
@@ -647,6 +655,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     modules,
     exclude,
     views,
+    gpc,
     identify: input.identify as ZaehlwerkConfig['identify'],
     country: input.country as ZaehlwerkConfig['country'],
     trustProxy: trustProxy(input.trustProxy),

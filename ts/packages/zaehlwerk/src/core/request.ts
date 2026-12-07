@@ -69,6 +69,14 @@ export function clientIp(
   return chain[0];
 }
 
+/**
+ * Whether the request carries Global Privacy Control: `Sec-GPC` with the
+ * exact value `1` (after trimming), the name in any case.
+ */
+export function hasGpc(headers: HeadersLike | undefined): boolean {
+  return header(headers, 'sec-gpc')?.trim() === '1';
+}
+
 const PREFETCH = (r: RecordInput): boolean => {
   const purpose = (
     header(r.headers, 'sec-purpose') ??

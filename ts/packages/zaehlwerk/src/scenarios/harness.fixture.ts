@@ -60,6 +60,7 @@ const CONFIG_KEYS = [
   'props',
   'modules',
   'events_without_person',
+  'gpc',
 ];
 
 export interface Scenario {
@@ -75,6 +76,7 @@ export interface Scenario {
     props?: Record<string, string[]>;
     modules?: { depth: number };
     events_without_person?: string[];
+    gpc?: 'ignore' | 'skip';
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -86,6 +88,8 @@ export interface Step {
   ip?: string;
   user_agent?: string;
   user_id?: string;
+  /** Sent as the request header `Sec-GPC`. */
+  sec_gpc?: string;
   as_users?: { prefix: string; count: number };
   view?: {
     path: string;
@@ -162,6 +166,7 @@ const STEP_KEYS = new Set([
   'ip',
   'user_agent',
   'user_id',
+  'sec_gpc',
   'as_users',
   'expect',
   'view',
@@ -760,6 +765,7 @@ async function collectStep(st: Step, env: Env): Promise<void> {
       'sec-fetch-site': c.origin === undefined ? 'same-origin' : 'cross-site',
     };
     if (w.ua !== undefined) headers['user-agent'] = w.ua;
+    if (st.sec_gpc !== undefined) headers['sec-gpc'] = st.sec_gpc;
     const req = new Request(`${ORIGIN}${env.zw.basePath}/collect`, {
       method: 'POST',
       body: JSON.stringify({ route: c.route, referrer: c.referrer, at: c.at }),
@@ -816,6 +822,7 @@ async function viewRequest(st: Step, env: Env): Promise<void> {
     if (ua !== undefined) headers['user-agent'] = ua;
     if (v.referrer !== undefined) headers.referer = v.referrer;
     if (v.prefetch === true) headers['sec-purpose'] = 'prefetch';
+    if (st.sec_gpc !== undefined) headers['sec-gpc'] = st.sec_gpc;
     await new Promise<void>((resolve, reject) => {
       const req = httpRequest(
         {
@@ -858,7 +865,12 @@ async function runStep(st: Step, env: Env): Promise<boolean> {
   }
   if (st.track !== undefined) {
     for (const w of whoes(st, s))
-      await zw.track(st.track.name, st.track.props, { request: requestOf(w) });
+      await zw.track(st.track.name, st.track.props, {
+        request: requestOf(
+          w,
+          st.sec_gpc === undefined ? {} : { 'sec-gpc': st.sec_gpc },
+        ),
+      });
     return true;
   }
   if (st.run !== undefined) {
@@ -903,6 +915,7 @@ function baseConfig(
   if (c.k !== undefined) base.k = c.k;
   if (c.props !== undefined) base.props = c.props;
   if (c.modules !== undefined) base.modules = c.modules;
+  if (c.gpc !== undefined) base.gpc = c.gpc;
   if (c.events_without_person !== undefined)
     base.eventsWithoutPerson = c.events_without_person;
   if (c.collector !== undefined)

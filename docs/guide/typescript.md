@@ -102,7 +102,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
     remoteAddress: req.socket.remoteAddress,
     request: req, // handed to identify()
   });
-  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' | 'day_closed' }
+  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' | 'gpc' | 'day_closed' }
   ```
 
   A request is a view when it is a `GET`, not a prefetch, answered with
@@ -114,6 +114,19 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   `zw.track(name, props, { request: ctx })`; without one the event has
   no visitor and counts toward `events` only. `ctx` is
   `{ headers, remoteAddress, request }`.
+- **Global Privacy Control.** With `gpc: 'skip'` (default `'ignore'`) a
+  request that carries `Sec-GPC: 1` (name in any case, exact value `1`
+  after trimming) records nothing: `record()` answers
+  `{ recorded: false, reason: 'gpc' }`, `track()` inside `withRequest` or
+  with `{ request }` stores no event, and the collector answers `204`
+  without reading the body, calling `rateLimitKey` or counting it in
+  `collector_rejected`. The check runs before the request's address,
+  user agent or `identify` are read. `track()` without a request and
+  events in `eventsWithoutPerson` have no request to read and are
+  unaffected. The beacon's `respectGpc` option (see below) is the
+  client-side counterpart: the browser sends nothing while
+  `navigator.globalPrivacyControl` is set. Use `gpc: 'skip'` to cover
+  clients that do not use the beacon option; the two combine.
 - **Events with no person behind them.** Name the events that no person
   causes, such as a scheduled run or an incoming webhook, in
   `eventsWithoutPerson: ['monitor.check_ran']`. `track()` records them
@@ -724,6 +737,10 @@ import { pageview } from 'zaehlwerk/browser';
 pageview('/processes/:id'); // default endpoint '/zw/collect'
 pageview('/settings', { endpoint: '/admin/analytics/collect', respectGpc: true });
 ```
+
+`respectGpc: true` sends nothing while `navigator.globalPrivacyControl` is
+set. The server-side `gpc: 'skip'` setting does the same for every request
+that carries `Sec-GPC: 1`, beacon or not.
 
 The collector drops beacons whose route has a raw id, a UUID, an email, a
 query or a fragment, or is not on `collector.routes`; it stores nothing
@@ -1432,6 +1449,9 @@ description.fingerprint; // 'sha256:…'
   descriptions, one of them Steward's.
 - With `eventsWithoutPerson`, `events.without_person` lists those names;
   without it the key is absent and the fingerprint is unchanged.
+- With `gpc: 'skip'`, `page_views.gpc` is `'skip'` and the annex says that
+  requests with `Sec-GPC: 1` are not recorded; with `'ignore'` the key is
+  absent and the fingerprint is unchanged.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
