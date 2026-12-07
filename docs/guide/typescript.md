@@ -672,6 +672,32 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+#### Check the route list at build time
+
+`isRouteTemplate(route)` is the rule the collector applies to each
+route: it accepts a template (starts with `/`, at most 200 characters
+and 16 segments, parameters only as `:name`, `*` only as the last
+segment) and refuses a raw id, a UUID, an email, a query, a fragment or
+`%`. It does not check `collector.routes` itself. A build step can run it
+over the host's list and fail before a bad template ships:
+
+```ts
+// scripts/check-zw-routes.ts
+import { isRouteTemplate } from 'zaehlwerk';
+import { zwRoutes } from '../src/zw-routes.js';
+
+const invalid = zwRoutes.filter((route) => !isRouteTemplate(route));
+if (invalid.length > 0) {
+  console.error(`Not route templates: ${invalid.join(', ')}`);
+  process.exit(1);
+}
+```
+
+With `zwRoutes = ['/reports', '/reports/:id', '/reports/4711']`, the
+script prints `Not route templates: /reports/4711` and exits with 1.
+Run it in the build, for example `"check:zw": "tsx scripts/check-zw-routes.ts"`
+before `build`.
+
 ### Dashboard page
 
 The same handler serves the dashboard: `<basePath>/` is the page,
