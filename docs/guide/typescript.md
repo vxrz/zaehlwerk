@@ -1456,6 +1456,116 @@ const annex = renderCompliance(describeConfiguration(config), {
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 
+## Doctor
+
+`zw.doctor()` checks an installation for common mistakes. It returns a
+list of findings and never throws for one; it changes nothing and starts
+no job.
+
+```ts
+const findings = await zw.doctor();
+// [{ code: 'access-log-off', severity: 'warning', message: '…', link: '…' }]
+```
+
+`code` is a stable kebab-case string (the headings below), `severity` is
+`error`, `warning` or `info`, and `link` points to the section here.
+`zw.doctor({ annex: 'compliance/annex.md' })` also compares the
+fingerprint in an annex file with the configuration's.
+
+The same checks run from the command line, for example in CI:
+
+```sh
+npx zaehlwerk doctor ./zaehlwerk.config.mjs --annex compliance/annex.md
+```
+
+The config module's default export is either a Zählwerk instance or a
+plain configuration object (`export default { profile, database, … }`).
+An instance gets all checks; the command closes it afterwards. A
+configuration object gets the configuration checks only: nothing is
+opened, so day close, proxy headers and the beacon path cannot be
+checked. The command prints each finding with its link and exits with 1
+when any finding has severity `error` (or the module cannot be imported),
+otherwise 0. `--annex <file>` is optional. The `zaehlwerk` bin also runs
+`zaehlwerk next-manifest` (same as `zaehlwerk-next-manifest`); any other
+command prints its usage and exits 2.
+
+`diagnoseConfiguration(config, runtime?, { annex? })`, `DOCTOR_CODES` and
+the types `DoctorFinding`, `DoctorOptions` and `FindingSeverity` are
+exported from `zaehlwerk`. `diagnoseConfiguration` runs the configuration
+checks on a plain object without opening anything.
+
+What it cannot see: the proxy and beacon findings come from requests this
+process has handled since it started (two flags in memory, no header value
+or path is kept), so no finding is no proof, and only `X-Forwarded-For` is
+looked at. The beacon's endpoint is set in the page, which the server
+cannot read.
+
+### day-close-overdue
+
+Error. Day close has not run for a day that ended more than two hours ago
+(the same check as the `day_close_overdue` warning and `/api/v1/meta`).
+Until it runs, that day's salt and, under `internal-betrvg`, its raw
+events stay in the database. With `jobs: 'manual'`, schedule `runJobs()`;
+see [Jobs](#jobs).
+
+### proxy-headers-without-trust-proxy
+
+Warning. A request arrived with an `X-Forwarded-For` header while
+`trustProxy` is off, so every client behind the proxy counts as the proxy
+and shares one visitor and one collector rate limit. Set `trustProxy` to
+the number of proxy hops or the proxy addresses.
+
+### identify-missing
+
+Warning. The profile counts visitors by user id (`product`,
+`internal-betrvg`) but no `identify` function is set, so visitors are
+counted by address and user agent only. Pass `identify: (request) =>
+userId`.
+
+### collector-without-routes
+
+Error. The collector is on, but the profile (`internal-betrvg`) accepts it
+only with `collector.routes`, the allow-list of routes. `createZaehlwerk`
+refuses this configuration too; the command reports it for a configuration
+object before you start the app.
+
+### beacon-outside-base-path
+
+Warning. A beacon was posted to a path ending in `/collect` that is not
+`<basePath>/collect`, and the handler answered 404. Check that the
+adapter mounts the handler under `basePath` and that the page's
+`<Pageview endpoint>` or `pageview(route, { endpoint })` is
+`<basePath>/collect` when `basePath` is not `/zw`.
+
+### access-log-off
+
+Warning, or error where the profile requires the log. The access log is
+off, so nobody can tell who looked at the analytics. See
+[Access log and onAccess](#access-log-and-onaccess).
+
+### annex-fingerprint-mismatch
+
+Error. The fingerprint named in the annex file differs from the
+configuration's, so the annex no longer describes what runs. Generate it
+again with [`renderCompliance`](#compliance-description) and have it
+reviewed.
+
+### annex-unreadable
+
+Error. The annex file given with `--annex` or `{ annex }` cannot be read,
+or names no fingerprint (a line `Fingerprint: sha256:…`).
+
+### config-invalid
+
+Error. `createZaehlwerk` would refuse the configuration; the message is
+the refusal. Reported by the command for a configuration object, and when
+the profile itself is invalid.
+
+### database-unavailable
+
+Error. The database could not be read, so day close could not be checked.
+Look at the migration and connection error that `ready` rejects with.
+
 ## Planned
 
 - A funnel section in the dashboard.
