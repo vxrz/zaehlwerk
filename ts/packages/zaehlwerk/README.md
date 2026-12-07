@@ -72,6 +72,9 @@ refused.
 keeps and refuses, and `renderCompliance(description, { locale })` turns
 that into a Markdown annex for a works agreement, in English or German.
 Generate it at build time and keep it next to your privacy documents.
+Events no person causes (`eventsWithoutPerson`, for example scheduled
+runs) are recorded without a visitor, counted without the minimum of k,
+and named in the annex.
 
 ## Documentation
 

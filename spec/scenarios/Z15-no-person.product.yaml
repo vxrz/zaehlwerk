@@ -1,0 +1,63 @@
+id: Z15
+title: A row with no person behind it is shown below k; rows with people still follow k
+profiles: [product]
+config:
+  app: steward
+  events_without_person: [monitor.check_ran]
+defaults:
+  ip: 203.0.113.16
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z15-ua-c21d
+steps:
+  # monitor.check_ran 2 events, no person; process.run_started 2 people;
+  # /processes 8 people; /monitors 7 people.
+  - at: "2026-12-01T09:00:00Z"
+    track: { name: monitor.check_ran }
+  - track: { name: monitor.check_ran }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: process.run_started }
+    as_users: { prefix: z15-s, count: 2 }
+  - at: "2026-12-01T11:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z15-p, count: 8 }
+  - at: "2026-12-01T12:00:00Z"
+    view: { path: "/monitors", route: "/monitors" }
+    as_users: { prefix: z15-m, count: 7 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # process.run_started is below k. The row with no person behind it has
+  # the fewest visitors, but hiding it protects no one, so /monitors is
+  # hidden instead.
+  - query:
+      actor: z15-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [name]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { name: monitor.check_ran, events: 2, visitors: 0 }
+          - { name: process.run_started, events: null, visitors: null }
+          - { name: "/processes", events: 8, visitors: 8 }
+          - { name: "/monitors", events: null, visitors: null }
+        suppressed:
+          - { cell: { name: process.run_started }, reason: below_k }
+          - { cell: { name: "/monitors" }, reason: complementary }
+  # Grouped by kind, the event row mixes both names and counts 2 people:
+  # it follows k, and the view row is hidden with it.
+  - query:
+      actor: z15-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [kind]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { kind: event, events: null, visitors: null }
+          - { kind: view, events: null, visitors: null }
+        suppressed:
+          - { cell: { kind: event }, reason: below_k }
+          - { cell: { kind: view }, reason: complementary }

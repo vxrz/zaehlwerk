@@ -114,6 +114,19 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   `zw.track(name, props, { request: ctx })`; without one the event has
   no visitor and counts toward `events` only. `ctx` is
   `{ headers, remoteAddress, request }`.
+- **Events with no person behind them.** Name the events that no person
+  causes, such as a scheduled run or an incoming webhook, in
+  `eventsWithoutPerson: ['monitor.check_ran']`. `track()` records them
+  without a visitor and never reads the request, even inside
+  `withRequest`: no address, user agent, `identify` or country. A row
+  that groups by `name` (as a dimension or a filter) and counts only such
+  an event and no visitor is shown with its numbers even below k; a row
+  that mixes it with other events, for example grouped by `kind`, follows
+  k as before. If such a row is the only one left that can hide a row
+  below k, it is hidden as `complementary`. The names are listed in
+  meta and in the compliance description, so the annex names every
+  event k does not cover. Declare only events no person can cause: a
+  name with a person behind it would be shown without k's protection.
 - **Identity** is the same on every path: the client address (through
   `trustProxy`), the `User-Agent` header and `identify(request)` where
   the profile uses user ids. With `trustProxy: false` an
@@ -1374,6 +1387,8 @@ description.fingerprint; // 'sha256:…'
   description does not cover, such as `tablePrefix`, do not change it.
 - `spec/compliance/` has example configurations with their expected
   descriptions, one of them Steward's.
+- With `eventsWithoutPerson`, `events.without_person` lists those names;
+  without it the key is absent and the fingerprint is unchanged.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
@@ -1392,6 +1407,9 @@ const annex = renderCompliance(describeConfiguration(config), {
   and logging, and the configuration with its fingerprint.
 - The purpose is a placeholder for the operator. The text describes the
   software and says that the legal assessment stays with the parties.
+- Events with no person behind them are marked in "data recorded", and
+  "purpose and limits" and "evaluation and k-anonymity" say that they
+  are counted exactly, also below k.
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 

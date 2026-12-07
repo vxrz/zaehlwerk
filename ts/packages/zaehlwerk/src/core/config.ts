@@ -79,6 +79,11 @@ export interface ZaehlwerkConfig {
   retention?: RetentionOverrides;
   props?: Record<string, readonly string[]>;
   events?: readonly string[];
+  /**
+   * Event names no person causes (scheduled runs, webhooks): recorded
+   * without a visitor and counted without the minimum of k.
+   */
+  eventsWithoutPerson?: readonly string[];
   modules?: { depth: number };
   routes?: { exclude?: readonly (string | RegExp)[] };
   views?: 'html' | 'all' | 'none' | ((request: RecordInput) => boolean);
@@ -118,6 +123,7 @@ export const CONFIG_SETTINGS = [
   'retention',
   'props',
   'events',
+  'eventsWithoutPerson',
   'modules',
   'routes',
   'views',
@@ -180,7 +186,9 @@ export interface ResolvedConfig {
   k: number;
   retention: RetentionOverrides;
   props: Record<string, string[]>;
+  /** Known event names, including `eventsWithoutPerson`. */
   events: string[];
+  eventsWithoutPerson: string[];
   modules: { depth: number };
   exclude: (string | RegExp)[];
   views: NonNullable<ZaehlwerkConfig['views']>;
@@ -450,8 +458,23 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       props[name] = stringList(keys, `props.${name}`);
     }
   }
-  const events =
+  const known =
     input.events === undefined ? [] : stringList(input.events, 'events');
+  const withoutPerson =
+    input.eventsWithoutPerson === undefined
+      ? []
+      : stringList(input.eventsWithoutPerson, 'eventsWithoutPerson');
+  if (withoutPerson.length > 0 && !profile.events_without_person.allowed)
+    throw new ZaehlwerkConfigError(
+      'eventsWithoutPerson',
+      `${id} counts no events without a person`,
+    );
+  if (withoutPerson.some((n) => n.startsWith('/')))
+    throw new ZaehlwerkConfigError(
+      'eventsWithoutPerson',
+      'a name starting with / is a route, and a view always has a person',
+    );
+  const events = [...new Set([...known, ...withoutPerson])];
 
   let modules = { depth: 1 };
   if (input.modules !== undefined) {
@@ -583,6 +606,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     retention: retention(input.retention, profile),
     props,
     events,
+    eventsWithoutPerson: [...new Set(withoutPerson)],
     modules,
     exclude,
     views,

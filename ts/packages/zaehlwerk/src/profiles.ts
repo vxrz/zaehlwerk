@@ -25,6 +25,8 @@ export interface Profile {
   k: { default: number; min: number };
   per_person_views: boolean;
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
+  /** May the host declare event names with no person behind them. */
+  events_without_person: { allowed: boolean };
   collector: { routes_required: boolean };
   query: { suppressed_rows: SuppressedRows };
 }
@@ -91,6 +93,10 @@ function profile(v: unknown, id: string): Profile {
   const rollups = obj(o.rollups, `${p}.rollups`);
   const k = obj(o.k, `${p}.k`);
   const log = obj(o.access_log, `${p}.access_log`);
+  const withoutPerson = obj(
+    o.events_without_person,
+    `${p}.events_without_person`,
+  );
   const collector = obj(o.collector, `${p}.collector`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
@@ -136,6 +142,12 @@ function profile(v: unknown, id: string): Profile {
       enabled: bool(log.enabled, `${p}.access_log.enabled`),
       required: bool(log.required, `${p}.access_log.required`),
       exportable: bool(log.exportable, `${p}.access_log.exportable`),
+    },
+    events_without_person: {
+      allowed: bool(
+        withoutPerson.allowed,
+        `${p}.events_without_person.allowed`,
+      ),
     },
     collector: {
       routes_required: bool(

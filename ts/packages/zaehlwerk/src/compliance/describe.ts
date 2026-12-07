@@ -55,6 +55,8 @@ export interface ComplianceDescription {
     props: Record<string, string[]>;
     other_names: 'recorded_without_props';
     other_props: 'dropped';
+    /** Present only when the host declares such names. */
+    without_person?: string[];
   };
   retention: {
     raw_events: { days: number } | 'day_close';
@@ -188,6 +190,9 @@ export function describeConfiguration(
       props,
       other_names: 'recorded_without_props',
       other_props: 'dropped',
+      ...(c.eventsWithoutPerson.length > 0
+        ? { without_person: sorted(c.eventsWithoutPerson) }
+        : {}),
     },
     retention: {
       raw_events:
