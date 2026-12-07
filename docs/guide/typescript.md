@@ -730,6 +730,42 @@ pageview('/settings', { endpoint: '/admin/analytics/collect', respectGpc: true }
 it (with a proxy prefix included); the beacon posts to `<basePath>/collect`.
 `endpoint` is the full collector path and wins over `basePath`.
 
+**Pinning the beacon with SRI.** Zählwerk serves no URL for the beacon:
+`zaehlwerk/browser` is an ES module for your bundler (only the dashboard
+script is served, at `<basePath>/dashboard.js`). The pin helps a host that
+copies the built file to its own static path or CDN. The build writes the
+file's Subresource Integrity hash next to it, and the package exports it as
+`zaehlwerk/browser/integrity.json`:
+
+```json
+{ "file": "dist/browser/index.js", "integrity": "sha384-…" }
+```
+
+Copy `node_modules/zaehlwerk/dist/browser/index.js` unchanged (the hash
+covers the exact bytes) and use the hash with the URL you serve it from:
+
+```html
+<script
+  type="module"
+  src="https://static.example/zw/beacon.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+></script>
+<script type="module">
+  import { pageview } from 'https://static.example/zw/beacon.js';
+  pageview('/processes/:id');
+</script>
+```
+
+`crossorigin` is required when the file comes from another origin, which
+must answer with CORS headers (`Access-Control-Allow-Origin`). The module
+loaded by the first tag is the one the second imports, so the check covers
+it. If you bundle the beacon into your own script, pin that bundle instead:
+this hash is of the unbundled file. A CSP needs `script-src` to allow the
+file's origin (or `'self'`); the inline module needs a nonce or hash, or
+move it into a file. The beacon itself needs `connect-src` to allow the
+collector (`'self'` for the default same-origin path).
+
 The collector drops beacons whose route has a raw id, a UUID, an email, a
 query or a fragment, or is not on `collector.routes`; it stores nothing
 of them and counts them in meta as `collector_rejected`. The page's own

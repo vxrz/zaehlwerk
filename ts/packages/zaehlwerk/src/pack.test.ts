@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -145,6 +146,7 @@ describe('packed package', () => {
     expect(paths).toContain('dist/hono/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
+    expect(paths).toContain('dist/browser/integrity.json');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
     expect(paths).toContain('spec/profiles.json');
     expect(paths).not.toContain('spec/profiles.yaml');
@@ -246,6 +248,19 @@ describe('packed package', () => {
       'writeManifest',
       'zaehlwerkNext',
     ]);
+
+    // The shipped integrity.json matches the shipped beacon.
+    const integrity = JSON.parse(
+      readFileSync(
+        join(nm, 'zaehlwerk', 'dist', 'browser', 'integrity.json'),
+        'utf8',
+      ),
+    ) as { file: string; integrity: string };
+    expect(integrity.integrity).toBe(
+      `sha384-${createHash('sha384')
+        .update(readFileSync(join(nm, 'zaehlwerk', integrity.file)))
+        .digest('base64')}`,
+    );
 
     // The manifest command runs from the installed package.
     mkdirSync(join(project, 'app', 'orders', '[id]'), { recursive: true });

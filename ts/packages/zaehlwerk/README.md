@@ -68,6 +68,7 @@ salt) hold for every profile.
 | `zaehlwerk/react-router`                                   | `<Pageview />` for React Router                     |
 | `zaehlwerk/node`, `zaehlwerk/web`                          | Plain Node.js and web-standard (`Request`) handlers |
 | `zaehlwerk/browser`                                        | The cookieless page-view beacon                     |
+| `zaehlwerk/browser/integrity.json`                         | The beacon's SRI hash, written by the build         |
 | `zaehlwerk/laufzettel`                                     | Jobs as Laufzettel workflows                        |
 
 ## Compliance
