@@ -7,14 +7,15 @@
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
-| Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
+| C#/.NET | **In progress** for v0.3: `dotnet/` holds a scaffold with no API yet | ASP.NET Core middleware in a separate package | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
 [Using the TypeScript SDK](typescript.md). The Python and Go ports
 follow [Python and Go](#python-and-go) below; issues #134 to #145 track
-them. Rust is described only in the spec; `rust/` does not exist yet.
+them. The C# port follows [C#/.NET](#cnet) below; issues #163 to #168
+track it. No other SDKs are planned.
 
 ## How SDKs behave the same
 
@@ -32,7 +33,7 @@ flowchart LR
         ts["TypeScript<br/>(available)"]
         py["Python (planned)"]
         go["Go (planned)"]
-        rs["Rust (planned)"]
+        cs["C#/.NET (planned)"]
     end
     shared -->|"implement and must pass"| sdks
 ```
@@ -132,6 +133,32 @@ releases that `uv` and the Go toolchain line pick.
 |---|---|---|
 | Python | None yet | None yet |
 | Go | None yet | None yet |
+
+## C#/.NET
+
+The addendum to [decision 0010](../decisions/0010-sdk-ground-rules.md)
+applies the same rules to .NET. Most of this table is the plan; the
+scaffold is what exists so far.
+
+| | C#/.NET |
+|---|---|
+| Directory | `dotnet/`, solution `Zaehlwerk.slnx` |
+| Package | `Zaehlwerk` on NuGet; the ASP.NET Core adapter as `Zaehlwerk.AspNetCore` (planned); tags `dotnet/vX.Y.Z` |
+| Minimum | .NET 10 (`net10.0`), the only target framework |
+| Database (planned) | ADO.NET `DbConnection` with any provider; tested with `Microsoft.Data.Sqlite` and Npgsql |
+| Runtime dependencies | None |
+| Version | Its own number; now `0.1.0-dev`, first release 0.1.0 |
+
+`scripts/sdk-assets.sh` also copies the generated files into
+`dotnet/src/Zaehlwerk/_assets/`, and the build embeds them in the
+assembly, so the NuGet package carries them.
+
+**What is there today.** A library that reads the embedded files, and
+an xUnit v3 test that they are present. `make check` restores in locked
+mode and runs `dotnet format --verify-no-changes`, the build (warnings
+are errors) and the tests when `dotnet` is installed, with the SDK's and
+the test platform's telemetry off. CI installs the SDK named in
+`dotnet/global.json`. It passes no scenarios or compliance cases yet.
 
 ## Adding an SDK
 

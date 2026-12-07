@@ -4,7 +4,7 @@ Status: draft v0 · 2026-12-02 · Arvid
 
 ## Purpose and scope
 
-Zählwerk adds usage analytics to an existing application as a library: events are stored in the application's own SQLite or PostgreSQL database and shown to its administrators in a built-in dashboard. Privacy is a configuration profile enforced in the query layer, so one setting decides what can be collected and what can be seen. TypeScript comes first, with Steward as the acceptance case; Python, Go and Rust follow from the same spec.
+Zählwerk adds usage analytics to an existing application as a library: events are stored in the application's own SQLite or PostgreSQL database and shown to its administrators in a built-in dashboard. Privacy is a configuration profile enforced in the query layer, so one setting decides what can be collected and what can be seen. TypeScript comes first, with Steward as the acceptance case; Python, Go and C#/.NET follow from the same spec.
 
 **Goals**
 
@@ -363,7 +363,7 @@ A synchronous executor blocks the host's thread for every statement, including t
 | TypeScript | Core plus Fastify, Express, Hono, Next.js, React Router, Node and web adapters | Web component at `basePath` | 1 |
 | Python | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI `ui.echart` and a Streamlit component | 2 |
 | Go | `net/http` middleware; chi, echo and gin adapters | Web component | 3 |
-| Rust | `tower` layer for Axum and Loco | Web component | 4 |
+| C#/.NET | ASP.NET Core middleware (a separate package, `Zaehlwerk.AspNetCore`) | Web component | 4 |
 
 ## Consumers
 
@@ -415,7 +415,7 @@ Steward gets analytics in M1, Python dashboards follow in M2. Gates are test res
 | --- | --- | --- |
 | **M1 · Core and TypeScript** (current) – Steward as first user | Spec and scenarios Z01–Z13 · TypeScript core, `createZaehlwerk()`, own database layer and job runner · Fastify, Express, Hono, Next.js, React Router, Node and web adapters, browser beacon · three privacy profiles · query layer, dashboard · optional Laufzettel integration | Steward's questions answered; Z01–Z13 green in TypeScript |
 | **M2 · Python** – in-process dashboards | ASGI middleware, NiceGUI · Streamlit tracking and charts · compliance documents · MCP server, weekly digest | Same answers from Python as from TypeScript |
-| **M3 · Go, Rust and more** – beyond the first stacks | Go and Rust SDKs · platform mode, Plausible or Umami adapters · A/B tests via OpenFeature | – |
+| **M3 · Go, C# and more** – beyond the first stacks | Go and C#/.NET SDKs · platform mode, Plausible or Umami adapters · A/B tests via OpenFeature | – |
 
 **Open questions**
 

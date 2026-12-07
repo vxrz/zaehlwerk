@@ -107,3 +107,49 @@ before it is called done.
   documentation shows it.
 - Releasing Go needs one scripted step: commit the assets off-branch and
   tag that commit. GO6 writes it.
+
+## Addendum: C#/.NET (#146)
+
+The SDKs are TypeScript, Python, Go and C#/.NET; no others are planned.
+The rules above apply to .NET as well, with these specifics:
+
+- **Layout and names.** `dotnet/` holds one solution, `Zaehlwerk.slnx`.
+  The library is `dotnet/src/Zaehlwerk/`: its NuGet id, assembly and root
+  namespace are `Zaehlwerk`. Tests are in `dotnet/tests/`. The ASP.NET
+  Core adapter (CS6) is a second package, `Zaehlwerk.AspNetCore`, so a
+  host that does not use ASP.NET Core never references it.
+- **Version.** Its own, starting at 0.1.0, in `Zaehlwerk.csproj`; release
+  tags are `dotnet/vX.Y.Z`.
+- **Minimum runtime.** `net10.0`, the current LTS. It is the only target
+  framework: .NET 8 reached end of support in November 2026.
+  `dotnet/global.json` pins the SDK feature band (`rollForward:
+  latestPatch`) for CI and development.
+- **Runtime dependencies: none.** Storage goes through ADO.NET
+  (`System.Data.Common.DbConnection`), which is part of the runtime, so
+  any provider works. The SDK rewrites `?` placeholders where a provider
+  needs another form (Npgsql takes `$1`). Tests use `Microsoft.Data.Sqlite` and `Npgsql`;
+  these are test-project references only. `Zaehlwerk.AspNetCore` uses a
+  framework reference to `Microsoft.AspNetCore.App`, not a NuGet package.
+- **Development and test tools.** xUnit v3 on Microsoft.Testing.Platform,
+  `dotnet format` with the SDK's analyzers, warnings as errors. Restores
+  use `packages.lock.json` in locked mode, so a dependency only changes
+  in a reviewed commit. Telemetry of the SDK and the test platform is
+  turned off in `make check`.
+- **Generated files.** `scripts/sdk-assets.sh` also writes into
+  `dotnet/src/Zaehlwerk/_assets/` (gitignored except a placeholder). The
+  build embeds each file as a resource named by its path, such as
+  `schema/sqlite/0001_zw_init.sql`. The NuGet package therefore carries
+  them in the assembly, and no release step has to add them.
+- **What it must pass and the gate.** The same as the other SDKs:
+  `make check` runs restore, `dotnet format --verify-no-changes`, build
+  and test when `dotnet` is present, and CI installs it with
+  `actions/setup-dotnet`.
+
+Alternatives considered for .NET:
+- Also targeting `netstandard2.0` or .NET 8: this would mean older
+  language features and polyfills for frameworks that are out of
+  support.
+- Dapper or Entity Framework for storage: these are runtime
+  dependencies, and the SQL is already portable and in `spec/schema/`.
+- SQL Server as a third dialect: it would need its own schema and SQL in
+  `spec/`, so it is left for a later task if hosts ask.
