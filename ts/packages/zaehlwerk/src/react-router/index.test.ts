@@ -257,6 +257,22 @@ describe('options', () => {
   });
 });
 
+describe('basePath', () => {
+  it('posts to <basePath>/collect', () => {
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(Pageview, {
+          routes: [{ path: '/', Component: page }],
+          basePath: '/analytics',
+        }),
+      ),
+    );
+    expect(beacon.mock.calls[0]?.[0]).toBe('/analytics/collect');
+  });
+});
+
 describe('templateFor', () => {
   it('is null when nothing matches', () => {
     expect(templateFor([{ path: '/a' }], '/b')).toBeNull();

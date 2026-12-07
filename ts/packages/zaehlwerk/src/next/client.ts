@@ -31,7 +31,7 @@ export interface PageviewProps extends BeaconOptions {
  * nothing, and it never sends the pathname itself.
  */
 export function Pageview(props: PageviewProps): null {
-  const { route, manifest, endpoint, respectGpc } = props;
+  const { route, manifest, endpoint, basePath, respectGpc } = props;
   const pathname = usePathname();
   // The last pathname handled. A ref survives React StrictMode's second run
   // of the effect, so a navigation counts once; a query change and a
@@ -46,8 +46,8 @@ export function Pageview(props: PageviewProps): null {
     else if (manifest !== undefined)
       template = matchTemplate(manifest, pathname);
     if (template === null) return;
-    pageview(template, beaconOptions({ endpoint, respectGpc }));
-  }, [pathname, route, manifest, endpoint, respectGpc]);
+    pageview(template, beaconOptions({ endpoint, basePath, respectGpc }));
+  }, [pathname, route, manifest, endpoint, basePath, respectGpc]);
 
   return null;
 }

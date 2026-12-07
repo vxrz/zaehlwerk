@@ -51,6 +51,18 @@ describe('pageview', () => {
     ]);
   });
 
+  it('posts to <basePath>/collect, and endpoint wins over basePath', async () => {
+    const { pageview, sent } = await load({});
+    pageview('/a', { basePath: '/analytics' });
+    pageview('/b', { basePath: '/app/zw/' });
+    pageview('/c', { basePath: '/analytics', endpoint: '/other/collect' });
+    expect(sent.map((s) => s.url)).toEqual([
+      '/analytics/collect',
+      '/app/zw/collect',
+      '/other/collect',
+    ]);
+  });
+
   it('never sends an internal referrer', async () => {
     const { pageview, sent } = await load({
       referrer: 'https://app.example/processes/4711',
