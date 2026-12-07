@@ -31,6 +31,8 @@ Fastify backend, or Steward. Two problems follow:
   | --- | --- | --- |
   | `zaehlwerk/fastify` | Plugin, `onResponse` hook | `routeOptions.url` |
   | `zaehlwerk/express` | Middleware and router | `req.baseUrl + req.route.path`, set only for route-level matches |
+  | `zaehlwerk/koa` | Middleware | `@koa/router`'s matched route path (`ctx._matchedRoute`), read when the response finishes |
+  | `zaehlwerk/nest` | Mounts the Express or Fastify adapter of the Nest platform | That adapter's (Nest registers its routes there), global prefix included |
   | `zaehlwerk/hono` | Middleware and route | The matched handler's path (`matchedRoutes`) after `next()` |
   | `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | A `route` prop or a build-time manifest of `app/`; no runtime API gives the pattern |
   | `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps | The paths of `useMatches()` joined (data routers), else a `route` prop |

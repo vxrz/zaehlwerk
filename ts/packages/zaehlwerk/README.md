@@ -16,7 +16,8 @@ npm install zaehlwerk
 ```
 
 Needs Node.js 24 or newer. There are no runtime dependencies. Frameworks
-(`fastify`, `express`, `hono`, `next`, `react`, `react-router`) and
+(`fastify`, `express`, `koa`, `@nestjs/common`, `hono`, `next`, `react`,
+`react-router`) and
 `pg` are optional peer dependencies: install the ones you use. Running
 the jobs as Laufzettel workflows also needs `laufzettel`.
 
@@ -64,6 +65,7 @@ salt) hold for every profile.
 | ---------------------------------------------------------- | --------------------------------------------------- |
 | `zaehlwerk`                                                | `createZaehlwerk`, the query layer, store and jobs  |
 | `zaehlwerk/fastify`, `zaehlwerk/express`, `zaehlwerk/hono` | Server adapters                                     |
+| `zaehlwerk/koa`, `zaehlwerk/nest`                          | Koa middleware; NestJS (Express or Fastify)         |
 | `zaehlwerk/next`, `zaehlwerk/next/client`                  | Next.js route handlers and `<Pageview />`           |
 | `zaehlwerk/react-router`                                   | `<Pageview />` for React Router                     |
 | `zaehlwerk/node`, `zaehlwerk/web`                          | Plain Node.js and web-standard (`Request`) handlers |

@@ -25,6 +25,8 @@ import {
 } from 'zaehlwerk';
 import * as fastify from 'zaehlwerk/fastify';
 import { zaehlwerkExpress } from 'zaehlwerk/express';
+import { zaehlwerkKoa } from 'zaehlwerk/koa';
+import { zaehlwerkNest } from 'zaehlwerk/nest';
 import { laufzettel } from 'zaehlwerk/laufzettel';
 import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
@@ -76,6 +78,7 @@ const wrapped = withZaehlwerk(zw, { route: () => '/p/:id' }, () => new Response(
 const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).status;
 const nodeApi = Object.keys(zaehlwerkNode(zw));
 const expressApi = typeof zaehlwerkExpress(zw);
+const koaApi = [typeof zaehlwerkKoa(zw), typeof zaehlwerkNest];
 // The Laufzettel entry loads without Laufzettel installed.
 const lzDriver = typeof laufzettel({ workflow() {}, start() {} }).bind;
 
@@ -93,6 +96,7 @@ console.log(JSON.stringify({
   viaWeb,
   nodeApi,
   expressApi,
+  koaApi,
   honoEntry,
   lzDriver,
   reactRouter,
@@ -143,6 +147,10 @@ describe('packed package', () => {
     expect(paths).toContain('dist/express/index.d.ts');
     expect(paths).toContain('dist/hono/index.js');
     expect(paths).toContain('dist/hono/index.d.ts');
+    expect(paths).toContain('dist/koa/index.js');
+    expect(paths).toContain('dist/koa/index.d.ts');
+    expect(paths).toContain('dist/nest/index.js');
+    expect(paths).toContain('dist/nest/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
@@ -192,6 +200,7 @@ describe('packed package', () => {
       viaWeb: number;
       nodeApi: string[];
       expressApi: string;
+      koaApi: string[];
       honoEntry: string;
       lzDriver: string;
       main: string;
@@ -224,8 +233,9 @@ describe('packed package', () => {
     expect(existsSync(join(nm, 'zaehlwerk', 'src'))).toBe(false);
     expect(result.viaWeb).toBe(200);
     expect(result.nodeApi).toEqual(['handle', 'record']);
-    // Express is only imported as types; Hono's route helper is a peer.
+    // Koa, Nest and Express are only imported as types; Hono's route helper is a peer.
     expect(result.expressApi).toBe('function');
+    expect(result.koaApi).toEqual(['function', 'function']);
     expect(result.honoEntry).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.lzDriver).toBe('function');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');

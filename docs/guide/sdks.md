@@ -4,7 +4,7 @@
 
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
-| TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
+| TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Koa, NestJS, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | Planned. No code yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | Planned. No code yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |

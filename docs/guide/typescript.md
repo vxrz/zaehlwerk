@@ -19,6 +19,7 @@
 | Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
+| Koa and NestJS, `zaehlwerk/koa` and `zaehlwerk/nest` (#123) | Available; see [Koa](#koa) and [NestJS](#nestjs) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -1050,6 +1051,82 @@ Notes:
   the adapter calls `next()` inside `zw.withRequest`.
 - Recording is not awaited and never throws into the response; a failure
   goes to `onWarning` as `record_failed`.
+
+## Koa
+
+`zaehlwerk/koa` is a middleware for Koa 3. Koa is an optional peer
+dependency of this entry point only.
+
+```ts
+import Koa from 'koa';
+import Router from '@koa/router';
+import { zaehlwerkKoa } from 'zaehlwerk/koa';
+
+const app = new Koa();
+app.use(zaehlwerkKoa(zw)); // first: before body parsers and the router
+const router = new Router();
+router.get('/processes/:id', (ctx) => {
+  void zw.track('process.opened'); // finds the visitor, as with Fastify
+  ctx.body = '<html>...</html>';
+});
+app.use(router.routes());
+```
+
+Requests under `basePath` are answered through the same bridge as
+`zaehlwerk/node`; any other request goes on with `next()` and is recorded
+when its response finishes. Koa has no routing of its own, so the route
+template comes from `@koa/router`: the path of the matched route, a router
+prefix or nested `router.use('/prefix', child.routes())` included
+(`/app/processes/:id/runs/:run`). A request that no `@koa/router` route
+matched (other middleware, a 404, a RegExp route, another router library)
+has no template and is not recorded. What counts as a view follows the
+core and the `views` option, as for Fastify and Express.
+
+Notes:
+
+- Tested with `@koa/router` 15.x.
+- Mount it before `koa-bodyparser` or other body parsers: the collector
+  reads the raw body.
+- The adapter reads `ctx._matchedRoute`, which `@koa/router` sets and
+  documents as internal.
+- `zw.track()` and `zw.withRequest` work inside sync and async handlers:
+  the adapter calls `next()` inside `zw.withRequest`.
+- Recording is not awaited and never throws into the response; a failure
+  goes to `onWarning` as `record_failed`.
+
+## NestJS
+
+`zaehlwerk/nest` mounts Zählwerk on a Nest application. Nest runs on
+Express or on Fastify, and each has an adapter here, so `zaehlwerkNest`
+only picks the one of the platform in use: `app.use(zaehlwerkExpress(zw))`
+on `@nestjs/platform-express`, `app.register(zaehlwerk, { zw })` on
+`@nestjs/platform-fastify`. Nest (`@nestjs/common`) is an optional peer
+dependency of this entry point only, and nothing is imported from it at
+runtime.
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { zaehlwerkNest } from 'zaehlwerk/nest';
+
+const app = await NestFactory.create(AppModule); // or with FastifyAdapter
+app.setGlobalPrefix('api'); // optional: part of the recorded route
+await zaehlwerkNest(app, zw); // before app.listen() or app.init()
+await app.listen(3000);
+```
+
+API, collector and dashboard are served under `basePath`, outside Nest's
+router and its global prefix. Every other request is recorded with the
+route Nest matched, for example `/api/processes/:id`, by the platform's
+adapter; see [Express](#express) and [Fastify](#fastify) for what counts.
+Notes:
+
+- Call it before `app.listen()` or `app.init()`, so that it runs before
+  Nest's body parsers and before the routes. It is not a Nest module,
+  guard or interceptor, so it does not appear in the dependency graph.
+- Other platforms (`getType()` neither `express` nor `fastify`) throw a
+  `TypeError`.
+- Without Nest's own route (a 404, a static file) nothing is recorded.
+- Tested with Nest 12, the peer range is `^12.0.0`.
 
 ## Hono
 
