@@ -29,7 +29,9 @@ signed off on that fingerprint.
   - It resolves to the same rules. A custom profile's `id` may not be an
     alias either.
   - The TypeScript SDK's `loadProfiles()` and `parseProfiles()` return
-    the alias as a key that holds the same profile.
+    the alias as a key that holds the same profile. Its type `ProfileId`
+    still includes the alias, so code typed against it keeps compiling;
+    `CanonicalProfileId` names the three ids without it.
 - **The compliance description keeps the id the host wrote.** A host on
   `internal-betrvg` gets a description, and so a fingerprint, that is
   byte for byte the one it had before. A host that switches to

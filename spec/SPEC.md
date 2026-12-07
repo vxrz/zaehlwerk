@@ -398,7 +398,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 
 Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 
-**Steward acceptance.** Steward runs Zählwerk under `workforce` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
+**Steward acceptance.** Steward runs Zählwerk under `workforce` (configured by its earlier name `internal-betrvg`) and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 
 - Which modules are used: views by route template, grouped by module.
 - How runs start: `process.run_started` by trigger (manual, schedule, webhook, MCP).

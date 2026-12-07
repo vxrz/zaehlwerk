@@ -4,7 +4,7 @@ import type { DatabaseInput, ZaehlwerkConfig } from '../core/config.js';
 import type {
   HashKept,
   IdentitySource,
-  ProfileName,
+  ProfileId,
   TimeResolution,
 } from '../profiles.js';
 import { VERSION } from '../version.js';
@@ -24,7 +24,7 @@ export interface ComplianceDescription {
     for: string;
     /** Present for a profile the host defines. */
     custom?: true;
-    extends?: ProfileName;
+    extends?: ProfileId;
     weakening_refused: true;
   };
   page_views: {

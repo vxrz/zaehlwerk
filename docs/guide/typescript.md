@@ -465,7 +465,8 @@ is below the profile's minimum.
 `loadProfiles(path?)` reads and validates `spec/profiles.json` and returns
 `{ 'public-site': ..., product: ..., workforce: ..., 'internal-betrvg': ... }`;
 `internal-betrvg` is the earlier name of `workforce` and holds the same
-object (decision 0011). Without a
+object (decision 0011); a profiles file needs its `aliases` section for
+that, so one written for an older version is refused. Without a
 path it reads the copy of the file shipped inside the package. The runtime
 reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are

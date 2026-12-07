@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-export type ProfileId = 'public-site' | 'product' | 'workforce';
+/** The id of a built-in profile. */
+export type CanonicalProfileId = 'public-site' | 'product' | 'workforce';
 /** An earlier name of a built-in profile (decision 0011). */
 export type ProfileAlias = 'internal-betrvg';
-/** A built-in profile's id or one of its earlier names. */
-export type ProfileName = ProfileId | ProfileAlias;
+/** Every name a host may use for a built-in profile: its id or an earlier name. */
+export type ProfileId = CanonicalProfileId | ProfileAlias;
 export type IdentitySource = 'user_id' | 'ip_ua';
 export type HashKept = 'with_raw_events' | 'until_day_close';
 export type TimeResolution = 'hour' | 'day';
@@ -35,7 +36,7 @@ export interface Profile {
   query: { suppressed_rows: SuppressedRows };
 }
 
-export const PROFILE_IDS: readonly ProfileId[] = [
+export const PROFILE_IDS: readonly CanonicalProfileId[] = [
   'public-site',
   'product',
   'workforce',
@@ -45,7 +46,7 @@ export const PROFILE_IDS: readonly ProfileId[] = [
 export const PROFILE_ALIASES: readonly ProfileAlias[] = ['internal-betrvg'];
 
 /** Every name a host may use for a built-in profile. */
-export const PROFILE_NAMES: readonly ProfileName[] = [
+export const PROFILE_NAMES: readonly ProfileId[] = [
   ...PROFILE_IDS,
   ...PROFILE_ALIASES,
 ];
@@ -280,7 +281,7 @@ export interface CustomProfile {
   /** Who the profile is meant for, in the operator's words. */
   for: string;
   /** A built-in profile that fills in every field not given. */
-  extends?: ProfileName;
+  extends?: ProfileId;
   device_storage?: 'none';
   visitor?: Partial<Profile['visitor']>;
   referrer_host?: boolean;
@@ -329,9 +330,9 @@ function merge(base: unknown, over: unknown, path: string): unknown {
  */
 export function customProfile(
   input: unknown,
-  builtIn: Record<ProfileName, Profile>,
+  builtIn: Record<ProfileId, Profile>,
   path = 'profile',
-): { id: string; extends?: ProfileName; profile: Profile } {
+): { id: string; extends?: ProfileId; profile: Profile } {
   const o = obj(input, path);
   only(o, ['id', 'extends', ...PROFILE_FIELDS], path);
   const id = str(o.id, `${path}.id`);
@@ -374,7 +375,7 @@ export function customProfile(
  * `spec/profiles.json`, or the JSON text of that file. The runtime reads JSON
  * only; `spec/profiles.yaml` is converted to JSON at build time.
  */
-export function parseProfiles(input: unknown): Record<ProfileName, Profile> {
+export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
   let doc: unknown = input;
   if (typeof input === 'string') {
     try {
@@ -386,7 +387,7 @@ export function parseProfiles(input: unknown): Record<ProfileName, Profile> {
   }
   const document = obj(doc, 'document');
   const profiles = obj(document.profiles, 'profiles');
-  const result = {} as Record<ProfileName, Profile>;
+  const result = {} as Record<ProfileId, Profile>;
   for (const id of PROFILE_IDS) {
     result[id] = profile(profiles[id], `profiles.${id}`);
   }
@@ -407,7 +408,7 @@ export function parseProfiles(input: unknown): Record<ProfileName, Profile> {
  * and from `dist/`. A given path must be a JSON file: a `.yaml` or `.yml` path
  * is refused, because the runtime does not parse YAML.
  */
-export function loadProfiles(path?: string): Record<ProfileName, Profile> {
+export function loadProfiles(path?: string): Record<ProfileId, Profile> {
   if (path !== undefined && /\.ya?ml$/i.test(path)) {
     throw new Error(
       `profiles: ${path} is YAML; the runtime reads JSON only. Convert it to JSON first (the build writes spec/profiles.json from spec/profiles.yaml).`,

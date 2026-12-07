@@ -23,7 +23,7 @@ export {
 } from './profiles.js';
 export type {
   Profile,
+  CanonicalProfileId,
   ProfileAlias,
   ProfileId,
-  ProfileName,
 } from './profiles.js';
