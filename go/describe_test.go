@@ -263,6 +263,22 @@ func TestDescribeRefusesWhatStartupRefuses(t *testing.T) {
 	}
 }
 
+// With several bad settings the first error is the one TypeScript names:
+// basePath is checked before retention, and map keys in sorted order.
+func TestFirstErrorFollowsTheTypeScriptOrder(t *testing.T) {
+	_, err := DescribeConfiguration(Config{Profile: "product", BasePath: "zw", Retention: Retention{RawDays: intp(1000)}})
+	var ce *ConfigError
+	if !errors.As(err, &ce) || ce.Setting != "basePath" {
+		t.Fatalf("want basePath first, got %v", err)
+	}
+	for i := 0; i < 20; i++ {
+		_, err = DescribeConfiguration(Config{Profile: "product", Props: map[string][]string{"b": {""}, "a": {""}, "c": {""}}})
+		if !errors.As(err, &ce) || ce.Setting != "props.a" {
+			t.Fatalf("want props.a first, got %v", err)
+		}
+	}
+}
+
 func TestDescribeShowsWhatTheHostSets(t *testing.T) {
 	base, _ := DescribeConfiguration(Config{Profile: "internal-betrvg"})
 	raised, _ := DescribeConfiguration(Config{Profile: "internal-betrvg", K: 10})

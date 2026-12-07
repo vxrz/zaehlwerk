@@ -131,7 +131,7 @@ func TestRenderStatesWhatTheConfigurationSets(t *testing.T) {
 		{Config{Profile: "product", Views: "none"}, "Server page views: none."},
 		{Config{Profile: "product", Views: "all"}, "every request that matches a route"},
 		{Config{Profile: "product", Jobs: "auto"}, "Deletion runs automatically in the application."},
-		{Config{Profile: "product", JobsDriver: struct{}{}}, "workflows in the operator's job system"},
+		{Config{Profile: "product", JobsDriver: testDriver{}}, "workflows in the operator's job system"},
 		{Config{Profile: "internal-betrvg", Jobs: "manual"}, "salt and single events are still stored"},
 		{Config{Profile: "product", Now: func() int64 { return 0 }}, "Times come from a clock the application provides"},
 	} {
@@ -166,3 +166,7 @@ func TestRenderLeavesPurposeToTheOperatorAndClaimsNoLegalAssessment(t *testing.T
 		}
 	}
 }
+
+type testDriver struct{}
+
+func (testDriver) Name() string { return "test" }

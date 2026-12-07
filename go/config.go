@@ -3,6 +3,7 @@ package zaehlwerk
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -108,7 +109,7 @@ type Config struct {
 	// Jobs is "auto" (default) or "manual"; JobsDriver is the alternative,
 	// a job system the host provides.
 	Jobs       string
-	JobsDriver any
+	JobsDriver JobsDriver
 	// AccessLog is nil for the profile's default.
 	AccessLog *bool
 	// Now is the host's clock in integer ms UTC, for demo and test
@@ -141,7 +142,6 @@ type resolved struct {
 	extends     string // as the host wrote it
 	app         string
 	tablePrefix string
-	basePath    string
 	maxPeriod   int
 	k           int
 	retention   Retention
@@ -236,9 +236,21 @@ func resolveProfile(c Config) (*resolved, error) {
 	return r, nil
 }
 
+// JobsDriver is a job system the host runs deletion and day close in
+// (for example a workflow engine). Setting one makes the description
+// say "host_driver". The job runner arrives with a later task and will
+// add methods; today the SDK only needs to know that one is set.
+type JobsDriver interface {
+	// Name says which job system it is, for messages.
+	Name() string
+}
+
 // Validate checks the configuration like the TypeScript SDK does at
-// start-up and returns a *ConfigError or *ProfileError for the first
-// setting it refuses.
+// start-up and returns a *ConfigError naming the first setting it
+// refuses, in the order TypeScript checks them. A bad custom profile is
+// a *ConfigError too, with the profile field as its Setting (for example
+// "profile.k.min"). Only LoadProfiles and ParseProfiles return a
+// *ProfileError.
 func (c Config) Validate() error {
 	_, err := resolveConfig(c)
 	return err
@@ -281,7 +293,8 @@ func resolveConfig(c Config) (*resolved, error) {
 	}
 
 	r.props = map[string][]string{}
-	for name, keys := range c.Props {
+	for _, name := range sortedKeysOf(c.Props) {
+		keys := c.Props[name]
 		if name == "" {
 			return nil, bad("props", "an event name is empty")
 		}
@@ -380,13 +393,13 @@ func resolveConfig(c Config) (*resolved, error) {
 	if err := checkDashboard(c.Dashboard); err != nil {
 		return nil, err
 	}
+	if err := checkBasePath(c.BasePath); err != nil {
+		return nil, err
+	}
 	if err := checkRetention(c.Retention, p); err != nil {
 		return nil, err
 	}
 	r.retention = c.Retention
-	if err := checkBasePath(c.BasePath); err != nil {
-		return nil, err
-	}
 	if err := checkTrustProxy(c.TrustProxy); err != nil {
 		return nil, err
 	}
@@ -395,6 +408,17 @@ func resolveConfig(c Config) (*resolved, error) {
 	}
 	r.collector = c.Collector
 	return r, nil
+}
+
+// sortedKeysOf returns the keys of a map in order, so the first error is
+// the same on every run.
+func sortedKeysOf[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func checkDashboard(d *Dashboard) error {
@@ -407,7 +431,8 @@ func checkDashboard(d *Dashboard) error {
 	if d.Title != "" && (strings.TrimSpace(d.Title) == "" || utf16Len(d.Title) > 200) {
 		return bad("dashboard.title", "must be a non-empty string of at most 200 characters")
 	}
-	for key, value := range d.Theme {
+	for _, key := range sortedKeysOf(d.Theme) {
+		value := d.Theme[key]
 		if !themeKeyPattern.MatchString(key) {
 			return bad("dashboard.theme."+key, "is not a --zw- custom property name")
 		}

@@ -38,7 +38,9 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
 - `LoadProfiles()` reads the `profiles.json` embedded from
   `spec/profiles.yaml`. `ParseProfiles(data)` validates any document of
   that shape, with an optional top-level `aliases` object (alias to
-  built-in id). An alias is accepted wherever a built-in id is, and the
+  built-in id). The key is optional: the code works with today's file,
+  which has none, and with the `aliases: { internal-betrvg: workforce }`
+  that spec PR #156 (J1) adds to `spec/profiles.yaml`. An alias is accepted wherever a built-in id is, and the
   description shows the name the host wrote.
 - `Config.CustomProfile` takes a `CustomProfile`: its `Extends` field and
   every field left nil are filled in from a built-in profile, and the
@@ -60,8 +62,9 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
 - Types rule out errors TypeScript checks at runtime (a function that is
   not a function, a list that is not a list), so those errors do not
   exist.
-- `RoutesExclude` takes templates and prefixes ending in `*`, not regular
-  expressions.
+- `RoutesExclude` takes strings (templates and prefixes ending in `*`),
+  not regular expressions. Only the description reads it today; the
+  ingestion task decides how matching works.
 - `database`, `onAccess`, `onWarning` and `authorize` arrive with the
   ingestion and query tasks.
 

@@ -147,6 +147,12 @@ func TestCustomProfileRules(t *testing.T) {
 		{"device storage", CustomProfile{ID: "a", For: "x", Extends: base, DeviceStorage: strp("cookie")}, "profile.device_storage"},
 		{"no identity", CustomProfile{ID: "a", For: "x", Extends: base, Visitor: &CustomVisitor{Identity: &[]string{}}}, "profile.visitor.identity"},
 		{"day rollup off", CustomProfile{ID: "a", For: "x", Extends: base, Rollups: &CustomRollups{Day: &CustomRollup{Enabled: boolp(false)}}}, "profile.rollups.day.enabled"},
+		{"raw retention under 1 day", CustomProfile{ID: "a", For: "x", Extends: "product", RawRetention: &RawRetention{Days: 0}}, "profile.raw_retention"},
+		{"hourly rollup at day resolution", CustomProfile{ID: "a", For: "x", Extends: base, Rollups: &CustomRollups{Hour: &CustomRollup{Enabled: boolp(true), RetentionMonths: intp(1)}}}, "profile.rollups.hour.enabled"},
+		{"hourly rollup with day close", CustomProfile{ID: "a", For: "x", Extends: "product", RawRetention: &RawRetention{DayClose: true}}, "profile.rollups.hour.enabled"},
+		{"rollup retention under 1 month", CustomProfile{ID: "a", For: "x", Extends: "product", Rollups: &CustomRollups{Day: &CustomRollup{RetentionMonths: intp(0)}}}, "profile.rollups.day.retention_months"},
+		{"default country without allowed", CustomProfile{ID: "a", For: "x", Extends: base, Country: &CustomCountry{Default: boolp(true), Allowed: boolp(false)}}, "profile.country.default"},
+		{"required access log not enabled", CustomProfile{ID: "a", For: "x", Extends: base, AccessLog: &CustomAccessLog{Enabled: boolp(false), Required: boolp(true)}}, "profile.access_log.enabled"},
 		{"no base, fields missing", CustomProfile{ID: "a", For: "x"}, "profile.visitor"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

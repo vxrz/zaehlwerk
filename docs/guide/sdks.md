@@ -129,7 +129,8 @@ settings as TypeScript with the same setting names, and
 `DescribeConfiguration` and `RenderCompliance` give the compliance
 description and its English and German annex. Go's JSON output matches
 `JSON.stringify` byte for byte, and its annex text equals the TypeScript
-snapshots. Go does not yet ingest, store or query anything. `make
+snapshots. Go's `RoutesExclude` takes strings only, no regular
+expressions; the ingestion task decides how matching works. Go does not yet ingest, store or query anything. `make
 check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
 are installed; CI installs both. The minimum versions are declared
