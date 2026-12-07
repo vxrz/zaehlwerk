@@ -1,0 +1,20 @@
+id: Z14
+title: A beacon that carries a time is dropped; the collector dates every view by its own clock
+profiles: [public-site, product, internal-betrvg]
+config:
+  app: steward
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  ip: 203.0.113.14
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z14-ua-6d2b
+steps:
+  # A time from the browser would let anyone date views into the past.
+  - at: "2026-12-01T09:00:00Z"
+    collect: { route: "/processes/:id", at: "2026-11-01T09:00:00Z" }
+    expect: { rejected: malformed }
+  - collect: { route: "/processes/:id" }
+  - expect:
+      meta: { collector_rejected: 1 }
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id" }

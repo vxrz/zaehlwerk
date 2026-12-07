@@ -161,6 +161,19 @@ describe('describeConfiguration', () => {
   });
 });
 
+describe('describeConfiguration: a host clock (#91)', () => {
+  it('names a host clock, and changes the fingerprint with it', () => {
+    const base = describeConfiguration({ profile: 'internal-betrvg' });
+    const demo = describeConfiguration({
+      profile: 'internal-betrvg',
+      now: () => 0,
+    });
+    expect(base).not.toHaveProperty('clock');
+    expect(demo.clock).toBe('host');
+    expect(demo.fingerprint).not.toBe(base.fingerprint);
+  });
+});
+
 describe('canonicalJson', () => {
   it('sorts keys at every level and leaves arrays in order', () => {
     expect(canonicalJson({ b: [2, 1], a: { d: 1, c: null } })).toBe(

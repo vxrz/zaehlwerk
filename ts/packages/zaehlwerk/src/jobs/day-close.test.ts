@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ingest } from '../ingest/index.js';
+import { DayClosedError, ingest } from '../ingest/index.js';
 import type { TrackInput, ViewInput } from '../ingest/index.js';
 import { createQuery } from '../query/index.js';
 import type { Question } from '../query/index.js';
@@ -337,9 +337,14 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       const db = await fresh();
       await feed(db, betrvg, users('l', 2, '2026-12-01T10:00:00Z', '/audit'));
       await close(db, '2026-12-02T00:05:00Z', betrvg);
-      // A late event for the closed day recreates its salt.
-      await feed(db, betrvg, users('m', 1, '2026-12-01T23:59:00Z', '/audit'));
-      expect(await count(db, 'salt')).toBe(1);
+      // A late event with a visitor would need the closed day's salt: it is
+      // refused, and the salt does not come back.
+      await expect(
+        feed(db, betrvg, users('m', 1, '2026-12-01T23:59:00Z', '/audit')),
+      ).rejects.toThrow(DayClosedError);
+      expect(await count(db, 'salt')).toBe(0);
+      // A late row that reached the table anyway is purged uncounted.
+      await add(db, T('2026-12-01T23:59:00Z'), 1, { name: '/audit' });
       await close(db, '2026-12-02T01:00:00Z', betrvg);
       expect(await count(db, 'salt')).toBe(0);
       expect(await count(db, 'events')).toBe(0);

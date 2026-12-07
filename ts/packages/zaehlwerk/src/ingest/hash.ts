@@ -9,11 +9,21 @@ export interface Identity {
   userAgent?: string;
 }
 
+/** The event's day is closed: its salt is gone, so it is not recorded. */
+export class DayClosedError extends Error {
+  readonly code = 'day_closed';
+  constructor(readonly day: string) {
+    super(`ingest: day ${day} is closed`);
+    this.name = 'DayClosedError';
+  }
+}
+
 /**
  * Daily visitor hash, byte layout per spec "Visitor hash":
  * sha256(salt ‖ app ‖ 0x00 ‖ identity)[0..16] as 32 lowercase hex chars,
  * identity being `u:<user id>` or `a:<ip>` ‖ 0x00 ‖ `<user agent>`.
- * Returns null when no allowed identity source is available.
+ * Returns null when no allowed identity source is available, and throws
+ * `DayClosedError` when the day is closed.
  */
 export async function visitorHash(
   order: readonly IdentitySource[],
@@ -24,7 +34,9 @@ export async function visitorHash(
 ): Promise<string | null> {
   const bytes = identityBytes(order, identity);
   if (bytes === null) return null;
-  const salt: unknown = await salts.saltFor(utcDay(at));
+  const day = utcDay(at);
+  const salt: unknown = await salts.saltFor(day);
+  if (salt === null) throw new DayClosedError(day);
   if (!(salt instanceof Uint8Array) || salt.length !== 32) {
     throw new TypeError(
       'ingest: salt must be a Uint8Array of exactly 32 bytes',

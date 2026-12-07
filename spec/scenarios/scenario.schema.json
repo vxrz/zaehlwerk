@@ -184,6 +184,7 @@
           "properties": {
             "route": { "type": "string" },
             "referrer": { "type": "string" },
+            "at": { "type": "string" },
             "origin": { "type": "string" }
           }
         },

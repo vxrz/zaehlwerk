@@ -74,6 +74,8 @@ from the given identity.
 
 **`collect`**: the browser beacon posts `{ route, referrer }` to
 `<basePath>/collect`, from the page's own origin unless `origin` is given.
+A test may add `at` to the beacon, which a real beacon never sends, to show
+that the collector refuses a time from the browser.
 
 ```yaml
 - collect: { route: "/processes/:id", referrer: "https://example.org/a" }

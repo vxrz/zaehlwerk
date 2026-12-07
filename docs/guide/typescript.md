@@ -102,7 +102,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
     remoteAddress: req.socket.remoteAddress,
     request: req, // handed to identify()
   });
-  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' }
+  // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' | 'day_closed' }
   ```
 
   A request is a view when it is a `GET`, not a prefetch, answered with
@@ -123,6 +123,10 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   with the configured `k`, `props`, access log and `onAccess`.
   `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
   overdue day close in the background.
+- **Clock.** `now: () => number` replaces the system clock for a demo or
+  test instance; see [Demo data](#demo-data). `record` answers
+  `day_closed` for an event dated on a day that day close has already
+  closed.
 - `zw.close()` stops the job runner; the database stays open.
 - `record` and `track` reject when they fail (for example a failed
   migration or a throwing `identify`); catch around them so an analytics
@@ -502,9 +506,11 @@ const d = await retention(store, {
   says, the day's raw events (`internal-betrvg`) or only their visitor
   hashes. It records the last closed day in `zw_meta`
   (`job/day_close/last`), also for days without events, and never
-  recomputes a closed day. An event that arrives later for a closed day
-  is not counted; the next run deletes it (or its hash) and the salt it
-  recreated.
+  recomputes a closed day. No salt is ever created for a closed day, so
+  an event dated on one that needs a visitor hash is not recorded
+  (`record` answers `{ recorded: false, reason: 'day_closed' }`, `track`
+  drops it). One without a visitor is not counted, and the next run
+  deletes it.
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.
@@ -1273,6 +1279,62 @@ nothing changes.
 <zaehlwerk-dashboard no-heading aria-labelledby="usage-title">
 </zaehlwerk-dashboard>
 ```
+
+## Demo data
+
+A demo or test instance can show figures before real days have
+passed. Give it a clock with `now` and move the clock forward one day
+at a time: send events as on that day, then move it past midnight UTC
+and run the jobs. Day close, salts and k then work as in production,
+so under `internal-betrvg` a day shows figures only once at least k
+visitors were seen on it.
+
+```ts
+let t = Date.parse('2026-11-02T09:00:00Z');
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database,
+  jobs: 'manual',
+  now: () => t,
+});
+
+for (let day = 0; day < 14; day++) {
+  t = Date.parse('2026-11-02T09:00:00Z') + day * 86_400_000;
+  for (let n = 1; n <= 8; n++) {
+    const request = {
+      headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Demo' },
+      remoteAddress: `192.0.2.${n}`,
+    };
+    await zw.record({
+      method: 'GET',
+      route: '/reports/:id',
+      status: 200,
+      contentType: 'text/html',
+      ...request,
+    });
+    await zw.track('report.exported', undefined, { request });
+  }
+  t += 18 * 3_600_000; // 03:00 UTC the next day
+  await zw.runJobs();
+}
+```
+
+- The clock dates events, the collector and its rate limit, jobs,
+  question periods and the access log. Only the internal creation time
+  of a salt row stays on the system clock. It must return integer
+  milliseconds UTC and must not go back.
+- An event dated on a day that is already closed is not recorded,
+  whether it comes from a clock that went back or from `record({ at })`.
+  Its salt is gone and never comes back.
+- The browser beacon never carries a time; the collector dates every
+  view by the clock.
+- No profile refuses `now`, so a demo can use the profile of the real
+  tool. The compliance description names it (`clock: 'host'`) and its
+  fingerprint changes, so an annex made for the production
+  configuration does not match a demo instance.
+- Use a separate database or `tablePrefix` for demo data, and switch
+  the clock to `Date.now` only on a fresh database: days already
+  closed by the demo clock stay closed.
 
 ## Compliance description
 

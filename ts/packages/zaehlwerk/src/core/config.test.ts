@@ -160,6 +160,7 @@ describe('resolveConfig', () => {
     ['product', { authorize: true }, 'authorize'],
     ['product', { onAccess: 'log' }, 'onAccess'],
     ['product', { onWarning: 'log' }, 'onWarning'],
+    ['product', { now: 1_700_000_000_000 }, 'now'],
     ['product', { dashboard: { locale: 'fr' } }, 'dashboard.locale'],
     ['product', { dashboard: { colour: 'red' } }, 'dashboard.colour'],
     ['product', { dashboard: { title: '' } }, 'dashboard.title'],

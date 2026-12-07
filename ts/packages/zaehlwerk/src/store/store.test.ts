@@ -10,6 +10,7 @@ import pg from 'pg';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { ingest } from '../ingest/index.js';
 import type { EventRow } from '../ingest/index.js';
+import { META_DAY_CLOSE_LAST } from '../jobs/keys.js';
 import { loadProfiles } from '../profiles.js';
 import {
   asyncStore,
@@ -107,6 +108,12 @@ function sqliteAsyncBackend(): Backend {
       };
     },
   };
+}
+
+/** A salt that must exist: the day is open. */
+function must(salt: Uint8Array | null): Uint8Array {
+  if (salt === null) throw new Error('no salt for an open day');
+  return salt;
 }
 
 const pgUrl = process.env.ZW_TEST_PG_URL;
@@ -369,11 +376,11 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       const h = backend.fresh();
       const store = h.open();
       await store.migrate();
-      const a = await store.salts.saltFor('2026-12-01');
+      const a = must(await store.salts.saltFor('2026-12-01'));
       expect(a).toBeInstanceOf(Uint8Array);
       expect(a.length).toBe(32);
       expect(await store.salts.saltFor('2026-12-01')).toEqual(a);
-      const b = await store.salts.saltFor('2026-12-02');
+      const b = must(await store.salts.saltFor('2026-12-02'));
       expect(b.length).toBe(32);
       expect(b).not.toEqual(a);
     });
@@ -388,8 +395,19 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       await h.run(
         `INSERT INTO ${h.prefix}salt (day, salt, created_at) VALUES ('2026-12-01', ${literal}, 1)`,
       );
-      const salt = await store.salts.saltFor('2026-12-01');
+      const salt = must(await store.salts.saltFor('2026-12-01'));
       expect(Buffer.from(salt).toString('hex')).toBe(hex);
+    });
+
+    it('never creates a salt for a closed day', async () => {
+      const h = backend.fresh();
+      const store = h.open();
+      await store.migrate();
+      await store.jobs.advanceDay(META_DAY_CLOSE_LAST, '2026-12-01', 1);
+      expect(await store.salts.saltFor('2026-11-30')).toBeNull();
+      expect(await store.salts.saltFor('2026-12-01')).toBeNull();
+      expect(await h.all(`SELECT day FROM ${h.prefix}salt`)).toEqual([]);
+      expect(await store.salts.saltFor('2026-12-02')).toHaveLength(32);
     });
 
     // Only the async pg backend lets the two calls interleave. On SQLite
@@ -510,5 +528,35 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       }
       expect(scanned).toBeGreaterThan(3);
     });
+  });
+});
+
+describe.skipIf(pool === undefined)('salts and day close on postgres', () => {
+  it('a salt asked for while day close runs waits for it and is not created', async () => {
+    if (pool === undefined) return;
+    const h = postgresBackend().fresh();
+    const store = h.open();
+    await store.migrate();
+    await store.jobs.advanceDay(META_DAY_CLOSE_LAST, '2026-11-30', 1);
+    // Day close, as closeDay does it: claim the day, delete its salt, and
+    // commit only after the salt was asked for.
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`UPDATE ${h.prefix}meta SET value = $1 WHERE name = $2`, [
+        '2026-12-01',
+        META_DAY_CLOSE_LAST,
+      ]);
+      await c.query(`DELETE FROM ${h.prefix}salt WHERE day <= $1`, [
+        '2026-12-01',
+      ]);
+      const pending = store.salts.saltFor('2026-12-01');
+      await new Promise((r) => setTimeout(r, 200));
+      await c.query('COMMIT');
+      expect(await pending).toBeNull();
+    } finally {
+      c.release();
+    }
+    expect(await h.all(`SELECT day FROM ${h.prefix}salt`)).toEqual([]);
   });
 });

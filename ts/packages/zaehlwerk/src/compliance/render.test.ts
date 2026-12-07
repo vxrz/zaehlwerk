@@ -163,6 +163,20 @@ describe('renderCompliance', () => {
     expect(md).not.toContain('Zugriffsprotokoll: Zählwerk');
   });
 
+  it('says when times come from a host clock (#91)', () => {
+    const d = describeConfiguration({ profile: 'product', now: () => 0 });
+    expect(renderCompliance(d, { locale: 'en' })).toContain(
+      'Times come from a clock the application provides',
+    );
+    expect(renderCompliance(d, { locale: 'de' })).toContain(
+      'Zeitangaben stammen aus einer Uhr, die die Anwendung vorgibt',
+    );
+    const plain = describeConfiguration({ profile: 'product' });
+    expect(renderCompliance(plain, { locale: 'en' })).not.toContain(
+      'clock the application provides',
+    );
+  });
+
   it('addresses no one informally in German', () => {
     const md = renderCompliance(describeConfiguration(stewardConfig()), {
       locale: 'de',

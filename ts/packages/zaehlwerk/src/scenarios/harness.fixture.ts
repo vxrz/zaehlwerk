@@ -88,7 +88,7 @@ export interface Step {
     prefetch?: boolean;
   };
   track?: { name: string; props?: Record<string, unknown> };
-  collect?: { route: string; referrer?: string; origin?: string };
+  collect?: { route: string; referrer?: string; at?: string; origin?: string };
   run?: 'rollup' | 'day-close' | 'retention';
   query?: { actor: string; question: Question };
   scan?: { forbid: string[] };
@@ -753,7 +753,7 @@ async function collectStep(st: Step, env: Env): Promise<void> {
     if (w.ua !== undefined) headers['user-agent'] = w.ua;
     const req = new Request(`${ORIGIN}${env.zw.basePath}/collect`, {
       method: 'POST',
-      body: JSON.stringify({ route: c.route, referrer: c.referrer }),
+      body: JSON.stringify({ route: c.route, referrer: c.referrer, at: c.at }),
       headers,
     });
     const res = await env.zw.handler(req, {

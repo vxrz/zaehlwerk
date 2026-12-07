@@ -170,6 +170,11 @@ const EN: Words = {
   fingerprint: (d) => [
     `Zählwerk ${d.software.version}, profile ${code(d.profile.id)}, application ${code(d.app)}.`,
     `Fingerprint: ${code(d.fingerprint)}. If the running configuration has a different fingerprint, this description no longer applies.`,
+    ...(d.clock === 'host'
+      ? [
+          'Times come from a clock the application provides, not from the system clock. This setting is meant for demonstration and test instances.',
+        ]
+      : []),
   ],
 };
 
@@ -319,6 +324,11 @@ const DE: Words = {
   fingerprint: (d) => [
     `Zählwerk ${d.software.version}, Profil ${code(d.profile.id)}, Anwendung ${code(d.app)}.`,
     `Fingerprint: ${code(d.fingerprint)}. Hat die laufende Konfiguration einen anderen Fingerprint, gilt diese Beschreibung nicht mehr.`,
+    ...(d.clock === 'host'
+      ? [
+          'Zeitangaben stammen aus einer Uhr, die die Anwendung vorgibt, nicht aus der Systemuhr. Diese Einstellung ist für Demonstrations- und Testinstanzen gedacht.',
+        ]
+      : []),
   ],
 };
 
