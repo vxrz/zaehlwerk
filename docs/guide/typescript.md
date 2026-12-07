@@ -722,8 +722,13 @@ In the browser, send the **route template**, never the raw path:
 import { pageview } from 'zaehlwerk/browser';
 
 pageview('/processes/:id'); // default endpoint '/zw/collect'
+pageview('/settings', { basePath: '/analytics' }); // posts to '/analytics/collect'
 pageview('/settings', { endpoint: '/admin/analytics/collect', respectGpc: true });
 ```
+
+`basePath` is the `basePath` you gave `createZaehlwerk`, as the browser sees
+it (with a proxy prefix included); the beacon posts to `<basePath>/collect`.
+`endpoint` is the full collector path and wins over `basePath`.
 
 The collector drops beacons whose route has a raw id, a UUID, an email, a
 query or a fragment, or is not on `collector.routes`; it stores nothing
@@ -914,8 +919,10 @@ Router 6 (`react-router-dom` 6) is not supported.
 - `basename` is not part of the template and needs no setting.
 - One beacon per navigation to a different path: a query or hash change, a
   re-render and StrictMode's second effect do not send again.
-- `endpoint` names the collector when `basePath` is not `/zw`;
-  `respectGpc` is passed to `pageview()`.
+- `basePath` (the collector at `<basePath>/collect`; default `/zw`) or
+  `endpoint` (the full path, which wins) names the collector when
+  Zählwerk's `basePath` is not `/zw`; `respectGpc` is passed to
+  `pageview()`.
 - An optional segment loses its `?` (`/:lang?/about` is sent as
   `/:lang/about`, as the Fastify adapter records it); list that form.
 - List the templates in `collector.routes`, and set `views: 'none'` when
@@ -1225,8 +1232,10 @@ does not contain it.
 ### `<Pageview />`
 
 Props: `manifest` (the generated list), `route` (a fixed template for
-this component, which wins), `endpoint` (the collector; default
-`/zw/collect`, set it when `basePath` is not `/zw`) and `respectGpc`
+this component, which wins), `basePath` (the collector at
+`<basePath>/collect`; default `/zw`, set it when Zählwerk's `basePath` is
+not `/zw`), `endpoint` (the full collector path, which wins over
+`basePath`) and `respectGpc`
 (passed to `pageview()` from `zaehlwerk/browser`, so the beacon and the
 referrer rule are the same as in the other adapters).
 
@@ -1240,9 +1249,10 @@ referrer rule are the same as in the other adapters).
 - List the templates in `collector.routes` (required under
   `internal-betrvg`); catch-alls are sent as `/prefix/*`.
 - With Next's own `basePath` (in `next.config`), the beacon is sent to
-  `endpoint` exactly as given, so include that prefix
-  (`endpoint="/app/zw/collect"`), and set Zählwerk's `basePath` to the
-  path the browser sees (`/app/zw`).
+  `endpoint` as given or to `basePath` plus `/collect`, with no prefix
+  added, so include that prefix
+  (`basePath="/app/zw"`), and set Zählwerk's `basePath` to the path the
+  browser sees (`/app/zw`).
 
 ### A Next frontend with a Fastify backend
 
@@ -1288,7 +1298,7 @@ export default {
 ```tsx
 // frontend: app/layout.tsx, as above
 <Pageview manifest={manifest} />
-// with another basePath: <Pageview manifest={manifest} endpoint="/admin/analytics/collect" />
+// with another basePath: <Pageview manifest={manifest} basePath="/admin/analytics" />
 ```
 
 The dashboard is the backend's `<basePath>/`, reachable through the

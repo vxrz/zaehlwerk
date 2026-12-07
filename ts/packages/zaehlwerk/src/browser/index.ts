@@ -4,8 +4,15 @@
 // no imports, under 1 kB.
 
 export interface BeaconOptions {
-  /** The collector; default `/zw/collect` (`<basePath>/collect`). */
+  /** The collector's full URL or path. Wins over `basePath`. */
   endpoint?: string;
+  /**
+   * The `basePath` Zählwerk is mounted at, as the browser sees it; the
+   * beacon posts to `<basePath>/collect`. Default `/zw`. An absolute
+   * path on the page's own origin, such as `/analytics`; the collector
+   * takes same-origin requests only.
+   */
+  basePath?: string;
   /** Send nothing when the browser signals Global Privacy Control. */
   respectGpc?: boolean;
 }
@@ -34,7 +41,9 @@ export function pageview(route: string, options: BeaconOptions = {}): boolean {
         // No referrer, or not a URL.
       }
     }
-    const url = options.endpoint ?? '/zw/collect';
+    const url =
+      options.endpoint ??
+      (options.basePath ?? '/zw').replace(/\/+$/, '') + '/collect';
     const data = JSON.stringify(body);
     if (typeof nav.sendBeacon === 'function' && nav.sendBeacon(url, data))
       return true;
