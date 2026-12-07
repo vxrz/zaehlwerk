@@ -21,6 +21,7 @@ import type {
 } from './config.js';
 import {
   clientIp,
+  hasGpc,
   header,
   isBot,
   isExcluded,
@@ -38,6 +39,7 @@ export type RecordResult =
         | 'catch_all'
         | 'excluded'
         | 'bot'
+        | 'gpc'
         | 'day_closed';
     };
 
@@ -290,6 +292,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
             rateLimitKey &&
             ((request, ctx) => rateLimitKey(ctx.request ?? request, ctx)),
           trustProxy: cfg.trustProxy !== false,
+          skip: (request) => cfg.gpc === 'skip' && hasGpc(request.headers),
           fail: (error) => {
             try {
               cfg.onWarning({
@@ -329,6 +332,8 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     },
     async record(input) {
       await begin();
+      if (cfg.gpc === 'skip' && hasGpc(input.headers))
+        return { recorded: false, reason: 'gpc' };
       if (!isView(input, cfg.views))
         return { recorded: false, reason: 'not_a_view' };
       return view(
@@ -344,15 +349,22 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     },
     async track(name, props, opts) {
       await begin();
+      const ctx = opts?.request ?? current.getStore();
+      // GPC is read from the request before anything else; an event with no
+      // person has no request to read.
+      if (
+        cfg.gpc === 'skip' &&
+        !withoutPerson.has(name) &&
+        hasGpc(ctx?.headers)
+      )
+        return;
       const event: TrackInput = {
         kind: 'event',
         name,
         props,
         at: now(),
         // No person is behind a declared name: the request is not read.
-        ...(withoutPerson.has(name)
-          ? {}
-          : await identity(opts?.request ?? current.getStore())),
+        ...(withoutPerson.has(name) ? {} : await identity(ctx)),
       };
       const row = await ingestOpen(event);
       if (row !== 'day_closed') await insert(row);

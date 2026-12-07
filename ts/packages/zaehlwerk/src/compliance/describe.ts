@@ -38,6 +38,8 @@ export interface ComplianceDescription {
       routes_required: boolean;
       origins: string[];
     };
+    /** Present only with `gpc: 'skip'`: `Sec-GPC: 1` requests are not recorded. */
+    gpc?: 'skip';
   };
   fields: {
     time: TimeResolution;
@@ -175,6 +177,7 @@ export function describeConfiguration(
         routes_required: p.collector.routes_required,
         origins: c.collector === false ? [] : sorted(c.collector.origins ?? []),
       },
+      ...(c.gpc === 'skip' ? { gpc: 'skip' as const } : {}),
     },
     fields: {
       time: p.time_resolution,

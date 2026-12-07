@@ -55,6 +55,22 @@ describe('renderCompliance', () => {
     },
   );
 
+  it.each(LOCALES)('states gpc: skip under page views (%s)', async (locale) => {
+    const md = renderCompliance(
+      pinned({ profile: 'product', gpc: 'skip', app: 'shop' }),
+      { locale },
+    );
+    expect(md).toContain('Sec-GPC: 1');
+    await expect(md).toMatchFileSnapshot(
+      `./__snapshots__/gpc-skip.product.${locale}.md`,
+    );
+  });
+
+  it.each(LOCALES)('does not mention gpc by default (%s)', (locale) => {
+    const md = renderCompliance(pinned({ profile: 'product' }), { locale });
+    expect(md).not.toContain('GPC');
+  });
+
   it.each(LOCALES)('renders a custom profile (%s)', async (locale) => {
     const md = renderCompliance(
       pinned({

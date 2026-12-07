@@ -101,6 +101,11 @@ const EN: Words = {
     d.page_views.collector.enabled
       ? `Page views from the browser: on, ${d.page_views.collector.routes === 'host_rule' ? 'for routes the application accepts' : d.page_views.collector.routes === 'any' ? 'for any route template' : (d.page_views.collector.routes ?? []).length === 0 ? 'for no route' : `only for these routes: ${list(d.page_views.collector.routes ?? [])}`}.`
       : 'Page views from the browser: off.',
+    ...(d.page_views.gpc === 'skip'
+      ? [
+          'Requests that carry the Global Privacy Control signal (`Sec-GPC: 1`) are not recorded at all: no page view, no event caused by such a request and no beacon. Events recorded without a request, including those with no person behind them, are not affected.',
+        ]
+      : []),
   ],
   events: (d) => [
     ...(d.events.declared.length === 0
@@ -259,6 +264,11 @@ const DE: Words = {
     d.page_views.collector.enabled
       ? `Seitenaufrufe aus dem Browser: an, ${d.page_views.collector.routes === 'host_rule' ? 'für Routen, die die Anwendung zulässt' : d.page_views.collector.routes === 'any' ? 'für jede Routenvorlage' : (d.page_views.collector.routes ?? []).length === 0 ? 'für keine Route' : `nur für diese Routen: ${list(d.page_views.collector.routes ?? [])}`}.`
       : 'Seitenaufrufe aus dem Browser: aus.',
+    ...(d.page_views.gpc === 'skip'
+      ? [
+          'Anfragen mit dem Signal Global Privacy Control (`Sec-GPC: 1`) werden gar nicht erfasst: kein Seitenaufruf, kein Ereignis, das durch eine solche Anfrage ausgelöst wird, und kein Beacon. Ereignisse, die ohne Anfrage erfasst werden, auch solche ohne Person dahinter, sind davon nicht betroffen.',
+        ]
+      : []),
   ],
   events: (d) => [
     ...(d.events.declared.length === 0
