@@ -155,13 +155,14 @@ function toQuestion(
   if (dimensions.length > 0) q.dimensions = dimensions;
   const granularity = params.get('granularity');
   if (granularity !== null) q.granularity = granularity as 'day' | 'hour';
-  const filters: Record<string, string[]> = {};
+  // No prototype: `filter.__proto__` is a name like any other, and unknown.
+  const filters = Object.create(null) as Record<string, string[]>;
   for (const [key, value] of params) {
     if (!key.startsWith('filter.')) continue;
     const dimension = key.slice('filter.'.length);
     if (dimension === '' || value === '')
       throw new BadRequest(`${key} needs a dimension and a value`);
-    if (dimension in filters)
+    if (Object.hasOwn(filters, dimension))
       throw new BadRequest(`${key} is given more than once`);
     filters[dimension] = [value];
   }

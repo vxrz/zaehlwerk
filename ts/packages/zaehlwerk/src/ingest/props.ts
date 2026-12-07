@@ -11,6 +11,10 @@ export function filterProps(
   allowed: readonly string[] | undefined,
 ): Record<string, PropValue> | null {
   if (props === undefined || allowed === undefined) return null;
+  // Callers outside the type system may pass anything; only a record counts.
+  const given: unknown = props;
+  if (typeof given !== 'object' || given === null || Array.isArray(given))
+    return null;
   const out: Record<string, PropValue> = {};
   for (const key of allowed) {
     if (!Object.hasOwn(props, key)) continue;
