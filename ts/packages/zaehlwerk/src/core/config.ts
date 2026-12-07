@@ -66,6 +66,17 @@ export interface CollectorConfig {
   rateLimitPerAddress?: number;
 }
 
+/** The languages of the dashboard's texts (`dashboard.locale`). */
+export type DashboardLocale = 'de' | 'en' | 'fr' | 'es' | 'it' | 'nl';
+export const DASHBOARD_LOCALES: readonly DashboardLocale[] = [
+  'de',
+  'en',
+  'fr',
+  'es',
+  'it',
+  'nl',
+];
+
 /** The host's database: a driver object or a custom executor. */
 export type DatabaseInput =
   | { prepare: unknown; exec: unknown }
@@ -109,7 +120,7 @@ export interface ZaehlwerkConfig {
   now?: () => number;
   dashboard?: {
     title?: string;
-    locale?: 'de' | 'en';
+    locale?: DashboardLocale;
     theme?: Record<string, string>;
   };
 }
@@ -601,7 +612,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     for (const key of Object.keys(input.dashboard))
       if (!['title', 'locale', 'theme'].includes(key))
         throw new ZaehlwerkConfigError(`dashboard.${key}`, 'is not a setting');
-    oneOf(input.dashboard.locale, 'dashboard.locale', ['de', 'en'], 'en');
+    oneOf(input.dashboard.locale, 'dashboard.locale', DASHBOARD_LOCALES, 'en');
     const { title, theme } = input.dashboard;
     if (
       title !== undefined &&
