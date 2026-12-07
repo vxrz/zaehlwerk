@@ -19,6 +19,7 @@
 | Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
+| `zaehlwerk init`: detects the host and writes a configuration file | Available; see [Quick start](#quick-start) and [Init](#init) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -34,6 +35,25 @@ npm install zaehlwerk
 Needs Node.js 24 or newer. The package has no runtime dependencies and
 needs no Laufzettel ([decision 0004](../decisions/0004-laufzettel-optional.md));
 frameworks and `pg` are optional peer dependencies.
+
+### Quick start
+
+In your project's root:
+
+```sh
+npm install zaehlwerk
+npx zaehlwerk init
+```
+
+`init` reads your `package.json`, detects the framework (Fastify,
+Express, Hono, Next.js, React Router, else plain Node.js) and the
+database driver (`pg`, `better-sqlite3`, else `node:sqlite`), and asks
+for the profile, with the detected values as the defaults. It writes one
+new file, `zaehlwerk.config.ts` (or `.js`, or `.mjs` for a CommonJS
+package) and prints the lines to add to your server setup. Add them, set
+`authorize` in the file (it denies everyone until you do) and check the
+result with `npx zaehlwerk doctor ./zaehlwerk.config.ts`. The dashboard is
+then at `/zw/`. See [Init](#init) for the flags.
 
 ### Build from source
 
@@ -1456,6 +1476,43 @@ const annex = renderCompliance(describeConfiguration(config), {
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 
+## Init
+
+`npx zaehlwerk init` writes the configuration file for a new host and
+prints the lines to add to its server setup. It edits no other file and
+makes no network request.
+
+```sh
+npx zaehlwerk init --profile product --framework fastify --database pg --yes
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--profile <id>` | `public-site`, `product` or `internal-betrvg`. Asked for when missing; there is no default, because the profile decides what is collected. |
+| `--framework <name>` | `fastify`, `express`, `hono`, `next`, `react-router` or `node`. Detected from `package.json` when missing. |
+| `--database <driver>` | `node:sqlite`, `better-sqlite3` or `pg`. Detected when missing. |
+| `--yes` | Do not ask: use the detected framework and driver. `--profile` is still required. |
+
+- **Detection.** The framework is looked up in `dependencies`,
+  `devDependencies`, `peerDependencies` and `optionalDependencies`. When
+  several are listed, the one that owns the server wins, in this order:
+  Next.js, React Router, Fastify, Hono, Express. `--framework` overrides
+  it. The database is `pg` if listed, else `better-sqlite3`, else
+  `node:sqlite`. Koa and Nest are not detected yet.
+- **Prompts.** Without `--yes` and with a terminal, `init` asks for what no
+  flag gave; Enter takes the detected value. Without a terminal it asks
+  nothing: give `--profile`.
+- **The file.** `zaehlwerk.config.ts` when the host has `typescript` or a
+  `tsconfig.json`, else `zaehlwerk.config.js` when `package.json` says
+  `"type": "module"`, else `zaehlwerk.config.mjs`. It exports the instance
+  as `zw` and as the default export, so `zaehlwerk doctor` can load it. It
+  sets the profile, the database (`app.db` for SQLite, `DATABASE_URL` for
+  `pg`), `app` from the package name and an `authorize` that denies
+  everyone. A comment lists `identify` where the profile counts user ids,
+  and `collector.routes` for Next.js and React Router.
+- **Never overwrites.** If any `zaehlwerk.config.*` exists, `init` writes
+  nothing and exits with 1. Exit code 0 means a file was written.
+
 ## Doctor
 
 `zw.doctor()` checks an installation for common mistakes. It returns a
@@ -1486,7 +1543,7 @@ opened, so day close, proxy headers and the beacon path cannot be
 checked. The command prints each finding with its link and exits with 1
 when any finding has severity `error` (or the module cannot be imported),
 otherwise 0. `--annex <file>` is optional. The `zaehlwerk` bin also runs
-`zaehlwerk next-manifest` (same as `zaehlwerk-next-manifest`); any other
+`zaehlwerk init` and `zaehlwerk next-manifest` (same as `zaehlwerk-next-manifest`); any other
 command prints its usage and exits 2.
 
 `diagnoseConfiguration(config, runtime?, { annex? })`, `DOCTOR_CODES` and
