@@ -5,7 +5,9 @@ The npm package `zaehlwerk` (`ts/packages/zaehlwerk`) is published by
 pushed. The workflow runs the full check, then builds and publishes the
 package from a clean install, with npm provenance, through npm trusted
 publishing: no npm token is stored anywhere. Nobody publishes a version
-from a laptop.
+from a laptop. After the publish, a second job creates the GitHub
+Release for the tag and attaches a software bill of materials (see
+_Software bill of materials_ below).
 
 `@zaehlwerk/dashboard` is not published: its bundle ships inside
 `zaehlwerk`.
@@ -140,8 +142,26 @@ published by the workflow with provenance.
    - in an empty directory, `npm install zaehlwerk@0.2.0 && npm audit
      signatures` reports a verified attestation.
 
-5. Write the release notes on GitHub (Releases → Draft a new release,
-   pick the tag).
+5. Check the GitHub Release the workflow created for the tag: it
+   carries the generated notes and the SBOM `zaehlwerk-v0.2.0.cdx.json`
+   (a pre-release version is marked as a pre-release). Edit the notes
+   on GitHub (Releases → the tag → Edit).
+
+## Software bill of materials
+
+Each release has a CycloneDX SBOM, `zaehlwerk-<tag>.cdx.json`, attached
+to its GitHub Release. The job `github-release` writes it from the tag's
+clean install with `npm sbom --sbom-format cyclonedx --omit dev -w
+zaehlwerk`, so it lists the runtime dependencies of `zaehlwerk`. The
+package has none of its own: the database drivers and framework
+adapters are optional peer dependencies of the host, and the dashboard
+bundle is built into the package. The job has the permission
+`contents: write` and nothing else. The job `publish` keeps `contents:
+read` and `id-token: write`.
+
+The job runs after `publish`. If it fails, the version is already on
+npm; re-run the failed job (Re-run failed jobs) to create the release,
+or upload the file again.
 
 ## When something goes wrong
 
@@ -156,6 +176,10 @@ published by the workflow with provenance.
   `release.yml` and `npm`. Nothing was published; once fixed, re-run
   the failed job of the same run (Re-run failed jobs), without a new
   tag.
+- **The `github-release` job failed** after a successful publish: the
+  package is on npm and only the GitHub Release is missing. Re-run the
+  failed job; it creates the release, or uploads the SBOM again to one
+  that exists.
 - **A broken version was published:** never unpublish it; others may
   already depend on it. Publish a fixed version, then mark the broken
   one with `npm deprecate zaehlwerk@<version> "<reason>"`.

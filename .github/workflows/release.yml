@@ -1,4 +1,5 @@
-# Publishes the zaehlwerk npm package when a version tag is pushed.
+# Publishes the zaehlwerk npm package when a version tag is pushed, then
+# creates the GitHub Release with the SBOM.
 # Set-up and steps: docs/RELEASING.md.
 name: release
 
@@ -74,3 +75,43 @@ jobs:
         # Trusted publishing (OIDC): npm trusts this repository, this
         # workflow file and the environment `npm`. No token is stored.
         run: npm publish -w zaehlwerk --tag "$DIST_TAG" --provenance --access public
+
+  # Creates the GitHub Release for the tag and attaches the SBOM. A job of
+  # its own, so the publish job keeps `id-token` and read access only. The
+  # install runs no dependency scripts and the token is given to the one
+  # step that needs it.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload the SBOM
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install (no dependency install scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Write the SBOM (CycloneDX, runtime dependencies)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: npm sbom --sbom-format cyclonedx --omit dev -w zaehlwerk > "$RUNNER_TEMP/zaehlwerk-$TAG.cdx.json"
+      - name: Create the GitHub Release and attach the SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sbom="$RUNNER_TEMP/zaehlwerk-$TAG.cdx.json"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$sbom" --clobber
+          else
+            case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
+            gh release create "$TAG" "$sbom" --verify-tag --generate-notes --title "$TAG" $pre
+          fi
