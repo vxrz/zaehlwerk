@@ -1215,6 +1215,45 @@ A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
 
+## Compliance description
+
+`describeConfiguration(config)` says what a configuration records, keeps,
+shows and refuses, as plain data. It is meant for the documents a works
+council or data-protection officer reads, so they are generated from
+Zählwerk's own rules instead of written by hand
+(spec: "Compliance description").
+
+```ts
+import { describeConfiguration } from 'zaehlwerk';
+
+const description = describeConfiguration({
+  profile: 'internal-betrvg',
+  app: 'my-app',
+  events: ['report.exported'],
+  props: { 'report.exported': ['format'] },
+  collector: { routes: ['/', '/reports', '/reports/:id'] },
+});
+description.retention.raw_events; // 'day_close'
+description.answers.k; // { value: 5, default: 5, min: 5 }
+description.fingerprint; // 'sha256:…'
+```
+
+- Pass the same object as to `createZaehlwerk`. `database` may be left
+  out, and nothing is opened, so it runs at build time, for example in a
+  docs script whose output CI compares with the checked-in document.
+- It validates like `createZaehlwerk`: a configuration that would be
+  refused at start-up throws the same `ZaehlwerkConfigError`.
+- Host functions (`authorize`, `identify`, `country`, rules for `views`
+  or `collector.routes`) appear only as `host_callback` or `host_rule`
+  and are never called.
+- The output is deterministic: the same configuration gives the same
+  JSON, whatever the key order. `fingerprint` hashes the description
+  except `software`, so a document can name the description it was made
+  for and a check can tell when it no longer matches. Settings the
+  description does not cover, such as `tablePrefix`, do not change it.
+- `spec/compliance/` has example configurations with their expected
+  descriptions, one of them Steward's.
+
 ## Planned
 
 - A funnel section in the dashboard.

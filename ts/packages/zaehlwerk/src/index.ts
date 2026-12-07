@@ -1,4 +1,4 @@
-export const VERSION = '0.1.0';
+export { VERSION } from './version.js';
 
 export { toExecutor } from './db/index.js';
 export type {
@@ -13,5 +13,6 @@ export * from './ingest/index.js';
 export * from './jobs/index.js';
 export * from './query/index.js';
 export * from './store/index.js';
+export * from './compliance/index.js';
 export { PROFILE_IDS, loadProfiles, parseProfiles } from './profiles.js';
 export type { Profile, ProfileId } from './profiles.js';
