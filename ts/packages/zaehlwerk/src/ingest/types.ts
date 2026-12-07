@@ -25,8 +25,11 @@ export interface TrackInput {
 }
 
 export interface SaltSource {
-  /** 32 random bytes for the given UTC day (`YYYY-MM-DD`). */
-  saltFor(day: string): Uint8Array | Promise<Uint8Array>;
+  /**
+   * 32 random bytes for the given UTC day (`YYYY-MM-DD`), or null when the
+   * day is closed: its salt is gone for good.
+   */
+  saltFor(day: string): Uint8Array | null | Promise<Uint8Array | null>;
 }
 
 export interface IngestContext {

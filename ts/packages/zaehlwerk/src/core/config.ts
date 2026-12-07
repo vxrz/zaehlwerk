@@ -82,6 +82,8 @@ export interface ZaehlwerkConfig {
   accessLog?: boolean;
   onAccess?: (entry: AccessEntry) => void | Promise<void>;
   onWarning?: (warning: ZwWarning) => void;
+  /** The clock, integer ms UTC; for demo and test instances. */
+  now?: () => number;
   dashboard?: {
     title?: string;
     locale?: 'de' | 'en';
@@ -117,6 +119,7 @@ export const CONFIG_SETTINGS = [
   'accessLog',
   'onAccess',
   'onWarning',
+  'now',
   'dashboard',
 ] as const satisfies readonly (keyof ZaehlwerkConfig)[];
 
@@ -178,6 +181,8 @@ export interface ResolvedConfig {
   accessLog: boolean;
   onAccess: ZaehlwerkConfig['onAccess'];
   onWarning: (warning: ZwWarning) => void;
+  /** The host's clock, or undefined for the system clock. */
+  now: ZaehlwerkConfig['now'];
   dashboard: NonNullable<ZaehlwerkConfig['dashboard']>;
 }
 
@@ -493,7 +498,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       'accessLog',
       `${id} requires the access log`,
     );
-  for (const key of ['onAccess', 'onWarning'] as const)
+  for (const key of ['onAccess', 'onWarning', 'now'] as const)
     if (input[key] !== undefined && !isFn(input[key]))
       throw new ZaehlwerkConfigError(key, 'must be a function');
 
@@ -563,6 +568,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       ((w) => {
         console.warn(w.message);
       }),
+    now: input.now as ZaehlwerkConfig['now'],
     dashboard,
   };
 }

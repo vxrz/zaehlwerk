@@ -78,6 +78,8 @@ export interface ComplianceDescription {
     access_log_entry: string[];
   };
   never_recorded: string[];
+  /** Present only when the host sets `now`: times come from its clock. */
+  clock?: 'host';
   software: { name: 'zaehlwerk'; version: string };
   fingerprint: string;
 }
@@ -233,6 +235,7 @@ export function describeConfiguration(
       'utm_source',
       ...(country ? [] : ['country']),
     ],
+    ...(c.now === undefined ? {} : { clock: 'host' as const }),
   };
   const digest = createHash('sha256').update(canonicalJson(body)).digest('hex');
   return {

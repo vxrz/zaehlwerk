@@ -502,9 +502,11 @@ const d = await retention(store, {
   says, the day's raw events (`internal-betrvg`) or only their visitor
   hashes. It records the last closed day in `zw_meta`
   (`job/day_close/last`), also for days without events, and never
-  recomputes a closed day. An event that arrives later for a closed day
-  is not counted; the next run deletes it (or its hash) and the salt it
-  recreated.
+  recomputes a closed day. No salt is ever created for a closed day, so
+  an event dated on one that needs a visitor hash is not recorded
+  (`record` answers `{ recorded: false, reason: 'day_closed' }`, `track`
+  drops it). One without a visitor is not counted, and the next run
+  deletes it.
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.
@@ -1214,6 +1216,61 @@ Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
+
+## Demo data
+
+A demo or test instance can show figures before real days have
+passed. Give it a clock with `now` and move the clock forward one day
+at a time: send events as on that day, then move it past midnight UTC
+and run the jobs. Day close, salts and k then work as in production,
+so under `internal-betrvg` a day shows figures only once at least k
+visitors were seen on it.
+
+```ts
+let t = Date.parse('2026-11-02T09:00:00Z');
+const zw = createZaehlwerk({
+  profile: 'internal-betrvg',
+  database,
+  jobs: 'manual',
+  now: () => t,
+});
+
+for (let day = 0; day < 14; day++) {
+  t = Date.parse('2026-11-02T09:00:00Z') + day * 86_400_000;
+  for (let n = 1; n <= 8; n++) {
+    const request = {
+      headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Demo' },
+      remoteAddress: `192.0.2.${n}`,
+    };
+    await zw.record({
+      method: 'GET',
+      route: '/reports/:id',
+      status: 200,
+      contentType: 'text/html',
+      ...request,
+    });
+    await zw.track('report.exported', undefined, { request });
+  }
+  t += 18 * 3_600_000; // 03:00 UTC the next day
+  await zw.runJobs();
+}
+```
+
+- The clock is used for every time Zählwerk reads: event times, the
+  collector and its rate limit, jobs, question periods and the access
+  log. It must return integer milliseconds UTC and must not go back.
+- An event dated on a day that is already closed is not recorded,
+  whether it comes from a clock that went back or from `record({ at })`.
+  Its salt is gone and never comes back.
+- The browser beacon never carries a time; the collector dates every
+  view by the clock.
+- No profile refuses `now`, so a demo can use the profile of the real
+  tool. The compliance description names it (`clock: 'host'`) and its
+  fingerprint changes, so an annex made for the production
+  configuration does not match a demo instance.
+- Use a separate database or `tablePrefix` for demo data, and switch
+  the clock to `Date.now` only on a fresh database: days already
+  closed by the demo clock stay closed.
 
 ## Compliance description
 

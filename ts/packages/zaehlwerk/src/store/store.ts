@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { migrateAsync, migrateSync } from '../db/migrate.js';
 import { validatePrefix } from '../db/prefix.js';
-import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
+import type { AsyncExecutor, Param, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
+import { META_DAY_CLOSE_LAST } from '../jobs/keys.js';
 import { asyncJobs, syncJobs } from './jobs-storage.js';
 import type { JobStorage } from './jobs-storage.js';
 import { loadMigrations } from './migrations.js';
@@ -18,7 +19,7 @@ export interface Store {
   /** Applies pending migrations; returns the names applied. */
   migrate(): Promise<string[]>;
   /** Day salts shared by every process using the same database. */
-  salts: SaltSource & { saltFor(day: string): Promise<Uint8Array> };
+  salts: SaltSource & { saltFor(day: string): Promise<Uint8Array | null> };
   insertEvent(row: EventRow): Promise<void>;
   /** Daily rollup rows of one grouping, days inclusive. */
   readRollupDay(
@@ -132,6 +133,11 @@ interface SaltRow {
   salt: Uint8Array;
 }
 
+/** A new salt for `day`, inserted only while the day is not closed. */
+function saltParams(day: string): Param[] {
+  return [day, randomBytes(32), Date.now(), META_DAY_CLOSE_LAST, day];
+}
+
 function bytes(v: Uint8Array): Uint8Array {
   return new Uint8Array(v);
 }
@@ -169,7 +175,9 @@ function accessRow(r: Raw): StoredAccessRow {
 function sqls(prefix: string) {
   return {
     selectSalt: `SELECT salt FROM ${prefix}salt WHERE day = ?`,
-    insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING`,
+    // Never for a closed day: the check is part of the insert, so a salt
+    // day close deleted cannot come back, also from another process.
+    insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM ${prefix}meta WHERE name = ? AND value >= ?) ON CONFLICT (day) DO NOTHING`,
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
@@ -226,11 +234,10 @@ export function syncStore(
       saltFor(day) {
         let row = db.get<SaltRow>(q.selectSalt, [day]);
         if (row === undefined) {
-          db.run(q.insertSalt, [day, randomBytes(32), Date.now()]);
+          db.run(q.insertSalt, saltParams(day));
           row = db.get<SaltRow>(q.selectSalt, [day]);
         }
-        if (row === undefined) throw new Error('salt row missing after insert');
-        return Promise.resolve(bytes(row.salt));
+        return Promise.resolve(row === undefined ? null : bytes(row.salt));
       },
     },
     insertEvent(row) {
@@ -273,11 +280,10 @@ export function asyncStore(
       async saltFor(day) {
         let row = await db.get<SaltRow>(q.selectSalt, [day]);
         if (row === undefined) {
-          await db.run(q.insertSalt, [day, randomBytes(32), Date.now()]);
+          await db.run(q.insertSalt, saltParams(day));
           row = await db.get<SaltRow>(q.selectSalt, [day]);
         }
-        if (row === undefined) throw new Error('salt row missing after insert');
-        return bytes(row.salt);
+        return row === undefined ? null : bytes(row.salt);
       },
     },
     async insertEvent(row) {

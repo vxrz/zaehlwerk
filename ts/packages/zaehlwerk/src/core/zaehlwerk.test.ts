@@ -330,6 +330,70 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       ).toEqual([{ value: '2026-12-01' }]);
     });
 
+    it('loads invented history with a host clock, day by day (#91)', async () => {
+      let t = T('2026-11-02T09:00:00Z');
+      const { zw, rows } = make('internal-betrvg', { now: () => t });
+      for (const day of ['2026-11-02', '2026-11-03', '2026-11-04']) {
+        t = T(`${day}T09:00:00Z`);
+        for (let u = 1; u <= 5; u++) {
+          const request = {
+            headers: { 'user-agent': UA },
+            remoteAddress: `198.51.100.${String(u)}`,
+          };
+          await zw.record(view({ ...request, at: undefined }));
+          await zw.track('setup.first_process', undefined, { request });
+        }
+        t += 18 * 3_600_000; // 03:00 the next day
+        await zw.runJobs();
+      }
+      expect(await rows('SELECT day FROM zw_salt')).toEqual([]);
+      expect(await rows('SELECT COUNT(*) AS n FROM zw_events')).toEqual([
+        { n: expect.anything() as unknown },
+      ]);
+      const a = await zw.ask('admin', {
+        metrics: ['events', 'visitor_days'],
+        dimensions: ['name'],
+        period: { from: '2026-11-02', to: '2026-11-04' },
+      });
+      if ('error' in a) throw new Error(a.detail);
+      expect(a.rows).toEqual([
+        { name: '/processes/:id', events: 15, visitor_days: 15 },
+        { name: 'setup.first_process', events: 15, visitor_days: 15 },
+      ]);
+      // The access log is dated by the same clock.
+      expect(await rows('SELECT at FROM zw_access_log')).toEqual([
+        { at: expect.toSatisfy((v) => Number(v) === t) as unknown },
+      ]);
+    });
+
+    it('records nothing dated on a closed day, and brings no salt back (#91)', async () => {
+      let t = T('2026-12-02T03:00:00Z');
+      const { zw, rows } = make('product', { now: () => t });
+      await zw.record(view());
+      await zw.runJobs();
+      expect(await rows('SELECT day FROM zw_salt')).toEqual([]);
+      expect(await zw.record(view())).toEqual({
+        recorded: false,
+        reason: 'day_closed',
+      });
+      t = T('2026-12-01T20:00:00Z'); // a clock that went back
+      await zw.track('report.exported', undefined, {
+        request: {
+          headers: { 'user-agent': UA },
+          remoteAddress: '198.51.100.9',
+        },
+      });
+      expect(await rows('SELECT day FROM zw_salt')).toEqual([]);
+      expect(await rows('SELECT name FROM zw_events')).toEqual([
+        { name: '/processes/:id' },
+      ]);
+    });
+
+    it('refuses a clock that does not return integer milliseconds', async () => {
+      const { zw } = make('product', { now: () => 1.5 });
+      await expect(zw.track('report.exported')).rejects.toThrow(TypeError);
+    });
+
     it("jobs: 'auto' starts the runner and close() stops it", async () => {
       const { zw } = make('product', { jobs: 'auto' });
       await zw.ready;

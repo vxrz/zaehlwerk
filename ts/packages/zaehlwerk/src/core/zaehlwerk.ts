@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
-import { ingest } from '../ingest/index.js';
+import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
@@ -32,7 +32,13 @@ export type RecordResult =
   | { recorded: true }
   | {
       recorded: false;
-      reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot';
+      reason:
+        | 'not_a_view'
+        | 'no_route'
+        | 'catch_all'
+        | 'excluded'
+        | 'bot'
+        | 'day_closed';
     };
 
 export interface TrackOptions {
@@ -67,6 +73,19 @@ export interface Zaehlwerk {
   handler(request: Request, ctx?: HandlerContext): Promise<Response>;
   /** Stops the job runner; the host's database stays open. */
   close(): Promise<void>;
+}
+
+/** The host's clock, checked on every read, or the system clock. */
+function clock(host: (() => number) | undefined): () => number {
+  if (host === undefined) return Date.now;
+  return () => {
+    const t = host();
+    if (!Number.isSafeInteger(t) || t < 0)
+      throw new TypeError(
+        'zaehlwerk: now() must return integer milliseconds UTC',
+      );
+    return t;
+  };
 }
 
 function openStore(cfg: ResolvedConfig): Store {
@@ -106,6 +125,7 @@ function openStore(cfg: ResolvedConfig): Store {
 export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   const cfg = resolveConfig(config);
   const { profile, app } = cfg;
+  const now = clock(cfg.now);
   const store = openStore(cfg);
   const runner = createJobRunner({
     store,
@@ -115,6 +135,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     retention: cfg.retention,
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,
+    now,
   });
   const query = createQuery({
     profileId: cfg.profileId,
@@ -127,6 +148,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     modules: cfg.modules,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
+    now,
   });
   const lookup = cfg.country;
   const ingestCtx = {
@@ -181,6 +203,18 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     };
   }
 
+  /** Ingests, or reports that the event's day is closed. */
+  async function ingestOpen(
+    input: ViewInput | TrackInput,
+  ): Promise<EventRow | null | 'day_closed'> {
+    try {
+      return await ingest(input, ingestCtx);
+    } catch (error) {
+      if (error instanceof DayClosedError) return 'day_closed';
+      throw error;
+    }
+  }
+
   async function insert(row: EventRow | null): Promise<boolean> {
     if (row === null) return false;
     await store.insertEvent(row);
@@ -215,7 +249,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       at,
       ...(await identity(ctx)),
     };
-    return (await insert(await ingest(input, ingestCtx)))
+    const row = await ingestOpen(input);
+    if (row === 'day_closed') return { recorded: false, reason: 'day_closed' };
+    return (await insert(row))
       ? { recorded: true }
       : { recorded: false, reason: 'no_route' };
   }
@@ -237,9 +273,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
                 request: ctx.request ?? request,
               },
               { method: 'GET', status: 200, referrer: beacon.referrer },
-              Date.now(),
+              now(),
             ),
-          reject: () => store.jobs.bumpMeta(rejectedKey, 1, Date.now()),
+          reject: () => store.jobs.bumpMeta(rejectedKey, 1, now()),
           client: (request, ctx) =>
             clientIp(
               header(request.headers, 'x-forwarded-for'),
@@ -258,7 +294,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
               // A failing warning hook must not break the collector.
             }
           },
-          now: Date.now,
+          now,
         });
 
   const handler = createHandler({
@@ -269,6 +305,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     begin,
     isClosed: () => closed,
     collect,
+    now,
     rejected: async () =>
       Number((await store.jobs.getMeta(rejectedKey)) ?? '0') || 0,
   });
@@ -295,7 +332,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
           status: input.status,
           referrer: header(input.headers, 'referer'),
         },
-        input.at ?? Date.now(),
+        input.at ?? now(),
       );
     },
     async track(name, props, opts) {
@@ -304,10 +341,11 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
         kind: 'event',
         name,
         props,
-        at: Date.now(),
+        at: now(),
         ...(await identity(opts?.request ?? current.getStore())),
       };
-      await insert(await ingest(event, ingestCtx));
+      const row = await ingestOpen(event);
+      if (row !== 'day_closed') await insert(row);
     },
     withRequest(request, fn) {
       return current.run(request, fn);
@@ -316,10 +354,10 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       await begin();
       return query.ask(actor, question);
     },
-    async runJobs(now) {
+    async runJobs(at) {
       if (closed) throw new Error('zaehlwerk: closed');
       await ready;
-      return runner.runJobs(now);
+      return runner.runJobs(at ?? now());
     },
     handler,
     async close() {
