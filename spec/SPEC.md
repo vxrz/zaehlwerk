@@ -363,11 +363,15 @@ A synchronous executor blocks the host's thread for every statement, including t
 | Go | `net/http` middleware; chi, echo and gin adapters | Web component | 3 |
 | Rust | `tower` layer for Axum and Loco | Web component | 4 |
 
+### Init
+
+The command `zaehlwerk init [--profile <id>] [--framework <name>] [--database <driver>] [--yes]` sets up a new host. It reads the host's `package.json` in the current directory, detects the framework (Fastify, Express, Hono, Next.js, React Router, else plain Node.js) and the database driver (`pg`, `better-sqlite3`, else `node:sqlite`), and takes the profile from the flag or asks for it. The profile has no default: without `--profile` and without a terminal, or with `--yes` and no `--profile`, the command fails and writes nothing; `--yes` accepts the detected framework and driver without asking. It writes one new configuration file, `zaehlwerk.config.ts` for a TypeScript host, else `zaehlwerk.config.js` for an ES module package, else `zaehlwerk.config.mjs`, whose default and `zw` exports are the instance, with `authorize` denying everyone until the host replaces it. It prints the lines to add to the host's server setup. It never overwrites and edits no other file: if a `zaehlwerk.config.*` exists, in any of these extensions, it refuses with exit code 1 and writes nothing. The command exits 0 after writing and 1 on any refusal or bad argument. It makes no network request.
+
 ### Doctor
 
 `zw.doctor({ annex? })` checks an installation for common mistakes and resolves to a list of findings `{ code, severity, message, link }`. A finding is data, never an exception. `code` is a stable kebab-case string, `severity` is `error`, `warning` or `info`, and `link` is the guide section named like the code (`docs/guide/typescript.md#<code>`). `doctor` changes nothing, starts no job and fixes nothing. It stores no header value, path or address: what it knows of past requests is two in-memory flags since the process started, and no flag survives a restart.
 
-The command `zaehlwerk doctor <config module> [--annex <file>]` imports the module and checks its default export, which is either a Zählwerk instance (all findings below) or a configuration object (the configuration findings only; no database is opened, no job started). It prints one block per finding and exits with 1 when any finding has severity `error`, or when the module cannot be imported or has no default export; otherwise 0. The package's `zaehlwerk` bin runs it (`zaehlwerk next-manifest` is the Next.js manifest command; with another or no command it prints its usage and exits 2).
+The command `zaehlwerk doctor <config module> [--annex <file>]` imports the module and checks its default export, which is either a Zählwerk instance (all findings below) or a configuration object (the configuration findings only; no database is opened, no job started). It prints one block per finding and exits with 1 when any finding has severity `error`, or when the module cannot be imported or has no default export; otherwise 0. The package's `zaehlwerk` bin runs it (`zaehlwerk init` is described above and `zaehlwerk next-manifest` is the Next.js manifest command; with another or no command it prints its usage and exits 2).
 
 | Code | Fires when | Severity |
 | --- | --- | --- |
