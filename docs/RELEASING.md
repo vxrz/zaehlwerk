@@ -155,7 +155,13 @@ clean install with `npm sbom --sbom-format cyclonedx --omit dev -w
 zaehlwerk`, so it lists the runtime dependencies of `zaehlwerk`. The
 package has none of its own: the database drivers and framework
 adapters are optional peer dependencies of the host, and the dashboard
-bundle is built into the package. The job has the permission
+bundle is built into the package. The subject of the SBOM
+(`metadata.component`) is the package `zaehlwerk@<version>`: npm names
+the private workspace root instead, and
+`ts/packages/zaehlwerk/scripts/sbom-subject.js` (tested) rewrites that
+right after `npm sbom`. npm has no flag for it. `npm sbom` also needs a
+version on the workspace root, which is why `ts/package.json` has
+`"version": "0.0.0"`; keep it. The job has the permission
 `contents: write` and nothing else. The job `publish` keeps `contents:
 read` and `id-token: write`.
 

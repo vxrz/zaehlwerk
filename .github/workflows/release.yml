@@ -101,7 +101,10 @@ jobs:
       - name: Write the SBOM (CycloneDX, runtime dependencies)
         env:
           TAG: ${{ github.ref_name }}
-        run: npm sbom --sbom-format cyclonedx --omit dev -w zaehlwerk > "$RUNNER_TEMP/zaehlwerk-$TAG.cdx.json"
+        run: |
+          npm sbom --sbom-format cyclonedx --omit dev -w zaehlwerk > "$RUNNER_TEMP/npm-sbom.json"
+          # npm names the private workspace root as the subject.
+          node packages/zaehlwerk/scripts/sbom-subject.js "$RUNNER_TEMP/npm-sbom.json" "$RUNNER_TEMP/zaehlwerk-$TAG.cdx.json"
       - name: Create the GitHub Release and attach the SBOM
         env:
           GH_TOKEN: ${{ github.token }}
