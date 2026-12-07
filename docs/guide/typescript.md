@@ -742,7 +742,30 @@ file's Subresource Integrity hash next to it, and the package exports it as
 ```
 
 Copy `node_modules/zaehlwerk/dist/browser/index.js` unchanged (the hash
-covers the exact bytes) and use the hash with the URL you serve it from:
+covers the exact bytes) to the URL you serve it from. Read the hash at build
+time with `import meta from 'zaehlwerk/browser/integrity.json' with { type:
+'json' }` in Node ESM (or read the file); TypeScript needs
+`resolveJsonModule`. Pin it with an import map, which does not depend on
+script order and also covers modules the beacon might import:
+
+```html
+<script type="importmap">
+  {
+    "imports": { "zaehlwerk/browser": "/zw/beacon.js" },
+    "integrity": { "/zw/beacon.js": "sha384-…" }
+  }
+</script>
+<script type="module">
+  import { pageview } from 'zaehlwerk/browser';
+  pageview('/processes/:id');
+</script>
+```
+
+An inline import map and an inline module each need a CSP nonce or hash (or
+move the module into a file). Fallback for browsers that ignore the
+`integrity` section of an import map: pin the file with a script tag. This
+depends on order: the tag must come first and use exactly the same URL as
+the import, so the module the import finds is the one that was checked.
 
 ```html
 <script
@@ -758,13 +781,11 @@ covers the exact bytes) and use the hash with the URL you serve it from:
 ```
 
 `crossorigin` is required when the file comes from another origin, which
-must answer with CORS headers (`Access-Control-Allow-Origin`). The module
-loaded by the first tag is the one the second imports, so the check covers
-it. If you bundle the beacon into your own script, pin that bundle instead:
-this hash is of the unbundled file. A CSP needs `script-src` to allow the
-file's origin (or `'self'`); the inline module needs a nonce or hash, or
-move it into a file. The beacon itself needs `connect-src` to allow the
-collector (`'self'` for the default same-origin path).
+must answer with CORS headers (`Access-Control-Allow-Origin`). If you bundle
+the beacon into your own script, pin that bundle instead: this hash is of
+the unbundled file. A CSP needs `script-src` to allow the file's origin (or
+`'self'`). The beacon itself needs `connect-src` to allow the collector
+(`'self'` for the default same-origin path).
 
 The collector drops beacons whose route has a raw id, a UUID, an email, a
 query or a fragment, or is not on `collector.routes`; it stores nothing
