@@ -14,14 +14,14 @@ all read through that layer.
 | Component | Path | Responsibility |
 |---|---|---|
 | Spec | `spec/SPEC.md`, `spec/profiles.yaml` | Behaviour and privacy rules |
-| Scenarios | `spec/scenarios/` | Conformance cases Z01-Z13 |
+| Scenarios | `spec/scenarios/` | Conformance cases Z01-Z16 |
 | Schema | `spec/schema/` | Migrations per dialect |
 | Ingestion | `ts/packages/zaehlwerk/src/ingest/` | Normalise, hash, filter, truncate |
 | Store | `ts/packages/zaehlwerk/src/store/` | Executor interface and built-in drivers, migrator, event inserts, daily salt |
 | Query layer | `ts/packages/zaehlwerk/src/query/` | Profile enforcement, k-anonymity, access log |
 | Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as idempotent functions; in-process scheduler |
 | Core | `ts/packages/zaehlwerk/src/` (`createZaehlwerk`) | Configuration, `track()`, web-standard handler for API, collector and dashboard |
-| Adapters | `zaehlwerk/fastify`, `/express`, `/hono`, `/next`, `/node`, `/web`, `/browser`, `/laufzettel` | Thin: request mapping, route template, authorization |
+| Adapters | `zaehlwerk/fastify`, `/express`, `/hono`, `/next`, `/react-router`, `/node`, `/web`, `/browser`, `/laufzettel` | Thin: request mapping, route template, authorization |
 | Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` web component |
 
 Decisions 0004 and 0005 explain why the core has its own executors,
@@ -32,7 +32,7 @@ Request through a framework adapter, a browser beacon to the collector,
 or `track()` → ingestion (route template, allow-listed props, daily
 visitor hash, truncated time) →
 `zw_events` → hourly and daily rollup jobs → `zw_rollup_*` → query layer
-(profile rules, k-anonymity, access log) → API, dashboard, MCP.
+(profile rules, k-anonymity, access log) → API and dashboard (MCP planned).
 
 ## Boundaries
 - Nothing reads `zw_*` tables except the query layer and the jobs.

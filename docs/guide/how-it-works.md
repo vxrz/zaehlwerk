@@ -79,9 +79,12 @@ identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
 
 ## The three profiles
 
-A host picks one profile per app. The values below come from
-[`spec/profiles.yaml`](../../spec/profiles.yaml); the code reads that
-file and never hard-codes them.
+A host picks one profile per app: one of the three built-in profiles
+below, or its own custom profile, which extends a built-in one or sets
+every field itself ([decision 0009](../decisions/0009-custom-profiles.md)).
+The values below
+come from [`spec/profiles.yaml`](../../spec/profiles.yaml); the code reads
+that file and never hard-codes them.
 
 | Setting | `public-site` | `product` | `internal-betrvg` |
 |---|---|---|---|
@@ -332,8 +335,11 @@ answer. Refused questions are recorded too.
   question is not answered.
 - The log is on by default where the profile enables it, required in
   `product` and `internal-betrvg`, and cannot be switched off there.
-  `internal-betrvg` marks it exportable for works-council review; the
-  export itself is not built yet.
+  `internal-betrvg` marks it exportable for works-council review. The
+  export is built: `GET <basePath>/api/v1/access-log?format=csv` (and the
+  dashboard's Access log section) writes the CSV with the same filters,
+  and refuses it with `not_allowed_by_profile` where the profile does not
+  mark the log exportable.
 
 ## Known limits
 

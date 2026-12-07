@@ -60,11 +60,11 @@ needs `audit`, as the spec's HTTP API says. `admin` adds the link to the
 jobs documentation when day close is overdue.
 
 Steward's four acceptance questions map to screens:
-- **Modules:** Pages grouped by module, once module grouping exists (see
-  below). Until then, by route.
+- **Modules:** Pages grouped by module (see "Group by module" below).
 - **How runs start:** Events, `process.run_started` broken down by its
   `trigger` prop.
 - **How far set-up gets:** Events, the getting-started names as a funnel.
+  The funnel is planned (#114); see "Funnel" below.
 - **Never used:** Unused.
 
 ## Structure
@@ -81,12 +81,13 @@ flowchart TD
     N --> U["Unused***"]
     N --> A["Access log**"]
     P --> PD["Route detail: trend, devices"]
-    E --> ED["Event detail: trend, props, funnel"]
+    E --> ED["Event detail: trend, props"]
 ```
 
 \* Only where the profile allows the dimension. \*\* Only where the
-profile keeps an access log and the person has `audit`. \*\*\* Only once
-meta lists the known names (open question in the spec).
+profile keeps an access log and the person has `audit` or `admin`.
+\*\*\* Only where meta lists at least one known route or event name (from
+the collector's routes, `props` and `events`).
 
 - **One filter row scopes everything below it.** Period, comparison and
   filters apply to every tile, chart and table in every section. Unused
@@ -203,9 +204,8 @@ are formatted for the locale; the examples use English. Symbols:
     the visible rows.
   - Module depth must be fixed in configuration, because day close stores
     the day-cells it is answered from.
-  - Both depend on the open question "module grouping" in the spec. Until
-    the query layer supports it, the "Group by" control is not shown, and
-    Pages lists routes only.
+  - The query layer accepts the `module` dimension (spec decision #29, #44),
+    and the Pages screen offers "Group by" when meta lists `module`.
 - **Rows** can be sorted by every column, and `aria-sort` marks the sorted
   column. Hidden rows sort last in either direction, because their values
   are unknown.
@@ -234,9 +234,11 @@ are formatted for the locale; the examples use English. Symbols:
 - **The list** has the same layout as Pages, by event name.
 - **The event detail** adds a breakdown by each allow-listed prop of that
   event, as a ranked bar table.
-- **Funnel:** a host can name an ordered list of events in the `funnel`
-  attribute, for example Steward's getting-started steps.
-  - The detail then shows those events in that order as ordinal bars in
+- **Funnel (planned, #114; not built):** a host will be able to name an
+  ordered list of events in the `funnel` attribute, for example Steward's
+  getting-started steps. Today the attribute is declared on
+  `<zaehlwerk-dashboard>` but never read, so it has no effect.
+  - The planned detail shows those events in that order as ordinal bars in
     one hue, getting darker with each step.
   - It is labelled "events per step", not conversion, because people are
     not linked across days, and no step-to-step ratio is shown.
@@ -341,10 +343,9 @@ are formatted for the locale; the examples use English. Symbols:
 ```
 
 This answers Steward's question "which features are never used".
-- **Data:** it needs the list of known routes and event names, which the
-  query layer does not have yet (see
-  [Data the dashboard needs](#data-the-dashboard-needs)). Until it does,
-  the section is not shown.
+- **Data:** it uses the list of known routes and event names that meta
+  returns (see [Data the dashboard needs](#data-the-dashboard-needs)). The
+  section is shown only when meta lists at least one name.
 - **Period:** the last 90 days by default; otherwise it follows the
   filter row.
 - **Zero versus hidden:** a name is listed only when it has no events at
@@ -383,7 +384,7 @@ This answers Steward's question "which features are never used".
 ```
 
 - **Shown** only where the profile keeps an access log (meta) and the
-  person has `audit`.
+  person has `audit` or `admin`.
 - **Question:** each question is written out in plain words from its
   shape. The raw JSON is in a disclosure on the row.
 - **Outcome:** an icon and a word, never colour alone.
@@ -442,7 +443,7 @@ Four forms cover every screen. The job the data has to do picks the form:
 | --- | --- | --- |
 | A headline number and its change | Stat tile with sparkline | KPI row |
 | Change over time | Line, with an area wash for a single series | Trend chart, route and event detail |
-| Compare ranked magnitudes | Bar table: a real `<table>` with a bar inside the value cell | Pages, events, sources, countries, props, top lists, funnel |
+| Compare ranked magnitudes | Bar table: a real `<table>` with a bar inside the value cell | Pages, events, sources, countries, props, top lists |
 | One whole in up to three parts | Tall segmented bar plus a table | Devices |
 
 **Marks**
@@ -762,7 +763,6 @@ host and are never translated.
   heading="Steward analytics"
   sections="overview pages events devices unused access-log"
   period="30d"
-  funnel="setup.unlocked setup.sso_configured setup.platform_added process.created"
   sync-url
 ></zaehlwerk-dashboard>
 ```
@@ -776,7 +776,7 @@ host and are never translated.
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
 | `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
-| `funnel` | none | Ordered event names for the funnel view |
+| `funnel` | none | Reserved for the funnel screen (#114). Declared but not read yet, so it has no effect |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 
 **Period menu.** Presets as rows: Last 7 days, Last 30 days, Last 90 days,
@@ -801,26 +801,25 @@ fragment.
 
 ## Data the dashboard needs
 
-Most of this comes from the API that exists or is planned. Three
-additions are needed; the spec decided all three (#29): known names
+The API provides all of this, and the spec decided it (#29): known names
 come from configuration and nothing is stored, module grouping is the
 `module` dimension (#44), and meta reports the caller's rights (#7):
 
 1. **Known routes and event names for "Unused."** Rollups only hold what
    happened, so a route nobody visited does not appear in them.
-   - The meta endpoint should list the known names. Routes come from the
-     server adapter's route table and `collector.routes`. Event names come
-     from `props` and a new optional `events` list.
+   - Meta lists the known names. Routes come from the server adapter's
+     route table and `collector.routes`. Event names come from `props`
+     and the optional `events` list.
    - The dashboard then asks for the period's names and shows the known
      ones that have no events at all.
    - A zero says nobody used the name, which reveals no one. A name with
      a hidden count is not listed, because it was used.
-2. **Module grouping as a question.** The query layer should accept a
-   route-prefix dimension. Its depth is set in configuration, and day
-   close stores it like any other dimension, so it is checked for k.
-   Without it, the dashboard shows routes only.
+2. **Module grouping as a question.** The query layer accepts a
+   route-prefix dimension (`module`). Its depth is set in configuration
+   (`modules.depth`, default 1), and day close stores it like any other
+   dimension, so it is checked for k.
 3. **The caller's rights and the profile's access-log settings in meta.**
-   This means `rights` (`view`, `admin`, `audit`), `access_log`, and
+   Meta returns `rights` (`view`, `admin`, `audit`), `access_log`, and
    `access_log_exportable`, so the dashboard offers only what the person
    may open.
 

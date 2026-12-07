@@ -12,7 +12,9 @@ agreements in Germany, and administrators get a built-in dashboard.
   beacon. No cookies, nothing stored on the user's device.
 - **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
   are data (`spec/profiles.yaml`), enforced in ingestion and in one query
-  layer that every consumer goes through.
+  layer that every consumer goes through. A host can also define its own
+  profile, which extends a built-in one or sets every field, with the same
+  guarantees ([decision 0009](docs/decisions/0009-custom-profiles.md)).
 - **Same numbers everywhere.** One spec and shared conformance scenarios
   keep every SDK's behaviour alike. TypeScript comes first (Steward is
   the acceptance case), then Python, Go and Rust.
@@ -35,8 +37,8 @@ released as `0.x`.
 
 | Component | Status | Where |
 |---|---|---|
-| Spec, three profiles as data | Done | `spec/SPEC.md`, `spec/profiles.yaml` |
-| Conformance scenarios Z01 to Z13 | Done; the TypeScript runner runs them on SQLite and PostgreSQL | `spec/scenarios/`, `src/scenarios/` |
+| Spec, three built-in profiles as data, custom profiles | Done | `spec/SPEC.md`, `spec/profiles.yaml`, decision 0009 |
+| Conformance scenarios Z01 to Z16 | Done; the TypeScript runner runs them on SQLite and PostgreSQL | `spec/scenarios/`, `src/scenarios/` |
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done | `ts/packages/zaehlwerk/src/ingest/` |
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, module grouping, access log) | Done | `ts/packages/zaehlwerk/src/query/` |

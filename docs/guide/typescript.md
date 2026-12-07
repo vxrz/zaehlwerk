@@ -1312,8 +1312,9 @@ and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
 It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
-`heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
-styled through `--zw-*` custom properties and the parts `header`, `profile`,
+`heading`, `no-heading`, `sections`, `period` and `sync-url`. It also
+declares `funnel`, which is reserved for the funnel screen (#114) and has
+no effect yet. The element is styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
 `<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
@@ -1458,7 +1459,8 @@ const annex = renderCompliance(describeConfiguration(config), {
 
 ## Planned
 
-- A funnel section in the dashboard.
+- A funnel section in the dashboard (#114). The `funnel` attribute is
+  reserved for it.
 - After M1: an MCP server, CSV export of answers, and the record of
   processing activities and the technical and organisational measures,
   built on the compliance description. See the
