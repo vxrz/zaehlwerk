@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| Go | **In progress** for v0.3: `go/` has profiles, configuration validation and the compliance description; no ingestion or queries yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
@@ -120,8 +120,16 @@ when it passes every scenario and every compliance case in
 `spec/compliance/`; until then its runner names the scenarios still
 pending.
 
-**What is there today.** Each directory holds a scaffold: a version,
-access to the generated files and a test that they are present. `make
+**What is there today.** Python holds a scaffold: a version, access to
+the generated files and a test that they are present. Go has that and
+more: `LoadProfiles` reads the shipped `profiles.json` (and accepts an
+optional `aliases` mapping), custom profiles are resolved under the
+consistency rules of decision 0009, `Config.Validate` refuses the same
+settings as TypeScript with the same setting names, and
+`DescribeConfiguration` and `RenderCompliance` give the compliance
+description and its English and German annex. Go's JSON output matches
+`JSON.stringify` byte for byte, and its annex text equals the TypeScript
+snapshots. Go does not yet ingest, store or query anything. `make
 check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
 are installed; CI installs both. The minimum versions are declared
@@ -131,7 +139,7 @@ releases that `uv` and the Go toolchain line pick.
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
 | Python | None yet | None yet |
-| Go | None yet | None yet |
+| Go | None yet | All 7 (the description without `software`, byte for byte) |
 
 ## Adding an SDK
 
