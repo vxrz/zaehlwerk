@@ -19,7 +19,14 @@ export type HostRule = 'host_rule';
 export interface ComplianceDescription {
   format: 1;
   app: string;
-  profile: { id: ProfileId; for: string; weakening_refused: true };
+  profile: {
+    id: string;
+    for: string;
+    /** Present for a profile the host defines. */
+    custom?: true;
+    extends?: ProfileId;
+    weakening_refused: true;
+  };
   page_views: {
     name: 'route_template';
     server: 'html' | 'all' | 'none' | HostRule;
@@ -148,7 +155,13 @@ export function describeConfiguration(
   const body: Omit<ComplianceDescription, 'software' | 'fingerprint'> = {
     format: 1,
     app: c.app,
-    profile: { id: c.profileId, for: p.for, weakening_refused: true },
+    profile: {
+      id: c.profileId,
+      for: p.for,
+      ...(c.custom === undefined ? {} : { custom: true as const }),
+      ...(c.custom?.extends === undefined ? {} : { extends: c.custom.extends }),
+      weakening_refused: true,
+    },
     page_views: {
       name: 'route_template',
       server: typeof c.views === 'function' ? 'host_rule' : c.views,

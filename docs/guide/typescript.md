@@ -469,6 +469,49 @@ reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
 
+### Custom profiles
+
+The three profiles are examples for a quick start. Define your own when
+none fits, as an object in place of the id:
+
+```ts
+const zw = createZaehlwerk({
+  database,
+  profile: {
+    id: 'small-team',
+    for: 'Tools used by a team of eight',
+    extends: 'internal-betrvg',
+    k: { default: 3, min: 3 },
+    query: { suppressed_rows: 'show' },
+  },
+});
+```
+
+- `extends` fills in every field you do not give from a built-in profile.
+  Nested fields merge key by key, so `k: { default: 3 }` keeps the
+  extended `min`. Without `extends`, give every field of
+  `spec/profiles.yaml` (`spec/profile.schema.json` describes them).
+- `id` is lowercase letters, digits and `-`, and not a built-in id. It
+  appears in meta, in every answer and in the compliance documents.
+- You may set each field either way, lower or higher than the built-in
+  profiles. What Zählwerk guarantees by construction cannot be changed:
+  - nothing is stored on the device;
+  - no IP address, user agent, raw URL or identity is stored;
+  - the salt is daily and deleted at day close;
+  - no view shows one person;
+  - every request for data passes `authorize`;
+  - k is at least 1.
+- Fields must agree with each other: for example `k.default` of at
+  least `k.min`, and hourly rollups only with `time_resolution: 'hour'`.
+  A mistake stops startup with `ZaehlwerkConfigError` naming the field,
+  for example `setting: 'profile.k.default'`.
+- Settings still cannot go below the profile: with the profile above,
+  `k: 2` is refused.
+- `describeConfiguration` marks the profile with `custom: true` and
+  `extends`, and the annex says that the operator defined it. The legal
+  reasoning written for `internal-betrvg` does not carry over; the annex
+  states your profile's rules as configured.
+
 ## Jobs
 
 Three jobs are available as plain functions. On their own they start no

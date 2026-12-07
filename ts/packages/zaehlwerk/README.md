@@ -52,7 +52,11 @@ The dashboard is then at `/zw/`, and its API at `/zw/api/v1/`.
 
 The profiles are data ([`spec/profiles.yaml`](https://github.com/vxrz/zaehlwerk/blob/main/spec/profiles.yaml)),
 checked at start-up: configuration that would weaken a profile is
-refused.
+refused. They are examples for a quick start: pass your own profile as
+`profile: { id, for, extends: 'product', k: { default: 3, min: 3 } }`,
+with any rule set either way, while the technical guarantees (nothing
+on the device, no IP addresses, user agents or raw URLs stored, a daily
+salt) hold for every profile.
 
 ## Entry points
 

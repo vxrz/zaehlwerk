@@ -1,4 +1,4 @@
-import type { Profile, ProfileId, SuppressedRows } from '../profiles.js';
+import type { Profile, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
 
 export type Metric = 'events' | 'visitors' | 'visitor_days';
@@ -24,7 +24,8 @@ export interface Question {
 export type CellValues = Record<string, string | number | null>;
 
 export interface Answer {
-  profile: ProfileId;
+  /** The built-in id, or the custom profile's own id. */
+  profile: string;
   /**
    * The profile's rule for rows below k (decision 0007). With `hide`,
    * suppressed rows are left out and `suppressed` and `partial` are empty:
@@ -57,7 +58,7 @@ export interface AccessEntry {
 }
 
 export interface QueryConfig {
-  profileId: ProfileId;
+  profileId: string;
   profile: Profile;
   app: string;
   store: Store;

@@ -48,7 +48,7 @@ const EN: Words = {
   ],
   purpose: '_Purpose: to be filled in by the operator._',
   limits: (d) => [
-    `Profile ${code(d.profile.id)} (${d.profile.for}). A setting that would weaken it is refused when the application starts.`,
+    `Profile ${code(d.profile.id)} (${d.profile.for}).${d.profile.custom === true ? ` The operator defined this profile${d.profile.extends === undefined ? '' : `, based on ${code(d.profile.extends)}`}; its rules are listed in this document.` : ''} A setting that would weaken it is refused when the application starts.`,
     d.answers.per_person_views
       ? 'Some views show data for one person.'
       : 'No view shows data for one person.',
@@ -202,7 +202,7 @@ const DE: Words = {
   ],
   purpose: '_Zweck: vom Betreiber zu ergänzen._',
   limits: (d) => [
-    `Profil ${code(d.profile.id)} (${{ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id]}). Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
+    `Profil ${code(d.profile.id)} (${d.profile.custom === true ? d.profile.for : ({ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id] ?? d.profile.for)}).${d.profile.custom === true ? ` Der Betreiber hat dieses Profil festgelegt${d.profile.extends === undefined ? '' : `, auf Grundlage von ${code(d.profile.extends)}`}; seine Regeln stehen in diesem Dokument.` : ''} Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
     d.answers.per_person_views
       ? 'Einige Ansichten zeigen Daten zu einer einzelnen Person.'
       : 'Keine Ansicht zeigt Daten zu einer einzelnen Person.',

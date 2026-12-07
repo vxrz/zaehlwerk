@@ -55,6 +55,24 @@ describe('renderCompliance', () => {
     },
   );
 
+  it.each(LOCALES)('renders a custom profile (%s)', async (locale) => {
+    const md = renderCompliance(
+      pinned({
+        profile: {
+          id: 'small-team',
+          for: 'Tools used by a team of eight',
+          extends: 'internal-betrvg',
+          k: { default: 3, min: 3 },
+          query: { suppressed_rows: 'show' },
+        },
+      }),
+      { locale },
+    );
+    await expect(md).toMatchFileSnapshot(
+      `./__snapshots__/custom.small-team.${locale}.md`,
+    );
+  });
+
   it.each(LOCALES)(
     'says nothing about such events when none are declared (%s)',
     (locale) => {

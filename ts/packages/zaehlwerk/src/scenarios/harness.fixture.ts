@@ -22,8 +22,15 @@ import { createZaehlwerk } from '../core/zaehlwerk.js';
 import type { Zaehlwerk } from '../core/zaehlwerk.js';
 import { zaehlwerkNode } from '../node/index.js';
 import type { ZaehlwerkNode } from '../node/index.js';
-import { loadProfiles } from '../profiles.js';
-import type { ProfileId } from '../profiles.js';
+import { customProfile, loadProfiles } from '../profiles.js';
+import type { CustomProfile, ProfileId } from '../profiles.js';
+
+/** A built-in profile id, or a custom profile (spec "Custom profiles"). */
+export type ScenarioProfile = ProfileId | CustomProfile;
+
+/** The id a scenario profile is named by in test names and answers. */
+export const profileName = (p: ScenarioProfile): string =>
+  typeof p === 'string' ? p : p.id;
 import type { Answer, Question, Refusal } from '../query/types.js';
 
 type Row = Record<string, unknown>;
@@ -58,7 +65,7 @@ const CONFIG_KEYS = [
 export interface Scenario {
   id: string;
   title: string;
-  profiles: ProfileId[];
+  profiles: ScenarioProfile[];
   config?: {
     app?: string;
     k?: number;
@@ -558,7 +565,7 @@ interface Pending {
 
 interface Env {
   s: Scenario;
-  profile: ProfileId;
+  profile: ScenarioProfile;
   db: ScenarioDb;
   base: ZaehlwerkConfig;
   warnings: string[];
@@ -875,7 +882,7 @@ async function runStep(st: Step, env: Env): Promise<boolean> {
 
 function baseConfig(
   s: Scenario,
-  profile: ProfileId,
+  profile: ScenarioProfile,
   db: ScenarioDb,
   warnings: string[],
 ): ZaehlwerkConfig {
@@ -906,7 +913,11 @@ function baseConfig(
         : { origins: c.collector.origins }),
     };
   // Only profiles that identify by user id accept the callback (Z12).
-  if (loadProfiles()[profile].visitor.identity.includes('user_id'))
+  const rules =
+    typeof profile === 'string'
+      ? loadProfiles()[profile]
+      : customProfile(profile, loadProfiles()).profile;
+  if (rules.visitor.identity.includes('user_id'))
     base.identify = (req: unknown) => userOf(req);
   return base;
 }
@@ -925,12 +936,12 @@ export function firstAt(s: Scenario): string {
  */
 export async function runScenario(
   s: Scenario,
-  profile: ProfileId,
+  profile: ScenarioProfile,
   backend: ScenarioBackend,
 ): Promise<number> {
   const db = await backend.open();
   const warnings: string[] = [];
-  const where = `${s.id} ${profile} ${backend.name}`;
+  const where = `${s.id} ${profileName(profile)} ${backend.name}`;
   let zw: Zaehlwerk | undefined;
   let server: Server | undefined;
   try {

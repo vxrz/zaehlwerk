@@ -68,8 +68,20 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 | Access log | Optional | On | On, exportable |
 | Rows below k | Shown without numbers | Shown without numbers | Left out entirely |
 
+**Technical guarantees.** Some protection comes from how Zählwerk is built, not from a profile, and holds under every profile, built-in or custom: nothing is stored on the device; the identity, IP address, user agent, raw URL and query string are never stored; the visitor hash uses a daily salt that day close deletes; no view shows one person; every request for data passes `authorize`; k is at least 1.
+
+**Custom profiles** (decision 0009). The three profiles above are examples for a quick start; a host may define its own. `profile` is then an object `{ id, for, extends?, ...fields }` with the fields of `spec/profiles.yaml`:
+
+- `id`: lowercase letters, digits and `-`, at most 32, not a built-in id; it appears in meta, answers and the compliance documents. `for`: who the profile is meant for, in the operator's words.
+- `extends`: a built-in profile that fills in every field not given; nested fields merge key by key, lists replace. Without `extends` every field is required. Unknown fields are refused.
+- A custom profile may set any field in either direction. `device_storage` is always `none` and `per_person_views` always `false` (technical guarantees); another value is refused.
+- Every profile, built-in or custom, must agree with itself: `k.default` ≥ `k.min` ≥ 1; `visitor.identity` is not empty and has no repeats; daily rollups are on; hourly rollups need `time_resolution: hour`; an enabled rollup keeps at least one month, and raw events at least one day or until `day_close`; `country.default` needs `country.allowed`; a required or exportable access log is enabled. A violation stops startup with `invalid_config`, naming the field (`profile.k.default`).
+- Settings may not weaken a custom profile either; it sets the floor in one place.
+- `spec/profile.schema.json` describes one profile; both `spec/profiles.yaml` and a custom profile follow it.
+
 **Legal framing** (design intent, not legal advice; each installation should have its data protection officer review it once)
 
+- **Custom profiles.** The framing below describes the built-in profiles. For a custom profile the assessment is the operator's; the generated documents state its rules as configured.
 - **TDDDG § 25.** Storing or reading information on a user's device needs consent unless it is strictly necessary. No profile stores anything on the device. The optional beacon sends only the route template and the referrer, which every request carries anyway; whether reading even that counts as access is debated, so server-side tracking is the default.
 - **GDPR.** IP addresses and user agents are personal data. They are processed only in memory at ingestion, to compute the daily hash and the country, and never stored. The intended basis is legitimate interest (Art. 6(1)(f)), with the retention limits above.
 - **BetrVG § 87(1) No. 6.** A system that could monitor employees' behaviour or performance needs the works council's co-determination. `internal-betrvg` stores no user id, shows nothing below five users, and answers per day only, so working hours or individual habits cannot be read from it.
@@ -82,7 +94,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 - **Derived, never restated.** It validates `config` exactly as `createZaehlwerk` does (a configuration that would be refused is refused here too) and reads only the profile data and the resolved configuration: every default applied and every override the profile allows. A change to `spec/profiles.yaml` or to a default changes the description. `database` may be left out; nothing is opened, and no callback is called.
 - **Deterministic.** The same configuration gives byte-identical JSON, whatever the key order of the input. Lists without meaningful order (event names, property keys, routes) are sorted. Host functions appear only as `host_rule` or `host_callback`, never as their source.
 - **Contents** (field names as in the description; values follow `spec/profiles.yaml` where the field exists there):
-  - `profile`: `id`, `for`, and that a setting which would weaken it is refused at start-up.
+  - `profile`: `id`, `for`, for a custom profile `custom: true` and `extends` (when given), and that a setting which would weaken it is refused at start-up. The annex names a custom profile with its `for` text as given and says that the operator defined it.
   - `page_views`: always the route template, never the path or query string; server views (`views`: `html`, `all`, `none` or `host_rule`), excluded routes, bots excluded, and the collector (`enabled`; `routes`: the list, `host_rule`, or `any` when it is on without one; `routes_required`; `origins`).
   - `fields`: what one stored event holds: time at the profile's resolution, kind and name, allow-listed props, the visitor hash, referrer host, country and device class, each `true` or `false` for this configuration. UTM source is `false` until an SDK records it, whatever the profile allows.
   - `visitor`: the identity sources in effect (`user_id` only with `identify`), the daily-salted hash, `hash_kept`, that the salt is deleted at day close, and that nothing is stored on the device.
@@ -286,7 +298,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `profile` | required | `public-site`, `product` or `internal-betrvg` |
+| `profile` | required | `public-site`, `product` or `internal-betrvg`, or a custom profile `{ id, for, extends?, ...fields }` (see "Custom profiles") |
 | `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |

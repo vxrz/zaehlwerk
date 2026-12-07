@@ -1,0 +1,18 @@
+{
+  "title": "a custom profile: internal-betrvg for a small team, with k 3 and rows below k shown",
+  "config": {"profile":{"id":"small-team","for":"Tools used by a team of eight","extends":"internal-betrvg","k":{"default":3,"min":3},"query":{"suppressed_rows":"show"}},"app":"ops","events":["report.exported"]},
+  "description": {
+    "format": 1,
+    "app": "ops",
+    "profile": {"id":"small-team","for":"Tools used by a team of eight","custom":true,"extends":"internal-betrvg","weakening_refused":true},
+    "page_views": {"name":"route_template","server":"html","excluded_routes":[],"bots":"excluded","collector":{"enabled":false,"routes":null,"routes_required":true,"origins":[]}},
+    "fields": {"time":"day","kind_and_name":true,"props":"allow_listed","visitor_hash":true,"referrer_host":false,"utm_source":false,"country":false,"device_class":true},
+    "visitor": {"identity":["ip_ua"],"hash":"sha256_daily_salt","hash_kept":"until_day_close","salt_kept":"until_day_close","linkable_across_days":false,"device_storage":"none"},
+    "events": {"declared":["report.exported"],"props":{},"other_names":"recorded_without_props","other_props":"dropped"},
+    "retention": {"raw_events":"day_close","rollup_hour_months":false,"rollup_day_months":25,"access_log":"host","jobs":"auto"},
+    "answers": {"time_resolution":"day","k":{"value":3,"default":3,"min":3},"rows_below_k":"shown_without_numbers","per_person_views":false,"max_period_days":366,"visitors_across_days":"visitor_days"},
+    "access": {"authorize":"host_callback","actor":"host_id_or_anonymous","access_log":{"enabled":true,"required":true,"exportable":true},"access_log_entry":["at","app","actor","action","question","outcome"]},
+    "never_recorded": ["full_urls","query_strings","ip_addresses","user_agents","visitor_user_ids","cookies_or_device_storage","referrer_host","utm_source","country"],
+    "fingerprint": "sha256:e9e5f439d3ba31aa8b966ed5774c460dbd8d5b4d1ac43d770b33b1504b6a308c"
+  }
+}
