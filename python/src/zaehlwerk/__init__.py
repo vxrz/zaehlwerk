@@ -9,6 +9,7 @@ from .compliance import (  # noqa: E402
     render_compliance,
 )
 from .config import ZaehlwerkConfigError, resolve_config  # noqa: E402
+from .errors import ZaehlwerkError
 from .profiles import ProfileError, Profiles, load_profiles  # noqa: E402
 
 __all__ = [
@@ -16,6 +17,7 @@ __all__ = [
     "ProfileError",
     "Profiles",
     "ZaehlwerkConfigError",
+    "ZaehlwerkError",
     "__version__",
     "canonical_json",
     "describe_configuration",

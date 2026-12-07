@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any, NoReturn
 
 from ._resources import asset
+from .errors import ZaehlwerkError
 
 __all__ = [
     "PROFILE_FIELDS",
@@ -29,7 +30,7 @@ __all__ = [
 ]
 
 
-class ProfileError(Exception):
+class ProfileError(ZaehlwerkError):
     """A profile field that is missing, of the wrong type or inconsistent."""
 
     def __init__(self, path: str, expected: str) -> None:
@@ -346,7 +347,8 @@ def custom_profile(
     if (
         not isinstance(for_, str)
         or for_.strip() == ""
-        or len(for_.encode("utf-16-le")) // 2 > 120  # JavaScript counts UTF-16 units
+        or len(for_.encode("utf-16-le", "surrogatepass")) // 2
+        > 120  # JavaScript counts UTF-16 units
         or any(unicodedata.category(c) == "Cc" for c in for_)
     ):
         _fail(f"{path}.for", "one line of text, at most 120 characters")

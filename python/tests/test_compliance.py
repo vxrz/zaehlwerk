@@ -202,3 +202,10 @@ def test_events_without_person_are_marked_only_when_declared() -> None:
 def test_unknown_locale_is_refused() -> None:
     with pytest.raises(ValueError, match="locale"):
         render_compliance(describe_configuration({"profile": "product"}), locale="fr")  # type: ignore[arg-type]
+
+
+def test_a_lone_surrogate_is_a_config_error_not_a_unicode_error() -> None:
+    with pytest.raises(ZaehlwerkConfigError, match="UTF-8"):
+        to_json("\ud800")
+    with pytest.raises(ZaehlwerkConfigError, match="UTF-8"):
+        describe_configuration({"profile": "product", "app": "a\ud800"})

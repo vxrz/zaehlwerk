@@ -41,5 +41,6 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
-# The annex text is prose in two languages; wrapping it would hide the wording.
+# render.py is two tables of prose sentences (62 lines over the limit); a noqa on each
+# would only add noise, and wrapping the strings would hide the wording.
 "src/zaehlwerk/compliance/render.py" = ["E501"]

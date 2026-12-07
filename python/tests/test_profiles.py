@@ -7,6 +7,7 @@ import pytest
 from zaehlwerk import (
     ProfileError,
     ZaehlwerkConfigError,
+    ZaehlwerkError,
     describe_configuration,
     load_profiles,
     render_compliance,
@@ -163,3 +164,12 @@ def test_a_bad_alias_is_refused() -> None:
     doc["aliases"] = {"product": "public-site"}
     with pytest.raises(ProfileError, match=r"aliases\.product"):
         parse_profiles(doc)
+
+
+def test_errors_share_a_base_class() -> None:
+    assert issubclass(ProfileError, ZaehlwerkError)
+    assert issubclass(ZaehlwerkConfigError, ZaehlwerkError)
+    with pytest.raises(ZaehlwerkError):
+        parse_profiles({})
+    with pytest.raises(ZaehlwerkError):
+        describe_configuration({"profile": "nope"})

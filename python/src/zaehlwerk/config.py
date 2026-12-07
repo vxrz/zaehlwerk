@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
+from .errors import ZaehlwerkError
 from .profiles import Profile, ProfileError, Profiles, custom_profile, load_profiles
 
 __all__ = [
@@ -57,7 +58,7 @@ CONFIG_SETTINGS = (
 COLLECT_MAX_BODY_LIMIT = 65_536
 
 
-class ZaehlwerkConfigError(Exception):
+class ZaehlwerkConfigError(ZaehlwerkError):
     """Startup refused: `setting` names the offending setting."""
 
     code = "invalid_config"
@@ -294,7 +295,7 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
     app = cfg.get("app")
     if app is None:
         app = "default"
-    if not _non_empty(app) or len(app.encode("utf-16-le")) // 2 > 64:
+    if not _non_empty(app) or len(app.encode("utf-16-le", "surrogatepass")) // 2 > 64:
         _err("app", "must be a string of 1 to 64 characters")
 
     prefix = "zw_" if cfg.get("tablePrefix") is None else cfg["tablePrefix"]
@@ -447,7 +448,7 @@ def _dashboard(v: object) -> Mapping[str, Any]:
     if title is not None and (
         not isinstance(title, str)
         or title.strip() == ""
-        or len(title.encode("utf-16-le")) // 2 > 200
+        or len(title.encode("utf-16-le", "surrogatepass")) // 2 > 200
     ):
         _err("dashboard.title", "must be a non-empty string of at most 200 characters")
     if theme is not None:

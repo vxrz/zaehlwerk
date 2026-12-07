@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from .. import __version__
-from ..config import resolve_config
+from ..config import ZaehlwerkConfigError, resolve_config
 
 __all__ = ["canonical_json", "describe_configuration", "to_json"]
 
@@ -30,8 +30,25 @@ def _sorted(items: Iterable[str]) -> list[str]:
 
 def to_json(value: object) -> str:
     """JSON as `JSON.stringify` writes it: no white space, keys in insertion
-    order, non-ASCII characters left as they are."""
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    order, non-ASCII characters left as they are.
+
+    Raises `ZaehlwerkConfigError` for text that cannot be encoded as UTF-8
+    (a lone surrogate).
+
+    Python and JavaScript write some floats differently: `-0.0`, exponent
+    form, `1.0` (JavaScript writes `1`) and integers above 2**53. A
+    description never holds one, because configuration validation refuses
+    every number that is not an integer within its bounds, and the
+    description's numbers come from those or from the profiles.
+    """
+    text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as err:
+        raise ZaehlwerkConfigError(
+            "config", "contains text that cannot be encoded as UTF-8 (a lone surrogate)"
+        ) from err
+    return text
 
 
 def canonical_json(value: object) -> str:

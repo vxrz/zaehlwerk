@@ -38,6 +38,23 @@ print(render_compliance(description, locale="de"))  # or "en"
   `collector.routes` rule) is any callable. A route to exclude is a string
   or a compiled `re.Pattern`.
 
+`ZaehlwerkError` is the base class of both errors.
+
+`aliases` in `profiles.json` follows the spec change in #156 (J1), which
+adds `aliases: { internal-betrvg: workforce }` to `spec/profiles.yaml`. The
+code works with and without that key, so it needs no change when #156
+merges.
+
+## Differences from TypeScript
+
+- A number must be a Python `int`: `k=5.0` is refused with
+  `ZaehlwerkConfigError`, where TypeScript accepts `5.0` because it is the
+  integer 5. `bool` is refused too.
+- Text that cannot be encoded as UTF-8 (a lone surrogate) is refused with
+  `ZaehlwerkConfigError`.
+- A route to exclude may be a compiled `re.Pattern`, written as
+  `/pattern/` (plus `i`), as JavaScript writes a `RegExp`.
+
 ## Develop
 
 ```sh
