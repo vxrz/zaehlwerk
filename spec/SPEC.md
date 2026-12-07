@@ -411,7 +411,8 @@ Steward gets analytics in M1, Python dashboards follow in M2. Gates are test res
 
 | Phase | Scope | Gate to the next phase |
 | --- | --- | --- |
-| **M1 · Core and TypeScript** (current) – Steward as first user | Spec and scenarios Z01–Z13 · TypeScript core, `createZaehlwerk()`, own database layer and job runner · Fastify, Express, Hono, Next.js, React Router, Node and web adapters, browser beacon · three privacy profiles · query layer, dashboard · optional Laufzettel integration | Steward's questions answered; Z01–Z13 green in TypeScript |
+| **M1 · Core and TypeScript** (done, 0.1 to 0.2) – Steward as first user | Spec and scenarios Z01–Z13 · TypeScript core, `createZaehlwerk()`, own database layer and job runner · Fastify, Express, Hono, Next.js, React Router, Node and web adapters, browser beacon · three privacy profiles · query layer, dashboard · optional Laufzettel integration | Steward's questions answered; Z01–Z13 green in TypeScript |
+| **v0.3 · Jurisdiction-neutral and deeper** (current; `docs/plan/v0.3.md`) | Presets by use case, custom profiles, legal packs · today before day close, UTM source, goals and same-day funnels, entry pages, numeric props, Web Vitals, CSV, annotations, weekly digest · `init`, `doctor`, more adapters, MySQL · threat model, SBOM, beacon integrity · Python and Go SDKs at the 0.2.2 spec | Every task merged; scenarios and compliance cases green in TypeScript, Python and Go |
 | **M2 · Python** – in-process dashboards | ASGI middleware, NiceGUI · Streamlit tracking and charts · compliance documents · MCP server, weekly digest | Same answers from Python as from TypeScript |
 | **M3 · Go, Rust and more** – beyond the first stacks | Go and Rust SDKs · platform mode, Plausible or Umami adapters · A/B tests via OpenFeature | – |
 
