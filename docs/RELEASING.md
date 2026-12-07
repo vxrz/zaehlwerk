@@ -19,7 +19,7 @@ from a laptop.
   not pick it up.
 - The version lives in `ts/packages/zaehlwerk/package.json`, in the
   workspace entry of `ts/package-lock.json` and in the exported
-  `VERSION` (`src/index.ts`). The workflow refuses a tag
+  `VERSION` (`src/version.ts`). The workflow refuses a tag
   that does not match it.
 
 ## One-time set-up
@@ -116,10 +116,10 @@ published by the workflow with provenance.
    ```
 
    Set the same version in `VERSION` in
-   `packages/zaehlwerk/src/index.ts`; a test compares the two. Check
+   `packages/zaehlwerk/src/version.ts`; a test compares the two. Check
    that `git diff` shows only these three changes:
    `packages/zaehlwerk/package.json`, `package-lock.json` and
-   `src/index.ts`. Open a pull request and merge it once `check`
+   `src/version.ts`. Open a pull request and merge it once `check`
    is green.
 
 2. Tag the merge commit on `main` and push the tag:
