@@ -17,7 +17,9 @@ func TestProfilesAreGeneratedFromTheSpec(t *testing.T) {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"public-site", "product", "internal-betrvg"} {
+	// Only ids that keep their name: internal-betrvg is being renamed to
+	// workforce (#106), and this test must pass before and after.
+	for _, id := range []string{"public-site", "product"} {
 		if _, ok := doc.Profiles[id]; !ok {
 			t.Errorf("profile %q missing", id)
 		}
