@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the generated files the Python and Go SDKs ship (decision 0010):
+# Builds the generated files the Python, Go and .NET SDKs ship (decision 0010):
 # profiles.json parsed from spec/profiles.yaml, the SQL migrations from
 # spec/schema/ and the dashboard bundle. It uses the TypeScript tooling,
 # so ts/node_modules must be installed. The output is gitignored.
@@ -13,7 +13,7 @@ fi
 npm run --silent copy-spec --prefix ts/packages/zaehlwerk
 npm run --silent build --prefix ts/packages/dashboard >/dev/null
 
-for dest in python/src/zaehlwerk/_assets go/internal/assets/files; do
+for dest in python/src/zaehlwerk/_assets go/internal/assets/files dotnet/src/Zaehlwerk/_assets; do
   [ -d "$dest" ] || continue
   find "$dest" -mindepth 1 ! -name .gitkeep -delete
   cp -R ts/packages/zaehlwerk/spec/. "$dest/"

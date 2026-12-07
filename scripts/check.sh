@@ -18,8 +18,8 @@ if [ -f ts/package.json ]; then
   )
 fi
 
-# The Python and Go SDKs (decision 0010). Each runs when its project and
-# toolchain are present; CI has both, so CI never skips them. Their
+# The Python, Go and .NET SDKs (decision 0010). Each runs when its project
+# and toolchain are present; CI has all three, so CI never skips them. Their
 # generated files come from the TypeScript tooling, built once on demand.
 assets=0
 sdk_assets() {
@@ -66,6 +66,26 @@ if [ -f go/go.mod ]; then
       fi
       go vet ./...
       go test ./...
+    )
+  fi
+fi
+
+if [ -f dotnet/Zaehlwerk.slnx ]; then
+  if ! command -v dotnet >/dev/null 2>&1; then
+    echo "check: skipping dotnet/ (dotnet not found)"
+  elif [ ! -d ts/node_modules ]; then
+    echo "check: skipping dotnet/ (ts/node_modules missing for scripts/sdk-assets.sh)"
+  else
+    ran=1
+    sdk_assets
+    (
+      cd dotnet
+      # No telemetry from the SDK or the test platform.
+      export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 TESTINGPLATFORM_TELEMETRY_OPTOUT=1
+      dotnet restore --locked-mode
+      dotnet format --verify-no-changes --no-restore
+      dotnet build --no-restore
+      dotnet test --no-build
     )
   fi
 fi
