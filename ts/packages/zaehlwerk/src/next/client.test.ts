@@ -137,6 +137,11 @@ describe('<Pageview /> options', () => {
     expect(beacon.mock.calls[0]?.[0]).toBe('/admin/analytics/collect');
   });
 
+  it('sends to <basePath>/collect', () => {
+    mount({ manifest: MANIFEST, basePath: '/analytics' });
+    expect(beacon.mock.calls[0]?.[0]).toBe('/analytics/collect');
+  });
+
   it('defaults to /zw/collect', () => {
     mount({ manifest: MANIFEST });
     expect(beacon.mock.calls[0]?.[0]).toBe('/zw/collect');

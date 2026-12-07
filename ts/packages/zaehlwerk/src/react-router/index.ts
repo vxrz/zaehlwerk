@@ -73,7 +73,7 @@ export function templateFor(
  * and the template never contains it.
  */
 export function Pageview(props: PageviewProps): null {
-  const { routes, route, endpoint, respectGpc } = props;
+  const { routes, route, endpoint, basePath, respectGpc } = props;
   const location = useLocation();
   // The last pathname sent. A ref survives React StrictMode's second run of
   // the effect, so a navigation counts once.
@@ -92,8 +92,16 @@ export function Pageview(props: PageviewProps): null {
     else if (routes !== undefined)
       template = templateFor(routes, location.pathname);
     if (template === null) return;
-    pageview(template, beaconOptions({ endpoint, respectGpc }));
-  }, [location.key, location.pathname, routes, route, endpoint, respectGpc]);
+    pageview(template, beaconOptions({ endpoint, basePath, respectGpc }));
+  }, [
+    location.key,
+    location.pathname,
+    routes,
+    route,
+    endpoint,
+    basePath,
+    respectGpc,
+  ]);
 
   return null;
 }

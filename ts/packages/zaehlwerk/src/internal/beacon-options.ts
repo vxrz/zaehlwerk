@@ -1,5 +1,5 @@
 // Shared by the client `<Pageview />` components (react-router, next): they
-// pass the same two optional props on to `pageview()`. Internal: not an
+// pass the same three optional props on to `pageview()`. Internal: not an
 // entry point.
 
 import type { BeaconOptions } from '../browser/index.js';
@@ -8,6 +8,7 @@ import type { BeaconOptions } from '../browser/index.js';
 export function beaconOptions(props: BeaconOptions): BeaconOptions {
   const options: BeaconOptions = {};
   if (props.endpoint !== undefined) options.endpoint = props.endpoint;
+  if (props.basePath !== undefined) options.basePath = props.basePath;
   if (props.respectGpc !== undefined) options.respectGpc = props.respectGpc;
   return options;
 }
