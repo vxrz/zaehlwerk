@@ -66,6 +66,13 @@ refused.
 | `zaehlwerk/browser`                                        | The cookieless page-view beacon                     |
 | `zaehlwerk/laufzettel`                                     | Jobs as Laufzettel workflows                        |
 
+## Compliance
+
+`describeConfiguration(config)` says what your configuration records,
+keeps and refuses, and `renderCompliance(description, { locale })` turns
+that into a Markdown annex for a works agreement, in English or German.
+Generate it at build time and keep it next to your privacy documents.
+
 ## Documentation
 
 - [TypeScript guide](https://github.com/vxrz/zaehlwerk/blob/main/docs/guide/typescript.md)
