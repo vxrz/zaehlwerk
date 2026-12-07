@@ -280,7 +280,6 @@ function sortBody(body: Body, p: Plan): void {
   body.partial.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
 }
 
-/** Day-cells of every grouped member, with their suppression, per day. */
 /**
  * Whether a day-cell has no person behind it (spec "Day-cells"): it groups
  * by `name`, its name is in `eventsWithoutPerson`, and it counts no visitor.
@@ -292,6 +291,7 @@ function withoutPerson(p: Plan, config: QueryConfig): (c: DayCell) => boolean {
   return (c) => names.has(c.values[at] ?? '') && (c.visitors ?? 0) === 0;
 }
 
+/** Day-cells of every grouped member, with their suppression, per day. */
 async function dayCells(
   p: Plan,
   k: number,

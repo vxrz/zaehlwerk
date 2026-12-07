@@ -467,7 +467,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
   if (withoutPerson.length > 0 && !profile.events_without_person.allowed)
     throw new ZaehlwerkConfigError(
       'eventsWithoutPerson',
-      `${id} counts no events without a person`,
+      `${id} does not allow events without a person`,
     );
   if (withoutPerson.some((n) => n.startsWith('/')))
     throw new ZaehlwerkConfigError(
