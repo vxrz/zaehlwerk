@@ -17,3 +17,11 @@ out).
 
 Before 1.0, only the latest `0.x` release gets fixes. A fix is
 published as a new version; the affected versions are deprecated on npm.
+
+## What Zählwerk protects against
+
+The [threat model](docs/security/threat-model.md) lists the assets,
+actors and trust boundaries, the threats at each boundary with the
+control, code and test for each, and the threats that are still open.
+Each release has a CycloneDX SBOM attached to its GitHub Release
+([releasing](docs/RELEASING.md)).
