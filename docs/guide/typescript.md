@@ -342,6 +342,7 @@ const query = createQuery({
   store,
   props,                                       // same allow-list as ingestion
   // k: 10,                                    // optional; at least the profile's minimum
+  // maxPeriodDays: 366,                       // optional; longest period, default 366
   onAccess: (entry) => audit(entry),           // optional hook, see below
 });
 
@@ -397,7 +398,7 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 | `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
 | `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
-| `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
+| `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD`, at most `maxPeriodDays` days (default 366) |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
 
 ### Refusal
@@ -425,7 +426,15 @@ await query.ask('admin-1', {
 | Code | When |
 |---|---|
 | `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
-| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+| `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period or one longer than `maxPeriodDays` (the message names it), `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
+
+**Changed: `ask()` now caps the period.** Before, `ask()` called from host
+code had no cap, and only `GET /stats` refused a period longer than
+`maxPeriodDays`. Now `ask()` enforces the same setting (default 366) and
+returns `invalid_question` for a longer period, before any day is
+expanded. A host that calls `ask()` with periods over 366 days must raise
+`maxPeriodDays` in its configuration; that also raises the HTTP cap. There
+is no per-call override.
 
 ### Access log and onAccess
 
@@ -694,7 +703,7 @@ app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
 request. Rights are the actions `view`, `admin` and `audit`. The actor
 in the access log is `ctx.actor`, else `identify(...)`,
 else `anonymous`. `maxPeriodDays` (default 366) caps the period of
-`/stats`. See the spec, "Query layer and API", for parameters and status
+`/stats` and of `ask()`. See the spec, "Query layer and API", for parameters and status
 codes.
 
 ### Page views from the browser
