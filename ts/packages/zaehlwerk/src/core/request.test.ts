@@ -5,6 +5,7 @@ import {
   header,
   isBot,
   isExcluded,
+  isSameSite,
   isView,
   recordedRoute,
 } from './request.js';
@@ -144,5 +145,20 @@ describe('isExcluded and isBot', () => {
       ),
     ).toBe(false);
     expect(isBot(undefined)).toBe(false);
+  });
+});
+
+describe('isSameSite', () => {
+  it('compares the host with Host, and with X-Forwarded-Host only when trusted', () => {
+    const h = {
+      host: 'app.example',
+      'x-forwarded-host': 'public.example, b.example',
+    };
+    expect(isSameSite('https://APP.example/a', h, false)).toBe(true);
+    expect(isSameSite('https://public.example/', h, false)).toBe(false);
+    expect(isSameSite('https://public.example/', h, 1)).toBe(true);
+    expect(isSameSite('https://app.example:8443/', h, 1)).toBe(false);
+    expect(isSameSite('not a url', h, 1)).toBe(false);
+    expect(isSameSite('https://app.example/', undefined, 1)).toBe(false);
   });
 });

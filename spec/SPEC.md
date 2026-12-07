@@ -46,6 +46,8 @@ An event is a named, timestamped fact about how the product was used, recorded o
 | `country` | text | ISO code from a local database lookup; off by default |
 | `device` | text | `desktop`, `mobile` or `tablet`; no browser versions |
 
+**Same-site referrer.** A referrer from the site itself is not a source and is not stored (`referrer_host` is `null`), on the server path and through the beacon alike. The referrer's host, lower case and with its port where that is not the scheme's default (the `host` of its URL), is compared with the request's host: the `Host` header and, only when `trustProxy` is set, the `X-Forwarded-Host` values; without `trustProxy` that header is ignored. Equal means same site. Only host and port are compared, so a subdomain is another site. The beacon already leaves out its own origin; the collector's check also covers a client that does not.
+
 **Visitor hash.** `visitor = sha256(daily_salt ‖ app ‖ identity)`, truncated to 16 bytes. The identity is the IP address and user agent, or the host's user id where the profile allows it. Byte layout, so every SDK computes the same value: the 32 salt bytes, then UTF-8 `app`, a zero byte, and the identity as UTF-8 `u:<user id>` or `a:<ip>` + zero byte + `<user agent>`; the first 16 bytes of the digest are stored as 32 lowercase hex characters. The salt is random, lives only for the current UTC day and is deleted at day close, so the same person cannot be linked across days, not even by the operator.
 
 **Events with no person behind them.** A host may declare event names that no person causes, such as a scheduled run or an incoming webhook, in `eventsWithoutPerson`, where the profile allows it (`events_without_person.allowed`). `track()` records such an event without a visitor and without reading the request at all: no IP address, user agent or `identify`, so also no country; its props are allow-listed as for any event. A row made only of these events counts no person, so the query layer shows it without the minimum of k (see "Day-cells"), and the compliance description lists the names.
@@ -393,6 +395,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 | Z14 | A beacon that carries a time | Dropped as `malformed`; the collector dates views by its own clock |
+| Z17 | Views and beacons whose referrer is the site itself (any letter case) and one from another site | The same-site referrer is stored as `null`, the other as its host |
 
 Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 

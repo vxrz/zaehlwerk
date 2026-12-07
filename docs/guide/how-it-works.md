@@ -43,7 +43,7 @@ carries none of them.
 | Event name (`track`) | Stored as `name`, kind `event`. |
 | Props | Only keys on the host's allow-list for that event name are kept, and only string (up to 64 characters), finite number or boolean values. Everything else is dropped. An event name with no allow-list keeps no props. |
 | IP address, user agent, user id | Used once to compute the visitor hash. The user agent is also reduced to a device class (`desktop`, `mobile`, `tablet`). None of the three is stored. |
-| Referrer | Reduced to the lowercase host, no port, path or query. Kept only for `view` events and only if the profile keeps referrers. |
+| Referrer | Reduced to the lowercase host, no port, path or query. Kept only for `view` events and only if the profile keeps referrers. A referrer from the site itself (its host is the request's `Host`, or with `trustProxy` its `X-Forwarded-Host`) is not kept. |
 | Country | Looked up from the IP address, only if the profile allows it **and** the host enabled it and supplied a lookup function. Off by default. |
 | Time | Truncated to the start of the hour or day, depending on the profile. |
 

@@ -69,6 +69,29 @@ export function clientIp(
   return chain[0];
 }
 
+/**
+ * Whether a referrer is the site itself: its host (with a non-default
+ * port, lower case) is the request's `Host` header or, only with
+ * `trustProxy`, one of the `X-Forwarded-Host` values.
+ */
+export function isSameSite(
+  referrer: string,
+  headers: HeadersLike | undefined,
+  trust: ResolvedConfig['trustProxy'],
+): boolean {
+  let host: string;
+  try {
+    host = new URL(referrer).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (host === '') return false;
+  const own = [header(headers, 'host')];
+  if (trust !== false)
+    own.push(...(header(headers, 'x-forwarded-host') ?? '').split(','));
+  return own.some((h) => h !== undefined && h.trim().toLowerCase() === host);
+}
+
 const PREFETCH = (r: RecordInput): boolean => {
   const purpose = (
     header(r.headers, 'sec-purpose') ??

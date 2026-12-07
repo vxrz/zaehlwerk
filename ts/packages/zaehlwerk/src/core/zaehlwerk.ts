@@ -24,6 +24,7 @@ import {
   header,
   isBot,
   isExcluded,
+  isSameSite,
   isView,
   recordedRoute,
 } from './request.js';
@@ -244,10 +245,17 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       return { recorded: false, reason: 'excluded' };
     if (isBot(header(ctx.headers, 'user-agent')))
       return { recorded: false, reason: 'bot' };
+    // A referrer from the site itself is not a source.
+    const referrer =
+      extra.referrer !== undefined &&
+      isSameSite(extra.referrer, ctx.headers, cfg.trustProxy)
+        ? undefined
+        : extra.referrer;
     const input: ViewInput = {
       kind: 'view',
       route,
       ...extra,
+      referrer,
       at,
       ...(await identity(ctx)),
     };
