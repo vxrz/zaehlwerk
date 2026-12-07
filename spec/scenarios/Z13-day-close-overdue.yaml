@@ -1,6 +1,6 @@
 id: Z13
 title: Day close missed with jobs manual, then one request, runs day close, warns and shows in meta
-profiles: [internal-betrvg]
+profiles: [workforce]
 config: { app: steward, jobs: manual }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0

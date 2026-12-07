@@ -1,6 +1,6 @@
 id: Z04
-title: Under internal-betrvg an hourly question is refused not_allowed_by_profile, and the same question by day is answered
-profiles: [internal-betrvg]
+title: Under workforce an hourly question is refused not_allowed_by_profile, and the same question by day is answered
+profiles: [workforce]
 config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
@@ -35,7 +35,7 @@ steps:
         period: { from: "2026-12-01", to: "2026-12-01" }
     expect:
       answer:
-        profile: internal-betrvg
+        profile: workforce
         k: 5
         rows:
           - { bucket: "2026-12-01T00:00:00Z", route: "/processes", events: 10, visitors: 10 }

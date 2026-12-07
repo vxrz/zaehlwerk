@@ -59,7 +59,7 @@ const SETTINGS: [ProfileId, number][] = [
   ['public-site', 1],
   ['product', 1],
   ['product', 5],
-  ['internal-betrvg', 5],
+  ['workforce', 5],
 ];
 
 describe.each(SETTINGS)(
@@ -118,7 +118,7 @@ describe.each(SETTINGS)(
                 job,
                 { name: 'process.run_started', events: 1, visitors: 1 },
               ]
-            : profile === 'internal-betrvg'
+            : profile === 'workforce'
               ? [job]
               : [
                   job,
@@ -148,7 +148,7 @@ describe.each(SETTINGS)(
       expect(byKind.rows).toEqual(
         k === 1
           ? [{ kind: 'event', events: 4, visitors: 1 }]
-          : profile === 'internal-betrvg'
+          : profile === 'workforce'
             ? []
             : [{ kind: 'event', events: null, visitors: null }],
       );
@@ -160,10 +160,8 @@ describe.each(SETTINGS)(
       await zw.track('process.run_started', undefined, { request: request(1) });
       await zw.runJobs(T('2026-12-02T00:10:00Z'));
       const a = await ask(zw, { metrics: ['events'], dimensions: ['name'] });
-      expect(a.rows.length).toBe(
-        k === 1 ? 2 : profile === 'internal-betrvg' ? 0 : 2,
-      );
-      if (k > 1 && profile !== 'internal-betrvg')
+      expect(a.rows.length).toBe(k === 1 ? 2 : profile === 'workforce' ? 0 : 2);
+      if (k > 1 && profile !== 'workforce')
         expect(a.suppressed).toEqual(
           expect.arrayContaining([
             { cell: { name: JOB }, reason: 'complementary' },
@@ -191,7 +189,7 @@ describe.each(SETTINGS)(
       expect(a.rows).toEqual(
         k === 1
           ? [{ name: JOB, events: 1 }]
-          : profile === 'internal-betrvg'
+          : profile === 'workforce'
             ? []
             : [{ name: JOB, events: null }],
       );
