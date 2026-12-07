@@ -6,7 +6,8 @@
 # an SDK. A change here is a spec change: update SPEC.md and the
 # scenarios in the same pull request.
 #
-# These three profiles are examples for a quick start. A host may define
+# These three profiles are examples for a quick start, named by who they
+# are for. A host may define
 # its own with the same fields (spec "Custom profiles", decision 0009);
 # spec/profile.schema.json describes one profile. Every profile, these
 # included, must also meet the consistency rules in the spec.
@@ -53,6 +54,13 @@
 
 version: 1
 
+# Earlier names of a profile (decision 0011). A host may still use them
+# wherever a built-in id is accepted (`profile`, a custom profile's
+# `extends`); they mean the profile named here, and the compliance
+# description shows the name the host wrote.
+aliases:
+  internal-betrvg: workforce
+
 profiles:
   public-site:
     for: Public websites
@@ -89,7 +97,7 @@ profiles:
     rollups:
       hour: { enabled: true, retention_months: 13 }
       day: { enabled: true, retention_months: 25 }
-    # The spec sets a floor only for internal-betrvg; here 5 is a default
+    # The spec sets a floor only for workforce; here 5 is a default
     # that a host may lower, down to public-site's 1.
     k: { default: 5, min: 1 }
     per_person_views: false
@@ -98,7 +106,7 @@ profiles:
     collector: { routes_required: false }
     query: { suppressed_rows: show }
 
-  internal-betrvg:
+  workforce:
     for: Tools used by employees
     device_storage: none
     visitor:

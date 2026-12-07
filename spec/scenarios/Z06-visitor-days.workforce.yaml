@@ -1,6 +1,6 @@
 id: Z06
-title: Under internal-betrvg the day's raw events and hashes are gone after day close, and the same visitor on two days counts as two visitor-days
-profiles: [internal-betrvg]
+title: Under workforce the day's raw events and hashes are gone after day close, and the same visitor on two days counts as two visitor-days
+profiles: [workforce]
 config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
