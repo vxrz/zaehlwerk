@@ -5,7 +5,7 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Python | **In progress** for v0.3: `python/` validates configuration and writes the compliance description; no ingestion or queries yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
@@ -98,8 +98,8 @@ and pass too.
 ## Python and Go
 
 [Decision 0010](../decisions/0010-sdk-ground-rules.md) sets the ground
-rules for both ports. Most of this table is the plan; the scaffolds
-below are what exists so far.
+rules for both ports. Most of this table is the plan; "What is there
+today" below says what exists so far.
 
 | | Python | Go |
 |---|---|---|
@@ -120,17 +120,19 @@ when it passes every scenario and every compliance case in
 `spec/compliance/`; until then its runner names the scenarios still
 pending.
 
-**What is there today.** Each directory holds a scaffold: a version,
-access to the generated files and a test that they are present. `make
-check` builds the generated files and runs ruff, mypy and pytest for
-`python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
-are installed; CI installs both. The minimum versions are declared
-(`requires-python`, the `go` line in `go.mod`) but CI tests the newer
-releases that `uv` and the Go toolchain line pick.
+**What is there today.** Go holds a scaffold: a version, access to the
+generated files and a test that they are present. Python also has
+profiles, configuration validation and the compliance description (see
+[`python/README.md`](../../python/README.md)); it has no ingestion,
+storage or queries yet. `make check` builds the generated files and runs
+ruff, mypy and pytest for `python/` and gofmt, `go vet` and `go test` for
+`go/` when `uv` and `go` are installed; CI installs both. The minimum
+versions are declared (`requires-python`, the `go` line in `go.mod`) but
+CI tests the newer releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
-| Python | None yet | None yet |
+| Python | None yet | All 7, byte for byte; the annex in English and German matches the TypeScript text |
 | Go | None yet | None yet |
 
 ## Adding an SDK

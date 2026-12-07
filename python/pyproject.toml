@@ -39,3 +39,7 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# The annex text is prose in two languages; wrapping it would hide the wording.
+"src/zaehlwerk/compliance/render.py" = ["E501"]
