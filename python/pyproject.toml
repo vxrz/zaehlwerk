@@ -11,7 +11,15 @@ dependencies = []
 postgres = ["psycopg>=3.2"]
 
 [dependency-groups]
-dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.4"]
+dev = [
+  "pytest>=9.2",
+  "ruff>=0.17",
+  "mypy>=2.4",
+  # Scenario runner only: parses spec/scenarios/*.yaml (decision 0010).
+  "pyyaml>=6.0",
+  # PostgreSQL tests only: the bundled libpq, so no system library is needed.
+  "psycopg[binary]>=3.2",
+]
 
 [build-system]
 requires = ["hatchling>=1.33"]
@@ -39,6 +47,10 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true
 
 [tool.ruff.lint.per-file-ignores]
 # render.py is two tables of prose sentences (62 lines over the limit); a noqa on each
