@@ -16,3 +16,4 @@ export type {
   ZaehlwerkConfig,
 } from './config.js';
 export type { HandlerContext } from './http.js';
+export { isRouteTemplate } from './collect.js';
