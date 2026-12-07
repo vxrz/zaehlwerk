@@ -288,9 +288,9 @@ describe('a hand-written executor of Laufzettel shape', () => {
       "INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors) VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)",
       ['2026-12-01', 'demo', '/home', 9, 9],
     );
-    const profile = loadProfiles()['internal-betrvg'];
+    const profile = loadProfiles()['workforce'];
     const answer = await createQuery({
-      profileId: 'internal-betrvg',
+      profileId: 'workforce',
       profile,
       app: 'demo',
       store,

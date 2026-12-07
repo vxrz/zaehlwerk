@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-export type ProfileId = 'public-site' | 'product' | 'internal-betrvg';
+/** The id of a built-in profile. */
+export type CanonicalProfileId = 'public-site' | 'product' | 'workforce';
+/** An earlier name of a built-in profile (decision 0011). */
+export type ProfileAlias = 'internal-betrvg';
+/** Every name a host may use for a built-in profile: its id or an earlier name. */
+export type ProfileId = CanonicalProfileId | ProfileAlias;
 export type IdentitySource = 'user_id' | 'ip_ua';
 export type HashKept = 'with_raw_events' | 'until_day_close';
 export type TimeResolution = 'hour' | 'day';
@@ -31,10 +36,19 @@ export interface Profile {
   query: { suppressed_rows: SuppressedRows };
 }
 
-export const PROFILE_IDS: readonly ProfileId[] = [
+export const PROFILE_IDS: readonly CanonicalProfileId[] = [
   'public-site',
   'product',
-  'internal-betrvg',
+  'workforce',
+];
+
+/** The earlier names `spec/profiles.yaml` lists under `aliases`. */
+export const PROFILE_ALIASES: readonly ProfileAlias[] = ['internal-betrvg'];
+
+/** Every name a host may use for a built-in profile. */
+export const PROFILE_NAMES: readonly ProfileId[] = [
+  ...PROFILE_IDS,
+  ...PROFILE_ALIASES,
 ];
 
 type Obj = Record<string, unknown>;
@@ -324,8 +338,11 @@ export function customProfile(
   const id = str(o.id, `${path}.id`);
   if (!/^[a-z][a-z0-9-]{0,31}$/.test(id))
     fail(`${path}.id`, 'lowercase letters, digits and -, at most 32');
-  if ((PROFILE_IDS as readonly string[]).includes(id))
-    fail(`${path}.id`, 'different from the built-in profiles');
+  if ((PROFILE_NAMES as readonly string[]).includes(id))
+    fail(
+      `${path}.id`,
+      'different from the built-in profiles and their aliases',
+    );
   if (
     typeof o.for !== 'string' ||
     o.for.trim() === '' ||
@@ -336,7 +353,7 @@ export function customProfile(
   const ext =
     o.extends === undefined
       ? undefined
-      : oneOf(o.extends, `${path}.extends`, PROFILE_IDS);
+      : oneOf(o.extends, `${path}.extends`, PROFILE_NAMES);
   const fixed = { device_storage: 'none', per_person_views: false };
   const rest: Obj = { ...o };
   delete rest.id;
@@ -368,10 +385,18 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
       fail('document', `valid JSON${detail}`);
     }
   }
-  const profiles = obj(obj(doc, 'document').profiles, 'profiles');
+  const document = obj(doc, 'document');
+  const profiles = obj(document.profiles, 'profiles');
   const result = {} as Record<ProfileId, Profile>;
   for (const id of PROFILE_IDS) {
     result[id] = profile(profiles[id], `profiles.${id}`);
+  }
+  // Each alias names a built-in profile and shares its object.
+  const aliases = obj(document.aliases, 'aliases');
+  only(aliases, PROFILE_ALIASES, 'aliases');
+  for (const alias of PROFILE_ALIASES) {
+    const target = oneOf(aliases[alias], `aliases.${alias}`, PROFILE_IDS);
+    result[alias] = result[target];
   }
   return result;
 }

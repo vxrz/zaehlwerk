@@ -16,7 +16,7 @@ this file explains it.
   `Z05-tie-break.product.yaml`); a runner reports them by file name.
 - When the expected results differ between profiles, write one file per
   profile and add the profile to the name: `Z05-k-anonymity.product.yaml`
-  and `Z05-k-anonymity.internal-betrvg.yaml`.
+  and `Z05-k-anonymity.workforce.yaml`.
 - YAML restricted to what JSON can express: no anchors, aliases, tags or
   multi-document files, so a runner may convert it to JSON first.
 - Quote every time, date, path and route (`"2026-12-01T09:15:00Z"`,
@@ -201,7 +201,7 @@ An answer is compared as JSON with these keys:
 
 ```yaml
 answer:
-  profile: internal-betrvg
+  profile: workforce
   k: 5
   rows:
     - { route: "/processes", events: 20, visitors: 20 }
