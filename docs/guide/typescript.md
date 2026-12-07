@@ -1304,7 +1304,7 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range

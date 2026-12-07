@@ -66,7 +66,6 @@ export interface CollectorConfig {
   rateLimitPerAddress?: number;
 }
 
-/** The host's database: a driver object or a custom executor. */
 /** The languages of the dashboard's texts (`dashboard.locale`). */
 export type DashboardLocale = 'de' | 'en' | 'fr' | 'es' | 'it' | 'nl';
 export const DASHBOARD_LOCALES: readonly DashboardLocale[] = [
@@ -78,6 +77,7 @@ export const DASHBOARD_LOCALES: readonly DashboardLocale[] = [
   'nl',
 ];
 
+/** The host's database: a driver object or a custom executor. */
 export type DatabaseInput =
   | { prepare: unknown; exec: unknown }
   | { query: unknown }

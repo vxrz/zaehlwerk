@@ -539,7 +539,7 @@ const de: Record<keyof typeof en, Message> = {
 const fr: Record<keyof typeof en, Message> = {
   analytics: 'Statistiques',
   no_sections:
-    "Rien à afficher : aucune section n'est disponible pour ce profil.",
+    'Rien à afficher : aucune section n’est disponible pour ce profil.',
   dim_route: 'pages',
   dim_name: 'événements',
   dim_referrer_host: 'sources',
@@ -547,14 +547,14 @@ const fr: Record<keyof typeof en, Message> = {
   dim_device: 'appareils',
   dim_module: 'modules',
   dim_kind: 'type (affichage ou événement)',
-  overview: "Vue d'ensemble",
+  overview: 'Vue d’ensemble',
   pages: 'Pages',
   events: 'Événements',
   sources: 'Sources',
   devices: 'Appareils',
   countries: 'Pays',
   unused: 'Non utilisées',
-  access_log: "Journal d'accès",
+  access_log: 'Journal d’accès',
   section: 'Section',
   views: 'Vues',
   visitors: 'Personnes',
@@ -562,8 +562,8 @@ const fr: Record<keyof typeof en, Message> = {
   loading: 'Chargement…',
   retry: 'Réessayer',
   load_failed: 'Impossible de charger les chiffres.',
-  no_access: "Vous n'avez pas accès aux statistiques.",
-  section_placeholder: "Cette vue n'est pas encore disponible.",
+  no_access: 'Vous n’avez pas accès aux statistiques.',
+  section_placeholder: 'Cette vue n’est pas encore disponible.',
   period: 'Période',
   period_7d: '7 derniers jours',
   period_30d: '30 derniers jours',
@@ -583,7 +583,7 @@ const fr: Record<keyof typeof en, Message> = {
   },
   compare_month: 'Comparer avec le mois précédent',
   compare_retention:
-    "Non disponible : la période précédente n'est plus conservée.",
+    'Non disponible : la période précédente n’est plus conservée.',
   compare_no_days:
     'Non disponible : cette période ne contient pas encore de jour clos.',
   utc_days: 'Jours en UTC',
@@ -594,7 +594,7 @@ const fr: Record<keyof typeof en, Message> = {
   left_out: 'Les groupes et les jours de moins de {k} personnes sont exclus.',
   partial: '{h} jours sur {n} masqués dans ce chiffre',
   totals_include_hidden: 'Le total inclut des lignes masquées.',
-  today_later: "Aujourd'hui apparaît après la clôture du jour.",
+  today_later: 'Aujourd’hui apparaît après la clôture du jour.',
   empty_install:
     'Pas encore de chiffres. Ils apparaissent après la première clôture du jour, peu après minuit UTC.',
   next_close: 'Prochaine clôture du jour : {time}',
@@ -604,11 +604,11 @@ const fr: Record<keyof typeof en, Message> = {
   day_close_overdue:
     'La clôture du jour est en retard. Dernière exécution : {time}.',
   day_close_overdue_never:
-    "La clôture du jour est en retard. Elle n'a pas encore été exécutée.",
+    'La clôture du jour est en retard. Elle n’a pas encore été exécutée.',
   why_hidden: 'Pourquoi des chiffres sont-ils masqués ?',
   custom_not_a_date: 'Saisissez deux dates.',
   custom_order: 'La fin est antérieure au début.',
-  custom_today: "Aujourd'hui n'est pas encore clos.",
+  custom_today: 'Aujourd’hui n’est pas encore clos.',
   custom_long: {
     one: 'La période dure plus de 1 jour.',
     other: 'La période dure plus de {n} jours.',
@@ -617,13 +617,13 @@ const fr: Record<keyof typeof en, Message> = {
     'Le début est plus ancien que la durée de conservation des chiffres.',
   explain_title: 'Pourquoi certains chiffres sont masqués',
   explain_body:
-    "Cette vue utilise le profil {profile}. Elle n'affiche jamais un groupe de moins de {k} personnes sur un jour, afin qu'aucune personne ne puisse être identifiée. Quand un chiffre est masqué, un second peut l'être aussi, pour que le premier ne puisse pas être déduit du total. Les chiffres sont comptés par jour, et les personnes ne sont pas reconnues d'un jour à l'autre ; « jours-personnes » additionne donc les personnes de chaque jour. ",
+    'Cette vue utilise le profil {profile}. Elle n’affiche jamais un groupe de moins de {k} personnes sur un jour, afin qu’aucune personne ne puisse être identifiée. Quand un chiffre est masqué, un second peut l’être aussi, pour que le premier ne puisse pas être déduit du total. Les chiffres sont comptés par jour, et les personnes ne sont pas reconnues d’un jour à l’autre ; « jours-personnes » additionne donc les personnes de chaque jour. ',
   explain_totals: 'Les totaux incluent les chiffres masqués.',
   explain_totals_hide:
     'Les groupes et les jours de moins de {k} personnes sont exclus ; les totaux et les lignes peuvent donc ne pas correspondre.',
   explain_collects: 'Ce profil permet de ventiler les chiffres par : {list}.',
   explain_never:
-    "Ce qu'il ne collecte jamais : noms, adresses IP, adresses complètes des pages.",
+    'Ce qu’il ne collecte jamais : noms, adresses IP, adresses complètes des pages.',
   some_days_hidden: 'certains jours masqués',
   some_hours_hidden: 'certaines heures masquées',
   vs_previous: 'par rapport à la période précédente',
@@ -655,20 +655,20 @@ const fr: Record<keyof typeof en, Message> = {
   change: 'Évolution',
   change_partial: 'Cette période ou la précédente comporte des jours masqués',
   change_hidden: 'Un chiffre est masqué',
-  change_zero: "La période précédente n'en avait aucune",
+  change_zero: 'La période précédente n’en avait aucune',
   change_missing:
     'Pas de chiffre pour une période : aucun, ou trop peu de personnes',
   group_by: 'Regrouper par',
   group_route: 'Page',
   group_module: 'Module',
-  search_routes: 'Rechercher des pages',
+  search_routes: 'Trouver',
   search_events: 'Rechercher des événements',
   col_route: 'Page',
   list_routes: 'Pages',
   too_many_filters:
-    "Non affiché : trop de filtres pour cette ventilation. Retirez un filtre pour l'afficher.",
+    'Non affiché : trop de filtres pour cette ventilation. Retirez un filtre pour l’afficher.',
   filter_limit:
-    "Impossible d'ajouter d'autres filtres à cette vue. Retirez un filtre pour en ajouter un autre.",
+    'Impossible d’ajouter d’autres filtres à cette vue. Retirez un filtre pour en ajouter un autre.',
   list_events: 'Noms des événements',
   col_module: 'Module',
   col_event: 'Événement',
@@ -677,9 +677,9 @@ const fr: Record<keyof typeof en, Message> = {
   route_views_per_day: 'Vues par jour pour cette page',
   event_per_day: 'Par jour',
   events_no_route:
-    "Les événements n'ont pas de page. Retirez le filtre de page pour voir les événements.",
+    'Les événements n’ont pas de page. Retirez le filtre de page pour voir les événements.',
   no_views_period: 'Aucune vue sur cette période.',
-  empty_hide: "Aucun groupe d'au moins {k} personnes sur cette période.",
+  empty_hide: 'Aucun groupe d’au moins {k} personnes sur cette période.',
   last_period_with_data: 'Aller à la dernière période avec des données',
   all_hidden:
     'Tous les chiffres de cette période sont masqués : moins de {k} personnes chaque jour.',
@@ -718,10 +718,10 @@ const fr: Record<keyof typeof en, Message> = {
   },
   chart_summary: '{label}, du {from} au {to}.',
   chart_keys_hint:
-    "Utilisez les flèches gauche et droite, Début et Fin pour passer d'un point à l'autre. Échap ferme le détail.",
+    'Utilisez les flèches gauche et droite, Début et Fin pour passer d’un point à l’autre. Échap ferme le détail.',
   hidden_below_k_long: 'masqué, moins de {k} personnes',
   hidden_complementary_long:
-    "masqué pour qu'un autre chiffre ne puisse pas être déduit",
+    'masqué pour qu’un autre chiffre ne puisse pas être déduit',
   previous_live: 'Période précédente, {date} : {text}.',
   table: 'Tableau',
   name_col: 'Nom',
@@ -739,7 +739,7 @@ const fr: Record<keyof typeof en, Message> = {
   unused_title: 'Non utilisées au cours des {n} derniers jours',
   unused_title_range: 'Non utilisées depuis {range}',
   unused_pages_help:
-    "Pages connues sans aucune vue. Les pages peu utilisées ne figurent pas ici : elles ont été utilisées, par moins de {k} personnes chaque jour où elles l'ont été.",
+    'Pages connues sans aucune vue. Les pages peu utilisées ne figurent pas ici : elles ont été utilisées, par moins de {k} personnes chaque jour où elles l’ont été.',
   unused_events_help:
     'Événements connus qui ne se sont jamais produits. Les événements rares ne figurent pas ici : ils se sont produits, mais chez moins de {k} personnes chaque jour où ils se sont produits.',
   unused_title_hide: 'Non listées au cours des {n} derniers jours',
@@ -754,9 +754,9 @@ const fr: Record<keyof typeof en, Message> = {
     'Tous les événements connus figurent dans cette période.',
   unused_kind: 'Liste',
   unused_no_routes:
-    "Les pages ne peuvent pas être listées : l'exploitant n'a fourni aucune liste fixe de ses pages (par exemple parce qu'elles sont définies par une fonction). Les événements peuvent tout de même être listés.",
+    'Les pages ne peuvent pas être listées : l’exploitant n’a fourni aucune liste fixe de ses pages (par exemple parce qu’elles sont définies par une fonction). Les événements peuvent tout de même être listés.',
   unused_no_events:
-    "Aucun nom d'événement n'est configuré, donc les événements ne peuvent pas être listés.",
+    'Aucun nom d’événement n’est configuré, donc les événements ne peuvent pas être listés.',
   unused_none_pages:
     'Toutes les pages connues ont été utilisées sur cette période.',
   unused_none_events:
@@ -769,18 +769,18 @@ const fr: Record<keyof typeof en, Message> = {
   al_help: 'Indique qui a posé quelle question, jamais la réponse.',
   al_export: 'Exporter en CSV',
   al_exporting: 'Exportation…',
-  al_export_failed: "L'exportation a échoué.",
+  al_export_failed: 'L’exportation a échoué.',
   al_export_large:
-    "Le journal est trop volumineux pour être exporté d'un seul coup. Exportez-le depuis la base de données.",
+    'Le journal est trop volumineux pour être exporté d’un seul coup. Exportez-le depuis la base de données.',
   al_more: 'Charger plus',
-  al_more_failed: "Impossible de charger d'autres entrées.",
+  al_more_failed: 'Impossible de charger d’autres entrées.',
   al_loaded: {
     one: '1 entrée de plus chargée.',
     other: '{n} entrées de plus chargées.',
   },
-  al_empty: "Pas encore d'entrées.",
-  al_raw: "Afficher la question telle qu'elle a été envoyée",
-  al_table: "Entrées du journal d'accès",
+  al_empty: 'Pas encore d’entrées.',
+  al_raw: 'Afficher la question telle qu’elle a été envoyée',
+  al_table: 'Entrées du journal d’accès',
   outcome_answered: 'Répondue',
   outcome_refused: 'Refusée',
   outcome_unknown: 'Inconnu',
@@ -790,18 +790,18 @@ const fr: Record<keyof typeof en, Message> = {
   q_per_hour: 'par heure',
   q_only: 'uniquement {dim} : {value}',
   q_dim_route: 'page',
-  q_dim_name: "nom d'événement",
+  q_dim_name: 'nom d’événement',
   q_dim_referrer_host: 'source',
   q_dim_country: 'pays',
   q_dim_device: 'appareil',
   q_dim_module: 'module',
   q_dim_prop: 'propriété {key}',
-  q_read_log: "Lecture du journal d'accès",
-  q_export_log: "Exportation du journal d'accès",
+  q_read_log: 'Lecture du journal d’accès',
+  q_export_log: 'Exportation du journal d’accès',
   q_unreadable: 'Une question impossible à lire',
   al_no_match: 'Aucune entrée ne correspond aux filtres.',
   al_export_note:
-    "L'exportation contient les entrées qui correspondent aux filtres.",
+    'L’exportation contient les entrées qui correspondent aux filtres.',
   al_actor_hint: 'Nom exact',
   outcome_not_allowed: 'Non autorisée par le profil',
   outcome_invalid: 'Question non valide',
@@ -1349,7 +1349,7 @@ const nl: Record<keyof typeof en, Message> = {
   analytics: 'Analyse',
   no_sections:
     'Niets om te tonen: voor dit profiel is geen onderdeel beschikbaar.',
-  dim_route: "pagina's",
+  dim_route: 'pagina’s',
   dim_name: 'gebeurtenissen',
   dim_referrer_host: 'herkomst',
   dim_country: 'landen',
@@ -1357,7 +1357,7 @@ const nl: Record<keyof typeof en, Message> = {
   dim_module: 'modules',
   dim_kind: 'soort (weergave of gebeurtenis)',
   overview: 'Overzicht',
-  pages: "Pagina's",
+  pages: 'Pagina’s',
   events: 'Gebeurtenissen',
   sources: 'Herkomst',
   devices: 'Apparaten',
@@ -1425,14 +1425,14 @@ const nl: Record<keyof typeof en, Message> = {
     'Het begin ligt verder terug dan de cijfers worden bewaard.',
   explain_title: 'Waarom sommige cijfers verborgen zijn',
   explain_body:
-    'Dit overzicht gebruikt het profiel {profile}. Het toont nooit een groep van minder dan {k} personen op een dag, zodat geen enkele persoon herkenbaar is. Wordt een cijfer verborgen, dan kan een tweede ook verborgen worden, zodat het eerste niet uit het totaal is af te leiden. Er wordt per dag geteld, en personen worden van dag tot dag niet herkend; „persoonsdagen" telt daarom de personen van elke dag bij elkaar op. ',
+    'Dit overzicht gebruikt het profiel {profile}. Het toont nooit een groep van minder dan {k} personen op een dag, zodat geen enkele persoon herkenbaar is. Wordt een cijfer verborgen, dan kan een tweede ook verborgen worden, zodat het eerste niet uit het totaal is af te leiden. Er wordt per dag geteld, en personen worden van dag tot dag niet herkend; “persoonsdagen” telt daarom de personen van elke dag bij elkaar op. ',
   explain_totals: 'Totalen bevatten de verborgen cijfers.',
   explain_totals_hide:
     'Groepen en dagen met minder dan {k} personen worden weggelaten, dus totalen en rijen komen mogelijk niet overeen.',
   explain_collects:
     'Met dit profiel kunnen cijfers worden uitgesplitst naar: {list}.',
   explain_never:
-    "Wat het nooit verzamelt: namen, IP-adressen, de volledige adressen van pagina's.",
+    'Wat het nooit verzamelt: namen, IP-adressen, de volledige adressen van pagina’s.',
   some_days_hidden: 'sommige dagen verborgen',
   some_hours_hidden: 'sommige uren verborgen',
   vs_previous: 'ten opzichte van de vorige periode',
@@ -1457,9 +1457,9 @@ const nl: Record<keyof typeof en, Message> = {
   unit_events: 'gebeurtenissen',
   unit_visitors: 'personen',
   trend_metric: 'Tonen',
-  top_pages: "Meest bekeken pagina's",
+  top_pages: 'Meest bekeken pagina’s',
   top_events: 'Meest voorkomende gebeurtenissen',
-  all_pages: "Alle pagina's",
+  all_pages: 'Alle pagina’s',
   all_events: 'Alle gebeurtenissen',
   change: 'Verandering',
   change_partial: 'Deze of de vorige periode heeft verborgen dagen',
@@ -1470,10 +1470,10 @@ const nl: Record<keyof typeof en, Message> = {
   group_by: 'Groeperen op',
   group_route: 'Pagina',
   group_module: 'Module',
-  search_routes: "Pagina's zoeken",
+  search_routes: 'Pagina’s zoeken',
   search_events: 'Gebeurtenissen zoeken',
   col_route: 'Pagina',
-  list_routes: "Pagina's",
+  list_routes: 'Pagina’s',
   too_many_filters:
     'Niet getoond: te veel filters voor deze uitsplitsing. Verwijder een filter om hem te zien.',
   filter_limit:
@@ -1548,13 +1548,13 @@ const nl: Record<keyof typeof en, Message> = {
   unused_title: 'Ongebruikt in de laatste {n} dagen',
   unused_title_range: 'Ongebruikt sinds {range}',
   unused_pages_help:
-    "Bekende pagina's zonder enige weergave. Zelden gebruikte pagina's staan hier niet: ze zijn gebruikt, door minder dan {k} personen per dag waarop ze gebruikt werden.",
+    'Bekende pagina’s zonder enige weergave. Zelden gebruikte pagina’s staan hier niet: ze zijn gebruikt, door minder dan {k} personen per dag waarop ze gebruikt werden.',
   unused_events_help:
     'Bekende gebeurtenissen die nooit hebben plaatsgevonden. Zelden voorkomende gebeurtenissen staan hier niet: ze hebben plaatsgevonden, maar bij minder dan {k} personen per dag waarop ze plaatsvonden.',
   unused_title_hide: 'Niet vermeld in de laatste {n} dagen',
   unused_title_range_hide: 'Niet vermeld sinds {range}',
   unused_pages_help_hide:
-    "Bekende pagina's zonder rij: ongebruikt, of gebruikt door minder dan {k} personen per dag.",
+    'Bekende pagina’s zonder rij: ongebruikt, of gebruikt door minder dan {k} personen per dag.',
   unused_events_help_hide:
     'Bekende gebeurtenissen zonder rij: ze hebben nooit plaatsgevonden, of bij minder dan {k} personen per dag.',
   unused_none_pages_hide: 'Elke bekende pagina staat in deze periode vermeld.',
@@ -1562,7 +1562,7 @@ const nl: Record<keyof typeof en, Message> = {
     'Elke bekende gebeurtenis staat in deze periode vermeld.',
   unused_kind: 'Lijst',
   unused_no_routes:
-    "Pagina's kunnen niet worden weergegeven: de beheerder heeft geen vaste lijst van zijn pagina's opgegeven (bijvoorbeeld omdat ze door een functie worden bepaald). Gebeurtenissen kunnen wel worden weergegeven.",
+    'Pagina’s kunnen niet worden weergegeven: de beheerder heeft geen vaste lijst van zijn pagina’s opgegeven (bijvoorbeeld omdat ze door een functie worden bepaald). Gebeurtenissen kunnen wel worden weergegeven.',
   unused_no_events:
     'Er zijn geen gebeurtenisnamen ingesteld, dus gebeurtenissen kunnen niet worden weergegeven.',
   unused_none_pages: 'Elke bekende pagina is in deze periode gebruikt.',

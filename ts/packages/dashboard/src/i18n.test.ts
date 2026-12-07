@@ -71,7 +71,7 @@ describe('i18n', () => {
 
   it('uses the formal register in the four new languages', () => {
     expect(t('fr', 'no_access')).toBe(
-      "Vous n'avez pas accès aux statistiques.",
+      'Vous n’avez pas accès aux statistiques.',
     );
     expect(t('es', 'no_access')).toBe('No tiene acceso a la analítica.');
     expect(t('it', 'no_access')).toBe('Lei non ha accesso alle analisi.');
