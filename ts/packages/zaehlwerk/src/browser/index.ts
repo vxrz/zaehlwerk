@@ -8,7 +8,9 @@ export interface BeaconOptions {
   endpoint?: string;
   /**
    * The `basePath` Zählwerk is mounted at, as the browser sees it; the
-   * beacon posts to `<basePath>/collect`. Default `/zw`.
+   * beacon posts to `<basePath>/collect`. Default `/zw`. An absolute
+   * path on the page's own origin, such as `/analytics`; the collector
+   * takes same-origin requests only.
    */
   basePath?: string;
   /** Send nothing when the browser signals Global Privacy Control. */

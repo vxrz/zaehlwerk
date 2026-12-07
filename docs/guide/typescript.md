@@ -1249,7 +1249,8 @@ referrer rule are the same as in the other adapters).
 - List the templates in `collector.routes` (required under
   `internal-betrvg`); catch-alls are sent as `/prefix/*`.
 - With Next's own `basePath` (in `next.config`), the beacon is sent to
-  `endpoint` or `basePath` exactly as given, so include that prefix
+  `endpoint` as given or to `basePath` plus `/collect`, with no prefix
+  added, so include that prefix
   (`basePath="/app/zw"`), and set Zählwerk's `basePath` to the path the
   browser sees (`/app/zw`).
 
