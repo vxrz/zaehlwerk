@@ -36,6 +36,11 @@
 #                     access-log export is offered (works council review).
 #   collector         routes_required: the page-view collector can be
 #                     turned on only with its allow-list of routes.
+#   events_without_person
+#                     allowed: may the host declare event names that have
+#                     no person behind them (scheduled runs, webhooks).
+#                     Such events carry no visitor, and rows made only of
+#                     them are counted without the minimum of k.
 #   query             suppressed_rows: show (a suppressed cell is a row
 #                     without numbers, listed in the answer) or hide (rows
 #                     below k, and their complementary partners, are left
@@ -61,6 +66,7 @@ profiles:
     k: { default: 1, min: 1 }
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
+    events_without_person: { allowed: true }
     collector: { routes_required: false }
     query: { suppressed_rows: show }
 
@@ -83,6 +89,7 @@ profiles:
     k: { default: 5, min: 1 }
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
+    events_without_person: { allowed: true }
     collector: { routes_required: false }
     query: { suppressed_rows: show }
 
@@ -108,6 +115,9 @@ profiles:
     k: { default: 5, min: 5 }
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: true }
+    # The names are listed in the compliance description and the annex,
+    # so the works council sees each event that k does not cover.
+    events_without_person: { allowed: true }
     collector: { routes_required: true }
     # A row's existence would tell that someone used the page or event
     # that day; under a works agreement that is itself a disclosure.
