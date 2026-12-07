@@ -833,8 +833,10 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  all six locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales and the styles. Each added language costs about 3 kB
+  gzipped; once 70 kB no longer holds, the catalogs move to separately
+  loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.
