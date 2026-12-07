@@ -44,6 +44,9 @@ The dashboard is then at `/zw/`, and its API at `/zw/api/v1/`.
 
 ## Profiles
 
+Three built-in profiles cover common cases. A custom profile is also
+allowed ([decision 0009](https://github.com/vxrz/zaehlwerk/blob/main/docs/decisions/0009-custom-profiles.md)).
+
 | Profile           | For                     | In short                                                                                                        |
 | ----------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `public-site`     | Public websites         | No user ids; raw events for 30 days, hourly and daily counts                                                    |
