@@ -255,7 +255,7 @@ describe('packed package', () => {
     expect(
       JSON.parse(readFileSync(join(project, 'zw-manifest.json'), 'utf8')),
     ).toEqual(['/orders/:id']);
-    // The `zaehlwerk` bin runs `doctor` and `next-manifest`.
+    // The `zaehlwerk` bin runs `init`, `doctor` and `next-manifest`.
     const zw = join(nm, 'zaehlwerk', 'dist', 'cli.js');
     writeFileSync(
       join(project, 'zw.config.mjs'),
@@ -279,6 +279,25 @@ export default createZaehlwerk({ profile: 'public-site', database: new DatabaseS
     });
     expect(bad.status).toBe(1);
     expect(bad.stdout).toContain('error collector-without-routes');
+    // `init` writes a configuration that `doctor` can load from the tarball.
+    const host = join(project, 'initialised');
+    mkdirSync(host);
+    writeFileSync(
+      join(host, 'package.json'),
+      '{"name":"demo-host","type":"module","dependencies":{"fastify":"^5.0.0"}}',
+    );
+    const init = execFileSync(
+      'node',
+      [zw, 'init', '--profile', 'product', '--yes'],
+      { cwd: host, encoding: 'utf8' },
+    );
+    expect(init).toContain('Wrote zaehlwerk.config.js');
+    expect(init).toContain('zaehlwerk/fastify');
+    const checked = spawnSync('node', [zw, 'doctor', 'zaehlwerk.config.js'], {
+      cwd: host,
+      encoding: 'utf8',
+    });
+    expect(checked.status).toBe(0);
     execFileSync('node', [zw, 'next-manifest', 'app', 'zw-manifest2.json'], {
       cwd: project,
     });

@@ -1,12 +1,22 @@
 #!/usr/bin/env node
-// `zaehlwerk doctor <config module> [--annex <file>]` and
+// `zaehlwerk init`, `zaehlwerk doctor <config module> [--annex <file>]` and
 // `zaehlwerk next-manifest <appDir> <outFile>`.
 import { runDoctorCli } from './doctor/cli.js';
+import { runInitCli } from './init/cli.js';
 import { runManifestCli } from './next/manifest.js';
 
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (command === 'doctor') {
+  if (command === 'init') {
+    const { output, code } = await runInitCli(args, {
+      cwd: process.cwd(),
+      input: process.stdin,
+      output: process.stdout,
+      interactive: process.stdin.isTTY && process.stdout.isTTY,
+    });
+    console.log(output);
+    process.exitCode = code;
+  } else if (command === 'doctor') {
     const { output, code } = await runDoctorCli(args);
     console.log(output);
     process.exitCode = code;
@@ -14,7 +24,7 @@ try {
     console.log(runManifestCli(args));
   } else {
     console.error(
-      'usage: zaehlwerk doctor <config module> [--annex <file>]\n       zaehlwerk next-manifest <appDir> <outFile>',
+      'usage: zaehlwerk init [--profile <id>] [--framework <name>] [--database <driver>] [--yes]\n       zaehlwerk doctor <config module> [--annex <file>]\n       zaehlwerk next-manifest <appDir> <outFile>',
     );
     process.exitCode = 2;
   }
