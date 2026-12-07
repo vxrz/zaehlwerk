@@ -1084,6 +1084,7 @@ core and the `views` option, as for Fastify and Express.
 
 Notes:
 
+- Tested with `@koa/router` 15.x.
 - Mount it before `koa-bodyparser` or other body parsers: the collector
   reads the raw body.
 - The adapter reads `ctx._matchedRoute`, which `@koa/router` sets and

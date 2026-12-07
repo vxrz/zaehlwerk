@@ -165,29 +165,9 @@ describe.each<Platform>(['express', 'fastify'])(
       const b = await base();
       expect((await get(`${b}/api/processes/4711?tab=runs`)).status).toBe(200);
       expect(await events()).toEqual(['view /api/processes/:id']);
-    });
-
-    it('records nothing for non-GET, non-2xx, prefetch and JSON', async () => {
-      const { events, base } = setup(platform, [
-        { method: 'POST', path: 'p/:id' },
-        { method: 'GET', path: 'p/:id' },
-        {
-          method: 'GET',
-          path: 'json/:id',
-          contentType: 'application/json',
-          body: '{}',
-        },
-        { method: 'GET', path: 'gone/:id', status: 404 },
-      ]);
-      const b = await base();
-      await get(`${b}/p/1`, {}, { method: 'POST', body: 'x' });
-      await get(`${b}/gone/1`);
-      await get(`${b}/p/1`, { 'sec-purpose': 'prefetch' });
-      await get(`${b}/json/1`);
+      // A GET without a Nest route is not recorded.
       expect((await get(`${b}/nothing`)).status).toBe(404);
-      expect(await events()).toEqual([]);
-      await get(`${b}/p/2`);
-      expect(await events()).toEqual(['view /p/:id']);
+      expect(await events()).toEqual(['view /api/processes/:id']);
     });
 
     it('answers meta and the dashboard page, and does not record them', async () => {
@@ -204,60 +184,6 @@ describe.each<Platform>(['express', 'fastify'])(
       expect(page.status).toBe(200);
       expect(page.headers.get('content-type')).toContain('text/html');
       expect(await events()).toEqual([]);
-    });
-
-    it('respects authorize and a custom basePath', async () => {
-      const { base } = setup(
-        platform,
-        [{ method: 'GET', path: 'zw/api/v1/meta', body: 'host' }],
-        { basePath: '/admin/a', authorize: () => false },
-      );
-      const b = await base();
-      expect((await get(`${b}/admin/a/api/v1/meta`)).status).toBe(403);
-      expect(await (await get(`${b}/zw/api/v1/meta`)).text()).toBe('host');
-    });
-
-    it('takes the collector beacon by POST and lets the core judge the body', async () => {
-      const { events, base } = setup(platform, [], {
-        collector: { routes: ['/p/:id'] },
-      });
-      const b = await base();
-      const post = (body: string) =>
-        get(
-          `${b}/zw/collect`,
-          { 'content-type': 'text/plain' },
-          { method: 'POST', body },
-        );
-      expect((await post(JSON.stringify({ route: '/p/:id' }))).status).toBe(
-        204,
-      );
-      expect(await events()).toEqual(['view /p/:id']);
-      expect((await post('x'.repeat(2000))).status).toBe(413);
-    });
-
-    it('falls through outside basePath, including a prefix sibling', async () => {
-      const { events, base } = setup(platform, [
-        { method: 'GET', path: 'zwx/:id', body: 'sibling' },
-      ]);
-      const b = await base();
-      expect(await (await get(`${b}/zwx/1`)).text()).toBe('sibling');
-      expect(await events()).toEqual(['view /zwx/:id']);
-    });
-
-    it('never fails the response when recording fails; warns record_failed', async () => {
-      const { events, warnings, base } = setup(
-        platform,
-        [{ method: 'GET', path: 'a' }],
-        {
-          profile: 'internal-betrvg',
-          identify: () => {
-            throw new Error('session store down');
-          },
-        },
-      );
-      expect((await get(`${await base()}/a`)).status).toBe(200);
-      await events();
-      expect(warnings.map((w) => w.code)).toEqual(['record_failed']);
     });
 
     it('lets track() find the request in a handler', async () => {

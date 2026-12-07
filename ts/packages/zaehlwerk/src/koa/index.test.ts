@@ -164,6 +164,31 @@ describe('zaehlwerk/koa', () => {
     expect(await events()).toEqual(['view /p/:id']);
   });
 
+  it('records nothing for HEAD', async () => {
+    const { events, base } = setup((r) => {
+      r.get('/p/:id', html());
+    });
+    const b = await base();
+    expect((await get(`${b}/p/1`, {}, { method: 'HEAD' })).status).toBe(200);
+    expect(await events()).toEqual([]);
+    await get(`${b}/p/2`);
+    expect(await events()).toEqual(['view /p/:id']);
+  });
+
+  it('records nothing when a downstream handler throws', async () => {
+    const { events, base } = setup((r) => {
+      r.get('/err/:id', () => {
+        throw new Error('boom');
+      });
+      r.get('/ok/:id', html());
+    }, {});
+    const b = await base();
+    expect((await get(`${b}/err/1`)).status).toBe(500);
+    expect(await events()).toEqual([]);
+    await get(`${b}/ok/1`);
+    expect(await events()).toEqual(['view /ok/:id']);
+  });
+
   it('answers meta and the dashboard page, and does not record them', async () => {
     const { events, base } = setup((r) => {
       r.get('/{*splat}', html());
