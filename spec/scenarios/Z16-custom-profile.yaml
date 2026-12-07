@@ -1,0 +1,52 @@
+id: Z16
+title: A custom profile sets its own k and rules, and a setting cannot go below it
+profiles:
+  # internal-betrvg for a small team: k 3, rows below k shown.
+  - id: small-team
+    for: Tools used by a team of eight
+    extends: internal-betrvg
+    k: { default: 3, min: 3 }
+    query: { suppressed_rows: show }
+  # product with a higher floor and no hourly figures.
+  - id: strict-product
+    for: Customer-facing app with a works agreement
+    extends: product
+    k: { default: 3, min: 3 }
+    time_resolution: day
+    rollups: { hour: { enabled: false } }
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z16-ua-7f1c
+steps:
+  # One view per user: /processes 6, /monitors 3, /audit 2.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z16-p, count: 6 }
+  - view: { path: "/monitors", route: "/monitors" }
+    as_users: { prefix: z16-m, count: 3 }
+  - view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z16-a, count: 2 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z16-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 3
+        suppressed_rows: show
+        rows:
+          - { route: "/processes", events: 6, visitors: 6 }
+          - { route: "/monitors", events: null, visitors: null }
+          - { route: "/audit", events: null, visitors: null }
+        suppressed:
+          - { cell: { route: "/audit" }, reason: below_k }
+          - { cell: { route: "/monitors" }, reason: complementary }
+  - configure: { k: 2 }
+    expect: { error: invalid_config, setting: k }
+  - configure: { k: 4 }
+    expect: { started: true }

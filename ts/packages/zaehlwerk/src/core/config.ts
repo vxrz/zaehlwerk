@@ -5,8 +5,13 @@ import type {
   RetentionOverrides,
   ZwWarning,
 } from '../jobs/index.js';
-import { PROFILE_IDS, loadProfiles } from '../profiles.js';
-import type { Profile, ProfileId } from '../profiles.js';
+import {
+  PROFILE_IDS,
+  ProfileError,
+  customProfile,
+  loadProfiles,
+} from '../profiles.js';
+import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 import type { HandlerContext } from './http.js';
@@ -69,7 +74,8 @@ export type DatabaseInput =
   | { async: AsyncExecutor; dialect?: Dialect };
 
 export interface ZaehlwerkConfig {
-  profile: ProfileId;
+  /** A built-in profile, or a profile the host defines. */
+  profile: ProfileId | CustomProfile;
   database: DatabaseInput;
   app?: string;
   tablePrefix?: string;
@@ -152,6 +158,40 @@ export class ZaehlwerkConfigError extends Error {
   }
 }
 
+/** A built-in id, or a custom profile resolved over the one it extends. */
+function resolveProfile(input: unknown): {
+  id: string;
+  profile: Profile;
+  custom?: { extends?: ProfileId };
+} {
+  const builtIn = loadProfiles();
+  if (
+    typeof input === 'string' ||
+    typeof input !== 'object' ||
+    input === null
+  ) {
+    if (!(PROFILE_IDS as readonly unknown[]).includes(input))
+      throw new ZaehlwerkConfigError(
+        'profile',
+        `must be one of ${PROFILE_IDS.join(', ')}, or a custom profile`,
+      );
+    const id = input as ProfileId;
+    return { id, profile: builtIn[id] };
+  }
+  try {
+    const c = customProfile(input, builtIn);
+    return {
+      id: c.id,
+      profile: c.profile,
+      custom: c.extends === undefined ? {} : { extends: c.extends },
+    };
+  } catch (err) {
+    if (err instanceof ProfileError)
+      throw new ZaehlwerkConfigError(err.path, `must be ${err.expected}`);
+    throw err;
+  }
+}
+
 const DIALECTS: readonly unknown[] = ['sqlite', 'postgres'];
 
 /**
@@ -176,7 +216,10 @@ function checkDialect(database: unknown): void {
 
 /** The configuration with every default applied. */
 export interface ResolvedConfig {
-  profileId: ProfileId;
+  /** The built-in id, or the custom profile's own id. */
+  profileId: string;
+  /** For a custom profile: `true`, and the built-in profile it extends. */
+  custom?: { extends?: ProfileId };
   profile: Profile;
   database: DatabaseInput;
   app: string;
@@ -403,14 +446,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     if (!(CONFIG_SETTINGS as readonly string[]).includes(key))
       throw new ZaehlwerkConfigError(key, 'is not a setting');
 
-  const profileId = input.profile;
-  if (!(PROFILE_IDS as readonly unknown[]).includes(profileId))
-    throw new ZaehlwerkConfigError(
-      'profile',
-      `must be one of ${PROFILE_IDS.join(', ')}`,
-    );
-  const id = profileId as ProfileId;
-  const profile = loadProfiles()[id];
+  const { id, profile, custom } = resolveProfile(input.profile);
 
   if (input.database === undefined || input.database === null)
     throw new ZaehlwerkConfigError('database', 'is required');
@@ -596,6 +632,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
 
   return {
     profileId: id,
+    ...(custom === undefined ? {} : { custom }),
     profile,
     database: input.database as DatabaseInput,
     app,

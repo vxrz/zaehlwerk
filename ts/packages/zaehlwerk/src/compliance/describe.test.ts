@@ -45,13 +45,16 @@ function withoutSoftware(config: unknown): string {
 }
 
 describe('describeConfiguration: the cases in spec/compliance', () => {
-  it('has a case for every profile', () => {
-    const profiles = new Set(cases.map((c) => c.config.profile));
-    expect([...profiles].sort()).toEqual([
+  it('has a case for every built-in profile, and one for a custom profile', () => {
+    const built = cases
+      .map((c) => c.config.profile)
+      .filter((p): p is string => typeof p === 'string');
+    expect([...new Set(built)].sort()).toEqual([
       'internal-betrvg',
       'product',
       'public-site',
     ]);
+    expect(cases.some((c) => typeof c.config.profile === 'object')).toBe(true);
   });
 
   it.each(cases)('$file: $title', (c) => {

@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vxrz/zaehlwerk/spec/profile.schema.json",
+  "title": "Zählwerk privacy profile",
+  "description": "One profile, as in spec/profiles.yaml, and the custom profile a host passes as `profile` (spec \"Custom profiles\", decision 0009). The consistency rules between fields (k.default >= k.min, hourly rollups need time_resolution hour, ...) are in the spec; a schema cannot state them all.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "for",
+    "device_storage",
+    "visitor",
+    "referrer_host",
+    "utm_source",
+    "country",
+    "time_resolution",
+    "raw_retention",
+    "rollups",
+    "k",
+    "per_person_views",
+    "access_log",
+    "events_without_person",
+    "collector",
+    "query"
+  ],
+  "properties": {
+    "for": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "device_storage": { "const": "none" },
+    "visitor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "hash_kept"],
+      "properties": {
+        "identity": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["user_id", "ip_ua"] }
+        },
+        "hash_kept": { "enum": ["with_raw_events", "until_day_close"] }
+      }
+    },
+    "referrer_host": { "type": "boolean" },
+    "utm_source": { "type": "boolean" },
+    "country": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "default"],
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "default": { "type": "boolean" }
+      }
+    },
+    "time_resolution": { "enum": ["hour", "day"] },
+    "raw_retention": {
+      "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": "day_close" }]
+    },
+    "rollups": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hour", "day"],
+      "properties": {
+        "hour": { "$ref": "#/$defs/rollup" },
+        "day": { "$ref": "#/$defs/rollup" }
+      }
+    },
+    "k": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "min"],
+      "properties": {
+        "default": { "type": "integer", "minimum": 1 },
+        "min": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "per_person_views": { "const": false },
+    "access_log": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "required", "exportable"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "required": { "type": "boolean" },
+        "exportable": { "type": "boolean" }
+      }
+    },
+    "events_without_person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed"],
+      "properties": { "allowed": { "type": "boolean" } }
+    },
+    "collector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["routes_required"],
+      "properties": { "routes_required": { "type": "boolean" } }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suppressed_rows"],
+      "properties": { "suppressed_rows": { "enum": ["show", "hide"] } }
+    }
+  },
+  "$defs": {
+    "rollup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "retention_months"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "retention_months": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "custom": {
+      "description": "A custom profile as a host passes it: id and for, an optional built-in profile to extend, and the fields of a profile. With extends, every field and every nested key is optional; without it, all are required except device_storage and per_person_views.",
+      "type": "object",
+      "required": ["id", "for"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "not": { "enum": ["public-site", "product", "internal-betrvg"] }
+        },
+        "extends": { "enum": ["public-site", "product", "internal-betrvg"] }
+      }
+    }
+  }
+}

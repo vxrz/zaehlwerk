@@ -6,6 +6,11 @@
 # an SDK. A change here is a spec change: update SPEC.md and the
 # scenarios in the same pull request.
 #
+# These three profiles are examples for a quick start. A host may define
+# its own with the same fields (spec "Custom profiles", decision 0009);
+# spec/profile.schema.json describes one profile. Every profile, these
+# included, must also meet the consistency rules in the spec.
+#
 # Field reference
 #   for               Who the profile is meant for (documentation only).
 #   device_storage    What may be stored on the user's device. Always none.

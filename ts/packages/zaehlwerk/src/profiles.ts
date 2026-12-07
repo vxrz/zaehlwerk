@@ -39,9 +39,46 @@ export const PROFILE_IDS: readonly ProfileId[] = [
 
 type Obj = Record<string, unknown>;
 
-function fail(path: string, expected: string): never {
-  throw new Error(`profiles: ${path} must be ${expected}`);
+/** A profile field that is missing, of the wrong type or inconsistent. */
+export class ProfileError extends Error {
+  readonly path: string;
+  readonly expected: string;
+  constructor(path: string, expected: string) {
+    super(`profiles: ${path} must be ${expected}`);
+    this.name = 'ProfileError';
+    this.path = path;
+    this.expected = expected;
+  }
 }
+
+function fail(path: string, expected: string): never {
+  throw new ProfileError(path, expected);
+}
+
+/** Refuses keys a mapping does not know, so a typo cannot pass silently. */
+function only(o: Obj, allowed: readonly string[], path: string): void {
+  for (const key of Object.keys(o))
+    if (!allowed.includes(key)) fail(`${path}.${key}`, 'a known field');
+}
+
+/** The fields of a profile, as in spec/profiles.yaml. */
+export const PROFILE_FIELDS = [
+  'for',
+  'device_storage',
+  'visitor',
+  'referrer_host',
+  'utm_source',
+  'country',
+  'time_resolution',
+  'raw_retention',
+  'rollups',
+  'k',
+  'per_person_views',
+  'access_log',
+  'events_without_person',
+  'collector',
+  'query',
+] as const;
 
 function obj(v: unknown, path: string): Obj {
   if (typeof v !== 'object' || v === null || Array.isArray(v))
@@ -83,9 +120,9 @@ function rollup(v: unknown, path: string): Rollup {
   };
 }
 
-function profile(v: unknown, id: string): Profile {
-  const p = `profiles.${id}`;
+function profile(v: unknown, p: string): Profile {
   const o = obj(v, p);
+  only(o, PROFILE_FIELDS, p);
   const visitor = obj(o.visitor, `${p}.visitor`);
   const identity = visitor.identity;
   if (!Array.isArray(identity)) fail(`${p}.visitor.identity`, 'a list');
@@ -100,7 +137,7 @@ function profile(v: unknown, id: string): Profile {
   const collector = obj(o.collector, `${p}.collector`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
-  return {
+  const out: Profile = {
     for: str(o.for, `${p}.for`),
     device_storage: oneOf(o.device_storage, `${p}.device_storage`, ['none']),
     visitor: {
@@ -163,6 +200,157 @@ function profile(v: unknown, id: string): Profile {
       ),
     },
   };
+  consistent(out, o, p);
+  return out;
+}
+
+const NESTED: Record<string, readonly string[]> = {
+  visitor: ['identity', 'hash_kept'],
+  country: ['allowed', 'default'],
+  rollups: ['hour', 'day'],
+  k: ['default', 'min'],
+  access_log: ['enabled', 'required', 'exportable'],
+  events_without_person: ['allowed'],
+  collector: ['routes_required'],
+  query: ['suppressed_rows'],
+};
+
+/**
+ * The rules every profile meets, built-in or custom (spec "Custom
+ * profiles"): the technical guarantees, and fields that agree.
+ */
+function consistent(out: Profile, o: Obj, p: string): void {
+  for (const [field, keys] of Object.entries(NESTED))
+    only(o[field] as Obj, keys, `${p}.${field}`);
+  for (const r of ['hour', 'day'] as const)
+    only(
+      (o.rollups as Obj)[r] as Obj,
+      ['enabled', 'retention_months'],
+      `${p}.rollups.${r}`,
+    );
+  if (out.per_person_views)
+    fail(`${p}.per_person_views`, 'false: no profile shows one person');
+  const ids = out.visitor.identity;
+  if (ids.length === 0 || new Set(ids).size !== ids.length)
+    fail(`${p}.visitor.identity`, 'a non-empty list without repeats');
+  if (out.k.min < 1) fail(`${p}.k.min`, 'at least 1');
+  if (out.k.default < out.k.min)
+    fail(`${p}.k.default`, `at least k.min (${String(out.k.min)})`);
+  if (out.raw_retention !== 'day_close' && out.raw_retention < 1)
+    fail(`${p}.raw_retention`, 'at least 1 day, or day_close');
+  if (!out.rollups.day.enabled)
+    fail(`${p}.rollups.day.enabled`, 'true: answers come from daily figures');
+  for (const r of ['hour', 'day'] as const)
+    if (out.rollups[r].enabled && out.rollups[r].retention_months < 1)
+      fail(`${p}.rollups.${r}.retention_months`, 'at least 1');
+  if (out.rollups.hour.enabled && out.time_resolution !== 'hour')
+    fail(`${p}.rollups.hour.enabled`, 'false when time_resolution is day');
+  // Day close would delete raw events an hourly rollup may not have read.
+  if (out.rollups.hour.enabled && out.raw_retention === 'day_close')
+    fail(`${p}.rollups.hour.enabled`, 'false when raw_retention is day_close');
+  if (out.country.default && !out.country.allowed)
+    fail(`${p}.country.default`, 'false when country.allowed is false');
+  if (
+    (out.access_log.required || out.access_log.exportable) &&
+    !out.access_log.enabled
+  )
+    fail(
+      `${p}.access_log.enabled`,
+      'true when the log is required or exportable',
+    );
+}
+
+/** A profile the host defines (spec "Custom profiles"). */
+export interface CustomProfile {
+  /** Shown in meta, answers and the compliance documents. */
+  id: string;
+  /** Who the profile is meant for, in the operator's words. */
+  for: string;
+  /** A built-in profile that fills in every field not given. */
+  extends?: ProfileId;
+  device_storage?: 'none';
+  visitor?: Partial<Profile['visitor']>;
+  referrer_host?: boolean;
+  utm_source?: boolean;
+  country?: Partial<Profile['country']>;
+  time_resolution?: TimeResolution;
+  raw_retention?: number | 'day_close';
+  rollups?: { hour?: Partial<Rollup>; day?: Partial<Rollup> };
+  k?: Partial<Profile['k']>;
+  per_person_views?: false;
+  access_log?: Partial<Profile['access_log']>;
+  events_without_person?: Partial<Profile['events_without_person']>;
+  collector?: Partial<Profile['collector']>;
+  query?: Partial<Profile['query']>;
+}
+
+const isObj = (v: unknown): v is Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Fills `over` into `base` key by key; lists and values replace. Keys that
+ * could reach an object's prototype are refused, naming the field.
+ */
+function merge(base: unknown, over: unknown, path: string): unknown {
+  if (!isObj(over)) return over === undefined ? base : over;
+  const from = isObj(base) ? base : {};
+  const out: Obj = {};
+  for (const key of Object.keys(from)) out[key] = from[key];
+  for (const key of Object.keys(over)) {
+    if (UNSAFE.has(key)) fail(`${path}.${key}`, 'a known field');
+    out[key] = merge(
+      Object.hasOwn(from, key) ? from[key] : undefined,
+      over[key],
+      `${path}.${key}`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Validates a custom profile under `path` (the setting, `profile`) and
+ * resolves it over the profile it extends. Throws `ProfileError` naming
+ * the field.
+ */
+export function customProfile(
+  input: unknown,
+  builtIn: Record<ProfileId, Profile>,
+  path = 'profile',
+): { id: string; extends?: ProfileId; profile: Profile } {
+  const o = obj(input, path);
+  only(o, ['id', 'extends', ...PROFILE_FIELDS], path);
+  const id = str(o.id, `${path}.id`);
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(id))
+    fail(`${path}.id`, 'lowercase letters, digits and -, at most 32');
+  if ((PROFILE_IDS as readonly string[]).includes(id))
+    fail(`${path}.id`, 'different from the built-in profiles');
+  if (
+    typeof o.for !== 'string' ||
+    o.for.trim() === '' ||
+    o.for.length > 120 ||
+    /\p{Cc}/u.test(o.for)
+  )
+    fail(`${path}.for`, 'one line of text, at most 120 characters');
+  const ext =
+    o.extends === undefined
+      ? undefined
+      : oneOf(o.extends, `${path}.extends`, PROFILE_IDS);
+  const fixed = { device_storage: 'none', per_person_views: false };
+  const rest: Obj = { ...o };
+  delete rest.id;
+  delete rest.extends;
+  const merged = merge(
+    merge(ext === undefined ? fixed : builtIn[ext], fixed, path),
+    rest,
+    path,
+  );
+  return {
+    id,
+    ...(ext === undefined ? {} : { extends: ext }),
+    profile: profile(merged, path),
+  };
 }
 
 /**
@@ -183,7 +371,7 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
   const profiles = obj(obj(doc, 'document').profiles, 'profiles');
   const result = {} as Record<ProfileId, Profile>;
   for (const id of PROFILE_IDS) {
-    result[id] = profile(profiles[id], id);
+    result[id] = profile(profiles[id], `profiles.${id}`);
   }
   return result;
 }

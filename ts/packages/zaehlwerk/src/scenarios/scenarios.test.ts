@@ -19,6 +19,7 @@ import {
 import {
   closeScenarioPool,
   loadScenario,
+  profileName,
   runScenario,
   scenarioBackends,
 } from './harness.fixture.js';
@@ -66,8 +67,8 @@ describe('conformance scenarios (spec/scenarios)', () => {
       });
       for (const profile of s.profiles)
         for (const backend of scenarioBackends) {
-          const name = `${profile} on ${backend.name}`;
-          const key = `${file} ${profile} ${backend.name}`;
+          const name = `${profileName(profile)} on ${backend.name}`;
+          const key = `${file} ${profileName(profile)} ${backend.name}`;
           generated.add(key);
           const skip = backend.name === 'postgres' && pgUrl === undefined;
           const known = KNOWN_FAILING[key];
