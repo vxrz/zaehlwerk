@@ -1205,15 +1205,29 @@ and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
 It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
-`heading`, `sections`, `period`, `funnel` and `sync-url`, is styled through
-`--zw-*` custom properties and the parts `header`, `profile`, `status`,
-`filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
+`heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
+styled through `--zw-*` custom properties and the parts `header`, `profile`,
+`status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
 `<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
 Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
+
+A host page with its own title sets `no-heading`: the component then draws
+no heading, and its landmark takes its accessible name from the host's
+`aria-labelledby` (the text of the elements it names) or `aria-label`, else
+the localised default ("Analytics", "Analyse"). Setting or changing either
+attribute updates the component; a change to the text of a referenced
+element needs `requestUpdate()` on the component. Without `no-heading`
+nothing changes.
+
+```html
+<h2 id="usage-title">Usage analytics</h2>
+<zaehlwerk-dashboard no-heading aria-labelledby="usage-title">
+</zaehlwerk-dashboard>
+```
 
 ## Compliance description
 

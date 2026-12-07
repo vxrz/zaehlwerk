@@ -89,6 +89,9 @@ export class ZaehlwerkDashboard extends LitElement {
     locale: { type: String },
     theme: { type: String, reflect: true },
     heading: { type: String },
+    noHeading: { type: Boolean, attribute: 'no-heading' },
+    hostLabelledBy: { type: String, attribute: 'aria-labelledby' },
+    hostLabel: { type: String, attribute: 'aria-label' },
     sections: { type: String },
     period: { type: String },
     funnel: { type: String },
@@ -110,6 +113,11 @@ export class ZaehlwerkDashboard extends LitElement {
   declare locale: string;
   declare theme: string;
   declare heading: string;
+  /** Draw no heading; the landmark is then named by the host's label. */
+  declare noHeading: boolean;
+  /** The host's `aria-labelledby` and `aria-label`, observed, not reflected. */
+  declare hostLabelledBy: string | null;
+  declare hostLabel: string | null;
   declare sections: string;
   declare period: string;
   declare funnel: string;
@@ -143,6 +151,9 @@ export class ZaehlwerkDashboard extends LitElement {
     this.locale = '';
     this.theme = 'auto';
     this.heading = '';
+    this.noHeading = false;
+    this.hostLabelledBy = null;
+    this.hostLabel = null;
     this.sections = '';
     this.period = '30d';
     this.funnel = '';
@@ -359,10 +370,31 @@ export class ZaehlwerkDashboard extends LitElement {
     })();
     return html`<main
       lang=${this.#loc}
+      aria-label=${ifDefined(this.#landmarkName())}
       aria-busy=${load.status === 'loading' ? 'true' : 'false'}
     >
       ${body}
     </main>`;
+  }
+
+  /**
+   * Without a heading the landmark still needs a name. `aria-label` and
+   * `aria-labelledby` on the host cannot reach into the shadow root, so
+   * the host's label (its `aria-label`, else the text of the elements
+   * `aria-labelledby` names in the host's tree) is copied; the localised
+   * default is the fallback.
+   */
+  #landmarkName(): string | undefined {
+    if (!this.noHeading) return undefined;
+    const root = this.getRootNode() as Document | ShadowRoot;
+    const ids = (this.hostLabelledBy ?? '')
+      .split(/\s+/)
+      .filter((id) => id !== '');
+    const labelled = ids
+      .map((id) => root.getElementById(id)?.textContent.trim() ?? '')
+      .filter((text) => text !== '')
+      .join(' ');
+    return labelled || this.hostLabel?.trim() || this.#t('analytics');
   }
 
   #noRights() {
@@ -389,8 +421,9 @@ export class ZaehlwerkDashboard extends LitElement {
           : `✓ ${this.#t('day_close_ok', { date: formatShortDate(loc, meta.last_day_close) })}`;
       status = html`<span part="status" class="status">${text}</span>`;
     }
+    const title = this.heading === '' ? this.#t('analytics') : this.heading;
     return html`<header part="header">
-      <h2>${this.heading === '' ? this.#t('analytics') : this.heading}</h2>
+      ${this.noHeading ? nothing : html`<h2>${title}</h2>`}
       ${
         meta === undefined
           ? nothing
