@@ -4,9 +4,9 @@
 Zählwerk is an embedded, privacy-first usage-analytics library: events
 are stored in the host application's own SQLite or PostgreSQL database
 and shown to its administrators in a built-in dashboard. Privacy is a
-profile enforced in the query layer, including `internal-betrvg` for
-tools used by employees in Germany. TypeScript first (Steward is the
-acceptance case), then Python, Go and Rust.
+profile enforced in the query layer, including `workforce` (formerly
+`internal-betrvg`) for tools used by employees. TypeScript first
+(Steward is the acceptance case), then Python, Go and Rust.
 
 - **Spec (source of truth): `spec/SPEC.md`.** Read only the section your
   task names; do not load the whole spec unless the task is a spec change.

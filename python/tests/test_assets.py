@@ -16,7 +16,9 @@ def test_version_matches_pyproject() -> None:
 
 def test_profiles_are_generated_from_the_spec() -> None:
     profiles = json.loads(asset("profiles.json").read_text("utf-8"))
-    assert {"public-site", "product", "internal-betrvg"} <= set(profiles["profiles"])
+    # Only ids that keep their name: internal-betrvg is being renamed to
+    # workforce (#106), and this test must pass before and after.
+    assert {"public-site", "product"} <= set(profiles["profiles"])
 
 
 def test_migrations_and_dashboard_are_present() -> None:

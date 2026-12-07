@@ -206,7 +206,7 @@ describe.each(PROFILE_IDS)('ingest under %s', (id) => {
     for (const row of rows) {
       const json = JSON.stringify(row);
       for (const s of secrets) expect(json).not.toContain(s);
-      if (id === 'internal-betrvg') {
+      if (id === 'workforce') {
         expect(json).not.toContain('z03-host');
         expect(row?.referrer_host).toBeNull();
         expect(row?.country).toBeNull();
@@ -338,11 +338,11 @@ describe('hardening', () => {
     expect(h2?.ts).toBe(Date.UTC(2026, 11, 1, 10));
     const d1 = await ingest(
       view({ at: Date.UTC(2026, 11, 1, 23, 59, 59, 999) }),
-      ctx('internal-betrvg'),
+      ctx('workforce'),
     );
     const d2 = await ingest(
       view({ at: Date.UTC(2026, 11, 2, 0, 0, 0, 0) }),
-      ctx('internal-betrvg'),
+      ctx('workforce'),
     );
     expect(d1?.ts).toBe(Date.UTC(2026, 11, 1));
     expect(d2?.ts).toBe(Date.UTC(2026, 11, 2));
@@ -439,8 +439,8 @@ describe('hardening', () => {
     );
   });
 
-  it('keeps the visitor hash on the row under internal-betrvg', async () => {
-    const row = await ingest(view({ userId: 'u-1' }), ctx('internal-betrvg'));
+  it('keeps the visitor hash on the row under workforce', async () => {
+    const row = await ingest(view({ userId: 'u-1' }), ctx('workforce'));
     expect(row?.visitor).toMatch(/^[0-9a-f]{32}$/);
   });
 });

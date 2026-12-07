@@ -14,5 +14,16 @@ export * from './jobs/index.js';
 export * from './query/index.js';
 export * from './store/index.js';
 export * from './compliance/index.js';
-export { PROFILE_IDS, loadProfiles, parseProfiles } from './profiles.js';
-export type { Profile, ProfileId } from './profiles.js';
+export {
+  PROFILE_ALIASES,
+  PROFILE_IDS,
+  PROFILE_NAMES,
+  loadProfiles,
+  parseProfiles,
+} from './profiles.js';
+export type {
+  Profile,
+  CanonicalProfileId,
+  ProfileAlias,
+  ProfileId,
+} from './profiles.js';
