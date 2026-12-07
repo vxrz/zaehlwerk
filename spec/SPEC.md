@@ -393,6 +393,8 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 | Z14 | A beacon that carries a time | Dropped as `malformed`; the collector dates views by its own clock |
+| Z15 | An event with no person behind it (`events_without_person`), and a row with no person under `product` | Recorded without a visitor and counted without the minimum of k; rows with people still follow k |
+| Z16 | A custom profile (`small-team`, extends `internal-betrvg`, k 3), and a setting below its floor | The custom profile sets its own k and rules; no setting can go below it |
 
 Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 
