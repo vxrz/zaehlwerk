@@ -59,7 +59,8 @@ whatever the framework's own syntax is (`{id}`, `<id>`), or `null` when
 no route matched; such a request is not recorded at all. Optional: `method` (default `GET`), `status` (default
 `200`), `referrer` (the full `Referer` header), `content_type` (the
 response's `Content-Type`; default `text/html; charset=utf-8`) and
-`prefetch: true` (the request carries `Sec-Purpose: prefetch`). Whether a
+`prefetch: true` (the request carries `Sec-Purpose: prefetch`). The
+request's `Host` header is `app.example`, also for `collect`. Whether a
 request is then a view follows the view rules and `config.views`
 (Z11); a runner for a framework adapter serves the request from a real
 route of that framework with this template.

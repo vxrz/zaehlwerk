@@ -177,6 +177,42 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
         expect(text).not.toContain(s);
     });
 
+    it('stores no referrer host for the site itself, and trusts X-Forwarded-Host only with trustProxy', async () => {
+      const referer = 'https://App.Example/processes?a=1';
+      const cases: [Record<string, string>, boolean, string | null][] = [
+        [{ host: 'app.example' }, false, null],
+        [
+          { host: 'APP.example', referer: 'https://app.example/x' },
+          false,
+          null,
+        ],
+        [{ host: 'app.example:8443' }, false, 'app.example'],
+        [
+          { host: 'internal.example', 'x-forwarded-host': 'app.example' },
+          false,
+          'app.example',
+        ],
+        [
+          { host: 'internal.example', 'x-forwarded-host': 'app.example' },
+          true,
+          null,
+        ],
+        [{ host: 'internal.example' }, true, 'app.example'],
+        [{}, false, 'app.example'],
+      ];
+      for (const [headers, trust, expected] of cases) {
+        const { zw, rows } = make('product', {
+          trustProxy: trust ? 1 : false,
+        });
+        await zw.record(
+          view({ headers: { 'user-agent': UA, referer, ...headers } }),
+        );
+        expect(await rows('SELECT referrer_host FROM zw_events')).toEqual([
+          { referrer_host: expected },
+        ]);
+      }
+    });
+
     it('says why a request was not recorded', async () => {
       const { zw, rows } = make('product', {
         routes: { exclude: ['/health*'] },

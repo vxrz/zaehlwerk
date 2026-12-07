@@ -756,6 +756,7 @@ async function collectStep(st: Step, env: Env): Promise<void> {
   for (const w of whoes(st, env.s)) {
     const headers: Record<string, string> = {
       'content-type': 'text/plain;charset=UTF-8',
+      host: 'app.example',
       origin: c.origin ?? ORIGIN,
       'sec-fetch-site': c.origin === undefined ? 'same-origin' : 'cross-site',
     };
@@ -812,7 +813,7 @@ async function viewRequest(st: Step, env: Env): Promise<void> {
       user: w.userId,
       ip: w.ip,
     });
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { host: 'app.example' };
     if (ua !== undefined) headers['user-agent'] = ua;
     if (v.referrer !== undefined) headers.referer = v.referrer;
     if (v.prefetch === true) headers['sec-purpose'] = 'prefetch';

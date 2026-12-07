@@ -1,0 +1,35 @@
+id: Z17
+title: A referrer from the site itself is not stored, on the server path and through the beacon
+profiles: [public-site, product]
+config:
+  app: steward
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  ip: 203.0.113.17
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z17-ua-4e8a
+steps:
+  # The previous page of the same site, in another letter case: no source.
+  - at: "2026-12-01T09:00:00Z"
+    view:
+      path: "/processes/4711"
+      route: "/processes/:id"
+      referrer: https://App.Example/processes?tab=runs
+    user_id: u-anna-17a1
+  # Another site is a source.
+  - view:
+      path: "/processes/4712"
+      route: "/processes/:id"
+      referrer: https://news.example/z17-article
+    user_id: u-berta-17b2
+  # A beacon whose referrer is the site (a client that did not leave it out).
+  - collect: { route: "/processes/:id", referrer: "https://app.example" }
+    user_id: u-carl-17c3
+  - collect: { route: "/processes/:id", referrer: "https://news.example" }
+    user_id: u-dora-17d4
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes/:id", referrer_host: null }
+          - { kind: view, name: "/processes/:id", referrer_host: news.example }
+          - { kind: view, name: "/processes/:id", referrer_host: null }
+          - { kind: view, name: "/processes/:id", referrer_host: news.example }

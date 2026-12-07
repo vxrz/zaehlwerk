@@ -5,6 +5,7 @@ import {
   header,
   isBot,
   isExcluded,
+  isSameSite,
   isView,
   recordedRoute,
 } from './request.js';
@@ -144,5 +145,43 @@ describe('isExcluded and isBot', () => {
       ),
     ).toBe(false);
     expect(isBot(undefined)).toBe(false);
+  });
+});
+
+describe('isSameSite', () => {
+  it('compares the host with Host, and with X-Forwarded-Host only when trusted', () => {
+    const h = {
+      host: 'app.example',
+      'x-forwarded-host': 'public.example, b.example',
+    };
+    expect(isSameSite('https://APP.example/a', h, false)).toBe(true);
+    expect(isSameSite('https://public.example/', h, false)).toBe(false);
+    expect(isSameSite('https://public.example/', h, 1)).toBe(true);
+    expect(isSameSite('https://app.example:8443/', h, 1)).toBe(false);
+    expect(isSameSite('not a url', h, 1)).toBe(false);
+    expect(isSameSite('https://app.example/', undefined, 1)).toBe(false);
+  });
+
+  it.each([
+    ['https://[::1]:8443/x', { host: '[::1]:8443' }, undefined, true],
+    ['https://[::1]:8443/x', { host: '[::1]:9000' }, undefined, false],
+    ['https://app.example./x', { host: 'app.example' }, undefined, true],
+    ['https://app.example/x', { host: 'app.example.' }, undefined, true],
+    ['https://app.example/x', { host: 'app.example:443' }, undefined, true],
+    ['https://app.example:443/x', { host: 'app.example' }, undefined, true],
+    ['http://app.example/x', { host: 'app.example:80' }, undefined, true],
+    ['http://app.example/x', { host: 'app.example:443' }, undefined, false],
+    ['https://app.example:8443/x', { host: 'app.example' }, undefined, false],
+    [
+      'https://app.example:8443/x',
+      { host: 'app.example:8444' },
+      undefined,
+      false,
+    ],
+    ['https://app.example/x', {}, 'https://APP.example/page', true],
+    ['https://app.example/x', {}, '/page', false],
+    ['https://other.example/x', {}, 'https://app.example/page', false],
+  ] as const)('%s with %j and URL %s is %s', (ref, headers, url, expected) => {
+    expect(isSameSite(ref, headers, false, url)).toBe(expected);
   });
 });

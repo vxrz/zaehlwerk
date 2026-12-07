@@ -132,6 +132,13 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   the profile uses user ids. With `trustProxy: false` an
   `X-Forwarded-For` header is ignored and `onWarning` is called once
   (`forwarded_for_ignored`).
+- **Same-site referrer.** A `Referer` whose host is the request's own
+  (the `Host` header, the host of the request URL where there is an
+  absolute one, or with `trustProxy` also `X-Forwarded-Host`;
+  case-insensitive, one trailing dot ignored) is not stored:
+  `referrer_host` is `null`. A default port written in `Host` is
+  ignored; any other port must match. The beacon path applies the same
+  rule.
 - **Questions and jobs.** `zw.ask(actor, question)` is the query layer
   with the configured `k`, `props`, access log and `onAccess`.
   `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
