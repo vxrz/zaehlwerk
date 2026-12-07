@@ -59,20 +59,31 @@ function lines(cells: readonly Cell[]): number[][] {
  * than k visitors (unless `initial` already decides them), then, in every
  * line holding exactly one suppressed cell, the smallest other cell, until
  * no such line is left. `extra` adds lines of cell indexes (module lines,
- * spec "Day-cells"). Returns the reason per suppressed cell index.
+ * spec "Day-cells"). `exempt` holds the cells with no person behind them:
+ * never below k, and picked as the other cell only when a line has no
+ * other one. Returns the reason per suppressed cell index.
  */
 export function suppress(
   cells: readonly Cell[],
   k: number,
   initial?: ReadonlyMap<number, SuppressionReason>,
   extra: readonly (readonly number[])[] = [],
+  exempt: ReadonlySet<number> = new Set(),
 ): Map<number, SuppressionReason> {
   const hidden = new Map<number, SuppressionReason>(initial ?? []);
   if (initial === undefined && k > 1) {
     cells.forEach((c, i) => {
-      if ((c.visitors ?? 0) < k) hidden.set(i, 'below_k');
+      if (!exempt.has(i) && (c.visitors ?? 0) < k) hidden.set(i, 'below_k');
     });
   }
+  // A cell with a person behind it goes first; then the smallest.
+  const before = (i: number, j: number): boolean => {
+    const a = cells[i];
+    const b = cells[j];
+    if (a === undefined || b === undefined) return false;
+    if (exempt.has(i) !== exempt.has(j)) return exempt.has(j);
+    return smaller(a, b);
+  };
   if (hidden.size === 0) return hidden;
   const all: (readonly number[])[] = [...lines(cells), ...extra];
   for (let changed = true; changed;) {
@@ -82,10 +93,8 @@ export function suppress(
       if (line.filter((i) => hidden.has(i)).length !== 1) continue;
       let pick: number | undefined;
       for (const i of line) {
-        if (hidden.has(i)) continue;
-        const c = cells[i];
-        const p = pick === undefined ? undefined : cells[pick];
-        if (c !== undefined && (p === undefined || smaller(c, p))) pick = i;
+        if (hidden.has(i) || cells[i] === undefined) continue;
+        if (pick === undefined || before(i, pick)) pick = i;
       }
       if (pick !== undefined) {
         hidden.set(pick, 'complementary');

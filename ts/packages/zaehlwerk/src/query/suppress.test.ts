@@ -18,6 +18,39 @@ const reasons = (cells: Cell[], k: number): Record<string, SuppressionReason> =>
   );
 
 describe('suppress', () => {
+  const named = (cells: Cell[], k: number, exempt: number[]) =>
+    Object.fromEntries(
+      [...suppress(cells, k, undefined, [], new Set(exempt))].map(([i, r]) => [
+        cells[i]?.values.join('|') ?? '',
+        r,
+      ]),
+    );
+
+  it('never hides a cell with no person behind it below k', () => {
+    const cells = [cell(['job'], 0, 40), cell(['a'], 20), cell(['b'], 12)];
+    expect(named(cells, 5, [0])).toEqual({});
+    expect(named(cells, 1, [0])).toEqual({});
+  });
+
+  it('picks another cell than one with no person behind it to protect a hidden one', () => {
+    const cells = [
+      cell(['job'], 0, 2),
+      cell(['a'], 20),
+      cell(['b'], 7),
+      cell(['c'], 2),
+    ];
+    // Without the exemption the job row would be below k and hidden itself.
+    expect(named(cells, 5, [0])).toEqual({ c: 'below_k', b: 'complementary' });
+  });
+
+  it('hides a cell with no person behind it when nothing else can protect the hidden one', () => {
+    const cells = [cell(['job'], 0, 9), cell(['c'], 2)];
+    expect(named(cells, 5, [0])).toEqual({
+      c: 'below_k',
+      job: 'complementary',
+    });
+  });
+
   it('hides the cell below k and the next smallest (the Z05 case)', () => {
     const cells = [
       cell(['/processes'], 20),

@@ -144,12 +144,14 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     store,
     k: cfg.k,
     props: cfg.props,
+    eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
     modules: cfg.modules,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
     now,
   });
+  const withoutPerson = new Set(cfg.eventsWithoutPerson);
   const lookup = cfg.country;
   const ingestCtx = {
     profile,
@@ -347,7 +349,10 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
         name,
         props,
         at: now(),
-        ...(await identity(opts?.request ?? current.getStore())),
+        // No person is behind a declared name: the request is not read.
+        ...(withoutPerson.has(name)
+          ? {}
+          : await identity(opts?.request ?? current.getStore())),
       };
       const row = await ingestOpen(event);
       if (row !== 'day_closed') await insert(row);

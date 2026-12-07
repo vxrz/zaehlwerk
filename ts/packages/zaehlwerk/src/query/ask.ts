@@ -280,13 +280,28 @@ function sortBody(body: Body, p: Plan): void {
   body.partial.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
 }
 
+/**
+ * Whether a day-cell has no person behind it (spec "Day-cells"): it groups
+ * by `name`, its name is in `eventsWithoutPerson`, and it counts no visitor.
+ */
+function withoutPerson(p: Plan, config: QueryConfig): (c: DayCell) => boolean {
+  const at = p.members.indexOf('name');
+  const names = new Set(config.eventsWithoutPerson ?? []);
+  if (at < 0 || names.size === 0) return () => false;
+  return (c) => names.has(c.values[at] ?? '') && (c.visitors ?? 0) === 0;
+}
+
 /** Day-cells of every grouped member, with their suppression, per day. */
 async function dayCells(
   p: Plan,
   k: number,
   app: string,
   config: QueryConfig,
-): Promise<{ cells: DayCell[]; hidden: Map<DayCell, SuppressionReason> }> {
+): Promise<{
+  cells: DayCell[];
+  hidden: Map<DayCell, SuppressionReason>;
+  exempt: Set<DayCell>;
+}> {
   const first = p.days[0] ?? '';
   const last = p.days[p.days.length - 1] ?? first;
   const rows = await config.store.readRollupDay(
@@ -309,18 +324,29 @@ async function dayCells(
     perDay.set(r.day, [...(perDay.get(r.day) ?? []), cell]);
   }
   const hidden = new Map<DayCell, SuppressionReason>();
+  const exempt = new Set<DayCell>();
   const depth = moduleDepthOf(config);
-  for (const cells of perDay.values())
+  const noPerson = withoutPerson(p, config);
+  for (const cells of perDay.values()) {
+    const free = new Set<number>();
+    cells.forEach((c, i) => {
+      if (noPerson(c)) {
+        free.add(i);
+        exempt.add(c);
+      }
+    });
     for (const [i, reason] of suppress(
       cells,
       k,
       undefined,
       moduleLines(cells, p, depth),
+      free,
     )) {
       const c = cells[i];
       if (c !== undefined) hidden.set(c, reason);
     }
-  return { cells: [...perDay.values()].flat(), hidden };
+  }
+  return { cells: [...perDay.values()].flat(), hidden, exempt };
 }
 
 async function answerDays(
@@ -401,10 +427,13 @@ async function answerHours(
 
   const suppressing = k > 1;
   const dayReason = new Map<string, SuppressionReason | null>();
+  const dayExempt = new Set<string>();
   if (suppressing) {
-    const { cells, hidden } = await dayCells(p, k, app, config);
-    for (const c of cells)
+    const { cells, hidden, exempt } = await dayCells(p, k, app, config);
+    for (const c of cells) {
       dayReason.set(`${c.day}${SEP}${c.key}`, hidden.get(c) ?? null);
+      if (exempt.has(c)) dayExempt.add(`${c.day}${SEP}${c.key}`);
+    }
   }
 
   const select = selector(p);
@@ -414,12 +443,14 @@ async function answerHours(
     let hidden = new Map<number, SuppressionReason>();
     if (suppressing) {
       const initial = new Map<number, SuppressionReason>();
+      const free = new Set<number>();
       cells.forEach((c, i) => {
         // A day-cell that is missing (day not closed yet) counts as empty.
         const reason = dayReason.get(`${c.day}${SEP}${c.key}`);
         if (reason !== null) initial.set(i, reason ?? 'below_k');
+        if (dayExempt.has(`${c.day}${SEP}${c.key}`)) free.add(i);
       });
-      hidden = suppress(cells, k, initial, moduleLines(cells, p, depth));
+      hidden = suppress(cells, k, initial, moduleLines(cells, p, depth), free);
     }
     cells.forEach((c, i) => {
       const values = select(c.values);

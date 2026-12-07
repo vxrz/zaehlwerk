@@ -39,6 +39,30 @@ const headings = (md: string) =>
     .map((l) => l.replace(/^#+ /, ''));
 
 describe('renderCompliance', () => {
+  it.each(LOCALES)(
+    'marks events with no person behind them in sections 1, 2, 3 and 5 (%s)',
+    async (locale) => {
+      const md = renderCompliance(
+        pinned({
+          ...stewardConfig(),
+          eventsWithoutPerson: ['monitor.check_ran'],
+        }),
+        { locale },
+      );
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/without-person.internal-betrvg.${locale}.md`,
+      );
+    },
+  );
+
+  it.each(LOCALES)(
+    'says nothing about such events when none are declared (%s)',
+    (locale) => {
+      const md = renderCompliance(pinned(stewardConfig()), { locale });
+      expect(md).not.toMatch(/no person behind|ohne Person dahinter/);
+    },
+  );
+
   it.each(LOCALES)("renders Steward's configuration (%s)", async (locale) => {
     const md = renderCompliance(pinned(stewardConfig()), { locale });
     await expect(md).toMatchFileSnapshot(

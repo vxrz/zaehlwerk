@@ -1,0 +1,48 @@
+id: Z15
+title: An event with no person behind it is recorded without a visitor and counted without the minimum
+profiles: [public-site, product, internal-betrvg]
+config:
+  app: steward
+  events_without_person: [monitor.check_ran]
+  props: { monitor.check_ran: [result] }
+defaults:
+  ip: 203.0.113.15
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z15-ua-4e7a
+steps:
+  # A declared name never reads the request, even inside one: no visitor.
+  - at: "2026-12-01T09:00:00Z"
+    track: { name: monitor.check_ran, props: { result: ok } }
+    user_id: z15-u-ops-9b3e
+  - track: { name: monitor.check_ran, props: { result: ok } }
+  - track: { name: monitor.check_ran, props: { result: failed } }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: process.run_started }
+    as_users: { prefix: z15-r, count: 6 }
+  - expect:
+      tables:
+        zw_events:
+          - { name: monitor.check_ran, visitor: null, props: { result: ok } }
+          - { name: monitor.check_ran, visitor: null, props: { result: ok } }
+          - { name: monitor.check_ran, visitor: null, props: { result: failed } }
+          - { name: process.run_started, visitor: "~r1" }
+          - { name: process.run_started, visitor: "~r2" }
+          - { name: process.run_started, visitor: "~r3" }
+          - { name: process.run_started, visitor: "~r4" }
+          - { name: process.run_started, visitor: "~r5" }
+          - { name: process.run_started, visitor: "~r6" }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # Three events and no visitor: shown under every profile, whatever k is.
+  - query:
+      actor: z15-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [name]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { name: monitor.check_ran, events: 3, visitors: 0 }
+          - { name: process.run_started, events: 6, visitors: 6 }
+        suppressed: []

@@ -20,6 +20,7 @@ interface Words {
   events: (d: D) => string[];
   never: Record<string, string>;
   hostValues: string;
+  withoutPerson: string;
   retention: (d: D) => string[];
   answers: (d: D) => string[];
   access: (d: D) => string[];
@@ -30,6 +31,7 @@ const code = (s: string) => `\`${s}\``;
 const plural = (n: number, one: string, many: string) =>
   `${String(n)} ${n === 1 ? one : many}`;
 const list = (items: readonly string[]) => items.map(code).join(', ');
+const noPerson = (d: D) => d.events.without_person ?? [];
 
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
@@ -51,7 +53,7 @@ const EN: Words = {
       ? 'Some views show data for one person.'
       : 'No view shows data for one person.',
     d.answers.k.value > 1
-      ? `No evaluation shows a figure for a group of fewer than ${String(d.answers.k.value)} distinct visitors (for the limits of this, see 5).`
+      ? `No evaluation shows a figure for a group of fewer than ${String(d.answers.k.value)} distinct visitors (for the limits of this, see 5).${noPerson(d).length > 0 ? ' Events with no person behind them are the exception (see 2 and 5).' : ''}`
       : 'Figures are shown whatever the size of the group (k = 1).',
   ],
   pageViewsLabel: '**Page views**',
@@ -105,7 +107,7 @@ const EN: Words = {
       ? ['No events are declared.']
       : d.events.declared.map(
           (n) =>
-            `Event ${code(n)}: ${(d.events.props[n] ?? []).length > 0 ? `properties ${list(d.events.props[n] ?? [])}` : 'no properties'}.`,
+            `Event ${code(n)}: ${noPerson(d).includes(n) ? 'no person behind it, so recorded without a visitor; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `properties ${list(d.events.props[n] ?? [])}` : 'no properties'}.`,
         )),
     'An event name the application sends that is not declared is recorded without properties.',
   ],
@@ -123,6 +125,8 @@ const EN: Words = {
   },
   hostValues:
     'Property values are passed by the application. The operator makes sure they contain no personal data. Any property not listed under 2 is dropped when it arrives.',
+  withoutPerson:
+    'The operator declares which events have no person behind them (marked under 2) and makes sure that no person causes them. Such an event is recorded without reading the request: no IP address, user agent or user id.',
   retention: (d) => [
     d.retention.raw_events === 'day_close'
       ? 'Single events with their visitor hash: until day close, shortly after midnight UTC. After that only daily figures remain.'
@@ -154,6 +158,11 @@ const EN: Words = {
     d.answers.rows_below_k === 'left_out'
       ? 'Rows for fewer than k visitors are left out entirely and neither shown nor counted. Where a hidden row could be worked out from the others, a further row is left out as well.'
       : 'Rows for fewer than k visitors are shown without numbers. Where such a row could be worked out from the others, a further row is shown without numbers as well.',
+    ...(noPerson(d).length > 0
+      ? [
+          `Events with no person behind them (${list(noPerson(d))}) are counted exactly, also below k. A row that also counts other events follows k.`,
+        ]
+      : []),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
     'Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.',
     `One question covers at most ${String(d.answers.max_period_days)} days.`,
@@ -198,7 +207,7 @@ const DE: Words = {
       ? 'Einige Ansichten zeigen Daten zu einer einzelnen Person.'
       : 'Keine Ansicht zeigt Daten zu einer einzelnen Person.',
     d.answers.k.value > 1
-      ? `Keine Auswertung zeigt eine Zahl für eine Gruppe von weniger als ${String(d.answers.k.value)} verschiedenen Besuchern (zu den Grenzen siehe 5.).`
+      ? `Keine Auswertung zeigt eine Zahl für eine Gruppe von weniger als ${String(d.answers.k.value)} verschiedenen Besuchern (zu den Grenzen siehe 5.).${noPerson(d).length > 0 ? ' Ausgenommen sind Ereignisse ohne Person dahinter (siehe 2. und 5.).' : ''}`
       : 'Zahlen werden unabhängig von der Größe der Gruppe angezeigt (k = 1).',
   ],
   pageViewsLabel: '**Seitenaufrufe**',
@@ -256,7 +265,7 @@ const DE: Words = {
       ? ['Es sind keine Ereignisse festgelegt.']
       : d.events.declared.map(
           (n) =>
-            `Ereignis ${code(n)}: ${(d.events.props[n] ?? []).length > 0 ? `Eigenschaften ${list(d.events.props[n] ?? [])}` : 'keine Eigenschaften'}.`,
+            `Ereignis ${code(n)}: ${noPerson(d).includes(n) ? 'ohne Person dahinter, daher ohne Besucher erfasst; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `Eigenschaften ${list(d.events.props[n] ?? [])}` : 'keine Eigenschaften'}.`,
         )),
     'Ein Ereignisname, den die Anwendung sendet, der aber nicht festgelegt ist, wird ohne Eigenschaften erfasst.',
   ],
@@ -275,6 +284,8 @@ const DE: Words = {
   },
   hostValues:
     'Werte von Eigenschaften übergibt die Anwendung. Der Betreiber stellt sicher, dass sie keine personenbezogenen Daten enthalten. Jede Eigenschaft, die unter 2. nicht genannt ist, wird beim Eingang verworfen.',
+  withoutPerson:
+    'Welche Ereignisse keine Person dahinter haben, legt der Betreiber fest (unter 2. gekennzeichnet); er stellt sicher, dass keine Person sie auslöst. Ein solches Ereignis wird erfasst, ohne die Anfrage zu lesen: ohne IP-Adresse, User-Agent und Benutzerkennung.',
   retention: (d) => [
     d.retention.raw_events === 'day_close'
       ? 'Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.'
@@ -306,6 +317,11 @@ const DE: Words = {
     d.answers.rows_below_k === 'left_out'
       ? 'Zeilen mit weniger als k Besuchern werden ganz weggelassen und weder angezeigt noch mitgezählt. Ließe sich eine weggelassene Zeile aus den übrigen errechnen, wird eine weitere Zeile ebenfalls weggelassen.'
       : 'Zeilen mit weniger als k Besuchern werden ohne Zahlen angezeigt. Ließe sich eine solche Zeile aus den übrigen errechnen, wird eine weitere Zeile ebenfalls ohne Zahlen angezeigt.',
+    ...(noPerson(d).length > 0
+      ? [
+          `Ereignisse ohne Person dahinter (${list(noPerson(d))}) werden genau gezählt, auch unter k. Eine Zeile, die auch andere Ereignisse zählt, folgt k.`,
+        ]
+      : []),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',
     'Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.',
     `Eine Abfrage umfasst höchstens ${String(d.answers.max_period_days)} Tage.`,
@@ -366,6 +382,7 @@ export function renderCompliance(
       `## ${h3}`,
       bullets(d.never_recorded.map((n) => w.never[n] ?? n)),
       w.hostValues,
+      ...(noPerson(d).length > 0 ? [w.withoutPerson] : []),
       `## ${h4}`,
       bullets(w.retention(d)),
       `## ${h5}`,

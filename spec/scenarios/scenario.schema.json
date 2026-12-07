@@ -37,6 +37,11 @@
             "origins": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
           }
         },
+        "events_without_person": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
         "props": {
           "type": "object",
           "additionalProperties": {

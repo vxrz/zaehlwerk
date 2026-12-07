@@ -1,0 +1,18 @@
+{
+  "title": "product at its minimum k = 1, with events that have no person behind them",
+  "config": {"profile":"product","app":"ops","k":1,"events":["report.exported"],"eventsWithoutPerson":["webhook.received","monitor.check_ran"],"props":{"monitor.check_ran":["result"]}},
+  "description": {
+    "format": 1,
+    "app": "ops",
+    "profile": {"id":"product","for":"Customer-facing apps","weakening_refused":true},
+    "page_views": {"name":"route_template","server":"html","excluded_routes":[],"bots":"excluded","collector":{"enabled":false,"routes":null,"routes_required":false,"origins":[]}},
+    "fields": {"time":"hour","kind_and_name":true,"props":"allow_listed","visitor_hash":true,"referrer_host":true,"utm_source":false,"country":false,"device_class":true},
+    "visitor": {"identity":["ip_ua"],"hash":"sha256_daily_salt","hash_kept":"with_raw_events","salt_kept":"until_day_close","linkable_across_days":false,"device_storage":"none"},
+    "events": {"declared":["monitor.check_ran","report.exported","webhook.received"],"props":{"monitor.check_ran":["result"]},"other_names":"recorded_without_props","other_props":"dropped","without_person":["monitor.check_ran","webhook.received"]},
+    "retention": {"raw_events":{"days":30},"rollup_hour_months":13,"rollup_day_months":25,"access_log":"host","jobs":"auto"},
+    "answers": {"time_resolution":"hour","k":{"value":1,"default":5,"min":1},"rows_below_k":"shown_without_numbers","per_person_views":false,"max_period_days":366,"visitors_across_days":"visitor_days"},
+    "access": {"authorize":"host_callback","actor":"host_id_or_anonymous","access_log":{"enabled":true,"required":true,"exportable":false},"access_log_entry":["at","app","actor","action","question","outcome"]},
+    "never_recorded": ["full_urls","query_strings","ip_addresses","user_agents","visitor_user_ids","cookies_or_device_storage","utm_source","country"],
+    "fingerprint": "sha256:406db76e9b89a088508f0479d6eb1403273c70966012263837cc1c4ae09a1f8a"
+  }
+}
