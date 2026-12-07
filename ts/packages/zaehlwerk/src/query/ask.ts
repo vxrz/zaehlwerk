@@ -53,6 +53,7 @@ export function createQuery(config: QueryConfig): Query {
     throw new Error(`${profileId} requires the access log`);
   const rules = {
     moduleDepth: config.modules?.depth ?? 1,
+    maxPeriodDays: config.maxPeriodDays,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
     country:

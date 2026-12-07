@@ -63,7 +63,12 @@ export interface PlanRules {
   country: boolean;
   /** Route segments that form a module (`modules.depth`); default 1. */
   moduleDepth?: number;
+  /** Longest period in days (`maxPeriodDays`); default 366. */
+  maxPeriodDays?: number;
 }
+
+/** Longest period a question may cover unless the host raises it. */
+export const DEFAULT_MAX_PERIOD_DAYS = 366;
 
 /** The members a question dimension stands for. */
 export function membersOf(dim: string, moduleDepth = 1): Member[] {
@@ -107,13 +112,19 @@ function checkDimension(dim: unknown, rules: PlanRules): string {
   return dim;
 }
 
-function days(from: string, to: string): string[] {
+function days(from: string, to: string, cap: number): string[] {
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   const real = (t: number, d: string) =>
     !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
   if (!real(start, from) || !real(end, to) || start > end)
     throw invalid('period.from must be a date on or before period.to');
+  // Refused before any day is built, so an absurd period costs nothing.
+  const span = (end - start) / 86_400_000 + 1;
+  if (span > cap)
+    throw invalid(
+      `the period covers ${String(span)} days; the longest allowed is ${String(cap)} (maxPeriodDays)`,
+    );
   const out: string[] = [];
   for (let t = start; t <= end; t += 86_400_000)
     out.push(new Date(t).toISOString().slice(0, 10));
@@ -163,7 +174,11 @@ export function plan(q: Question, rules: PlanRules): Plan {
     !DAY.test(q.period.to)
   )
     throw invalid('period needs from and to as YYYY-MM-DD');
-  const dayList = days(q.period.from, q.period.to);
+  const dayList = days(
+    q.period.from,
+    q.period.to,
+    rules.maxPeriodDays ?? DEFAULT_MAX_PERIOD_DAYS,
+  );
   if (
     metrics.includes('visitors') &&
     granularity !== 'day' &&

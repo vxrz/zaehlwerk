@@ -1123,6 +1123,60 @@ describe('createQuery', () => {
     ]);
   });
 
+  describe('period cap', () => {
+    const emptyStore = {
+      insertAccess: () => Promise.resolve(),
+      readRollupDay: () => Promise.resolve([]),
+    } as unknown as Store;
+    const capped = (extra: Partial<QueryConfig> = {}) =>
+      make('public-site', { store: emptyStore, ...extra });
+    const period = (from: string, to: string): Question => ({
+      metrics: ['events'],
+      dimensions: ['route'],
+      period: { from, to },
+    });
+
+    it('answers a period of exactly 366 days and refuses 367 by default', async () => {
+      const ask = capped();
+      expect(
+        await ask.ask('admin', period('2025-01-01', '2025-12-31')),
+      ).not.toHaveProperty('error');
+      expect(
+        await ask.ask('admin', period('2024-01-01', '2024-12-31')),
+      ).not.toHaveProperty('error');
+      const r = await ask.ask('admin', period('2024-01-01', '2025-01-01'));
+      expect(r).toMatchObject({ error: 'invalid_question' });
+      expect((r as Refusal).detail).toMatch(/367 days.*366.*maxPeriodDays/);
+    });
+
+    it('applies the configured maxPeriodDays at its exact boundary', async () => {
+      const ask = capped({ maxPeriodDays: 10 });
+      expect(
+        await ask.ask('admin', period('2026-01-01', '2026-01-10')),
+      ).not.toHaveProperty('error');
+      expect(
+        await ask.ask('admin', period('2026-01-01', '2026-01-11')),
+      ).toMatchObject({ error: 'invalid_question' });
+    });
+
+    it('allows longer periods once maxPeriodDays is raised', async () => {
+      const long = period('2020-01-01', '2026-12-31');
+      expect(await capped().ask('admin', long)).toMatchObject({
+        error: 'invalid_question',
+      });
+      expect(
+        await capped({ maxPeriodDays: 3000 }).ask('admin', long),
+      ).not.toHaveProperty('error');
+    });
+
+    it('refuses year 0 to 9999 at once, without expanding days', async () => {
+      const t0 = performance.now();
+      const r = await capped().ask('admin', period('0000-01-01', '9999-12-31'));
+      expect(r).toMatchObject({ error: 'invalid_question' });
+      expect(performance.now() - t0).toBeLessThan(200);
+    });
+  });
+
   it('requires an actor', async () => {
     await expect(make('public-site').ask('', byRoute)).rejects.toThrow(
       TypeError,

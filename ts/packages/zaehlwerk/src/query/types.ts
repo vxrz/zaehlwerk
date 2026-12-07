@@ -72,6 +72,8 @@ export interface QueryConfig {
   country?: boolean;
   /** Route segments that form a module (`module` dimension); default 1. */
   modules?: { depth: number };
+  /** Longest period a question may cover, in days; default 366. */
+  maxPeriodDays?: number;
   /** Write zw_access_log; default and whether it may be off from the profile. */
   accessLog?: boolean;
   /** Called for every question before it is answered; a throw stops it. */

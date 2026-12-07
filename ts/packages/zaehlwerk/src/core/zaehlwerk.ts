@@ -147,6 +147,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
     modules: cfg.modules,
+    maxPeriodDays: cfg.maxPeriodDays,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
     now,
