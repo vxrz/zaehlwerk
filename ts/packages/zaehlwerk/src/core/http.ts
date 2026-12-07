@@ -344,7 +344,11 @@ export function createHandler(deps: HttpDeps) {
       }
       const endpoint = paths.get(path);
       if (endpoint === undefined) {
-        if (request.method === 'POST' && path.endsWith('/collect'))
+        if (
+          request.method === 'POST' &&
+          path.endsWith('/collect') &&
+          path !== `${prefix}/collect`
+        )
           deps.misdirected?.();
         return json({ error: 'not_found' }, 404);
       }

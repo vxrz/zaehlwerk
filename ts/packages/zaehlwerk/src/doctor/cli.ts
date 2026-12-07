@@ -64,8 +64,11 @@ export async function runDoctorCli(
   const options = annex === undefined ? {} : { annex };
   let findings: DoctorFinding[];
   if (isInstance(exported)) {
-    findings = await exported.doctor(options);
-    await exported.close?.();
+    try {
+      findings = await exported.doctor(options);
+    } finally {
+      await exported.close?.();
+    }
   } else {
     findings = diagnoseConfiguration(exported, undefined, options);
   }

@@ -367,12 +367,12 @@ A synchronous executor blocks the host's thread for every statement, including t
 
 `zw.doctor({ annex? })` checks an installation for common mistakes and resolves to a list of findings `{ code, severity, message, link }`. A finding is data, never an exception. `code` is a stable kebab-case string, `severity` is `error`, `warning` or `info`, and `link` is the guide section named like the code (`docs/guide/typescript.md#<code>`). `doctor` changes nothing, starts no job and fixes nothing. It stores no header value, path or address: what it knows of past requests is two in-memory flags since the process started, and no flag survives a restart.
 
-The command `zaehlwerk doctor <config module> [--annex <file>]` imports the module and checks its default export, which is either a Zählwerk instance (all findings below) or a configuration object (the configuration findings only; no database is opened, no job started). It prints one block per finding and exits with 1 when any finding has severity `error`, or when the module cannot be imported or has no default export; otherwise 0. The command is part of the package's one `bin` entry, next to the Next.js manifest command.
+The command `zaehlwerk doctor <config module> [--annex <file>]` imports the module and checks its default export, which is either a Zählwerk instance (all findings below) or a configuration object (the configuration findings only; no database is opened, no job started). It prints one block per finding and exits with 1 when any finding has severity `error`, or when the module cannot be imported or has no default export; otherwise 0. The package's `zaehlwerk` bin runs it (`zaehlwerk next-manifest` is the Next.js manifest command; with another or no command it prints its usage and exits 2).
 
 | Code | Fires when | Severity |
 | --- | --- | --- |
 | `day-close-overdue` | the job status reports day close overdue (see "Day close must run"); instance only | error |
-| `proxy-headers-without-trust-proxy` | since the process started a request arrived with an `X-Forwarded-For` header while `trustProxy` is off; instance only | warning |
+| `proxy-headers-without-trust-proxy` | since the process started a request arrived with an `X-Forwarded-For` header while `trustProxy` is off, on a request that is recorded as a view, a beacon that reaches the recorder, or a `track()` call with a request; instance only | warning |
 | `identify-missing` | the profile's `visitor.identity` includes `user_id` and no `identify` function is set | warning |
 | `collector-without-routes` | the collector is on, the profile has `collector.routes_required` and `collector.routes` is not set | error |
 | `beacon-outside-base-path` | since the process started the handler received a `POST` to a path ending in `/collect` other than `<basePath>/collect`; instance only | warning |

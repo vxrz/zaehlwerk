@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -255,8 +255,42 @@ describe('packed package', () => {
     expect(
       JSON.parse(readFileSync(join(project, 'zw-manifest.json'), 'utf8')),
     ).toEqual(['/orders/:id']);
+    // The `zaehlwerk` bin runs `doctor` and `next-manifest`.
+    const zw = join(nm, 'zaehlwerk', 'dist', 'cli.js');
+    writeFileSync(
+      join(project, 'zw.config.mjs'),
+      `import { DatabaseSync } from 'node:sqlite';
+import { createZaehlwerk } from 'zaehlwerk';
+export default createZaehlwerk({ profile: 'public-site', database: new DatabaseSync(':memory:'), jobs: 'manual' });`,
+    );
+    writeFileSync(
+      join(project, 'zw.bad.mjs'),
+      "export default { profile: 'internal-betrvg', collector: true };",
+    );
+    expect(
+      execFileSync('node', [zw, 'doctor', 'zw.config.mjs'], {
+        cwd: project,
+        encoding: 'utf8',
+      }),
+    ).toContain('warning access-log-off');
+    const bad = spawnSync('node', [zw, 'doctor', 'zw.bad.mjs'], {
+      cwd: project,
+      encoding: 'utf8',
+    });
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toContain('error collector-without-routes');
+    execFileSync('node', [zw, 'next-manifest', 'app', 'zw-manifest2.json'], {
+      cwd: project,
+    });
+    expect(
+      JSON.parse(readFileSync(join(project, 'zw-manifest2.json'), 'utf8')),
+    ).toEqual(['/orders/:id']);
+    expect(spawnSync('node', [zw, 'bogus']).status).toBe(2);
     expect(shipped).toMatchObject({
-      bin: { 'zaehlwerk-next-manifest': './dist/next/cli.js' },
+      bin: {
+        zaehlwerk: './dist/cli.js',
+        'zaehlwerk-next-manifest': './dist/next/cli.js',
+      },
     });
     const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
     expect(result.migrated).toEqual(all);

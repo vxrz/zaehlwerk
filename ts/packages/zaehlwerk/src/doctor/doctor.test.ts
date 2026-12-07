@@ -181,6 +181,18 @@ describe('doctor', () => {
     ]);
   });
 
+  it('beacon-outside-base-path: silent when the collector is off and the path is right', async () => {
+    const zw = make({ basePath: '/analytics' });
+    const res = await zw.handler(
+      new Request('https://app.example/analytics/collect', {
+        method: 'POST',
+        body: '{"route":"/home"}',
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(await zw.doctor()).toEqual([]);
+  });
+
   it('access-log-off: a warning, an error where the profile requires the log', () => {
     expect(diagnoseConfiguration({ profile: 'public-site' })).toMatchObject([
       { code: 'access-log-off', severity: 'warning' },

@@ -1485,9 +1485,14 @@ configuration object gets the configuration checks only: nothing is
 opened, so day close, proxy headers and the beacon path cannot be
 checked. The command prints each finding with its link and exits with 1
 when any finding has severity `error` (or the module cannot be imported),
-otherwise 0. `--annex <file>` is optional. It is the package's one
-command, next to `zaehlwerk-next-manifest`: `npx zaehlwerk <something
-else>` still runs the manifest command.
+otherwise 0. `--annex <file>` is optional. The `zaehlwerk` bin also runs
+`zaehlwerk next-manifest` (same as `zaehlwerk-next-manifest`); any other
+command prints its usage and exits 2.
+
+`diagnoseConfiguration(config, runtime?, { annex? })`, `DOCTOR_CODES` and
+the types `DoctorFinding`, `DoctorOptions` and `FindingSeverity` are
+exported from `zaehlwerk`. `diagnoseConfiguration` runs the configuration
+checks on a plain object without opening anything.
 
 What it cannot see: the proxy and beacon findings come from requests this
 process has handled since it started (two flags in memory, no header value
