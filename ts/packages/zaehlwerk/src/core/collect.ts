@@ -30,6 +30,14 @@ export type CollectRejection = 'malformed' | 'invalid_route' | 'unknown_route';
  * `:name`, no query, fragment, `@` or `%`, and no segment that looks like a
  * value (only digits, a UUID, 16 or more hex digits). `*` is allowed only
  * as the last segment.
+ *
+ * This is the rule the collector applies to every beacon, exported so a
+ * host can check its `collector.routes` list at build time. It does not
+ * check the allow-list itself; a route must also be on `collector.routes`.
+ *
+ * @example
+ * isRouteTemplate('/processes/:id'); // true
+ * isRouteTemplate('/processes/4711'); // false: a raw id
  */
 export function isRouteTemplate(route: string): boolean {
   if (route.length > MAX_ROUTE || !route.startsWith('/')) return false;

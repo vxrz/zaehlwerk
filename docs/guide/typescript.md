@@ -684,12 +684,38 @@ one bucket of `rateLimit`. The trade-off:
   own bucket of `rateLimit`, and the address also gets a higher ceiling,
   `rateLimitPerAddress` (default 10 times `rateLimit`). A request is refused
   when either bucket is full. Requests with no key (`undefined`, empty or
-  longer than 256 characters), or a callback that throws, count in the address bucket as before. The key
-  stays in memory for a minute at most and is never stored, hashed into the
+  longer than 256 characters), or a callback that throws, count in the
+  address bucket as before. The key stays in memory for a minute at most and is never stored, hashed into the
   visitor or logged: use a session or tenant id, not a user id.
   The callback runs for every beacon before the limit is checked, so keep it
   cheap and do no I/O in it; the key bucket is checked first, so one noisy
   key does not use up the address ceiling for the others.
+
+#### Check the route list at build time
+
+`isRouteTemplate(route)` is the rule the collector applies to each
+route: it accepts a template (starts with `/`, at most 200 characters
+and 16 segments, parameters only as `:name`, `*` only as the last
+segment) and refuses a raw id, a UUID, an email, a query, a fragment or
+`%`. It does not check `collector.routes` itself. A build step can run it
+over the host's list and fail before a bad template ships:
+
+```ts
+// scripts/check-zw-routes.ts
+import { isRouteTemplate } from 'zaehlwerk';
+import { zwRoutes } from '../src/zw-routes.js';
+
+const invalid = zwRoutes.filter((route) => !isRouteTemplate(route));
+if (invalid.length > 0) {
+  console.error(`Not route templates: ${invalid.join(', ')}`);
+  process.exit(1);
+}
+```
+
+With `zwRoutes = ['/reports', '/reports/:id', '/reports/4711']`, the
+script prints `Not route templates: /reports/4711` and exits with 1.
+Run it in the build, for example `"check:zw": "tsx scripts/check-zw-routes.ts"`
+before `build`.
 
 ### Dashboard page
 
