@@ -672,6 +672,25 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+**Who shares a rate limit.** By default the limit is per client address, so
+everyone behind one office NAT (or one proxy without `trustProxy`) shares
+one bucket of `rateLimit`. The trade-off:
+
+- Address only (default): nothing to configure, but one busy office can
+  lock out its own colleagues.
+- Host key only is not offered: a client can rotate its key (a new
+  session) and would escape the limit.
+- Both: `rateLimitKey: (request) => sessionIdOf(request)` gives each key its
+  own bucket of `rateLimit`, and the address also gets a higher ceiling,
+  `rateLimitPerAddress` (default 10 times `rateLimit`). A request is refused
+  when either bucket is full. Requests with no key (`undefined`, empty or
+  longer than 256 characters), or a callback that throws, count in the
+  address bucket as before. The key stays in memory for a minute at most and is never stored, hashed into the
+  visitor or logged: use a session or tenant id, not a user id.
+  The callback runs for every beacon before the limit is checked, so keep it
+  cheap and do no I/O in it; the key bucket is checked first, so one noisy
+  key does not use up the address ceiling for the others.
+
 #### Check the route list at build time
 
 `isRouteTemplate(route)` is the rule the collector applies to each
