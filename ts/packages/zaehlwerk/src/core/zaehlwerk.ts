@@ -3,6 +3,8 @@ import { toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
+import { diagnoseConfiguration } from '../doctor/doctor.js';
+import type { DoctorFinding, DoctorOptions } from '../doctor/doctor.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
@@ -65,6 +67,11 @@ export interface Zaehlwerk {
   withRequest<T>(request: RequestContext, fn: () => T): T;
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
   runJobs(now?: number): Promise<RunReport>;
+  /**
+   * Checks the installation and returns findings (see "Doctor" in the
+   * spec); a finding is never an exception. Changes nothing, starts no job.
+   */
+  doctor(options?: DoctorOptions): Promise<DoctorFinding[]>;
   /**
    * The web-standard handler for the HTTP API (collector and dashboard
    * follow in #30 and #8). Adapters pass the framework's own request and,
@@ -166,6 +173,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   const current = new AsyncLocalStorage<RequestContext>();
   let closed = false as boolean;
   let warnedForwarded = false;
+  // Evidence for `doctor()`: two booleans, never a header value or a path.
+  let forwardedSeen = false;
+  let misdirectedBeacon = false;
 
   const ready = (async () => {
     await store.migrate();
@@ -178,6 +188,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   async function identity(ctx: RequestContext | undefined) {
     if (ctx === undefined) return {};
     const forwarded = header(ctx.headers, 'x-forwarded-for');
+    if (forwarded !== undefined && cfg.trustProxy === false) {
+      forwardedSeen = true;
+    }
     if (
       forwarded !== undefined &&
       cfg.trustProxy === false &&
@@ -312,6 +325,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     begin,
     isClosed: () => closed,
     collect,
+    misdirected: () => {
+      misdirectedBeacon = true;
+    },
     now,
     rejected: async () =>
       Number((await store.jobs.getMeta(rejectedKey)) ?? '0') || 0,
@@ -368,6 +384,14 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       if (closed) throw new Error('zaehlwerk: closed');
       await ready;
       return runner.runJobs(at ?? now());
+    },
+    async doctor(options) {
+      const jobs = await ready.then(() => runner.status()).catch(() => null);
+      return diagnoseConfiguration(
+        config,
+        { forwardedSeen, misdirectedBeacon, jobs },
+        options,
+      );
     },
     handler,
     async close() {

@@ -159,7 +159,7 @@ export class ZaehlwerkConfigError extends Error {
 }
 
 /** A built-in id, or a custom profile resolved over the one it extends. */
-function resolveProfile(input: unknown): {
+export function resolveProfile(input: unknown): {
   id: string;
   profile: Profile;
   custom?: { extends?: ProfileId };
