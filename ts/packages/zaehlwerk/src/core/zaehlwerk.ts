@@ -248,7 +248,12 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     // A referrer from the site itself is not a source.
     const referrer =
       extra.referrer !== undefined &&
-      isSameSite(extra.referrer, ctx.headers, cfg.trustProxy)
+      isSameSite(
+        extra.referrer,
+        ctx.headers,
+        cfg.trustProxy,
+        (ctx.request as { url?: string } | null | undefined)?.url,
+      )
         ? undefined
         : extra.referrer;
     const input: ViewInput = {

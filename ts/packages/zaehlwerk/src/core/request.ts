@@ -70,26 +70,54 @@ export function clientIp(
 }
 
 /**
- * Whether a referrer is the site itself: its host (with a non-default
- * port, lower case) is the request's `Host` header or, only with
- * `trustProxy`, one of the `X-Forwarded-Host` values.
+ * A `host[:port]` as the comparison sees it: lower case, one trailing dot
+ * removed, and the port dropped when it is the scheme's default.
+ */
+function siteHost(protocol: string, authority: string): string | undefined {
+  try {
+    const url = new URL(`${protocol}//${authority.trim()}`);
+    const name = url.hostname.replace(/\.$/, '');
+    if (name === '') return undefined;
+    return url.port === '' ? name : `${name}:${url.port}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a referrer is the site itself: its host and port equal the
+ * request's `Host` header, the host of the request URL (`requestUrl`, for
+ * adapters that set no `Host`) or, only with `trustProxy`, one of the
+ * `X-Forwarded-Host` values. A default port (by the referrer's scheme) is
+ * ignored on either side; any other port must match.
  */
 export function isSameSite(
   referrer: string,
   headers: HeadersLike | undefined,
   trust: ResolvedConfig['trustProxy'],
+  requestUrl?: string,
 ): boolean {
-  let host: string;
+  let protocol: string;
+  let host: string | undefined;
   try {
-    host = new URL(referrer).host.toLowerCase();
+    const url = new URL(referrer);
+    protocol = url.protocol;
+    host = siteHost(protocol, url.host);
   } catch {
     return false;
   }
-  if (host === '') return false;
-  const own = [header(headers, 'host')];
+  if (host === undefined) return false;
+  const own: (string | undefined)[] = [header(headers, 'host')];
+  if (requestUrl !== undefined) {
+    try {
+      own.push(new URL(requestUrl).host);
+    } catch {
+      // Not an absolute URL (a Node request has only the path).
+    }
+  }
   if (trust !== false)
     own.push(...(header(headers, 'x-forwarded-host') ?? '').split(','));
-  return own.some((h) => h !== undefined && h.trim().toLowerCase() === host);
+  return own.some((h) => h !== undefined && siteHost(protocol, h) === host);
 }
 
 const PREFETCH = (r: RecordInput): boolean => {
