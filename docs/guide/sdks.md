@@ -5,17 +5,16 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | v0.3 |
-| Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | v0.3 |
+| Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
 [Using the TypeScript SDK](typescript.md). The Python and Go ports
-follow [Python and Go](#python-and-go) below; the v0.3 plan
-([`docs/plan/v0.3.md`](../plan/v0.3.md)) lists their tasks. Rust is
-described only in the spec; `rust/` does not exist yet.
+follow [Python and Go](#python-and-go) below; issues #134 to #145 track
+them. Rust is described only in the spec; `rust/` does not exist yet.
 
 ## How SDKs behave the same
 
@@ -99,30 +98,35 @@ and pass too.
 ## Python and Go
 
 [Decision 0010](../decisions/0010-sdk-ground-rules.md) sets the ground
-rules for both ports:
+rules for both ports. Most of this table is the plan; the scaffolds
+below are what exists so far.
 
 | | Python | Go |
 |---|---|---|
 | Directory | `python/` | `go/` |
 | Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
 | Minimum | Python 3.11 | Go 1.26 |
-| Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
-| Runtime dependencies | None | None |
-| First version | 0.1.0, its own number | 0.1.0, its own number |
+| Database (planned) | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
+| Runtime dependencies | None; psycopg only through the optional extra | None |
+| Version | Its own number; now `0.1.0.dev0`, first release 0.1.0 | Its own number; now `0.1.0-dev`, first release 0.1.0 |
 
-Both ship the same generated files: `profiles.json`, the migrations and
-the dashboard bundle. [`scripts/sdk-assets.sh`](../../scripts/sdk-assets.sh)
+Both are to ship the same generated files: `profiles.json`, the
+migrations and the dashboard bundle. [`scripts/sdk-assets.sh`](../../scripts/sdk-assets.sh)
 builds them from `spec/` and `ts/packages/dashboard` and copies them
 into `python/src/zaehlwerk/_assets/` and `go/internal/assets/files/`.
-They are not committed. A port is complete when it passes every scenario
-and every compliance case in `spec/compliance/`; until then its runner
-names the scenarios still pending.
+They are not committed. The Python wheel includes them; a Go release
+will tag a commit that carries them (decision 0010). A port is complete
+when it passes every scenario and every compliance case in
+`spec/compliance/`; until then its runner names the scenarios still
+pending.
 
 **What is there today.** Each directory holds a scaffold: a version,
 access to the generated files and a test that they are present. `make
 check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
-are installed; CI installs both.
+are installed; CI installs both. The minimum versions are declared
+(`requires-python`, the `go` line in `go.mod`) but CI tests the newer
+releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|

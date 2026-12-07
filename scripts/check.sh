@@ -19,18 +19,24 @@ if [ -f ts/package.json ]; then
 fi
 
 # The Python and Go SDKs (decision 0010). Each runs when its project and
-# toolchain are present; CI has both, so CI never skips them.
-if [ -f python/pyproject.toml ] || [ -f go/go.mod ]; then
-  if [ -d ts/node_modules ]; then
+# toolchain are present; CI has both, so CI never skips them. Their
+# generated files come from the TypeScript tooling, built once on demand.
+assets=0
+sdk_assets() {
+  if [ "$assets" = 0 ]; then
     ./scripts/sdk-assets.sh
-  else
-    echo "check: skipping python/ and go/ (ts/node_modules missing for scripts/sdk-assets.sh)"
+    assets=1
   fi
-fi
+}
 
-if [ -f python/pyproject.toml ] && [ -d ts/node_modules ]; then
-  if command -v uv >/dev/null 2>&1; then
+if [ -f python/pyproject.toml ]; then
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "check: skipping python/ (uv not found)"
+  elif [ ! -d ts/node_modules ]; then
+    echo "check: skipping python/ (ts/node_modules missing for scripts/sdk-assets.sh)"
+  else
     ran=1
+    sdk_assets
     (
       cd python
       uv sync --locked --quiet
@@ -39,14 +45,17 @@ if [ -f python/pyproject.toml ] && [ -d ts/node_modules ]; then
       uv run --locked mypy
       uv run --locked pytest -q
     )
-  else
-    echo "check: skipping python/ (uv not found)"
   fi
 fi
 
-if [ -f go/go.mod ] && [ -d ts/node_modules ]; then
-  if command -v go >/dev/null 2>&1; then
+if [ -f go/go.mod ]; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "check: skipping go/ (go not found)"
+  elif [ ! -d ts/node_modules ]; then
+    echo "check: skipping go/ (ts/node_modules missing for scripts/sdk-assets.sh)"
+  else
     ran=1
+    sdk_assets
     (
       cd go
       unformatted="$("$(go env GOROOT)/bin/gofmt" -l .)"
@@ -58,8 +67,6 @@ if [ -f go/go.mod ] && [ -d ts/node_modules ]; then
       go vet ./...
       go test ./...
     )
-  else
-    echo "check: skipping go/ (go not found)"
   fi
 fi
 

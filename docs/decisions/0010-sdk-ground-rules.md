@@ -30,9 +30,12 @@ before it is called done.
   compliance description's `software` field already names the SDK and
   its version.
 - **Minimum runtimes.** Python 3.11. Go 1.26. Both are the oldest
-  releases still supported upstream when this was written. A minimum is
-  raised only in a minor release and only when the old one reaches end
-  of life.
+  releases still supported upstream when this was written. They are
+  declared in `requires-python` and in the `go` line of `go.mod`; ruff and
+  mypy target 3.11. CI runs newer releases (whatever `uv` picks and the
+  `toolchain` line of `go.mod`), so the minimums themselves are not run in
+  CI yet. A minimum is raised only in a minor release and only when the
+  old one reaches end of life.
 - **Runtime dependencies: none.** This is the same rule as TypeScript.
   The host passes in its own database connection.
   - Python: the core is synchronous and talks to the database through a
