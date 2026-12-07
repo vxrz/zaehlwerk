@@ -127,7 +127,7 @@ are formatted for the locale; the examples use English. Symbols:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
-│ Steward analytics          [ internal-betrvg · k 5 · days ⓘ ]   ✓ Closed 3 Dec │
+│ Steward analytics          [ workforce · k 5 · days ⓘ ]   ✓ Closed 3 Dec │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ [ Last 30 days ▾ ]  [✓] Compare with previous 30 days   [ + Filter ]       │
 │ 3 Nov – 2 Dec 2026 · days in UTC                                            │
@@ -303,7 +303,7 @@ are formatted for the locale; the examples use English. Symbols:
 ```
 
 - **Sources:** a ranked bar table of referrer hosts, with "Direct or
-  unknown" as its own row. It is hidden under `internal-betrvg`.
+  unknown" as its own row. It is hidden under `workforce`.
 - **Devices:** desktop, mobile and tablet.
   - They are shown as one tall segmented bar with shares and a legend,
     plus a table of views, visitor-days and change.
@@ -392,7 +392,7 @@ This answers Steward's question "which features are never used".
   outcome column is always shown; an entry from before the column existed
   reads "– Unknown".
 - **CSV export** of the filtered log, only where the profile marks the log
-  exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
+  exportable (`workforce`). Cells that start with `=`, `+`, `-`, `@`,
   a tab or a carriage return get a leading `'`, so spreadsheet programs
   do not run them as formulas. The server writes the CSV and that guard;
   the screen passes the same filters, follows the pages until `next` ends
@@ -425,7 +425,7 @@ The explanation behind every ⓘ and behind the profile badge is one
 panel, opened as a dialog:
 
 > **Why some numbers are hidden.** This dashboard uses the profile
-> *internal-betrvg*. It never shows a group of fewer than 5 people on a
+> *workforce*. It never shows a group of fewer than 5 people on a
 > day, so no single person can be picked out. When one number is hidden,
 > a second may be hidden too, so the first cannot be worked out from the
 > total. Numbers are counted per day, and people are not recognised from
@@ -589,7 +589,7 @@ Phone (about 375 px):
 ```text
 ┌───────────────────────────────┐
 │ Steward analytics             │
-│ [internal-betrvg · k 5 ⓘ]     │
+│ [workforce · k 5 ⓘ]     │
 │ ✓ Closed 3 Dec                │
 │ [ Last 30 days ▾ ][ Filters ] │
 │ Section [ Overview        ▾ ] │
@@ -738,7 +738,7 @@ so "1 day" and "2 days" are both correct.
 The explanation dialog is translated as a whole, not assembled from keys:
 
 > **Warum manche Zahlen ausgeblendet sind.** Diese Auswertung nutzt das
-> Profil *internal-betrvg*. Sie zeigt nie eine Gruppe von weniger als 5
+> Profil *workforce*. Sie zeigt nie eine Gruppe von weniger als 5
 > Personen an einem Tag, damit keine Einzelperson erkennbar ist. Wird
 > eine Zahl ausgeblendet, kann eine zweite mit ausgeblendet werden, damit
 > sich die erste nicht aus der Summe errechnen lässt. Gezählt wird pro
@@ -748,7 +748,7 @@ The explanation dialog is translated as a whole, not assembled from keys:
 > erfasst: … (aus meta). Was es nie erfasst: Namen, IP-Adressen, die
 > vollständigen Adressen von Seiten.
 
-Profile names stay as they are (`internal-betrvg`), with a translated
+Profile names stay as they are (`workforce`), with a translated
 one-line description next to them. Event names and routes belong to the
 host and are never translated.
 

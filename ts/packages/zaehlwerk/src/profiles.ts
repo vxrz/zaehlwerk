@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 
-export type ProfileId = 'public-site' | 'product' | 'internal-betrvg';
+export type ProfileId = 'public-site' | 'product' | 'workforce';
+/** An earlier name of a built-in profile (decision 0011). */
+export type ProfileAlias = 'internal-betrvg';
+/** A built-in profile's id or one of its earlier names. */
+export type ProfileName = ProfileId | ProfileAlias;
 export type IdentitySource = 'user_id' | 'ip_ua';
 export type HashKept = 'with_raw_events' | 'until_day_close';
 export type TimeResolution = 'hour' | 'day';
@@ -34,7 +38,16 @@ export interface Profile {
 export const PROFILE_IDS: readonly ProfileId[] = [
   'public-site',
   'product',
-  'internal-betrvg',
+  'workforce',
+];
+
+/** The earlier names `spec/profiles.yaml` lists under `aliases`. */
+export const PROFILE_ALIASES: readonly ProfileAlias[] = ['internal-betrvg'];
+
+/** Every name a host may use for a built-in profile. */
+export const PROFILE_NAMES: readonly ProfileName[] = [
+  ...PROFILE_IDS,
+  ...PROFILE_ALIASES,
 ];
 
 type Obj = Record<string, unknown>;
@@ -267,7 +280,7 @@ export interface CustomProfile {
   /** Who the profile is meant for, in the operator's words. */
   for: string;
   /** A built-in profile that fills in every field not given. */
-  extends?: ProfileId;
+  extends?: ProfileName;
   device_storage?: 'none';
   visitor?: Partial<Profile['visitor']>;
   referrer_host?: boolean;
@@ -316,16 +329,19 @@ function merge(base: unknown, over: unknown, path: string): unknown {
  */
 export function customProfile(
   input: unknown,
-  builtIn: Record<ProfileId, Profile>,
+  builtIn: Record<ProfileName, Profile>,
   path = 'profile',
-): { id: string; extends?: ProfileId; profile: Profile } {
+): { id: string; extends?: ProfileName; profile: Profile } {
   const o = obj(input, path);
   only(o, ['id', 'extends', ...PROFILE_FIELDS], path);
   const id = str(o.id, `${path}.id`);
   if (!/^[a-z][a-z0-9-]{0,31}$/.test(id))
     fail(`${path}.id`, 'lowercase letters, digits and -, at most 32');
-  if ((PROFILE_IDS as readonly string[]).includes(id))
-    fail(`${path}.id`, 'different from the built-in profiles');
+  if ((PROFILE_NAMES as readonly string[]).includes(id))
+    fail(
+      `${path}.id`,
+      'different from the built-in profiles and their aliases',
+    );
   if (
     typeof o.for !== 'string' ||
     o.for.trim() === '' ||
@@ -336,7 +352,7 @@ export function customProfile(
   const ext =
     o.extends === undefined
       ? undefined
-      : oneOf(o.extends, `${path}.extends`, PROFILE_IDS);
+      : oneOf(o.extends, `${path}.extends`, PROFILE_NAMES);
   const fixed = { device_storage: 'none', per_person_views: false };
   const rest: Obj = { ...o };
   delete rest.id;
@@ -358,7 +374,7 @@ export function customProfile(
  * `spec/profiles.json`, or the JSON text of that file. The runtime reads JSON
  * only; `spec/profiles.yaml` is converted to JSON at build time.
  */
-export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
+export function parseProfiles(input: unknown): Record<ProfileName, Profile> {
   let doc: unknown = input;
   if (typeof input === 'string') {
     try {
@@ -368,10 +384,18 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
       fail('document', `valid JSON${detail}`);
     }
   }
-  const profiles = obj(obj(doc, 'document').profiles, 'profiles');
-  const result = {} as Record<ProfileId, Profile>;
+  const document = obj(doc, 'document');
+  const profiles = obj(document.profiles, 'profiles');
+  const result = {} as Record<ProfileName, Profile>;
   for (const id of PROFILE_IDS) {
     result[id] = profile(profiles[id], `profiles.${id}`);
+  }
+  // Each alias names a built-in profile and shares its object.
+  const aliases = obj(document.aliases, 'aliases');
+  only(aliases, PROFILE_ALIASES, 'aliases');
+  for (const alias of PROFILE_ALIASES) {
+    const target = oneOf(aliases[alias], `aliases.${alias}`, PROFILE_IDS);
+    result[alias] = result[target];
   }
   return result;
 }
@@ -383,7 +407,7 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
  * and from `dist/`. A given path must be a JSON file: a `.yaml` or `.yml` path
  * is refused, because the runtime does not parse YAML.
  */
-export function loadProfiles(path?: string): Record<ProfileId, Profile> {
+export function loadProfiles(path?: string): Record<ProfileName, Profile> {
   if (path !== undefined && /\.ya?ml$/i.test(path)) {
     throw new Error(
       `profiles: ${path} is YAML; the runtime reads JSON only. Convert it to JSON first (the build writes spec/profiles.json from spec/profiles.yaml).`,

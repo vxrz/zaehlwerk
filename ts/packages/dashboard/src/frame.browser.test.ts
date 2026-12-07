@@ -54,9 +54,7 @@ const focused = (el: ZaehlwerkDashboard) => el.shadowRoot?.activeElement;
 describe('header', () => {
   it('shows the profile badge with k, and the day-close status', async () => {
     const el = await mount();
-    expect(q(el, '[part=profile]')?.textContent).toContain(
-      'internal-betrvg · k 5',
-    );
+    expect(q(el, '[part=profile]')?.textContent).toContain('workforce · k 5');
     expect(q(el, '[part=status]')?.textContent).toBe('✓ Closed Dec 2');
     expect(q(el, '.banner')).toBeNull();
   });

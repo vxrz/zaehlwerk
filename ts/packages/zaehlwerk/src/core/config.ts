@@ -7,11 +7,12 @@ import type {
 } from '../jobs/index.js';
 import {
   PROFILE_IDS,
+  PROFILE_NAMES,
   ProfileError,
   customProfile,
   loadProfiles,
 } from '../profiles.js';
-import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
+import type { CustomProfile, Profile, ProfileName } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 import type { HandlerContext } from './http.js';
@@ -45,7 +46,7 @@ export interface RecordInput extends RequestContext {
 export type Action = 'view' | 'admin' | 'audit';
 
 export interface CollectorConfig {
-  /** Known route templates, or a predicate; required under internal-betrvg. */
+  /** Known route templates, or a predicate; required under workforce. */
   routes?: readonly string[] | ((route: string) => boolean);
   /** Origins allowed besides the same origin (CORS). */
   origins?: readonly string[];
@@ -75,7 +76,7 @@ export type DatabaseInput =
 
 export interface ZaehlwerkConfig {
   /** A built-in profile, or a profile the host defines. */
-  profile: ProfileId | CustomProfile;
+  profile: ProfileName | CustomProfile;
   database: DatabaseInput;
   app?: string;
   tablePrefix?: string;
@@ -162,7 +163,7 @@ export class ZaehlwerkConfigError extends Error {
 function resolveProfile(input: unknown): {
   id: string;
   profile: Profile;
-  custom?: { extends?: ProfileId };
+  custom?: { extends?: ProfileName };
 } {
   const builtIn = loadProfiles();
   if (
@@ -170,12 +171,14 @@ function resolveProfile(input: unknown): {
     typeof input !== 'object' ||
     input === null
   ) {
-    if (!(PROFILE_IDS as readonly unknown[]).includes(input))
+    if (!(PROFILE_NAMES as readonly unknown[]).includes(input))
       throw new ZaehlwerkConfigError(
         'profile',
         `must be one of ${PROFILE_IDS.join(', ')}, or a custom profile`,
       );
-    const id = input as ProfileId;
+    // An alias keeps its name here, so the compliance description shows
+    // what the host wrote (decision 0011).
+    const id = input as ProfileName;
     return { id, profile: builtIn[id] };
   }
   try {
@@ -219,7 +222,7 @@ export interface ResolvedConfig {
   /** The built-in id, or the custom profile's own id. */
   profileId: string;
   /** For a custom profile: `true`, and the built-in profile it extends. */
-  custom?: { extends?: ProfileId };
+  custom?: { extends?: ProfileName };
   profile: Profile;
   database: DatabaseInput;
   app: string;

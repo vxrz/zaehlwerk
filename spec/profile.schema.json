@@ -125,9 +125,9 @@
         "id": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,31}$",
-          "not": { "enum": ["public-site", "product", "internal-betrvg"] }
+          "not": { "enum": ["public-site", "product", "workforce", "internal-betrvg"] }
         },
-        "extends": { "enum": ["public-site", "product", "internal-betrvg"] }
+        "extends": { "enum": ["public-site", "product", "workforce", "internal-betrvg"] }
       }
     }
   }
