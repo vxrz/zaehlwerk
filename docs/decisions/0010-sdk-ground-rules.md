@@ -127,8 +127,9 @@ The rules above apply to .NET as well, with these specifics:
 - **Runtime dependencies: none.** Storage goes through ADO.NET
   (`System.Data.Common.DbConnection`), which is part of the runtime, so
   any provider works. The SDK rewrites `?` placeholders where a provider
-  needs another form (Npgsql takes `$1`). Tests use `Microsoft.Data.Sqlite` and `Npgsql`;
-  these are test-project references only. `Zaehlwerk.AspNetCore` uses a
+  needs another form (Npgsql takes `$1`). Tests use
+  `Microsoft.Data.Sqlite` and `Npgsql`; these are test-project
+  references only. `Zaehlwerk.AspNetCore` uses a
   framework reference to `Microsoft.AspNetCore.App`, not a NuGet package.
 - **Development and test tools.** xUnit v3 on Microsoft.Testing.Platform,
   `dotnet format` with the SDK's analyzers, warnings as errors. Restores

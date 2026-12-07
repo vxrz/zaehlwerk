@@ -15,7 +15,7 @@ acceptance case for TypeScript. For the TypeScript SDK see
 [Using the TypeScript SDK](typescript.md). The Python and Go ports
 follow [Python and Go](#python-and-go) below; issues #134 to #145 track
 them. The C# port follows [C#/.NET](#cnet) below; issues #163 to #168
-track it. No other SDKs are planned.
+(CS1 to CS6 in the v0.3 plan) track it. No other SDKs are planned.
 
 ## How SDKs behave the same
 
