@@ -257,6 +257,8 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   }
 
   const rejectedKey = `collector_rejected/${app}`;
+  const rateLimitKey =
+    cfg.collector === false ? undefined : cfg.collector.rateLimitKey;
   const collect =
     cfg.collector === false
       ? undefined
@@ -282,6 +284,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
               ctx.remoteAddress,
               cfg.trustProxy,
             ) ?? '',
+          hostKey:
+            rateLimitKey &&
+            ((request, ctx) => rateLimitKey(ctx.request ?? request, ctx)),
           trustProxy: cfg.trustProxy !== false,
           fail: (error) => {
             try {

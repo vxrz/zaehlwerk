@@ -111,6 +111,17 @@ describe('resolveConfig', () => {
     ],
     ['product', { collector: { routes: '/x' } }, 'collector.routes'],
     ['product', { collector: { rateLimit: 0 } }, 'collector.rateLimit'],
+    ['product', { collector: { rateLimitKey: 'x' } }, 'collector.rateLimitKey'],
+    [
+      'product',
+      { collector: { rateLimitPerAddress: 0 } },
+      'collector.rateLimitPerAddress',
+    ],
+    [
+      'product',
+      { collector: { rateLimitPerAddress: 1.5 } },
+      'collector.rateLimitPerAddress',
+    ],
     ['product', { collector: { cors: true } }, 'collector.cors'],
     ['product', { collector: 'yes' }, 'collector'],
     ['product', { trustProxy: true }, 'trustProxy'],

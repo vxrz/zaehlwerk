@@ -678,6 +678,51 @@ host stored. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 
+**Who shares a rate limit.** By default the limit is per client address, so
+everyone behind one office NAT (or one proxy without `trustProxy`) shares
+one bucket of `rateLimit`. The trade-off:
+
+- Address only (default): nothing to configure, but one busy office can
+  lock out its own colleagues.
+- Host key only is not offered: a client can rotate its key (a new
+  session) and would escape the limit.
+- Both: `rateLimitKey: (request) => sessionIdOf(request)` gives each key its
+  own bucket of `rateLimit`, and the address also gets a higher ceiling,
+  `rateLimitPerAddress` (default 10 times `rateLimit`). A request is refused
+  when either bucket is full. Requests with no key (`undefined`, empty or
+  longer than 256 characters), or a callback that throws, count in the
+  address bucket as before. The key stays in memory for a minute at most and is never stored, hashed into the
+  visitor or logged: use a session or tenant id, not a user id.
+  The callback runs for every beacon before the limit is checked, so keep it
+  cheap and do no I/O in it; the key bucket is checked first, so one noisy
+  key does not use up the address ceiling for the others.
+
+#### Check the route list at build time
+
+`isRouteTemplate(route)` is the rule the collector applies to each
+route: it accepts a template (starts with `/`, at most 200 characters
+and 16 segments, parameters only as `:name`, `*` only as the last
+segment) and refuses a raw id, a UUID, an email, a query, a fragment or
+`%`. It does not check `collector.routes` itself. A build step can run it
+over the host's list and fail before a bad template ships:
+
+```ts
+// scripts/check-zw-routes.ts
+import { isRouteTemplate } from 'zaehlwerk';
+import { zwRoutes } from '../src/zw-routes.js';
+
+const invalid = zwRoutes.filter((route) => !isRouteTemplate(route));
+if (invalid.length > 0) {
+  console.error(`Not route templates: ${invalid.join(', ')}`);
+  process.exit(1);
+}
+```
+
+With `zwRoutes = ['/reports', '/reports/:id', '/reports/4711']`, the
+script prints `Not route templates: /reports/4711` and exits with 1.
+Run it in the build, for example `"check:zw": "tsx scripts/check-zw-routes.ts"`
+before `build`.
+
 ### Dashboard page
 
 The same handler serves the dashboard: `<basePath>/` is the page,
@@ -1211,15 +1256,29 @@ and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
 It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
-`heading`, `sections`, `period`, `funnel` and `sync-url`, is styled through
-`--zw-*` custom properties and the parts `header`, `profile`, `status`,
-`filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
+`heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
+styled through `--zw-*` custom properties and the parts `header`, `profile`,
+`status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
 `<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
 Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
+
+A host page with its own title sets `no-heading`: the component then draws
+no heading, and its landmark takes its accessible name from the host's
+`aria-labelledby` (the text of the elements it names) or `aria-label`, else
+the localised default ("Analytics", "Analyse"). Setting or changing either
+attribute updates the component; a change to the text of a referenced
+element needs `requestUpdate()` on the component. Without `no-heading`
+nothing changes.
+
+```html
+<h2 id="usage-title">Usage analytics</h2>
+<zaehlwerk-dashboard no-heading aria-labelledby="usage-title">
+</zaehlwerk-dashboard>
+```
 
 ## Demo data
 
@@ -1262,7 +1321,8 @@ for (let day = 0; day < 14; day++) {
 
 - The clock dates events, the collector and its rate limit, jobs,
   question periods and the access log. Only the internal creation time
-  of a salt row stays on the system clock. It must return integer milliseconds UTC and must not go back.
+  of a salt row stays on the system clock. It must return integer
+  milliseconds UTC and must not go back.
 - An event dated on a day that is already closed is not recorded,
   whether it comes from a clock that went back or from `record({ at })`.
   Its salt is gone and never comes back.

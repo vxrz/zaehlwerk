@@ -9,6 +9,8 @@ export const COLLECT_RATE_LIMIT = 60;
 const WINDOW_MS = 60_000;
 /** At most this many addresses are tracked; the oldest window gives way. */
 const MAX_KEYS = 10_000;
+/** Longest `rateLimitKey` that counts; a longer one is treated as no key. */
+const MAX_HOST_KEY = 256;
 
 const MAX_ROUTE = 200;
 const MAX_SEGMENTS = 16;
@@ -28,6 +30,14 @@ export type CollectRejection = 'malformed' | 'invalid_route' | 'unknown_route';
  * `:name`, no query, fragment, `@` or `%`, and no segment that looks like a
  * value (only digits, a UUID, 16 or more hex digits). `*` is allowed only
  * as the last segment.
+ *
+ * This is the rule the collector applies to every beacon, exported so a
+ * host can check its `collector.routes` list at build time. It does not
+ * check the allow-list itself; a route must also be on `collector.routes`.
+ *
+ * @example
+ * isRouteTemplate('/processes/:id'); // true
+ * isRouteTemplate('/processes/4711'); // false: a raw id
  */
 export function isRouteTemplate(route: string): boolean {
   if (route.length > MAX_ROUTE || !route.startsWith('/')) return false;
@@ -206,6 +216,11 @@ export interface CollectorDeps<C> {
   reject(reason: CollectRejection): Promise<void>;
   /** The client address the rate limit is keyed on. */
   client(request: Request, ctx: C): string;
+  /** The host's `collector.rateLimitKey`, called with the framework's request. */
+  hostKey?(
+    request: Request,
+    ctx: C,
+  ): string | null | undefined | Promise<string | null | undefined>;
   /** Whether `X-Forwarded-Host` may name the page's own host. */
   trustProxy: boolean;
   /** Reports a failure to `onWarning` (`record_failed`). */
@@ -234,8 +249,13 @@ function reply(
 export function createCollector<C>(deps: CollectorDeps<C>) {
   const origins = deps.config.origins ?? [];
   const bodyLimit = deps.config.bodyLimit ?? COLLECT_BODY_LIMIT;
-  const limiter = createRateLimiter(
-    deps.config.rateLimit ?? COLLECT_RATE_LIMIT,
+  const perKey = deps.config.rateLimit ?? COLLECT_RATE_LIMIT;
+  const keyLimiter = createRateLimiter(perKey);
+  const addressLimiter = createRateLimiter(perKey);
+  // With a host key the address only bounds one abusive client, whose key
+  // can rotate: a higher ceiling (spec "Collector").
+  const ceilingLimiter = createRateLimiter(
+    deps.config.rateLimitPerAddress ?? perKey * 10,
   );
 
   return async function collect(request: Request, ctx: C): Promise<Response> {
@@ -263,7 +283,25 @@ export function createCollector<C>(deps: CollectorDeps<C>) {
         { allow: origins.length > 0 ? 'POST, OPTIONS' : 'POST' },
       );
     if (!from.ok) return reply(403, { error: 'forbidden_origin' });
-    const wait = limiter.take(deps.client(request, ctx), deps.now());
+    let hostKey: string | null | undefined;
+    if (deps.hostKey !== undefined) {
+      try {
+        hostKey = await deps.hostKey(request, ctx);
+      } catch {
+        // A failing callback means the address alone limits; never the key.
+        hostKey = undefined;
+      }
+    }
+    const address = deps.client(request, ctx);
+    const now = deps.now();
+    // With a key, the key bucket decides first: a refused request is not
+    // counted in the address ceiling, so one noisy key cannot drain it.
+    const wait =
+      typeof hostKey === 'string' &&
+      hostKey !== '' &&
+      hostKey.length <= MAX_HOST_KEY
+        ? (keyLimiter.take(hostKey, now) ?? ceilingLimiter.take(address, now))
+        : addressLimiter.take(address, now);
     if (wait !== undefined)
       return reply(
         429,

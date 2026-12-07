@@ -9,6 +9,7 @@ import { PROFILE_IDS, loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
+import type { HandlerContext } from './http.js';
 
 /** Request headers as a `Headers` object or a Node-style record. */
 export type HeadersLike =
@@ -47,6 +48,17 @@ export interface CollectorConfig {
   bodyLimit?: number;
   /** Requests per client IP and minute within one process; default 60. */
   rateLimit?: number;
+  /**
+   * A host-provided key (a session or tenant, never the user id) for the rate
+   * limit, so clients behind one address do not share a bucket. In memory
+   * only; undefined or empty means the address alone.
+   */
+  rateLimitKey?: (
+    request: unknown,
+    ctx: HandlerContext,
+  ) => string | null | undefined | Promise<string | null | undefined>;
+  /** Requests per address and minute when `rateLimitKey` is used; default 10 x `rateLimit`. */
+  rateLimitPerAddress?: number;
 }
 
 /** The host's database: a driver object or a custom executor. */
@@ -318,7 +330,16 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
       'must be true, false or an object',
     );
   for (const key of Object.keys(c))
-    if (!['routes', 'origins', 'bodyLimit', 'rateLimit'].includes(key))
+    if (
+      ![
+        'routes',
+        'origins',
+        'bodyLimit',
+        'rateLimit',
+        'rateLimitKey',
+        'rateLimitPerAddress',
+      ].includes(key)
+    )
       throw new ZaehlwerkConfigError(`collector.${key}`, 'is not a setting');
   const out: CollectorConfig = {};
   if (c.routes !== undefined) {
@@ -333,7 +354,11 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
     );
   if (c.origins !== undefined)
     out.origins = stringList(c.origins, 'collector.origins');
-  for (const key of ['bodyLimit', 'rateLimit'] as const) {
+  for (const key of [
+    'bodyLimit',
+    'rateLimit',
+    'rateLimitPerAddress',
+  ] as const) {
     const n = c[key];
     if (n === undefined) continue;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1)
@@ -342,6 +367,14 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
         'must be a positive integer',
       );
     out[key] = n;
+  }
+  if (c.rateLimitKey !== undefined) {
+    if (!isFn(c.rateLimitKey))
+      throw new ZaehlwerkConfigError(
+        'collector.rateLimitKey',
+        'must be a function',
+      );
+    out.rateLimitKey = c.rateLimitKey as CollectorConfig['rateLimitKey'];
   }
   if (out.bodyLimit !== undefined && out.bodyLimit > COLLECT_MAX_BODY_LIMIT)
     throw new ZaehlwerkConfigError(

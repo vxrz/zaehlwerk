@@ -51,6 +51,99 @@ describe('<zaehlwerk-dashboard>', () => {
     await expectNoAxeViolations(el);
   });
 
+  it('draws the default heading without no-heading', async () => {
+    const el = await mount(fakeFetch(() => jsonResponse(META)));
+    const root = el.shadowRoot;
+    expect(root?.querySelector('h2')?.textContent).toBe('Analytics');
+    expect(root?.querySelector('main')?.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('draws no heading with no-heading and names the landmark', async () => {
+    const el = await mount(
+      fakeFetch(() => jsonResponse(META)),
+      {
+        'no-heading': '',
+        locale: 'de',
+      },
+    );
+    const main = el.shadowRoot?.querySelector('main');
+    expect(el.shadowRoot?.querySelector('h2')).toBeNull();
+    expect(main?.getAttribute('aria-label')).toBe('Analyse');
+    await expectNoAxeViolations(el);
+  });
+
+  it('names the landmark from the host aria-labelledby or aria-label', async () => {
+    const title = document.createElement('h2');
+    title.id = 'host-title';
+    title.textContent = 'Usage analytics';
+    document.body.append(title);
+    mounted.push(title);
+    const el = await mount(
+      fakeFetch(() => jsonResponse(META)),
+      {
+        'no-heading': '',
+        'aria-labelledby': 'host-title',
+      },
+    );
+    const main = el.shadowRoot?.querySelector('main');
+    expect(main?.getAttribute('aria-label')).toBe('Usage analytics');
+    el.removeAttribute('aria-labelledby');
+    el.setAttribute('aria-label', 'Reports');
+    await el.updateComplete;
+    expect(main?.getAttribute('aria-label')).toBe('Reports');
+    await expectNoAxeViolations(el);
+  });
+
+  it('uses a host aria-label alone', async () => {
+    const el = await mount(
+      fakeFetch(() => jsonResponse(META)),
+      {
+        'no-heading': '',
+        'aria-label': 'Reports',
+      },
+    );
+    expect(el.shadowRoot?.querySelector('main')?.ariaLabel).toBe('Reports');
+  });
+
+  it('joins the text of several aria-labelledby ids', async () => {
+    for (const [id, text] of [
+      ['host-a', 'Usage'],
+      ['host-b', 'analytics'],
+    ] as const) {
+      const n = document.createElement('span');
+      n.id = id;
+      n.textContent = text;
+      document.body.append(n);
+      mounted.push(n);
+    }
+    const el = await mount(
+      fakeFetch(() => jsonResponse(META)),
+      {
+        'no-heading': '',
+        'aria-labelledby': 'host-a host-b',
+      },
+    );
+    expect(el.shadowRoot?.querySelector('main')?.ariaLabel).toBe(
+      'Usage analytics',
+    );
+  });
+
+  it('falls back when aria-labelledby names no element', async () => {
+    const el = await mount(
+      fakeFetch(() => jsonResponse(META)),
+      {
+        'no-heading': '',
+        'aria-labelledby': 'missing.example',
+        'aria-label': 'Reports',
+      },
+    );
+    const main = el.shadowRoot?.querySelector('main');
+    expect(main?.ariaLabel).toBe('Reports');
+    el.removeAttribute('aria-label');
+    await el.updateComplete;
+    expect(main?.ariaLabel).toBe('Analytics');
+  });
+
   it('shows "no rights" on a 403 and fires zw-error', async () => {
     const errors: ApiError[] = [];
     const el = document.createElement('zaehlwerk-dashboard');

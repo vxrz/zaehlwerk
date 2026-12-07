@@ -511,7 +511,8 @@ hand with NVDA in Firefox and VoiceOver in Safari before release.
 
 **Structure and keyboard**
 - **Headings:** one `h2` for the dashboard title and an `h3` for each
-  card.
+  card. With `no-heading` there is no `h2`; the landmark is named by the
+  host's `aria-labelledby` or `aria-label`, else the localised default.
 - **Sections:** at 600 px and wider they are a `tablist` that wraps onto a
   second line rather than scrolling, with arrow-key movement, `Home`,
   `End` and one tab stop. Narrower, they become a native `select`
@@ -772,6 +773,7 @@ host and are never translated.
 | `locale` | the page's `lang`, else `en` | `de` or `en` |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
+| `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
 | `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
 | `funnel` | none | Ordered event names for the funnel view |

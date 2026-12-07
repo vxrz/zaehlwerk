@@ -444,6 +444,128 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
       expect(other.status).toBe(204);
     });
 
+    describe('rateLimitKey', () => {
+      const session = (id?: string) =>
+        beacon({ route: '/a' }, {}, id === undefined ? {} : { 'x-sess': id });
+      const keyOf = (req: unknown) =>
+        (req as Request).headers.get('x-sess') ?? undefined;
+      const status = async (zw: Zaehlwerk, id?: string, ip?: string) =>
+        (await zw.handler(session(id), ctx(ip))).status;
+
+      it('gives two keys behind one address separate buckets', async () => {
+        const { zw } = make({
+          collector: { rateLimit: 2, rateLimitKey: keyOf },
+        });
+        expect([await status(zw, 'k1'), await status(zw, 'k1')]).toEqual([
+          204, 204,
+        ]);
+        expect(await status(zw, 'k1')).toBe(429);
+        expect(await status(zw, 'k2')).toBe(204);
+      });
+
+      it('still bounds the address by 10 x rateLimit', async () => {
+        const { zw } = make({
+          collector: { rateLimit: 1, rateLimitKey: keyOf },
+        });
+        for (let i = 0; i < 10; i++)
+          expect(await status(zw, `k${String(i)}`)).toBe(204);
+        // A fresh key, but the address ceiling is used up.
+        expect(await status(zw, 'k10')).toBe(429);
+        expect(await status(zw, 'k11', '198.51.100.8')).toBe(204);
+      });
+
+      it('does not count key refusals against the address ceiling', async () => {
+        const { zw } = make({
+          collector: {
+            rateLimit: 1,
+            rateLimitPerAddress: 3,
+            rateLimitKey: keyOf,
+          },
+        });
+        expect(await status(zw, 'a')).toBe(204);
+        for (let i = 0; i < 20; i++) expect(await status(zw, 'a')).toBe(429);
+        expect(await status(zw, 'b')).toBe(204);
+        expect(await status(zw, 'c')).toBe(204);
+        expect(await status(zw, 'd')).toBe(429);
+      });
+
+      it('answers 429 with Retry-After for a key and for the ceiling', async () => {
+        const { zw } = make({
+          collector: {
+            rateLimit: 1,
+            rateLimitPerAddress: 2,
+            rateLimitKey: keyOf,
+          },
+        });
+        await status(zw, 'a');
+        const byKey = await zw.handler(session('a'), ctx());
+        expect(byKey.status).toBe(429);
+        expect(Number(byKey.headers.get('retry-after'))).toBeGreaterThan(0);
+        await status(zw, 'b');
+        const byCeiling = await zw.handler(session('c'), ctx());
+        expect(byCeiling.status).toBe(429);
+        expect(Number(byCeiling.headers.get('retry-after'))).toBeGreaterThan(0);
+      });
+
+      it('uses rateLimitPerAddress as the address ceiling', async () => {
+        const { zw } = make({
+          collector: {
+            rateLimit: 5,
+            rateLimitPerAddress: 2,
+            rateLimitKey: keyOf,
+          },
+        });
+        expect(await status(zw, 'a')).toBe(204);
+        expect(await status(zw, 'b')).toBe(204);
+        expect(await status(zw, 'c')).toBe(429);
+      });
+
+      it('behaves as before for an undefined or empty key', async () => {
+        const { zw } = make({
+          collector: { rateLimit: 2, rateLimitKey: keyOf },
+        });
+        expect([await status(zw), await status(zw, '')]).toEqual([204, 204]);
+        expect(await status(zw)).toBe(429);
+      });
+
+      it('treats a key over 256 characters as no key', async () => {
+        const { zw } = make({
+          collector: { rateLimit: 1, rateLimitKey: keyOf },
+        });
+        expect(await status(zw, 'a'.repeat(256))).toBe(204);
+        expect(await status(zw, 'b'.repeat(256))).toBe(204);
+        expect(await status(zw, 'c'.repeat(257))).toBe(204);
+        expect(await status(zw, 'd'.repeat(257))).toBe(429);
+      });
+
+      it('falls back to the address when the callback throws', async () => {
+        const { zw } = make({
+          collector: {
+            rateLimit: 1,
+            rateLimitKey: () => {
+              throw new Error('session store down');
+            },
+          },
+        });
+        expect(await status(zw, 'k1')).toBe(204);
+        expect(await status(zw, 'k2')).toBe(429);
+      });
+
+      it('never stores the key', async () => {
+        const secret = 'sess-7f3a9c-secret';
+        const { zw, database, prefix } = make({
+          collector: { rateLimitKey: keyOf },
+        });
+        expect(await status(zw, secret)).toBe(204);
+        for (const t of await backend.tables(database, prefix)) {
+          const text = JSON.stringify(
+            await backend.all(database, `SELECT * FROM ${t}`),
+          ).toLowerCase();
+          expect(text, t).not.toContain(secret);
+        }
+      });
+    });
+
     it('is public: authorize is never asked', async () => {
       const authorize = vi.fn(() => false);
       const { zw } = make({ authorize });
