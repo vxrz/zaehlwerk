@@ -333,9 +333,7 @@ describe('<zaehlwerk-chart>', () => {
     let fail = true;
     const api = fakeApi({
       stats: (a) =>
-        fail
-          ? (jsonResponse({ error: 'unavailable' }, 503))
-          : world(a),
+        fail ? jsonResponse({ error: 'unavailable' }, 503) : world(a),
     });
     const el = document.createElement('zaehlwerk-chart');
     let now = Date.parse('2026-12-08T12:00:00Z');
