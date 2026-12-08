@@ -594,7 +594,9 @@ def _check_query(st: dict[str, Any], env: _Env) -> None:
             )
         return
     if "error" in exp:
-        raise ScenarioFailure("query", f"expected refusal {exp['error']}, got an answer")
+        raise ScenarioFailure(
+            "query", f"expected refusal {exp['error']}, got an answer"
+        )
     answer: dict[str, Any] = dict(got)
     e = exp.get("answer") or {}
 

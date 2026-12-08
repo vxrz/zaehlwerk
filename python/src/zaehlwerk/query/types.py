@@ -5,7 +5,7 @@ the HTTP API's JSON, so they pass through `json` unchanged."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, final
 
 __all__ = [
     "AccessEntry",
@@ -29,6 +29,7 @@ class PartialCell(TypedDict):
     cell: dict[str, str]
 
 
+@final
 class Answer(TypedDict):
     """An answer. `rows` hold the dimension values, `bucket` (an ISO time,
     for granularity `day` or `hour`) and one key per metric; a suppressed
@@ -45,6 +46,7 @@ class Answer(TypedDict):
     partial: list[PartialCell]
 
 
+@final
 class Refusal(TypedDict):
     error: RefusalCode
     detail: str
