@@ -1497,10 +1497,11 @@ const record = renderCompliance(description, {
   which applies is for the parties to assess.
 - `fr`, `audience-measurement-check` (French and English): your
   configuration against the CNIL's criteria for audience measurement
-  exempt from consent, with a result per criterion. Two results (the
-  purpose, and the information and objection of users) always stay with
-  you. The aggregate-statistics result is "not met" when a view shows
-  one person or k is 1. A "met" result says what the configuration does;
+  exempt from consent, with a result per criterion. Three results (the
+  purpose, cross-referencing with other data, and the information and
+  objection of users) always stay with you. The aggregate-statistics result is "not met" when a view shows
+  one person or k is 1. A "met" result says what the configuration does (and, where events
+  have no person behind them, that they are counted exactly below k);
   it does not say that the exemption applies, and the document does not
   call the statistics anonymous. The French text has not had a
   native-speaker check.
@@ -1523,7 +1524,9 @@ const record = renderCompliance(description, {
   unknown pack or document, a locale a document is not written in, or
   only one of `pack` and `document` throws a `RangeError` that names
   the accepted values. An unknown locale without a pack throws a
-  `TypeError`, as in 0.2.
+  `TypeError`, as in 0.2. `locale: 'fr'` is a valid type, so `{ locale:
+  'fr' }` without a pack compiles but throws that `TypeError` at
+  runtime: French is available only for the `fr` pack.
 
 ## Planned
 

@@ -139,7 +139,7 @@ links is in the pull request for #107.
 - ArbVG § 96(1) No. 3 and § 96a; AVRAG § 10.
 - CNIL guidance on audience measurement exempt from consent, and its
   self-assessment for audience measurement tools.
-- UK GDPR Art. 30; PECR reg. 6 as amended by the Data (Use and Access)
+- UK GDPR Art. 13 and 30 (the retained text of Regulation (EU) 2016/679); PECR reg. 6 as amended by the Data (Use and Access)
   Act 2025; ICO guidance on storage and access technologies.
 - Federal Act on Data Protection (revFADP), Art. 12 and 19.
 - CCPA as amended by the CPRA; its regulations 11 CCR § 7011 and
@@ -153,8 +153,9 @@ note naming ArbVG § 96(1) No. 3 and § 96a; `fr` has one document, the
 audience-measurement check, in French and English, and no French record
 or privacy policy; `uk` is English; `ch` is German and English (no
 French); `us-ca` is English. The `fr` check reads four criteria of the
-CNIL from the description and reports a result for each; two always stay
-with the operator. A result says what the configuration does, not that
+CNIL from the description and reports a result for each; three always stay
+with the operator (the purpose, cross-referencing with other data, and the
+information and objection of users). A result says what the configuration does, not that
 the exemption applies.
 
 Not verified against the primary text when the packs were written (the
