@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ..ingest.props import js_number, props_json
+from ..ingest.props import js_number
 from ..profiles import Profile
 from ..store import Store
-from ..store.jobs import DayGroup, DayPurge, DayRollupRow
+from ..store.jobs import DayGroup, DayPurge, DayRollupRow, canonical_props
 from .keys import META_DAY_CLOSE_LAST, ROLLUP_GRACE_MS
 from .rollup import check_now
 
@@ -179,8 +179,9 @@ def build_day_rows(
                     dims["name"] = v
                 else:
                     dims[m] = v
-            # Members are sorted, so prop keys are already in canonical order.
-            props_text = props_json(prop_out) if prop_out else ""
+            # Members are in byte order (the grouping); the keys of `props` are
+            # in UTF-16 code-unit order, as JavaScript sorts them.
+            props_text = canonical_props(prop_out) if prop_out else ""
             key = (
                 g.app,
                 grouping,

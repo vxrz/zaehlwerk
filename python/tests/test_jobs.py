@@ -497,3 +497,31 @@ def test_a_jobs_driver_takes_the_jobs_over() -> None:
     assert calls == [D1, 123]
     assert h.all("SELECT * FROM zw_meta WHERE name LIKE 'lease/%'") == []
     h.zw.close()
+
+
+def test_prop_keys_are_in_utf16_order_in_both_rollups() -> None:
+    # U+E000 is the UTF-16 unit 0xE000; U+10000 is D800 DC00. UTF-16 order puts
+    # the astral key first, UTF-8 byte order puts it last.
+    bmp, astral = "", "\U00010000"
+    h = Harness(props={"report.exported": [bmp, astral]})
+    h.zw.track(
+        "report.exported",
+        {bmp: "b", astral: "a"},
+        request=RequestContext(headers={"user-agent": UA}),
+    )
+    h.zw.run_jobs(T("2026-12-02T00:05:00+00:00"))
+    want = f'{{"{astral}":"a","{bmp}":"b"}}'
+    hour = h.all("SELECT props FROM zw_rollup_hour WHERE props <> ''")
+    assert hour == [{"props": want}]
+    both = h.all(
+        "SELECT grouping, props FROM zw_rollup_day "
+        f"WHERE grouping LIKE '%prop.{bmp}%' AND grouping LIKE '%prop.{astral}%'"
+    )
+    assert both
+    assert {r["props"] for r in both} == {want}
+    # The grouping stays in byte order: the astral member comes last.
+    assert all(
+        r["grouping"].index(f"prop.{bmp}") < r["grouping"].index(f"prop.{astral}")
+        for r in both
+    )
+    h.zw.close()
