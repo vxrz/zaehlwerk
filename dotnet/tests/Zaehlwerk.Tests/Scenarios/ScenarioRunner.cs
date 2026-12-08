@@ -22,8 +22,8 @@ internal sealed class ScenarioPending(int step, string why) : Exception($"pendin
 
 /// <summary>
 /// Runs a conformance scenario (spec/scenarios/README.md) against a database
-/// through <see cref="ZaehlwerkService"/>. A step needing jobs, queries or the
-/// HTTP handler is not ported yet: when a scenario is listed as pending, the
+/// through <see cref="ZaehlwerkService"/>. A step needing queries, the meta
+/// check or the HTTP handler is not ported yet: when a scenario is listed as pending, the
 /// runner stops at the pinned step with <see cref="ScenarioPending"/> after
 /// every earlier step was checked in full.
 /// </summary>
@@ -50,6 +50,8 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
 
         await using var zw = ZaehlwerkService.Create(BaseOptions(extra: null));
         await zw.Ready;
+        // The catch-up the service starts on its own must not hold a job lease when a step runs the jobs.
+        await zw.IdleAsync();
         for (var i = 0; i < steps.Count; i++)
         {
             var number = i + 1;
@@ -66,6 +68,8 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
                     _now = Math.Max(_now, ParseTime(at));
                 }
                 await RunStepAsync(step, zw, number, ct);
+                // A request may have started day close; its effect is part of the step.
+                await zw.IdleAsync();
             }
             catch (ScenarioFailure)
             {
@@ -121,7 +125,10 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             {
                 if (extra is null)
                 {
-                    _warnings.Add(w.Code);
+                    lock (_warnings)
+                    {
+                        _warnings.Add(w.Code);
+                    }
                 }
             },
             Jobs = (c["jobs"] as string ?? "auto") == "manual" ? JobsMode.Manual : JobsMode.Auto,
@@ -330,6 +337,11 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
                 await zw.TrackAsync((string)track["name"]!, props, Context(w), ct);
             }
         }
+        else if (step["run"] is string)
+        {
+            // The core has no per-job entry point: all three jobs run, in order.
+            await zw.RunJobsAsync(ct: ct);
+        }
         else if (step.Has("scan"))
         {
             await ScanAsync((List<object?>)((JObject)step["scan"]!)["forbid"]!, number);
@@ -386,8 +398,12 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
         {
             await CheckTablesAsync(tables, number);
         }
-        var got = _warnings.ToList();
-        _warnings.Clear();
+        List<string> got;
+        lock (_warnings)
+        {
+            got = [.. _warnings];
+            _warnings.Clear();
+        }
         if (expect["warnings"] is List<object?> want)
         {
             _checks++;
