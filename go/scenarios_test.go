@@ -4,9 +4,9 @@ package zaehlwerk
 // list, on SQLite and, when ZW_TEST_PG_URL is set, on PostgreSQL (decision
 // 0010). The format is spec/scenarios/README.md.
 //
-// This runner does ingestion and storage: view, track, configure, scan and
-// expect (tables, warnings). A scenario that needs jobs, queries or HTTP
-// is on the pending list below, with the issue that will fix it. It must
+// This runner does ingestion, storage, jobs and queries: view, track,
+// configure, run, query, scan and expect (tables, warnings). A scenario
+// that needs HTTP is on the pending list below, with the issue that will fix it. It must
 // pass every step before the first one it cannot run; a listed scenario
 // that passes fails the run, so the list stays true. The SDK is complete
 // when the list is empty.
@@ -33,37 +33,18 @@ import (
 )
 
 // pending lists the scenario files this runner cannot pass yet, with the
-// issues that add what they need: #143 queries, #144 HTTP (the collector and the
-// meta endpoint). Every issue a file's steps need must be listed.
+// issues that add what they need: #144 HTTP (the collector and the meta
+// endpoint). A file lists exactly the issues its steps need.
 // step is the 1-based step that needs the missing feature: every step
 // before it runs in full, tables checks included.
 var pending = map[string]struct {
 	step   int
 	issues []string
 }{
-	"Z01-same-events.product.yaml":       {11, []string{"#143"}},
-	"Z01-same-events.workforce.yaml":     {11, []string{"#143"}},
-	"Z04-hourly-question.product.yaml":   {5, []string{"#143"}},
-	"Z04-hourly-question.workforce.yaml": {5, []string{"#143"}},
-	"Z05-k-anonymity.product.yaml":       {7, []string{"#143"}},
-	"Z05-k-anonymity.workforce.yaml":     {7, []string{"#143"}},
-	"Z05-kind.product.yaml":              {7, []string{"#143"}},
-	"Z05-kind.workforce.yaml":            {7, []string{"#143"}},
-	"Z05-module.yaml":                    {7, []string{"#143"}},
-	"Z05-tie-break.product.yaml":         {7, []string{"#143"}},
-	"Z05-tie-break.workforce.yaml":       {7, []string{"#143"}},
-	"Z06-visitor-days.workforce.yaml":    {7, []string{"#143"}},
-	"Z06-visitor-days.yaml":              {6, []string{"#143"}},
-	"Z07-day-close.product.yaml":         {5, []string{"#143"}},
-	"Z07-day-close.workforce.yaml":       {8, []string{"#143"}},
-	"Z10-collector.workforce.yaml":       {1, []string{"#144"}},
-	"Z11-views-none.yaml":                {4, []string{"#144"}},
-	"Z13-day-close-overdue.yaml":         {4, []string{"#143", "#144"}},
-	"Z14-no-browser-time.yaml":           {1, []string{"#144"}},
-	"Z15-no-person.product.yaml":         {8, []string{"#143"}},
-	"Z15-no-person.yaml":                 {8, []string{"#143"}},
-	// The jobs run in these files; the question steps need the query layer.
-	"Z16-custom-profile.yaml": {6, []string{"#143"}},
+	"Z10-collector.workforce.yaml": {1, []string{"#144"}},
+	"Z11-views-none.yaml":          {4, []string{"#144"}},
+	"Z13-day-close-overdue.yaml":   {4, []string{"#144"}},
+	"Z14-no-browser-time.yaml":     {1, []string{"#144"}},
 }
 
 // errPending is a step this runner cannot run yet; issue says which.
@@ -152,10 +133,7 @@ func loadScenario(t *testing.T, path string) *scenario {
 func (s *scenario) needs() []string {
 	set := map[string]bool{}
 	for _, st := range s.Steps {
-		switch {
-		case st.Query != nil:
-			set["#143"] = true
-		case st.Collect != nil:
+		if st.Collect != nil {
 			set["#144"] = true
 		}
 		if _, ok := st.Expect["meta"]; ok {
@@ -191,6 +169,9 @@ func TestScenarioFilesAreTheOnesThisRunnerKnows(t *testing.T) {
 			if !listed[i] {
 				t.Errorf("%s needs %s but is not listed for it", name, i)
 			}
+		}
+		if len(listed) != len(s.needs()) {
+			t.Errorf("%s is listed for %v but needs %v", name, pending[name].issues, s.needs())
 		}
 		if _, ok := pending[name]; !ok && len(s.needs()) > 0 {
 			t.Errorf("%s needs %v and must be pending", name, s.needs())
@@ -395,7 +376,7 @@ func (e *env) run(st step) error {
 	case st.Configure != nil:
 		return e.configure(st)
 	case st.Query != nil:
-		return &errPending{issue: "#143", what: "the query layer"}
+		return e.query(ctx, st)
 	case st.Collect != nil:
 		return &errPending{issue: "#144", what: "the collector"}
 	case st.Run != "":
@@ -873,4 +854,95 @@ func canon(v any) string {
 		return "null"
 	}
 	return fmt.Sprint(v)
+}
+
+// query asks the step's question and compares the answer as the
+// scenario format says ("Comparing answers"): scalars exactly, rows,
+// suppressed and partial as multisets of canonical JSON.
+func (e *env) query(ctx context.Context, st step) error {
+	b, err := json.Marshal(st.Query)
+	if err != nil {
+		return err
+	}
+	var q struct {
+		Actor    string   `json:"actor"`
+		Question Question `json:"question"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&q); err != nil {
+		return fmt.Errorf("query: %w", err)
+	}
+	if st.Expect == nil {
+		return errors.New("a query needs an expect")
+	}
+	got, err := e.z.Ask(ctx, q.Actor, q.Question)
+	e.checks++
+	var ref *Refusal
+	if errors.As(err, &ref) {
+		if st.Expect["error"] != ref.Code {
+			return fmt.Errorf("query: expected %v, got refusal %s (%s)", st.Expect["error"], ref.Code, ref.Detail)
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, ok := st.Expect["error"]; ok {
+		return fmt.Errorf("query: expected refusal %v, got an answer", st.Expect["error"])
+	}
+	want, _ := st.Expect["answer"].(map[string]any)
+	have, err := generic(got)
+	if err != nil {
+		return err
+	}
+	hm := have.(map[string]any)
+	keys := make([]string, 0, len(want))
+	for k := range want {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		w, err := generic(want[k])
+		if err != nil {
+			return err
+		}
+		h := hm[k]
+		if k == "rows" || k == "suppressed" || k == "partial" {
+			w, h = multiset(w), multiset(h)
+		}
+		if canon(w) != canon(h) {
+			return fmt.Errorf("answer %s: expected %s, got %s", k, canon(w), canon(h))
+		}
+		e.checks++
+	}
+	return nil
+}
+
+// generic turns v into JSON values (maps, slices, json.Number, strings,
+// bools, nil), so YAML expectations and answers compare alike.
+func generic(v any) (any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var out any
+	return out, dec.Decode(&out)
+}
+
+// multiset is a list's canonical elements, sorted.
+func multiset(v any) any {
+	list, _ := v.([]any)
+	parts := make([]string, len(list))
+	for i, x := range list {
+		parts[i] = canon(x)
+	}
+	sort.Strings(parts)
+	out := make([]any, len(parts))
+	for i, p := range parts {
+		out[i] = p
+	}
+	return out
 }
