@@ -1,7 +1,7 @@
 // zaehlwerk/browser: the cookieless page-view beacon (spec "Collector").
-// It stores nothing on the device and sends only the route template and,
-// on the first view of a page load, the external referrer. Keep it tiny:
-// no imports, under 1 kB.
+// It stores nothing on the device and sends only the route template, on
+// the first view of a page load the external referrer, and the page URL's
+// utm_source when it has one. Keep it tiny: no imports, under 1 kB.
 
 export interface BeaconOptions {
   /** The collector; default `/zw/collect` (`<basePath>/collect`). */
@@ -22,7 +22,9 @@ export function pageview(route: string, options: BeaconOptions = {}): boolean {
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     if (options.respectGpc === true && nav.globalPrivacyControl === true)
       return false;
-    const body: { route: string; referrer?: string } = { route };
+    const body: { route: string; referrer?: string; utm_source?: string } = {
+      route,
+    };
     if (!referred) {
       referred = true;
       try {
@@ -34,6 +36,10 @@ export function pageview(route: string, options: BeaconOptions = {}): boolean {
         // No referrer, or not a URL.
       }
     }
+    // Only this parameter of the query, as it is; the collector normalises
+    // it and keeps it only where the host records it.
+    const utm = new URLSearchParams(location.search).get('utm_source');
+    if (utm !== null) body.utm_source = utm;
     const url = options.endpoint ?? '/zw/collect';
     const data = JSON.stringify(body);
     if (typeof nav.sendBeacon === 'function' && nav.sendBeacon(url, data))

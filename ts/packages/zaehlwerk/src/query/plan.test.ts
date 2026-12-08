@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadProfiles } from '../profiles.js';
 import type { ProfileId } from '../profiles.js';
-import { QueryRefusal, plan } from './plan.js';
+import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { PlanRules } from './plan.js';
 import type { Question } from './types.js';
 
@@ -26,6 +26,29 @@ function refusal(q: unknown, r: PlanRules): string {
 }
 
 describe('plan', () => {
+  it('offers utm_source only where the profile allows it and the host turned it on', () => {
+    const q = {
+      metrics: ['events'],
+      dimensions: ['utm_source'],
+      filters: { utm_source: ['newsletter'] },
+      period: day,
+    };
+    const p = plan(q as Question, rules('product', { utmSource: true }));
+    expect(p.members).toEqual(['utm_source']);
+    expect(p.filters).toEqual({ utm_source: 'newsletter' });
+    expect(allowedDimensions(rules('product', { utmSource: true }))).toContain(
+      'utm_source',
+    );
+    for (const r of [
+      rules('product'),
+      rules('public-site', { utmSource: false }),
+      rules('internal-betrvg', { utmSource: true }),
+    ]) {
+      expect(refusal(q, r)).toBe('not_allowed_by_profile');
+      expect(allowedDimensions(r)).not.toContain('utm_source');
+    }
+  });
+
   it('groups route as kind and name and fixes kind to view', () => {
     const p = plan(
       { metrics: ['events'], dimensions: ['route'], period: week },

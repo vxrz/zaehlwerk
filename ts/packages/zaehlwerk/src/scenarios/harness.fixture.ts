@@ -60,6 +60,7 @@ const CONFIG_KEYS = [
   'props',
   'modules',
   'events_without_person',
+  'utm_source',
 ];
 
 export interface Scenario {
@@ -75,6 +76,7 @@ export interface Scenario {
     props?: Record<string, string[]>;
     modules?: { depth: number };
     events_without_person?: string[];
+    utm_source?: boolean | { allow: string[] };
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -97,7 +99,13 @@ export interface Step {
     prefetch?: boolean;
   };
   track?: { name: string; props?: Record<string, unknown> };
-  collect?: { route: string; referrer?: string; at?: string; origin?: string };
+  collect?: {
+    route: string;
+    referrer?: string;
+    utm_source?: string;
+    at?: string;
+    origin?: string;
+  };
   run?: 'rollup' | 'day-close' | 'retention';
   query?: { actor: string; question: Question };
   scan?: { forbid: string[] };
@@ -762,7 +770,12 @@ async function collectStep(st: Step, env: Env): Promise<void> {
     if (w.ua !== undefined) headers['user-agent'] = w.ua;
     const req = new Request(`${ORIGIN}${env.zw.basePath}/collect`, {
       method: 'POST',
-      body: JSON.stringify({ route: c.route, referrer: c.referrer, at: c.at }),
+      body: JSON.stringify({
+        route: c.route,
+        referrer: c.referrer,
+        utm_source: c.utm_source,
+        at: c.at,
+      }),
       headers,
     });
     const res = await env.zw.handler(req, {
@@ -905,6 +918,7 @@ function baseConfig(
   if (c.modules !== undefined) base.modules = c.modules;
   if (c.events_without_person !== undefined)
     base.eventsWithoutPerson = c.events_without_person;
+  if (c.utm_source !== undefined) base.utmSource = c.utm_source;
   if (c.collector !== undefined)
     base.collector = {
       routes: c.collector.routes,

@@ -99,6 +99,20 @@ describe('resolveConfig', () => {
     ['product', { retention: { forever: true } }, 'retention.forever'],
     ['internal-betrvg', { country: fn }, 'country'],
     ['product', { country: 'DE' }, 'country'],
+    ['internal-betrvg', { utmSource: true }, 'utmSource'],
+    ['internal-betrvg', { utmSource: { allow: [] } }, 'utmSource'],
+    ['product', { utmSource: 'yes' }, 'utmSource'],
+    ['product', { utmSource: null }, 'utmSource'],
+    ['product', { utmSource: { allow: ['a'], deny: [] } }, 'utmSource.deny'],
+    ['product', { utmSource: { allow: 'news' } }, 'utmSource.allow'],
+    ['product', { utmSource: { allow: ['a@b.example'] } }, 'utmSource.allow'],
+    ['product', { utmSource: { allow: [3] } }, 'utmSource.allow'],
+    ['product', { props: { x: ['$zw.utm_source'] } }, 'props.x'],
+    ['product', { props: { x: ['$zw.later'] } }, 'props.x'],
+    // Free campaign values only from k 5 up (decision 0014).
+    ['product', { k: 4, utmSource: true }, 'utmSource.allow'],
+    ['public-site', { utmSource: true }, 'utmSource.allow'],
+    ['public-site', { utmSource: {} }, 'utmSource.allow'],
     ['internal-betrvg', { accessLog: false }, 'accessLog'],
     ['product', { accessLog: false }, 'accessLog'],
     ['public-site', { identify: fn }, 'identify'],
@@ -208,6 +222,58 @@ describe('resolveConfig', () => {
   ];
   it.each(cases)('under %s refuses %j naming %s', (profile, extra, setting) => {
     expect(refused({ profile, database, ...extra })).toBe(setting);
+  });
+
+  it('resolves utmSource off by default, on, or with a normalised allow-list', () => {
+    const base = { profile: 'product', database } as const;
+    expect(resolveConfig(base).utmSource).toBe(false);
+    expect(resolveConfig({ ...base, utmSource: false }).utmSource).toBe(false);
+    expect(resolveConfig({ ...base, utmSource: true }).utmSource).toEqual({});
+    expect(
+      resolveConfig({
+        ...base,
+        utmSource: { allow: [' Newsletter', 'partner', 'newsletter'] },
+      }).utmSource,
+    ).toEqual({ allow: ['newsletter', 'partner'] });
+    expect(
+      resolveConfig({
+        profile: 'internal-betrvg',
+        database,
+        utmSource: false,
+      }).utmSource,
+    ).toBe(false);
+  });
+
+  it('accepts host prop keys with $ outside the reserved $zw. prefix', () => {
+    const c = resolveConfig({
+      profile: 'product',
+      database,
+      props: { x: ['$own', '$zw', 'zw.a'] },
+    });
+    expect(c.props.x).toEqual(['$own', '$zw', 'zw.a']);
+  });
+
+  it('takes free campaign values from k 5 up, and an allow-list at any k', () => {
+    for (const k of [1, 4])
+      expect(
+        resolveConfig({
+          profile: 'public-site',
+          database,
+          k,
+          utmSource: { allow: ['newsletter'] },
+        }).utmSource,
+      ).toEqual({ allow: ['newsletter'] });
+    expect(
+      resolveConfig({ profile: 'public-site', database, k: 5, utmSource: true })
+        .utmSource,
+    ).toEqual({});
+    try {
+      resolveConfig({ profile: 'product', database, k: 2, utmSource: true });
+    } catch (e) {
+      expect((e as Error).message).toMatch(/one recipient/);
+      expect((e as Error).message).toContain('utmSource.allow');
+    }
+    expect.assertions(5);
   });
 
   it('refuses a missing or unknown profile and a missing database', () => {

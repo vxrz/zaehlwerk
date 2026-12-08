@@ -89,6 +89,7 @@ export function zaehlwerkHono(
       const done = zw
         .record({
           method: request.method,
+          url: request.url,
           route: template(c),
           status: c.res.status,
           contentType: c.res.headers.get('content-type'),

@@ -902,7 +902,13 @@ export class ZaehlwerkDashboard extends LitElement {
     const dim =
       section === undefined ? undefined : BREAKDOWN_DIMENSION[section];
     if (dim !== undefined)
-      return roomFor([breakdownShape(dim, this.view.filters)]);
+      return roomFor([
+        breakdownShape(dim, this.view.filters),
+        // Sources also asks by campaign where the host records it.
+        ...(section === 'sources' && meta.dimensions.includes('utm_source')
+          ? [breakdownShape('utm_source', this.view.filters)]
+          : []),
+      ]);
     return section === 'overview' || section === 'pages' || section === 'events'
       ? this.room
       : MAX_MEMBERS;

@@ -10,6 +10,8 @@ export interface RollupOptions {
   profile: Profile;
   /** Roll up only this app, with its own watermark. Default: all apps. */
   app?: string;
+  /** Whether the host records the UTM source; only then is it kept (decision 0014). */
+  utmSource?: boolean;
 }
 
 export interface RollupReport {
@@ -69,7 +71,7 @@ export async function rollup(
       }
       break;
     }
-    await jobs.rollupHour(bucket, key, now, app);
+    await jobs.rollupHour(bucket, key, now, app, opts.utmSource === true);
     hours++;
     from ??= bucket;
     to = bucket;

@@ -7,6 +7,8 @@ export interface ViewInput {
   method?: string;
   status?: number;
   referrer?: string;
+  /** The `utm_source` as it arrived (URL parameter or beacon field). */
+  utmSource?: string;
   ip?: string;
   userAgent?: string;
   userId?: string;
@@ -39,6 +41,11 @@ export interface IngestContext {
   props: Record<string, string[]>;
   salts: SaltSource;
   country?: { enabled: boolean; lookup: (ip: string) => string | null };
+  /**
+   * Present when the host records the campaign source (`utmSource`, and the
+   * profile allows it); `allow` lists the only normalised values kept.
+   */
+  utmSource?: { allow?: ReadonlySet<string> };
 }
 
 export type Device = 'desktop' | 'mobile' | 'tablet';
@@ -52,6 +59,8 @@ export interface EventRow {
   props: Record<string, PropValue> | null;
   visitor: string | null;
   referrer_host: string | null;
+  /** Normalised campaign source of a view (decision 0014); absent or null for none. */
+  utm_source?: string | null;
   country: string | null;
   device: Device;
 }

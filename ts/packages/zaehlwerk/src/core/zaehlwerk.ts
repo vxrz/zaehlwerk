@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
-import { DayClosedError, ingest } from '../ingest/index.js';
+import { DayClosedError, ingest, utmSourceOfUrl } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
@@ -132,6 +132,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     profile,
     props: cfg.props,
     modules: cfg.modules,
+    utmSource: cfg.utmSource !== false,
     retention: cfg.retention,
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,
@@ -147,6 +148,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
     modules: cfg.modules,
+    utmSource: cfg.utmSource !== false,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
     now,
@@ -162,6 +164,14 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       lookup === undefined
         ? undefined
         : { enabled: true, lookup: (ip: string) => lookup(ip) ?? null },
+    utmSource:
+      cfg.utmSource === false
+        ? undefined
+        : {
+            ...(cfg.utmSource.allow === undefined
+              ? {}
+              : { allow: new Set(cfg.utmSource.allow) }),
+          },
   };
   const current = new AsyncLocalStorage<RequestContext>();
   let closed = false as boolean;
@@ -233,7 +243,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   async function view(
     template: string | null,
     ctx: RequestContext,
-    extra: Pick<ViewInput, 'method' | 'status' | 'referrer'>,
+    extra: Pick<ViewInput, 'method' | 'status' | 'referrer' | 'utmSource'>,
     at: number,
   ): Promise<RecordResult> {
     if (template === null || template === '')
@@ -276,7 +286,12 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
                 remoteAddress: ctx.remoteAddress,
                 request: ctx.request ?? request,
               },
-              { method: 'GET', status: 200, referrer: beacon.referrer },
+              {
+                method: 'GET',
+                status: 200,
+                referrer: beacon.referrer,
+                utmSource: beacon.utm_source,
+              },
               now(),
             ),
           reject: () => store.jobs.bumpMeta(rejectedKey, 1, now()),
@@ -338,6 +353,8 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
           method: input.method,
           status: input.status,
           referrer: header(input.headers, 'referer'),
+          // Read only for its utm_source parameter; the URL is not kept.
+          utmSource: utmSourceOfUrl(input.url),
         },
         input.at ?? now(),
       );

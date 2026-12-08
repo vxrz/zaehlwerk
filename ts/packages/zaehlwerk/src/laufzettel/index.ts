@@ -140,9 +140,12 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
         }
       };
       const { store, profile } = ctx;
-      register(WORKFLOW_ROLLUP, (now) => rollup(store, { now, profile }));
+      const { utmSource } = ctx;
+      register(WORKFLOW_ROLLUP, (now) =>
+        rollup(store, { now, profile, utmSource }),
+      );
       register(WORKFLOW_DAY_CLOSE, (now) =>
-        dayClose(store, { now, profile, props: ctx.props }),
+        dayClose(store, { now, profile, props: ctx.props, utmSource }),
       );
       register(WORKFLOW_RETENTION, (now) =>
         retention(store, { now, profile, retention: ctx.retention }),

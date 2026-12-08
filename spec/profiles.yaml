@@ -22,7 +22,9 @@
 #                     until_day_close (deleted at day close at the latest).
 #                     The identity itself is never stored in any profile.
 #   referrer_host     Whether the referrer host (never its path) is kept.
-#   utm_source        Whether the utm_source query parameter is kept.
+#   utm_source        Whether the utm_source query parameter of a view may
+#                     be kept, as a short code; only where the host also
+#                     turns on utmSource (decision 0014).
 #   country           allowed: may the host enable the lookup at all;
 #                     default: is it on when the host says nothing.
 #   time_resolution   Stored timestamps are truncated to this, and no

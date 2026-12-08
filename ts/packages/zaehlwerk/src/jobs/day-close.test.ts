@@ -5,6 +5,7 @@ import { createQuery } from '../query/index.js';
 import type { Question } from '../query/index.js';
 import { loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
+import { rollupProps } from '../store/jobs-storage.js';
 import type { DayGroup } from '../store/jobs-storage.js';
 import { buildDayRows, groupings } from './day-close.js';
 import { APP, T, add, backends, count, meta, useDbs } from './db.fixture.js';
@@ -118,6 +119,22 @@ describe('groupings', () => {
   });
 });
 
+describe('rollupProps', () => {
+  it('adds $zw.utm_source, keys sorted, only when the host records it', () => {
+    expect(rollupProps('{"t":"cron"}', 'newsletter', true)).toBe(
+      '{"$zw.utm_source":"newsletter","t":"cron"}',
+    );
+    expect(rollupProps('', 'newsletter', true)).toBe(
+      '{"$zw.utm_source":"newsletter"}',
+    );
+    // Turned off later: the column may still hold values; no key is written.
+    expect(rollupProps('{"t":"cron"}', 'newsletter', false)).toBe(
+      '{"t":"cron"}',
+    );
+    expect(rollupProps('', '', true)).toBe('');
+  });
+});
+
 describe('buildDayRows', () => {
   it('follows the grouping contract for props and visitors', () => {
     const rows = buildDayRows(
@@ -169,6 +186,42 @@ describe('buildDayRows', () => {
       ['view', '/processes', '', 1],
     ]);
     expect(rows.some((r) => r.grouping.includes('referrer_host'))).toBe(false);
+  });
+
+  it('keeps the UTM source under $zw.utm_source in props, keys sorted', () => {
+    const rows = buildDayRows(
+      [
+        group({
+          kind: 'event',
+          name: 'run',
+          props: '{"t":"cron"}',
+          visitor: 'a',
+        }),
+        group({ utm_source: 'newsletter', visitor: 'a' }),
+        group({ utm_source: 'newsletter', visitor: 'b' }),
+        group({ utm_source: '', visitor: 'c' }),
+      ],
+      ['kind', 'name', 'utm_source'],
+      new Set(),
+      true,
+    );
+    const pick = (grouping: string) =>
+      rows
+        .filter((r) => r.grouping === grouping)
+        .map((r) => [r.props, r.events, r.visitors]);
+    expect(pick('utm_source')).toEqual([
+      ['', 2, 2],
+      ['{"$zw.utm_source":"newsletter"}', 2, 2],
+    ]);
+    expect(pick('prop.t,utm_source')).toContainEqual([
+      '{"$zw.utm_source":"newsletter"}',
+      2,
+      2,
+    ]);
+    expect(pick('prop.t,utm_source')).toContainEqual(['{"t":"cron"}', 1, 1]);
+    // A grouping without the member never carries it.
+    expect(pick('kind,name').every(([p]) => p === '')).toBe(true);
+    expect(rows.some((r) => r.grouping.includes('prop.$'))).toBe(false);
   });
 
   it('stores null visitors for a profile without a visitor hash', () => {
@@ -519,6 +572,196 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       expect(await dayRows(db, 'kind,module.1')).toEqual([]);
       expect(await dayRows(db, 'kind,module.2,name')).toEqual([]);
       expect(await dayRows(db, 'module.2')).toEqual([]);
+    });
+
+    describe.each([
+      ['shown', product],
+      [
+        'hidden',
+        {
+          ...product,
+          query: { ...product.query, suppressed_rows: 'hide' },
+        },
+      ],
+    ] as const)(
+      'utm_source with referrer_host, rows below k %s',
+      (_mode, profile) => {
+        it.each(['day', 'hour'] as const)(
+          'suppresses on %s answers',
+          async (granularity) => {
+            const db = await fresh();
+            const ctx = {
+              profile,
+              app: APP,
+              props: {},
+              salts: db.store.salts,
+              utmSource: {},
+            };
+            const at = '2026-12-01T09:00:00Z';
+            const cell = (
+              prefix: string,
+              n: number,
+              utm: string | undefined,
+              ref: string | undefined,
+            ) =>
+              users(prefix, n, at, '/pricing').map((v) => ({
+                ...v,
+                ...(utm === undefined ? {} : { utmSource: utm }),
+                ...(ref === undefined ? {} : { referrer: ref }),
+              }));
+            const news = 'https://news.example/a';
+            const other = 'https://other.example/';
+            // Two cells below k; each line through one of them hides its
+            // smallest other cell, which closes a rectangle of four.
+            const inputs: ViewInput[] = [
+              ...cell('z19-a', 2, 'newsletter', undefined),
+              ...cell('z19-b', 9, 'newsletter', news),
+              ...cell('z19-c', 6, 'newsletter', other),
+              ...cell('z19-d', 6, 'partner', undefined),
+              ...cell('z19-e', 8, 'partner', news),
+              ...cell('z19-f', 3, 'partner', other),
+              ...cell('z19-g', 7, undefined, undefined),
+              ...cell('z19-h', 7, undefined, news),
+              ...cell('z19-i', 7, undefined, other),
+            ];
+            for (const input of inputs) {
+              const row = await ingest(input, ctx);
+              if (row !== null) await db.store.insertEvent(row);
+            }
+            const now = T('2026-12-02T00:05:00Z');
+            await rollup(db.store, { now, profile, utmSource: true });
+            await dayClose(db.store, { now, profile, utmSource: true });
+            const a = await createQuery({
+              profileId: 'product',
+              profile,
+              app: APP,
+              store: db.store,
+              now: () => 1,
+              k: 5,
+              utmSource: true,
+            }).ask('z19-admin', {
+              metrics: ['events'],
+              dimensions: ['utm_source', 'referrer_host'],
+              period: { from: '2026-12-01', to: '2026-12-01' },
+              granularity,
+            });
+            if ('error' in a) throw new Error(a.detail);
+            const rows = a.rows
+              .map((r) => [r.utm_source, r.referrer_host, r.events])
+              .sort();
+            const cells = a.suppressed
+              .map((s) => [s.cell.utm_source, s.cell.referrer_host, s.reason])
+              .sort();
+            if (profile.query.suppressed_rows === 'hide') {
+              // Left out, and nothing lists them (decision 0007).
+              expect(rows).toEqual([
+                ['', '', 7],
+                ['', 'news.example', 7],
+                ['', 'other.example', 7],
+                ['newsletter', 'news.example', 9],
+                ['partner', 'news.example', 8],
+              ]);
+              expect(cells).toEqual([]);
+              return;
+            }
+            expect(rows).toEqual([
+              ['', '', 7],
+              ['', 'news.example', 7],
+              ['', 'other.example', 7],
+              ['newsletter', '', null],
+              ['newsletter', 'news.example', 9],
+              ['newsletter', 'other.example', null],
+              ['partner', '', null],
+              ['partner', 'news.example', 8],
+              ['partner', 'other.example', null],
+            ]);
+            expect(cells).toEqual([
+              ['newsletter', '', 'below_k'],
+              ['newsletter', 'other.example', 'complementary'],
+              ['partner', '', 'complementary'],
+              ['partner', 'other.example', 'below_k'],
+            ]);
+          },
+        );
+      },
+    );
+
+    it('Z19: the UTM source from views through rollups to ask, k enforced', async () => {
+      const db = await fresh();
+      const ctx = {
+        profile: product,
+        app: APP,
+        props: {},
+        salts: db.store.salts,
+        utmSource: {},
+      };
+      const sourced = (n: number, prefix: string, utm?: string) =>
+        users(prefix, n, '2026-12-01T09:00:00Z', '/processes').map((v) =>
+          utm === undefined ? v : { ...v, utmSource: utm },
+        );
+      for (const input of [
+        ...sourced(7, 'z19-n', 'Newsletter'),
+        ...sourced(2, 'z19-p', 'partner'),
+        ...sourced(5, 'z19-x'),
+        ...sourced(1, 'z19-e', 'jane@mail.example'),
+      ]) {
+        const row = await ingest(input, ctx);
+        if (row !== null) await db.store.insertEvent(row);
+      }
+      const now = T('2026-12-02T00:05:00Z');
+      await rollup(db.store, { now, profile: product, utmSource: true });
+      await dayClose(db.store, { now, profile: product, utmSource: true });
+      const ask = (on: boolean, granularity: 'hour' | 'day') =>
+        createQuery({
+          profileId: 'product',
+          profile: product,
+          app: APP,
+          store: db.store,
+          now: () => 1,
+          k: 5,
+          utmSource: on,
+        }).ask('z19-admin', {
+          // Hour buckets answer events only; one view per person here.
+          metrics: [granularity === 'hour' ? 'events' : 'visitors'],
+          dimensions: ['utm_source'],
+          period: { from: '2026-12-01', to: '2026-12-01' },
+          granularity,
+        });
+      // From rollup_day, and from rollup_hour aggregated in memory.
+      for (const granularity of ['day', 'hour'] as const) {
+        const a = await ask(true, granularity);
+        if ('error' in a) throw new Error(a.detail);
+        const rows = a.rows.map((r) => ({
+          utm_source: r.utm_source,
+          visitors: granularity === 'hour' ? r.events : r.visitors,
+        }));
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            { utm_source: 'newsletter', visitors: 7 },
+            { utm_source: '', visitors: null },
+            { utm_source: 'partner', visitors: null },
+          ]),
+        );
+        expect(rows).toHaveLength(3);
+        // partner (2) is below k; the next smallest, no source (5 + 1
+        // dropped), hides it from the total.
+        expect(
+          a.suppressed.map((x) => [x.cell.utm_source, x.reason]).sort(),
+        ).toEqual([
+          ['', 'complementary'],
+          ['partner', 'below_k'],
+        ]);
+      }
+      const off = await ask(false, 'day');
+      expect(off).toMatchObject({ error: 'not_allowed_by_profile' });
+      // No raw query string, no invalid value anywhere.
+      const kept = await db.all(
+        `SELECT DISTINCT utm_source FROM ${db.prefix}events ORDER BY utm_source`,
+      );
+      expect(kept.map((r) => r.utm_source)).toEqual(
+        expect.arrayContaining([null, 'newsletter', 'partner']),
+      );
+      expect(kept).toHaveLength(3);
     });
 
     describe.each(['product', 'internal-betrvg'] as const)(

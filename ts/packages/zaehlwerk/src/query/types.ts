@@ -5,8 +5,8 @@ export type Metric = 'events' | 'visitors' | 'visitor_days';
 export type Granularity = 'hour' | 'day';
 
 /**
- * `name`, `route` (the name of `view` events), `referrer_host`, `country`,
- * `device`, or `prop.<key>` for an allow-listed prop.
+ * `name`, `route` (the name of `view` events), `referrer_host`,
+ * `utm_source`, `country`, `device`, or `prop.<key>` for an allow-listed prop.
  */
 export type Dimension = string;
 
@@ -72,6 +72,8 @@ export interface QueryConfig {
   country?: boolean;
   /** Route segments that form a module (`module` dimension); default 1. */
   modules?: { depth: number };
+  /** Whether the host records the UTM source (`utm_source` dimension). */
+  utmSource?: boolean;
   /** Write zw_access_log; default and whether it may be off from the profile. */
   accessLog?: boolean;
   /** Called for every question before it is answered; a throw stops it. */

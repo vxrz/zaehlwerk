@@ -81,6 +81,15 @@ describe('zaehlwerk/web', () => {
     expect(await events()).toEqual(['view /p/:id']);
   });
 
+  it('hands the URL to the core for the UTM source, which keeps nothing else of it', async () => {
+    const { call, events, database } = setup({ utmSource: true });
+    await call('/p/4711?utm_source=Newsletter&x=1');
+    expect(await events()).toEqual(['view /p/:id']);
+    expect(
+      database.prepare('SELECT name, utm_source FROM zw_events').all(),
+    ).toEqual([{ name: '/p/:id', utm_source: 'newsletter' }]);
+  });
+
   it('records nothing for a catch-all, no route, non-GET, non-2xx, prefetch, JSON', async () => {
     const catchAll = setup({}, { route: () => '/*' });
     await catchAll.call('/x');

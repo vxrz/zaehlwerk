@@ -81,8 +81,15 @@ describe('route validation', () => {
     ).toBe(false);
   });
 
-  it('parses only { route, referrer }', () => {
+  it('parses only { route, referrer, utm_source }', () => {
     expect(parseBeacon('{"route":"/a"}')).toEqual({ route: '/a' });
+    expect(parseBeacon('{"route":"/a","utm_source":"News"}')).toEqual({
+      route: '/a',
+      utm_source: 'News',
+    });
+    expect(parseBeacon('{"route":"/a","utm_source":null}')).toEqual({
+      route: '/a',
+    });
     expect(
       parseBeacon('{"route":"/a","referrer":"https://x.example"}'),
     ).toEqual({ route: '/a', referrer: 'https://x.example' });
@@ -96,6 +103,8 @@ describe('route validation', () => {
       '{"route":1}',
       '{"route":"/a","path":"/a/1"}',
       '{"route":"/a","referrer":5}',
+      '{"route":"/a","utm_source":5}',
+      '{"route":"/a","utm_medium":"mail"}',
     ])
       expect(parseBeacon(bad), bad).toBe('malformed');
   });

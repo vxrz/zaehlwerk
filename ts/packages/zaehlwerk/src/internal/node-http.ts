@@ -115,6 +115,8 @@ export function recordOnFinish(
       void zw
         .record({
           method: req.method ?? 'GET',
+          // Express rewrites req.url under a mount path; originalUrl is whole.
+          url: (req as { originalUrl?: string }).originalUrl ?? req.url,
           route: route(),
           status: res.statusCode,
           contentType: typeof contentType === 'string' ? contentType : null,

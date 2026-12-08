@@ -47,6 +47,19 @@
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
+        "utm_source": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "required": ["allow"],
+              "additionalProperties": false,
+              "properties": {
+                "allow": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+              }
+            }
+          ]
+        },
         "props": {
           "type": "object",
           "additionalProperties": {
@@ -80,8 +93,8 @@
     "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "dimension": {
       "type": "string",
-      "description": "kind, name, route, module, referrer_host, country, device, or prop.<key> for an allow-listed prop",
-      "pattern": "^(kind|name|route|module|referrer_host|country|device|prop\\.[A-Za-z0-9_.-]+)$"
+      "description": "kind, name, route, module, referrer_host, utm_source, country, device, or prop.<key> for an allow-listed prop",
+      "pattern": "^(kind|name|route|module|referrer_host|utm_source|country|device|prop\\.[A-Za-z0-9_.-]+)$"
     },
     "identity": {
       "properties": {
@@ -194,6 +207,7 @@
           "properties": {
             "route": { "type": "string" },
             "referrer": { "type": "string" },
+            "utm_source": { "type": "string" },
             "at": { "type": "string" },
             "origin": { "type": "string" }
           }
