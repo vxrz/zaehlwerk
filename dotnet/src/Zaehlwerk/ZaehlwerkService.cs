@@ -73,8 +73,9 @@ public sealed record RecordRequest : RequestContext
 /// Records page views and custom events into the host's database. It
 /// validates the configuration (throwing <see cref="ZaehlwerkConfigException"/>
 /// naming the setting), then runs the migrations in the background;
-/// <see cref="Ready"/> completes when they are done. Jobs and queries arrive
-/// with later tasks.
+/// <see cref="Ready"/> completes when they are done. With <c>Jobs</c> on auto it
+/// then runs the jobs on an hourly timer; <see cref="RunJobsAsync"/> runs them on
+/// demand. Queries arrive with a later task.
 /// </summary>
 public sealed class ZaehlwerkService : IAsyncDisposable
 {
@@ -87,6 +88,7 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     private readonly SqlExecutor _sql;
     private readonly Store _store;
     private readonly IngestContext _ingest;
+    private readonly JobRunner _runner;
     private readonly HashSet<string> _withoutPerson;
     private readonly AsyncLocal<RequestContext?> _current = new();
     private int _warnedForwarded;
@@ -115,7 +117,20 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             _cfg.Props,
             _store,
             country is null ? null : ip => country(ip));
-        Ready = Task.Run(() => _store.MigrateAsync());
+        _runner = new JobRunner(new JobRunnerOptions(
+            _store.Jobs,
+            _cfg.Profile,
+            [.. _cfg.Props.Values.SelectMany(keys => keys)],
+            _cfg.ModuleDepth,
+            _cfg.Retention,
+            _cfg.Jobs == "auto",
+            Warn,
+            _now));
+        Ready = Task.Run(async () =>
+        {
+            await _store.MigrateAsync().ConfigureAwait(false);
+            _runner.Start();
+        });
         // Callers see the error through Ready and every other call; an
         // unawaited Ready must not crash the host.
         Ready.ContinueWith(static _ => { }, TaskContinuationOptions.OnlyOnFaulted);
@@ -151,7 +166,7 @@ public sealed class ZaehlwerkService : IAsyncDisposable
 
     private async Task<RecordResult> RecordCoreAsync(RecordRequest input, CancellationToken ct)
     {
-        await Ready.ConfigureAwait(false);
+        await BeginAsync().ConfigureAwait(false);
         if (!RequestRules.IsView(input, _cfg.Views, _viewsRule))
         {
             return new RecordResult(false, RecordSkip.NotAView);
@@ -214,7 +229,7 @@ public sealed class ZaehlwerkService : IAsyncDisposable
 
     private async Task TrackCoreAsync(string name, IReadOnlyDictionary<string, object?>? props, RequestContext? request, CancellationToken ct)
     {
-        await Ready.ConfigureAwait(false);
+        await BeginAsync().ConfigureAwait(false);
         var who = _withoutPerson.Contains(name) ? default : Identity(request ?? _current.Value);
         await TryIngestAsync(
             new IngestInput
@@ -228,6 +243,54 @@ public sealed class ZaehlwerkService : IAsyncDisposable
                 At = _now(),
             },
             ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs rollup, day close and retention in this order, each under its own
+    /// lease in <c>meta</c>. A job whose lease another process holds is reported
+    /// as not run. A job that throws releases its lease and the following jobs
+    /// still run; the first error is then thrown. For <c>Jobs = Manual</c> hosts:
+    /// call it at least once a day, from a timer or a scheduled function.
+    /// </summary>
+    /// <param name="now">Milliseconds since the epoch; the clock if not set.</param>
+    /// <param name="ct">Cancels the jobs between statements.</param>
+    public async Task<RunReport> RunJobsAsync(long? now = null, CancellationToken ct = default)
+    {
+        Enter();
+        try
+        {
+            await Ready.ConfigureAwait(false);
+            return await _runner.RunJobsAsync(now, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    /// <summary>When day close last ran, and whether it is overdue: a UTC day ended more than two hours ago and is not closed.</summary>
+    public async Task<JobStatus> StatusAsync(CancellationToken ct = default)
+    {
+        Enter();
+        try
+        {
+            await Ready.ConfigureAwait(false);
+            return await _runner.StatusAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    /// <summary>Completes when no background job run or overdue check is in flight; for tests.</summary>
+    internal Task IdleAsync() => _runner.IdleAsync();
+
+    /// <summary>The check every view and event makes: at most once a minute it looks for an overdue day close and starts the jobs.</summary>
+    private async Task BeginAsync()
+    {
+        await Ready.ConfigureAwait(false);
+        _runner.Nudge();
     }
 
     /// <summary>
@@ -263,6 +326,9 @@ public sealed class ZaehlwerkService : IAsyncDisposable
         {
             // The caller saw the error through Ready.
         }
+        // The timer and the jobs it started end before the connection lock goes.
+        await _runner.CloseAsync().ConfigureAwait(false);
+        _runner.Dispose();
         _sql.Dispose();
     }
 
@@ -341,7 +407,14 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     {
         try
         {
-            _onWarning?.Invoke(warning);
+            if (_onWarning is null)
+            {
+                Console.Error.WriteLine(warning.Message);
+            }
+            else
+            {
+                _onWarning(warning);
+            }
         }
         catch (Exception)
         {

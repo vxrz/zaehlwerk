@@ -53,7 +53,10 @@ public sealed record RecordInput(string Method, string? Route, int Status, strin
 /// <summary>
 /// A job system the host runs deletion and day close in, for example a
 /// workflow engine. Setting one makes the description say <c>host_driver</c>.
-/// The job runner arrives with a later task and will add members.
+/// The SDK then starts no scheduler and runs no catch-up of its own; the host
+/// calls <see cref="ZaehlwerkService.RunJobsAsync"/> (a request that finds day
+/// close overdue still runs the jobs). The interface has no members that hand
+/// jobs over yet.
 /// </summary>
 public interface IJobsDriver
 {
@@ -144,9 +147,16 @@ public sealed class DashboardOptions
 }
 
 /// <summary>A condition worth the host's attention, passed to <see cref="ZaehlwerkOptions.OnWarning"/>.</summary>
-/// <param name="Code">A stable word such as <c>forwarded_for_ignored</c>.</param>
+/// <param name="Code">A stable word such as <c>forwarded_for_ignored</c>, <c>day_close_overdue</c> or <c>job_failed</c>.</param>
 /// <param name="Message">What happened and what to do.</param>
-public sealed record ZaehlwerkWarning(string Code, string Message);
+public sealed record ZaehlwerkWarning(string Code, string Message)
+{
+    /// <summary>For <c>day_close_overdue</c>: the last closed day, or null if none.</summary>
+    public string? LastDayClose { get; init; }
+
+    /// <summary>For <c>job_failed</c>: what was thrown.</summary>
+    public Exception? Error { get; init; }
+}
 
 /// <summary>
 /// What a host passes to configure Zählwerk, as far as it is ported: the
