@@ -10,6 +10,11 @@ defaults:
   ip: 203.0.113.19
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z19-ua-41c7
 steps:
+  # Free values could name one recipient: below k 5 only an allow-list.
+  - configure: { k: 4, utmSource: true }
+    expect: { error: invalid_config, setting: utmSource.allow }
+  - configure: { k: 1, utmSource: { allow: [newsletter, partner] } }
+    expect: { started: true }
   # Server views: only utm_source is read from the query, lower-cased.
   - at: "2026-12-01T09:00:00Z"
     view:

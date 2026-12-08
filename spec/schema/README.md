@@ -40,9 +40,11 @@ Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
 the dimensions form the primary key and rollups can be written as
 upserts. `props` holds canonical JSON (keys sorted) of the allow-listed
 props, or `''`. The UTM source has no column of its own in the rollups
-(decision 0014): where an event has one, `props` also holds it as the
-key `$utm_source` (a `$` key is never a host's prop), in `rollup_hour`
+(decision 0014): while the host records it, `props` also holds an
+event's source as the key `$zw.utm_source` (the prefix `$zw.` is
+reserved for the library and never a host's prop), in `rollup_hour`
 always and in `rollup_day` for groupings with the member `utm_source`.
+Rows written while it was on keep the key after it is turned off.
 
 `rollup_day.grouping` names the dimensions a row groups by, sorted in
 byte order and joined with `,` (for example `device,kind,name`); `''` is the day's
