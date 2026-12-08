@@ -14,3 +14,15 @@ node_modules/
 __pycache__/
 .venv/
 target/
+
+# Generated files of the Python, Go and .NET SDKs (scripts/sdk-assets.sh)
+/python/src/zaehlwerk/_assets/*
+!/python/src/zaehlwerk/_assets/.gitkeep
+/go/internal/assets/files/*
+!/go/internal/assets/files/.gitkeep
+/dotnet/src/Zaehlwerk/_assets/*
+!/dotnet/src/Zaehlwerk/_assets/.gitkeep
+
+# .NET build output
+/dotnet/**/bin/
+/dotnet/**/obj/

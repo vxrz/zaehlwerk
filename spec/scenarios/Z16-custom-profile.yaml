@@ -1,10 +1,10 @@
 id: Z16
 title: A custom profile sets its own k and rules, and a setting cannot go below it
 profiles:
-  # internal-betrvg for a small team: k 3, rows below k shown.
+  # workforce for a small team: k 3, rows below k shown.
   - id: small-team
     for: Tools used by a team of eight
-    extends: internal-betrvg
+    extends: workforce
     k: { default: 3, min: 3 }
     query: { suppressed_rows: show }
   # product with a higher floor and no hourly figures.

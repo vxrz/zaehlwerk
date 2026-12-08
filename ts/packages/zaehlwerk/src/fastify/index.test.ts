@@ -210,7 +210,7 @@ describe.each(backends)('zaehlwerk/fastify on %s', (_label, backend, skip) => {
 
     it('never fails the response when recording fails; warns record_failed', async () => {
       const { zw, warnings, settle } = make({
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         identify: () => {
           throw new Error('session store down');
         },
@@ -400,7 +400,7 @@ describe.each(backends)('zaehlwerk/fastify on %s', (_label, backend, skip) => {
     describe('Steward: a single-page app shell with views: none', () => {
       it('records no shell page, tracks events, and counts the beacon once', async () => {
         const { zw, all, events, settle } = make({
-          profile: 'internal-betrvg',
+          profile: 'workforce',
           app: 'steward',
           basePath: '/admin/analytics',
           views: 'none',
@@ -441,7 +441,7 @@ describe.each(backends)('zaehlwerk/fastify on %s', (_label, backend, skip) => {
           { kind: 'event', name: 'process.run_started' },
           { kind: 'view', name: '/processes/:id' },
         ]);
-        // internal-betrvg: no identifier anywhere (Z03 in miniature).
+        // workforce: no identifier anywhere (Z03 in miniature).
         const text = JSON.stringify(
           await all('SELECT * FROM zw_events'),
         ).toLowerCase();

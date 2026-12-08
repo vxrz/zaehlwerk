@@ -15,7 +15,7 @@ export const answer = (
   suppressed: StatsAnswer['suppressed'] = [],
   partial: StatsAnswer['partial'] = [],
 ): StatsAnswer => ({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   k: 5,
   rows,
   suppressed,
