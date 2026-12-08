@@ -1,0 +1,99 @@
+# Publishes the NuGet packages Zaehlwerk and Zaehlwerk.AspNetCore when a tag
+# `dotnet/v<version>` is pushed. Set-up and steps: docs/RELEASING.md.
+name: release-dotnet
+
+on:
+  push:
+    tags:
+      - 'dotnet/v[0-9]+.[0-9]+.[0-9]+'
+      # SemVer pre-releases: 0.2.0-rc.1
+      - 'dotnet/v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions: {}
+
+# Never two releases at once, and never cancel one half-way.
+concurrency:
+  group: release-dotnet
+  cancel-in-progress: false
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    # Protected environment: limited to version tags, optionally with a
+    # required reviewer. The trusted publishing policy on nuget.org names it.
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/Zaehlwerk
+    permissions:
+      contents: read
+      id-token: write # NuGet trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to check that the tag is on main
+      - name: Check the tag against the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' dotnet/Directory.Build.props)"
+          if [ "dotnet/v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the package version $version."
+            exit 1
+          fi
+          # Exactly SemVer: no leading zeros, an optional dotted pre-release.
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error::$version is not a SemVer version."
+            exit 1
+          fi
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main. Tag a commit of main."
+            exit 1
+          fi
+      # The generated files (profiles, migrations, dashboard bundle) come
+      # from the TypeScript tooling, from a clean install.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: dotnet/global.json
+      - name: Build the generated files
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix ts
+          ./scripts/sdk-assets.sh
+      - name: Build and check the packages
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: |
+          dotnet restore dotnet/Zaehlwerk.slnx --locked-mode
+          ./scripts/dotnet-pack.sh dist/nuget
+      # Trusted publishing: nuget.org trusts this repository, this workflow
+      # file and the environment `nuget`, and hands out an API key that
+      # lasts about an hour. `user` is the nuget.org profile name that owns
+      # the policy (a name, not a secret). No key is stored anywhere.
+      # TODO(release): pin this action to a commit SHA, as the others are;
+      # the SHA could not be looked up when this file was written.
+      - name: Get a short-lived NuGet key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          # The adapter depends on the core, so the core goes first.
+          dotnet nuget push dist/nuget/Zaehlwerk.[0-9]*.nupkg \
+            --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push dist/nuget/Zaehlwerk.AspNetCore.[0-9]*.nupkg \
+            --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
