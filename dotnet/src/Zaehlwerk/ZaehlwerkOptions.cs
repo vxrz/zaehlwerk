@@ -244,8 +244,9 @@ public sealed class ZaehlwerkOptions
     public bool? AccessLog { get; set; }
 
     /// <summary>
-    /// Called for every question and every read of the access log, after it is
-    /// written to the log and before it is answered (<c>onAccess</c>). An exception
+    /// Called for every question and every read of the access log, refusals
+    /// included, after it is written to the log (when the log is on) and before
+    /// it is answered (<c>onAccess</c>). An exception
     /// stops the question: <see cref="ZaehlwerkService.AskAsync"/> throws it and
     /// answers nothing.
     /// </summary>

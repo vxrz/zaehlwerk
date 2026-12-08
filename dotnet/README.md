@@ -4,8 +4,9 @@ The C#/.NET SDK of Zählwerk: NuGet package `Zaehlwerk`, namespace
 `Zaehlwerk`, for .NET 10. It is being ported from the TypeScript SDK.
 Today it validates a configuration and describes it (profiles,
 configuration, the compliance description), it records page views and
-events into the host's database and it runs the jobs (rollup, day close,
-retention). It has no query layer, collector or adapter yet. The ground rules are in
+events into the host's database, it runs the jobs (rollup, day close,
+retention) and it answers questions through the query layer. It has no
+HTTP handler, collector or adapter yet. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md) (addendum
 C#/.NET), and the status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -167,6 +168,38 @@ JobStatus status = await zw.StatusAsync();           // LastDayClose, DayCloseOv
   moment gets a "command in progress" error: give Zählwerk a connection
   of its own, as before.
 
+## Questions
+
+```csharp
+AskResult result = await zw.AskAsync("admin@shop.example", new Question
+{
+    Metrics = ["events", "visitors"],
+    Dimensions = ["route"],
+    Filters = new Dictionary<string, IReadOnlyList<string>> { ["device"] = ["mobile"] },
+    Period = new QuestionPeriod("2026-12-01", "2026-12-01"),
+});
+if (result is Answer answer) { /* answer.Rows, answer.Suppressed, answer.Partial */ }
+else if (result is Refusal refusal) { /* refusal.Error, refusal.Detail */ }
+string json = result.ToJson();   // as the TypeScript SDK's JSON.stringify
+```
+
+- `AskAsync` is the TypeScript `ask`: the same checks in the same order
+  with the same messages, day cells from `rollup_day`, k-anonymity with
+  complementary and module-line suppression, rows without a person, `hide`,
+  hours from `rollup_hour` checked against their day cells, and partial
+  cells. Members and rows sort by UTF-8 bytes, as TypeScript does.
+- A question the format or the profile does not allow returns a `Refusal`
+  (`invalid_question` or `not_allowed_by_profile`); an empty actor throws
+  `ArgumentException`.
+- Every question, a refused one too, is written to the access log when the
+  log is on (its shape and outcome, never the answer) and then handed to
+  `OnAccess` (a `Func<AccessEntry, Task>`), also when the log is off. If
+  either throws, the exception propagates and nothing is answered.
+- There is no cap on the period yet: `maxPeriodDays` belongs to the HTTP
+  API and arrives with the HTTP handler (#167).
+- Questions run on the service's semaphore like recording does, so they
+  wait for each other and for writes on the shared connection.
+
 ## Differences from TypeScript
 
 - A choice of a name or a function is two properties: `Profile` or
@@ -181,8 +214,8 @@ JobStatus status = await zw.StatusAsync();           // LastDayClose, DayCloseOv
   are `RollupHour` and `RollupDay`. Typos in field names cannot occur, but
   a profile document read by `ProfileCatalog.Parse` still refuses unknown
   fields.
-- Not ported yet, because they need the query layer or HTTP:
-  `authorize`, `onAccess` and the collector's `rateLimitKey`. The
+- Not ported yet, because they need HTTP: `authorize`, `maxPeriodDays`
+  and the collector's `rateLimitKey`. The
   collector, `basePath` and `dashboard` are validated but do nothing yet.
 - The Laufzettel integration (`zaehlwerk/laufzettel`) is not ported.
 - `database` is `Database` (a `DbConnection` and a dialect), not a driver
@@ -225,6 +258,13 @@ and job runs of `tests/Zaehlwerk.Tests/Fixtures/ts_jobs.json`, written by
 the TypeScript SDK, and compares the tables after every run: rows in full
 for `workforce`, their count and SHA-256 for the other cases.
 `Fixtures/regen-ts-jobs.sh` regenerates it (needs `npm ci` in `ts/`).
+The query test replays `Fixtures/ts_query.json`, a byte-identical copy of
+the Python port's fixture (31 questions for four configurations), and
+`Fixtures/ts_query_order.json`, whose questions are JSON text with
+filters written out of order, so the first bad filter in JavaScript object
+order decides the refusal. Every answer must be the same JSON, key order
+included, and so must the access log. `Fixtures/regen-ts-query.sh` and
+`Fixtures/regen-ts-query-order.sh` regenerate them.
 
 The tests run on SQLite in memory, and on PostgreSQL when `ZW_TEST_PG_URL`
 is set to a `postgres://user:password@host:port/database` URL (each test
@@ -237,16 +277,18 @@ ZW_TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres dotnet test
 ### Conformance scenarios
 
 `tests/Zaehlwerk.Tests/Scenarios/` runs every file of `spec/scenarios`
-for each of its profiles and backends: `view`, `track` and `run` steps go
-through `ZaehlwerkService` (a `run` step calls `RunJobsAsync`, which runs
-all three jobs), `expect` tables, `scan` and `configure` as the README of
-the scenarios defines them. After each step the runner waits for the
-background work a request started. `Z02`, `Z03`, `Z08`, `Z09`,
-`Z11-views` and both `Z12` files pass in full. The others need queries
-(#166) or the HTTP handler (#167) and are on a named pending list in
-`ScenarioTests.cs` with their issue and the step they stop at: the first
-`query` step, or for `Z13` the check of the meta endpoint, which the
-overdue day close before it already passes through. A pending file runs
+for each of its profiles and backends: `view`, `track`, `run` and `query`
+steps go through `ZaehlwerkService` (a `run` step calls `RunJobsAsync`,
+which runs all three jobs), `expect` tables, `scan` and `configure` as the
+README of the scenarios defines them. A query step compares a refusal by
+its code, and an answer by the scalars it names and its rows, suppressed
+and partial cells as multisets. After each step the runner waits for the
+background work a request started. 25 of the 29 files pass in full. The
+other four need the HTTP handler (#167) and are on a named pending list in
+`ScenarioTests.cs` with the step they stop at: the first `collect` step
+(`Z10-collector.workforce`, `Z11-views-none`, `Z14`), or for `Z13` the
+check of the meta endpoint, which the overdue day close before it already
+passes through. A pending file runs
 up to that step with every earlier step checked in full (a failure there
 fails the run), and a pending file that passes completely fails the run,
 so the list shrinks as the issues land. In `configure` steps, a setting
