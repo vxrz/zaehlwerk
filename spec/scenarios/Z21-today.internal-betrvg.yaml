@@ -23,9 +23,24 @@ steps:
         profile: internal-betrvg
         partial_day: { day: "2026-12-01", through: "2026-12-01T00:00:00Z" }
         rows: []
-  # Just after midnight day 1 has ended but is not closed yet (day close is
-  # not overdue for two hours). It is answered in full from its raw events
-  # and their hashes, with k on the whole day, and today again has nothing.
+  # Within the five minutes of grace after midnight, day 1 is still the day
+  # being counted, as for day close, and has no numbers yet.
+  - at: "2026-12-02T00:03:00Z"
+    query:
+      actor: z21-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        granularity: day
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        partial_day: { day: "2026-12-01", through: "2026-12-01T00:00:00Z" }
+        rows: []
+  # Once the grace has passed, day 1 has ended but is not closed yet (day
+  # close is not overdue for two hours). It is answered in full from its
+  # raw events and their hashes, visitors included, with k on the whole
+  # day, and today again has nothing.
   - at: "2026-12-02T00:30:00Z"
     view: { path: "/processes", route: "/processes" }
     as_users: { prefix: z21-b, count: 5 }

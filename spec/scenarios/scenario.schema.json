@@ -297,7 +297,7 @@
             "additionalProperties": false,
             "properties": {
               "cell": { "type": "object" },
-              "reason": { "enum": ["below_k", "complementary"] }
+              "reason": { "enum": ["below_k", "complementary", "partial_day"] }
             }
           }
         },

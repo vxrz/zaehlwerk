@@ -1,5 +1,5 @@
 id: Z20
-title: Under product, today is answered before day close from its raw events through the last whole hour, with k checked on the day so far
+title: Under product, today is answered before day close from its raw events through the last hour the hourly rollup closes, with k checked on the day so far and events only
 profiles: [product]
 config: { app: steward, jobs: manual }
 defaults:
@@ -21,7 +21,9 @@ steps:
     as_users: { prefix: z20-d, count: 3 }
   # At 10:20 the day so far is read through 10:00: hour 10 is not in it.
   # /monitors is below k, and /processes, the smallest other cell, is
-  # hidden with it.
+  # hidden with it. Visitors of the day so far are withheld (partial_day):
+  # two answers an hour apart would show the new distinct visitors of a
+  # cell in that hour.
   - at: "2026-12-01T10:20:00Z"
     query:
       actor: z20-admin
@@ -36,13 +38,15 @@ steps:
         rows:
           - { route: "/monitors", events: null, visitors: null }
           - { route: "/processes", events: null, visitors: null }
-          - { route: "/reports", events: 7, visitors: 7 }
+          - { route: "/reports", events: 7, visitors: null }
         suppressed:
           - { cell: { route: "/monitors" }, reason: below_k }
           - { cell: { route: "/processes" }, reason: complementary }
-  # Asked again within the same hour, the answer is the same: two answers
-  # never differ by less than a whole hour.
-  - at: "2026-12-01T10:59:00Z"
+          - { cell: { route: "/reports" }, reason: partial_day }
+  # Asked again within the same hour, and until the hourly rollup's grace
+  # of five minutes has passed, the answer is the same: two answers never
+  # differ by less than a whole hour.
+  - at: "2026-12-01T11:04:00Z"
     query:
       actor: z20-admin
       question:
@@ -55,7 +59,7 @@ steps:
         rows:
           - { route: "/monitors", events: null, visitors: null }
           - { route: "/processes", events: null, visitors: null }
-          - { route: "/reports", events: 7, visitors: 7 }
+          - { route: "/reports", events: 7, visitors: null }
   # At 11:20 hour 10 is in: /processes has 9 people and /reports is now
   # the smallest other cell.
   - at: "2026-12-01T11:20:00Z"
@@ -71,10 +75,11 @@ steps:
         partial_day: { day: "2026-12-01", through: "2026-12-01T11:00:00Z" }
         rows:
           - { route: "/monitors", events: null, visitors: null }
-          - { route: "/processes", events: 9, visitors: 9 }
+          - { route: "/processes", events: 9, visitors: null }
           - { route: "/reports", events: null, visitors: null }
         suppressed:
           - { cell: { route: "/monitors" }, reason: below_k }
+          - { cell: { route: "/processes" }, reason: partial_day }
           - { cell: { route: "/reports" }, reason: complementary }
   # Hours of today follow their day-cell so far instead of failing closed:
   # /monitors and /reports are hidden as on the day, so /processes, the
@@ -98,7 +103,7 @@ steps:
           - { cell: { bucket: "2026-12-01T09:00:00Z", route: "/monitors" }, reason: below_k }
           - { cell: { bucket: "2026-12-01T09:00:00Z", route: "/reports" }, reason: complementary }
   # After day close the same question gives the same numbers, now from
-  # the daily rollup.
+  # the daily rollup, and the closed day has its visitors.
   - at: "2026-12-02T00:10:00Z"
     run: day-close
   - query:

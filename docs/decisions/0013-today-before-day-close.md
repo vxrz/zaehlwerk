@@ -1,4 +1,4 @@
-# 13. Today is answered before day close, through the last whole bucket
+# 13. Today is answered before day close, through the last whole bucket, with events only
 
 - Date: 2026-12-08
 - Issue: #110
@@ -25,6 +25,13 @@ exactly. The question is what this may reveal.
   any bucket the profile allows (`time_resolution`), and under
   `internal-betrvg` it is exactly the sub-day view of an employee's work
   that the profile rules out.
+- **Differencing visitors.** Whole buckets do not settle visitors. Take
+  two answers an hour apart, both at least k, for one cell (a route, a
+  filter, a combination of dimensions). Their difference is the number of
+  new distinct visitors of that cell in that hour, for example "1".
+  Hour cells carry events only, so this would be a new capability, finer
+  than anything the profile answers. Complementary suppression works
+  within one answer and does not apply to the difference of two.
 
 ## Decision
 - **Which days.** Every day after the last closed day (the marker
@@ -32,12 +39,27 @@ exactly. The question is what this may reveal.
   that has ended but is not closed yet. Closed days keep coming from
   `rollup_day`.
 - **Through the last whole bucket.** The raw events are read up to
-  *through*, the start of the current bucket of the profile's
-  `time_resolution`: the current hour under `hour`, the current day under
-  `day`. Within one bucket every answer is the same, and two answers
-  differ by whole buckets. This is the differencing mitigation: what a
-  reader can learn by asking twice is the change over whole hours, which
-  the hourly rollups of an `hour` profile already show for events. Under
+  *through*, the start of the bucket of the profile's `time_resolution`
+  (hour under `hour`, day under `day`) that the current time minus the
+  rollup grace (5 minutes) falls in. Within one bucket every answer is the
+  same, and two answers differ by whole buckets. The grace is the one the
+  hourly rollup and day close use, so the hours counted into the day so
+  far are those the hourly rollup closes: hour buckets and day cells
+  count the same hours, and there is no window in which the day cell
+  holds an hour that the hour buckets do not.
+- **Events only for the day being counted.** The day *through* falls in
+  answers `events` only. Its `visitors` and `visitor_days` are `null` and
+  each such row is listed in `suppressed` with the new reason
+  `partial_day`; the row is not refused and not hidden, so a question
+  over a period that ends today still answers the closed days in full,
+  and the dashboard can say "visitors after day close". With what is left,
+  two answers an hour apart show how many events a cell gained in that
+  hour, which the hourly rollups of an `hour` profile already show.
+  Visitors are still used for k and every other suppression rule. A cell
+  over several days that counts today shows `events` only too, because
+  its visitors would differ by today's new visitors. What remains is one
+  bit: a cell that passes k between two answers shows that it reached k
+  in that hour, as an hour bucket's suppression already does. Under
   `time_resolution: day` *through* is midnight, so today has no numbers
   until it has ended: the profile answers nothing finer than a day. This
   follows from `time_resolution` in `spec/profiles.yaml`, so a custom
@@ -52,13 +74,17 @@ exactly. The question is what this may reveal.
 - **Hours.** Hour buckets of a day not closed yet are suppressed by its
   day-cell so far instead of failing closed, and only hours before
   *through* are answered.
-- **Marking.** An answer whose period includes the current UTC day carries
-  `partial_day: { day, through }`. `/meta` reports `today_through`, so the
+- **Marking.** An answer whose period reaches the day being counted
+  carries `partial_day: { day, through }`. `/meta` reports `today_through`, so the
   dashboard can say "today, until 10:00".
 - **Concurrency.** The query reads the marker, the rollups and the raw
   events, then the marker again. If day close moved in between, it reads
-  again (up to three times, then leaves the open days out), so a day is
-  never counted twice (rollup plus raw events) or lost to a purge.
+  again, so a day is never counted twice (rollup plus raw events) or lost
+  to a purge. After three reads it reads the marker and the rollups once
+  more: if day close has closed every day the question needs, they answer
+  it; otherwise the question is not answered and can be asked again
+  (`QueryBusy` in TypeScript, `503` with `Retry-After` over HTTP). A day
+  is never left out while `partial_day` claims to cover it.
 - **Unchanged.** `authorize`, the access log and `onAccess` see a
   question about today like any other. Ingestion, day close and the
   rollups are unchanged; nothing new is stored.
@@ -73,12 +99,18 @@ exactly. The question is what this may reveal.
   it.
 - Noise on the day so far: the spec promises exact numbers above k, and
   noise that differs between asks can be averaged away.
+- Visitors of the day so far, relying on k: the difference of two answers
+  is not checked against k, so it can be a single person.
+- Refusing questions whose period includes today when they ask for
+  visitors: the dashboard's usual question (a period ending today) would
+  lose its closed days too.
 - Writing partial day rollups every hour: more writes, a second copy of
   day-close logic, and hashes would still have to be kept until day close.
 
 ## Consequences
-- The dashboard can show today (A1b, #111). Under `internal-betrvg` it
-  shows today only after the day has ended.
+- The dashboard can show today's events (A1b, #111), with visitors
+  after day close. Under `internal-betrvg` it shows today only after the
+  day has ended.
 - A question about today reads raw events, so it costs more than one about
   closed days. The read is one grouped query over the open days of one
   app, using the `(app, ts)` index.

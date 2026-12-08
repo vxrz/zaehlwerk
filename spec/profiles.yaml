@@ -28,8 +28,9 @@
 #   time_resolution   Stored timestamps are truncated to this, and no
 #                     answer uses a smaller time bucket: hour | day. A day
 #                     not closed yet is answered through the start of the
-#                     current bucket, so under day the current day has no
-#                     numbers until it ends (decision 0013).
+#                     current bucket (after the rollup grace), so under
+#                     day the current day has no numbers until it ends;
+#                     until then its visitors are withheld (decision 0013).
 #   raw_retention     How long rows in zw_events live: a number of days,
 #                     or day_close (purged by zw.day-close).
 #   rollups           Which rollup tables exist and their default lifetime
