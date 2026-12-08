@@ -85,8 +85,13 @@ using (zw.WithRequest(new RequestContext { Headers = headers, RemoteAddress = ip
   assembly, run in name order, each in one transaction; the table prefix
   (`TablePrefix`, default `zw_`) replaces `{{prefix}}`. Times are integer
   milliseconds UTC.
+- A failed migration is permanent for that instance: `Ready` stays faulted
+  and every call throws that error. Fix the cause and create a new service.
 - The connection is the host's: the service opens it if it is closed, runs
-  one statement or transaction at a time on it, and never closes it. Give
+  one statement or transaction at a time on it, and never closes it.
+  Concurrent requests queue on an internal semaphore, so one shared
+  connection serialises all recording; the cost is one statement at a time.
+  `DisposeAsync` refuses new calls, waits for the running ones, then returns. Give
   Zählwerk a connection of its own. `Dialect` is read from the provider's
   type name (`Npgsql`, `Sqlite`); set it for any other provider.
 - `RecordAsync` returns why a request was not recorded (`RecordSkip`):
