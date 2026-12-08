@@ -5,7 +5,8 @@ being ported from the TypeScript SDK. Today it validates configuration,
 produces the compliance description, records views and events into
 SQLite or PostgreSQL, runs the jobs (rollup, day close, retention) and
 answers questions through the query layer, and serves the HTTP API, the
-collector and the dashboard as one `http.Handler`. The ground rules are in
+collector and the dashboard as one `http.Handler`, and has a `net/http`
+middleware that records views (chi and echo run through it). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -239,18 +240,26 @@ z, _ := zaehlwerk.New(ctx, zaehlwerk.Config{
 mux.Handle("/zw/", z.Handler())
 ```
 
-`Handler()` serves, under `BasePath`, `GET /api/v1/{meta,stats,access-log}`
-(CSV for `format=csv`, with the formula prefix), `POST <BasePath>/collect`
-and the dashboard (page, assets, ETag, CSP). Status codes, error
+`Handler()` serves, with the default `BasePath` `/zw`: `GET /zw/api/v1/meta`,
+`GET /zw/api/v1/stats` and `GET /zw/api/v1/access-log` (CSV for
+`format=csv`, with the formula prefix), `POST /zw/collect` (when
+`Config.Collector` is set) and the dashboard: the page at `/zw/`
+(`/zw` redirects to it), `/zw/dashboard.js` and, with a theme,
+`/zw/theme.css` (ETag, CSP). Status codes, error
 bodies and headers are those of the TypeScript handler; a test replays
 the requests of `testdata/http_parity.json`, which the TypeScript SDK
 answered (`testdata/regen-http-parity.sh` rewrites it), on both
 backends. The handler's routing is exact: a trailing slash, `//`, `..`
-and `%2F` give 404. `http.ServeMux` cleans the path first and answers
-`//`, `..` and `/./` with a 301 redirect before the handler sees them;
-only `%2F` still reaches it and gives 404. For exact routing, pass the
-handler to an `http.Server` directly (or wrap it in your own handler
-that checks the prefix) instead of mounting it on a `ServeMux`. `WithActor(ctx, actor)` names the actor of a request for the
+and `%2F` give 404.
+
+**ServeMux cleans paths.** `http.ServeMux` cleans the path before it
+picks a handler: for `//`, `..` and `/./` it answers with a redirect
+(301, or 307 in newer Go releases) and the handler never sees the
+request; only `%2F` still reaches it and gives 404. So a handler
+mounted with `mux.Handle("/zw/", z.Handler())` is exact only for the
+requests the mux lets through. For exact routing use `z.Middleware()`
+around the mux (next section), which decides the mount on the path as
+sent, or pass `Handler()` to an `http.Server` directly. `WithActor(ctx, actor)` names the actor of a request for the
 access log when `Identify` is not set.
 
 Differences from TypeScript:
@@ -265,6 +274,91 @@ Differences from TypeScript:
 - `AccessEntry.Read` (`AccessRead`) carries what `OnAccess` learns of a
   read of the access log: format, limit, before, actor and outcome.
 
+## net/http adapter
+
+```go
+z, _ := zaehlwerk.New(ctx, zaehlwerk.Config{ /* ... */ })
+
+mux := http.NewServeMux()
+mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+    _ = z.Track(r.Context(), "order.viewed", nil) // finds this request
+    // ...
+})
+log.Fatal(http.ListenAndServe(":8080", z.Middleware()(mux)))
+```
+
+`Middleware(opts...)` returns a `func(http.Handler) http.Handler`. It is
+the adapter of decision 0005 and holds no behaviour of its own:
+
+- A request to `BasePath` or below goes to `Handler()`, so there is no
+  separate mount. The decision is made on the path as sent, before the
+  mux cleans it (see "ServeMux cleans paths" above): `//`, `..`, `/./`
+  and `/zw/api/v1/meta/` reach `Handler()` and answer 404
+  instead of a redirect. `/zwx` is not under `/zw`. With `BasePath`
+  `"/"` only the paths `Handler()` serves are mounted (the dashboard owns
+  `/`, `/dashboard.js` and `/theme.css`, the API `/api/v1/*`, the collector
+  `/collect`).
+- Any other request goes to your handler with the request stored in its
+  context, so `Track(r.Context(), ...)` finds the visitor, and
+  `Config.Identify` gets the `*http.Request` your handler sees. When the
+  handler has returned, `Record` gets the method, the route template, the
+  status, the response's `Content-Type` (sniffed from the first write
+  when you set none, as `net/http` does), the headers and `RemoteAddr`;
+  the raw path is never passed. Whether it is a view is `Record`'s rule.
+  It runs on the request's goroutine, one insert, and a request whose
+  handler panicked is not recorded.
+- A failed `Record` does not touch the response: a `record_failed`
+  warning goes to `OnWarning` (nothing once the instance is closed).
+- The response writer passed down offers `http.Flusher`, `http.Hijacker`
+  and `Unwrap()` for `http.ResponseController`; `ReadFrom` is not
+  forwarded.
+
+**Route template.** In this order: `SetRoute(ctx, template)` called by
+your handler or an inner middleware; the function given to
+`WithRoute(func(*http.Request) string)`; the request's `Pattern`, which
+`http.ServeMux` sets, run through `RouteFromPattern`. A request with no
+template is not recorded. `RouteFromPattern` writes `GET /orders/{id}` as
+`/orders/:id`, `/files/{path...}` and the subtree `/files/` as
+`/files/*`, `/{$}` as `/`, and drops the method and host; chi's
+`{id:[0-9]+}` is `:id` too. A pattern that is only `/` gives `/*`, which
+`Record` does not record, like any route that is only a catch-all.
+
+**chi.** chi is plain `net/http`; the core imports no router. Use the
+middleware as the first `Use`, so that chi's route context is the one
+your template is read from:
+
+```go
+r := chi.NewRouter()
+r.Use(z.Middleware(zaehlwerk.WithRoute(func(r *http.Request) string {
+    return zaehlwerk.RouteFromPattern(chi.RouteContext(r.Context()).RoutePattern())
+})))
+```
+
+chi writes `/files/*` and `/orders/{id}`, which `RouteFromPattern`
+turns into `/files/*` and `/orders/:id`. A chi route registered with a
+trailing slash (`/files/`) is read as a subtree, `/files/*`.
+
+**echo.** echo keeps its route in its own context, so an echo middleware
+names it with `SetRoute`:
+
+```go
+e := echo.New()
+e.Use(echo.WrapMiddleware(z.Middleware()))
+e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+    return func(c echo.Context) error {
+        err := next(c)
+        zaehlwerk.SetRoute(c.Request().Context(), c.Path()) // "/orders/:id"
+        return err
+    }
+})
+```
+
+The chi and echo snippets were run against chi v5.5.0 and echo v4.16.6
+when they were written, in a module outside this repository: this module
+has no dependency on either, and its tests cover `WithRoute` and
+`SetRoute` with plain `net/http`. gin is not covered; its route
+(`c.FullPath()`) would be passed to `SetRoute` the same way.
+
 ## Develop
 
 ```sh
@@ -276,3 +370,15 @@ ZW_TEST_PG_URL=postgres://… go test ./...       # and PostgreSQL
 ```
 
 `make check` at the repository root runs these steps when `go` is installed.
+Run `go test -race ./...` before a release too.
+
+## Release
+
+`go/go.mod` declares `module github.com/vxrz/zaehlwerk/go`, a module in
+the subdirectory `go/` of the repository, so its version tags carry that
+prefix: `go/v0.1.0` (and `go/v0.2.0-rc.1`). `Version` in `zaehlwerk.go`
+is the number without the prefix. A tag is the release: the Go module
+proxy serves the module from it. The tag marks a commit that carries the
+generated files (`scripts/go-release.sh`), because `go get` cannot run
+`scripts/sdk-assets.sh`. The steps are in
+[Releasing](../docs/RELEASING.md#go-module).
