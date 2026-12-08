@@ -156,7 +156,7 @@ export function renderConfig(
   if (choices.framework === 'next' || choices.framework === 'react-router')
     lines.push(
       '  // The page views come from the browser. List the route templates the',
-      '  // beacon may report (required under internal-betrvg):',
+      '  // beacon may report (required where the profile requires `collector.routes`):',
       "  // collector: { routes: ['/', '/settings', '/items/:id'] },",
     );
   return [

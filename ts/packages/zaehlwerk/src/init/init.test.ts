@@ -12,9 +12,15 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Zaehlwerk } from '../core/zaehlwerk.js';
-import { loadProfiles } from '../profiles.js';
+import { readFileSync as readText } from 'node:fs';
+import { parse } from 'yaml';
+import type { ProfileId } from '../profiles.js';
 import { runInitCli } from './cli.js';
 import { FRAMEWORKS, PROFILE_IDS, detectProject } from './init.js';
+
+// The strictest profile (listed last in spec/profiles.yaml), whatever its
+// name is: the one for tools used by employees.
+const STRICT: ProfileId = PROFILE_IDS.at(-1) ?? 'product';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -198,7 +204,16 @@ describe('zaehlwerk init, non-interactive', () => {
   });
 
   it('knows exactly the profiles of spec/profiles.yaml', () => {
-    expect([...PROFILE_IDS].sort()).toEqual(Object.keys(loadProfiles()).sort());
+    // The keys under `profiles:`, not `loadProfiles()`, which may add aliases.
+    const spec = parse(
+      readText(
+        fileURLToPath(
+          new URL('../../../../../spec/profiles.yaml', import.meta.url),
+        ),
+        'utf8',
+      ),
+    ) as { profiles: Record<string, unknown> };
+    expect([...PROFILE_IDS].sort()).toEqual(Object.keys(spec.profiles).sort());
   });
 
   it.each([
@@ -218,13 +233,9 @@ describe('zaehlwerk init, non-interactive', () => {
       type: 'module',
       dependencies: { hono: '4', pg: '8' },
     });
-    const { output } = await run(dir, [
-      '--profile',
-      'internal-betrvg',
-      '--yes',
-    ]);
+    const { output } = await run(dir, ['--profile', STRICT, '--yes']);
     expect(output).toContain('Add to your hono setup');
-    expect(output).toContain('profile internal-betrvg, pg');
+    expect(output).toContain(`profile ${STRICT}, pg`);
   });
 
   it('offers identify only where the profile allows user ids', async () => {
@@ -234,7 +245,7 @@ describe('zaehlwerk init, non-interactive', () => {
       readFileSync(join(pub, 'zaehlwerk.config.js'), 'utf8'),
     ).not.toContain('identify');
     const internal = fixture({ type: 'module' });
-    await run(internal, ['--profile', 'internal-betrvg']);
+    await run(internal, ['--profile', STRICT]);
     expect(
       readFileSync(join(internal, 'zaehlwerk.config.js'), 'utf8'),
     ).toContain('// identify:');
@@ -310,12 +321,16 @@ describe('zaehlwerk init, interactive', () => {
       type: 'module',
       dependencies: { express: '5', 'better-sqlite3': '13' },
     });
-    const { code, output, transcript } = await ask(dir, [], ['3', '', '']);
+    const { code, output, transcript } = await ask(
+      dir,
+      [],
+      [String(PROFILE_IDS.indexOf(STRICT) + 1), '', ''],
+    );
     expect(code).toBe(0);
     expect(transcript).toContain('Detected: express, better-sqlite3.');
-    expect(transcript).toContain('internal-betrvg');
+    expect(transcript).toContain(STRICT);
     expect(transcript).toContain('Tools used by employees');
-    expect(output).toContain('profile internal-betrvg, better-sqlite3');
+    expect(output).toContain(`profile ${STRICT}, better-sqlite3`);
     expect(output).toContain('Add to your express setup');
   });
 
