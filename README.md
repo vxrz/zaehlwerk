@@ -38,7 +38,7 @@ released as `0.x`.
 | Spec, three profiles as data | Done | `spec/SPEC.md`, `spec/profiles.yaml` |
 | Conformance scenarios Z01 to Z13 | Done; the TypeScript runner runs them on SQLite, PostgreSQL, MySQL and MariaDB | `spec/scenarios/`, `src/scenarios/` |
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done | `ts/packages/zaehlwerk/src/ingest/` |
-| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL; in TypeScript also MySQL 8.0.17+ and MariaDB 10.6+ | Done | `ts/packages/zaehlwerk/src/store/` |
+| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL; in TypeScript also MySQL 8.0.17+ and MariaDB 10.6+ (tested on MySQL 8.0 and MariaDB 10.11) | Done | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, module grouping, access log) | Done | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Done: an in-process runner with a timer, leases and overdue catch-up; or `jobs: 'manual'`, or Laufzettel workflows | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Done | `ts/packages/zaehlwerk/src/core/` |

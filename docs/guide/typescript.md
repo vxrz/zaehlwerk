@@ -216,8 +216,9 @@ helper, not something Zählwerk ships.
 
 ### MySQL and MariaDB
 
-MySQL 8.0.17 or later (8.4 LTS included) and MariaDB 10.6 or later work
-through `mysql2`, installed next to Zählwerk:
+MySQL 8.0.17 or later and MariaDB 10.6 or later work through `mysql2`,
+installed next to Zählwerk. They are tested on MySQL 8.0 and MariaDB
+10.11, and the CI also runs MySQL 8.4.
 
 ```ts
 import mysql from 'mysql2/promise';
@@ -229,9 +230,13 @@ const zw = createZaehlwerk({ profile: 'product', database: pool });
 A Pool or Connection from `mysql2` or `mysql2/promise` is detected. The
 tables use `utf8mb4` with a binary collation that does not pad
 (`utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB), so values
-compare byte by byte. Transactions run at `READ COMMITTED`. Migrations
-take the named lock `zaehlwerk/<prefix>migrate`, so several processes
-can start at once. The database user needs to create and alter tables.
+compare byte by byte. The connection must use `utf8mb4` (`mysql2`'s
+default; do not set `charset` to `utf8` or `utf8mb3`). Transactions run
+at `READ COMMITTED`, which with binary logging needs `binlog_format`
+`ROW` or `MIXED` (the defaults); with `STATEMENT`, writes fail with
+error 1665. Migrations take the named lock `zaehlwerk/<prefix>migrate`,
+so several processes can start at once. The database user needs to
+create and alter tables.
 
 MySQL commits table changes at once, so a migration that stops halfway
 is finished by the next start rather than rolled back. Laufzettel does
