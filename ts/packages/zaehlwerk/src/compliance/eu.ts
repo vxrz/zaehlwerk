@@ -1,6 +1,6 @@
 import type { ComplianceDescription } from './describe.js';
 import { ANNEX_WORDS, bullets, code, list, noPerson } from './render.js';
-import type { ComplianceLocale } from './render.js';
+import type { BaseLocale } from './render.js';
 
 type D = ComplianceDescription;
 
@@ -37,7 +37,7 @@ const pages = (d: D) =>
 const anyProps = (d: D) =>
   Object.values(d.events.props).some((keys) => keys.length > 0);
 const has = (d: D, s: 'user_id' | 'ip_ua') => d.visitor.identity.includes(s);
-const never = (d: D, w: EuWords, locale: ComplianceLocale) =>
+const never = (d: D, w: EuWords, locale: BaseLocale) =>
   d.never_recorded
     .map((n) => w.inSentence(ANNEX_WORDS[locale].never[n] ?? n))
     .join('; ');
@@ -352,24 +352,42 @@ const DE: EuWords = {
   },
 };
 
-const WORDS: Record<ComplianceLocale, EuWords> = { en: EN, de: DE };
+const WORDS: Record<BaseLocale, EuWords> = { en: EN, de: DE };
+
+/** What a jurisdiction changes in the record entry: the frame, not the facts. */
+export interface RecordFrame {
+  title: string;
+  intro: string;
+  headings: EuWords['record']['headings'];
+  /** Replaces the transfers section, for a law that words it differently. */
+  transfers?: string[];
+}
+
+/** What a jurisdiction changes in the policy section. */
+export interface PolicyFrame {
+  title?: string;
+  intro?: (d: D) => string;
+  /** Edits the paragraphs (label, text) of the section. */
+  paragraphs?: (ps: [string, string][]) => [string, string][];
+}
 
 /** The entry for the record of processing activities (Art. 30(1) GDPR). */
 export function renderRecordOfProcessing(
   d: D,
-  locale: ComplianceLocale,
+  locale: BaseLocale,
+  frame?: RecordFrame,
 ): string {
   const w = WORDS[locale];
   const r = w.record;
-  const [h1, h2, h3, h4, h5, h6, h7, h8] = r.headings;
+  const [h1, h2, h3, h4, h5, h6, h7, h8] = frame?.headings ?? r.headings;
   const retention = [
     w.rawEvents(d),
     ...ANNEX_WORDS[locale].retention(d).slice(1),
   ];
   return (
     [
-      `# ${r.title}`,
-      r.intro,
+      `# ${frame?.title ?? r.title}`,
+      frame?.intro ?? r.intro,
       `## ${h1}`,
       r.controller,
       `## ${h2}`,
@@ -379,7 +397,7 @@ export function renderRecordOfProcessing(
       `## ${h4}`,
       bullets(r.recipients),
       `## ${h5}`,
-      bullets(r.transfers),
+      bullets(frame?.transfers ?? r.transfers),
       `## ${h6}`,
       bullets(retention),
       `## ${h7}`,
@@ -391,14 +409,37 @@ export function renderRecordOfProcessing(
 }
 
 /** The section on usage analytics for the privacy policy (Art. 13 GDPR). */
-export function renderPrivacyPolicy(d: D, locale: ComplianceLocale): string {
+export function renderPrivacyPolicy(
+  d: D,
+  locale: BaseLocale,
+  frame?: PolicyFrame,
+): string {
   const p = WORDS[locale].policy;
+  const paragraphs = p.paragraphs(d);
   return (
     [
-      `# ${p.title}`,
-      p.intro(d),
+      `# ${frame?.title ?? p.title}`,
+      (frame?.intro ?? p.intro)(d),
       `## ${p.heading}`,
-      ...p.paragraphs(d).map(([label, text]) => `**${label}.** ${text}`),
+      ...(frame?.paragraphs?.(paragraphs) ?? paragraphs).map(
+        ([label, text]) => `**${label}.** ${text}`,
+      ),
     ].join('\n\n') + '\n'
   );
+}
+
+/** The default frame of the `eu` documents, for a pack to adapt. */
+export function euDefaults(locale: BaseLocale): {
+  record: RecordFrame;
+  policyIntro: (d: D) => string;
+} {
+  const { record, policy } = WORDS[locale];
+  return {
+    record: {
+      title: record.title,
+      intro: record.intro,
+      headings: record.headings,
+    },
+    policyIntro: policy.intro,
+  };
 }

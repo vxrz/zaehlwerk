@@ -1,6 +1,10 @@
 import type { ComplianceDescription } from './describe.js';
 
-export type ComplianceLocale = 'en' | 'de';
+/** The locales of the works-agreement annex and the `eu` documents. */
+export type BaseLocale = 'en' | 'de';
+
+/** Every locale a document of any pack is written in. */
+export type ComplianceLocale = BaseLocale | 'fr';
 
 type D = ComplianceDescription;
 
@@ -349,7 +353,7 @@ const DE: Words = {
 };
 
 /** The annex's sentences per locale; other documents reuse them so the facts read the same. */
-export const ANNEX_WORDS: Record<ComplianceLocale, Words> = { en: EN, de: DE };
+export const ANNEX_WORDS: Record<BaseLocale, Words> = { en: EN, de: DE };
 
 export const bullets = (lines: readonly string[]) =>
   lines.map((l) => `- ${l}`).join('\n');
@@ -361,7 +365,7 @@ export const bullets = (lines: readonly string[]) =>
  */
 export function renderAnnex(
   description: ComplianceDescription,
-  locale: ComplianceLocale,
+  locale: BaseLocale,
 ): string {
   const w = ANNEX_WORDS[locale];
   const d = description;
