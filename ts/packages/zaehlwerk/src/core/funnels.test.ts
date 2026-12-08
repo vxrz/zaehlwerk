@@ -284,6 +284,43 @@ describe('goals and funnels: regions of three or more numbers', () => {
   });
 });
 
+describe('goals and funnels: a long period', () => {
+  it('answers a year and lets other work run between its days', async () => {
+    // Decision 0020: the rules run per question and day, so a long period
+    // yields to the event loop between days instead of blocking it.
+    let clock = T('2026-01-05T09:00:00Z');
+    const { zw } = make({ now: () => clock });
+    const days = ['2026-01-05', '2026-03-10', '2026-06-15', '2026-09-20'];
+    for (const day of days) {
+      clock = T(`${day}T09:00:00Z`);
+      await each(zw, 'report.opened', 12);
+      await each(zw, 'report.exported', 6);
+      await zw.runJobs(T(`${day}T00:10:00Z`) + 86_400_000);
+    }
+    let turns = 0;
+    let done = false;
+    const turn = () => {
+      turns++;
+      if (!done) setImmediate(turn);
+    };
+    setImmediate(turn);
+    const answer = await zw.ask('admin', {
+      funnel: 'reports',
+      metrics: ['visitor_days', 'conversion'],
+      period: { from: '2025-12-31', to: '2026-12-31' },
+    });
+    done = true;
+    expect(answer).toMatchObject({
+      rows: [
+        { step: 'opened', visitor_days: 48, conversion: 1 },
+        { step: 'exported', visitor_days: 24, conversion: 0.5 },
+      ],
+      suppressed: [],
+    });
+    expect(turns).toBeGreaterThanOrEqual(days.length);
+  });
+});
+
 describe('goals and funnels: answers', () => {
   it('answers a funnel through ask and the HTTP API, and logs the question', async () => {
     const { zw, db } = make();

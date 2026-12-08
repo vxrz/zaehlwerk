@@ -775,6 +775,9 @@ async function hiddenSets(
       );
     }
     out.set(day, suppressSets(sets, k));
+    // One day can take tens of milliseconds at the caps (decision 0020):
+    // let other work run between days of a long period.
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
   return out;
 }
