@@ -175,7 +175,7 @@ AskResult result = await zw.AskAsync("admin@shop.example", new Question
 {
     Metrics = ["events", "visitors"],
     Dimensions = ["route"],
-    Filters = new Dictionary<string, IReadOnlyList<string>> { ["device"] = ["mobile"] },
+    Filters = [new("device", ["mobile"])],   // pairs, in the order they are checked
     Period = new QuestionPeriod("2026-12-01", "2026-12-01"),
 });
 if (result is Answer answer) { /* answer.Rows, answer.Suppressed, answer.Partial */ }

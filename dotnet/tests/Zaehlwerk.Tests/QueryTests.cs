@@ -109,7 +109,7 @@ public class QueryTests
             Dimensions = ["route"],
             Granularity = "day",
             Period = new QuestionPeriod("2026-12-01", "2026-12-01"),
-            Filters = new Dictionary<string, IReadOnlyList<string>> { ["route"] = ["/monitors"] },
+            Filters = [new("route", ["/monitors"])],
         }, Ct);
         var refusal = await zw.AskTreeAsync(Actor, Tree("""{"metrics":["clicks"],"period":{"from":"2026-12-01","to":"2026-12-01"}}"""), Ct);
 
@@ -268,6 +268,94 @@ public class QueryTests
         Assert.Equal("access_log", row["action"]);
         Assert.Equal("""{"limit":50}""", row["question"]);
         Assert.Equal("answered", row["outcome"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task APropWithALoneSurrogateIsStoredRolledUpAndAnsweredAsTypeScriptDoes(string backend)
+    {
+        // JSON.stringify writes a lone surrogate as an escape; JSON.parse reads it back as one code unit.
+        await using var db = await TestDb.OpenAsync(backend);
+        var clock = new Clock();
+        await using var zw = ZaehlwerkService.Create(Options(db, clock, tweak: o =>
+            o.Props = new Dictionary<string, IReadOnlyList<string>> { ["report.exported"] = ["format"] }));
+        for (var i = 1; i <= 5; i++)
+        {
+            await zw.TrackAsync("report.exported", new Dictionary<string, object?> { ["format"] = "\uD800" }, new RequestContext { Request = $"u{i}", RemoteAddress = "198.51.100.7" }, Ct);
+        }
+        await zw.IdleAsync();
+        Assert.All(await db.AllAsync("SELECT props FROM zw_events"), r => Assert.Equal("""{"format":"\ud800"}""", r["props"]));
+        clock.Ms = Dec1 + (24 * Hour) + (10 * 60_000);
+        await zw.RunJobsAsync(clock.Ms, Ct);
+        clock.Ms = Dec1 + (33 * Hour);
+        var got = Assert.IsType<Answer>(await zw.AskTreeAsync(Actor, Tree("""{"metrics":["events","visitors"],"dimensions":["prop.format"],"filters":{"prop.format":["\ud800"]},"period":{"from":"2026-12-01","to":"2026-12-01"}}"""), Ct));
+        Assert.Equal(
+            """{"profile":"product","suppressed_rows":"show","k":5,"rows":[{"prop.format":"\ud800","events":5,"visitors":5}],"suppressed":[],"partial":[]}""",
+            got.ToJson());
+        await zw.IdleAsync();
+        Assert.Equal(
+            """{"metrics":["events","visitors"],"dimensions":["prop.format"],"filters":{"prop.format":["\ud800"]},"period":{"from":"2026-12-01","to":"2026-12-01"}}""",
+            (await LogAsync(db))[0]["question"]);
+    }
+
+    [Fact]
+    public async Task ADeepQuestionIsLoggedWholeAndOneTooDeepToWriteIsLoggedAsNull()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        var clock = new Clock();
+        await using var zw = ZaehlwerkService.Create(Options(db, clock));
+        // JSON.parse has no depth limit; System.Text.Json stops at 64.
+        var deep = new string('[', 1000) + new string(']', 1000);
+        var text = """{"metrics":["\ud800"],"x":""" + deep + ""","period":{"from":"2026-12-01","to":"2026-12-01"}}""";
+        Assert.Equal(new Refusal("invalid_question", "unknown metric \"\\ud800\""), await zw.AskTreeAsync(Actor, Tree(text), Ct));
+        // Deeper than the stack allows: JSON.stringify throws a RangeError and the shape is null.
+        object? tree = null;
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            tree = new List<object?> { tree };
+        }
+        Assert.IsType<Refusal>(await zw.AskTreeAsync(Actor, new JObject { ["metrics"] = new List<object?> { "clicks" }, ["x"] = tree }, Ct));
+        // Where the planner itself writes the value (`unknown metric ${JSON.stringify(m)}`),
+        // the error propagates before anything is logged, as the RangeError does in TypeScript.
+        await Assert.ThrowsAsync<InsufficientExecutionStackException>(() => zw.AskTreeAsync(Actor, new JObject { ["metrics"] = new List<object?> { tree } }, Ct));
+        await zw.IdleAsync();
+        Assert.Equal([text, "null"], (await LogAsync(db)).Select(r => (string)r["question"]!));
+    }
+
+    [Fact]
+    public async Task ATypedQuestionKeepsTheOrderOfItsFilters()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        var clock = new Clock();
+        await using var zw = ZaehlwerkService.Create(Options(db, clock, "workforce"));
+        Question Ask(params (string Dim, string Value)[] filters) => new()
+        {
+            Metrics = ["events"],
+            Period = new QuestionPeriod("2026-12-01", "2026-12-01"),
+            Filters = [.. filters.Select(f => new KeyValuePair<string, IReadOnlyList<string>>(f.Dim, [f.Value]))],
+        };
+        Assert.Equal("not_allowed_by_profile", Assert.IsType<Refusal>(await zw.AskAsync(Actor, Ask(("country", "DE"), ("zzz", "a")), Ct)).Error);
+        Assert.Equal("invalid_question", Assert.IsType<Refusal>(await zw.AskAsync(Actor, Ask(("zzz", "a"), ("country", "DE")), Ct)).Error);
+        Assert.Equal("invalid_question", Assert.IsType<Refusal>(await zw.AskAsync(Actor, Ask(("country", "DE"), ("2", "a")), Ct)).Error);
+        await zw.IdleAsync();
+        Assert.Equal(
+            """{"metrics":["events"],"filters":{"2":["a"],"country":["DE"]},"period":{"from":"2026-12-01","to":"2026-12-01"}}""",
+            (await LogAsync(db))[2]["question"]);
+    }
+
+    [Fact]
+    public void JsonTreeReadsJsonAsJavaScriptDoes()
+    {
+        Assert.Equal("\uD800x\uDC00", JsonTree.Parse("\"\\ud800x\\uDC00\""));
+        Assert.Equal("""{"b":2,"a":1}""", Js.Stringify(JsonTree.Parse("""{"b":0,"a":1,"b":2}""")));
+        Assert.Equal("[1e+300,0,0.1,null]", Js.Stringify(JsonTree.Parse(" [ 1E300 , -0, 0.1 ,null ] ")));
+        Assert.Equal(double.PositiveInfinity, JsonTree.Parse("1e400"));
+        var deep = new string('[', 200_000) + new string(']', 200_000);
+        Assert.IsType<List<object?>>(JsonTree.Parse(deep));
+        foreach (var bad in new[] { "", "01", "1.", "[1,]", "{\"a\":1,}", "\"\t\"", "\"\\x\"", "\"\\u12\"", "[1] x", "\uFEFF1", "'a'", "nul" })
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() => JsonTree.Parse(bad));
+        }
     }
 
     [Fact]

@@ -22,8 +22,15 @@ public sealed record Question
     /// <summary>Up to two of <c>kind</c>, <c>name</c>, <c>route</c>, <c>module</c>, <c>referrer_host</c>, <c>country</c>, <c>device</c> and <c>prop.&lt;key&gt;</c>.</summary>
     public IReadOnlyList<string>? Dimensions { get; init; }
 
-    /// <summary>Dimension to a list holding exactly one value. Filters pick cells after suppression.</summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Filters { get; init; }
+    /// <summary>
+    /// Pairs of a dimension and a list holding exactly one value; filters pick
+    /// cells after suppression. The pairs are a list, not a dictionary, so their
+    /// order is the caller's: the question is checked as a JavaScript object
+    /// built in this order (integer-like keys first, then the rest as listed;
+    /// a repeated dimension keeps its first place and its last value), which
+    /// decides the first refusal and the logged shape.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>>? Filters { get; init; }
 
     /// <summary>The days the question covers.</summary>
     public required QuestionPeriod Period { get; init; }

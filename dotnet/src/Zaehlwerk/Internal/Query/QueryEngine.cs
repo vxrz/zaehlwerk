@@ -112,7 +112,7 @@ internal sealed class QueryEngine
         {
             return JsonTree.Parse(Js.Stringify(question));
         }
-        catch (Exception e) when (e is ArgumentException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or System.Text.Json.JsonException or InvalidOperationException or InsufficientExecutionStackException)
         {
             return null;
         }
@@ -208,8 +208,9 @@ internal sealed class QueryEngine
                 {
                     parsed = row.Props.Length == 0 ? null : JsonTree.Parse(row.Props);
                 }
-                catch (System.Text.Json.JsonException)
+                catch (Exception e) when (e is System.Text.Json.JsonException or ArgumentException or InvalidOperationException or InsufficientExecutionStackException)
                 {
+                    // As TypeScript's catch {}: a value that cannot be read matches nothing.
                     parsed = null;
                 }
             }

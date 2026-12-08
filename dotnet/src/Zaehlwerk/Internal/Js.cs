@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Zaehlwerk.Internal;
@@ -75,6 +76,8 @@ internal static class Js
 
     private static void Write(StringBuilder sb, object? value, bool canonical)
     {
+        // A tree too deep for the stack throws, as JSON.stringify throws a RangeError.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (value)
         {
             case null:
