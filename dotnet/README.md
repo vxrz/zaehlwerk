@@ -1,0 +1,191 @@
+# Zaehlwerk (.NET)
+
+The C#/.NET SDK of Zählwerk: NuGet package `Zaehlwerk`, namespace
+`Zaehlwerk`, for .NET 10. It is being ported from the TypeScript SDK.
+Today it validates a configuration and describes it (profiles,
+configuration, the compliance description) and it records page views and
+events into the host's database. It has no jobs, query layer, collector or
+adapter yet. The ground rules are in
+[decision 0010](../docs/decisions/0010-sdk-ground-rules.md) (addendum
+C#/.NET), and the status is in [SDKs and conformance](../docs/guide/sdks.md).
+
+## API
+
+```csharp
+using Zaehlwerk;
+
+var options = new ZaehlwerkOptions
+{
+    Profile = "product",              // or CustomProfile = new CustomProfile { ... }
+    App = "shop",
+    K = 10,
+    Collector = new CollectorOptions { Routes = ["/", "/items/:id"] },
+};
+
+ComplianceDescription description = Compliance.DescribeConfiguration(options);
+string json = description.ToJson();   // as the TypeScript SDK's JSON.stringify
+string annex = Compliance.RenderCompliance(description, Locale.De);
+```
+
+- `ZaehlwerkOptions` has the spec's settings as PascalCase properties
+  (`TablePrefix` for `tablePrefix`). A property left `null` is not set
+  and takes the spec's default.
+- `Compliance.DescribeConfiguration` validates like start-up does and
+  returns the description. It opens nothing and calls no callback.
+  `ComplianceDescription.ToJson()` writes it exactly as JavaScript's
+  `JSON.stringify` does (key order, number forms, escapes), so the
+  fingerprint and the bytes equal TypeScript's.
+- `Compliance.RenderCompliance` renders the annex as Markdown, in
+  `Locale.En` or `Locale.De`.
+- `ProfileCatalog.Load()` returns the profiles in the shipped
+  `profiles.json`; `ProfileCatalog.Parse(json)` checks another document.
+  A document may omit `aliases`.
+- Errors derive from `ZaehlwerkException`: `ZaehlwerkConfigException`
+  has `Setting`, the spec's camelCase name such as `collector.routes` or
+  `profile.k.min`; `ProfileException` has `Path` and `Expected`. Checks
+  run in the TypeScript order, and dictionary keys in UTF-16 order, so
+  the first error is the same on every run.
+
+## Recording
+
+```csharp
+var db = new SqliteConnection("Data Source=app.db");   // or an NpgsqlConnection
+var options = new ZaehlwerkOptions
+{
+    Profile = "product",
+    App = "shop",
+    Database = new DatabaseOptions { Connection = db },  // Dialect follows the provider
+    Props = new Dictionary<string, IReadOnlyList<string>> { ["report.exported"] = ["format"] },
+    Identify = request => (request as MyRequest)?.UserId,
+};
+await using var zw = ZaehlwerkService.Create(options);  // validates, then migrates in the background
+
+// An adapter calls this for each finished request:
+RecordResult result = await zw.RecordAsync(new RecordRequest
+{
+    Method = "GET", Route = "/items/:id", Status = 200, ContentType = "text/html",
+    Headers = headers, RemoteAddress = "203.0.113.7", Request = myRequest,
+});
+
+// The host's own events; props are cut down to the allow-list:
+using (zw.WithRequest(new RequestContext { Headers = headers, RemoteAddress = ip, Request = myRequest }))
+{
+    await zw.TrackAsync("report.exported", new Dictionary<string, object?> { ["format"] = "pdf" });
+}
+```
+
+- `ZaehlwerkService.Create` validates like `Compliance.DescribeConfiguration`
+  and also needs `Database`. `Ready` completes when the migrations ran;
+  every call waits for it, and a failed migration surfaces there.
+- **Storage** goes through ADO.NET `System.Data.Common.DbConnection`; the
+  library has no package references. `?` in the SDK's SQL is rewritten to
+  `$1` for PostgreSQL and a named parameter for SQLite, never inside a
+  quoted literal, identifier, comment or dollar-quoted string. Migrations
+  are the `schema/<dialect>/*.sql` files of `spec/schema`, embedded in the
+  assembly, run in name order, each in one transaction; the table prefix
+  (`TablePrefix`, default `zw_`) replaces `{{prefix}}`. Times are integer
+  milliseconds UTC.
+- A failed migration is permanent for that instance: `Ready` stays faulted
+  and every call throws that error. Fix the cause and create a new service.
+- The connection is the host's: the service opens it if it is closed, runs
+  one statement or transaction at a time on it, and never closes it.
+  Concurrent requests queue on an internal semaphore, so one shared
+  connection serialises all recording; the cost is one statement at a time.
+  `DisposeAsync` refuses new calls, waits for the running ones, then returns. Give
+  Zählwerk a connection of its own. `Dialect` is read from the provider's
+  type name (`Npgsql`, `Sqlite`); set it for any other provider.
+- `RecordAsync` returns why a request was not recorded (`RecordSkip`):
+  not a view under `Views` (method, status, prefetch, content type), no
+  route, a catch-all route, `Routes.Exclude`, a known bot, or a closed day.
+  A route with a catch-all after a prefix is stored as the prefix and `*`.
+  The client address behind proxies follows `TrustProxy`; a header sent
+  on several lines is read as all of them joined with ", ", as Node does.
+- `TrackAsync` reads the request of its `request` argument or of
+  `WithRequest`; an event named in `EventsWithoutPerson` reads none. The key
+  `__proto__` is never stored, as in TypeScript.
+- The visitor hash, props JSON, device class, bot list, route rules and
+  referrer host give the same bytes as the TypeScript SDK. The referrer
+  host is the WHATWG URL parser's `hostname` (IPv4 number forms,
+  percent-decoding, IDNA, IPv6, refusal of ports above 65535); its IDNA
+  step uses .NET's `IdnMapping`, which needs ICU, so run with
+  globalization not set to invariant when referrers carry non-ASCII hosts.
+- Salts are in the database, shared by every process on it. Day close
+  (a later task) deletes them; a day that was closed has no salt, and an
+  event of that day with a person is not recorded.
+
+## Differences from TypeScript
+
+- A choice of a name or a function is two properties: `Profile` or
+  `CustomProfile`, `Views` or `ViewsRule`, `Jobs` or `JobsDriver`,
+  `Collector.Routes` or `Collector.RoutesRule`. Giving both is an error.
+  `Collector` is `null` for off, and `new CollectorOptions()` for `true`.
+- Settings with a fixed set of values are enums, so a wrong value cannot
+  be written; `bots: 'separate'` is still refused as not available yet.
+- A custom profile's `query.suppressed_rows`, `events_without_person.allowed`
+  and `collector.routes_required` are flat properties (`SuppressedRows`,
+  `EventsWithoutPersonAllowed`, `CollectorRoutesRequired`), and the rollups
+  are `RollupHour` and `RollupDay`. Typos in field names cannot occur, but
+  a profile document read by `ProfileCatalog.Parse` still refuses unknown
+  fields.
+- Not ported yet, because they need the query layer or HTTP:
+  `authorize`, `onAccess` and the collector's `rateLimitKey`. The
+  collector, `basePath` and `dashboard` are validated but do nothing yet.
+- `database` is `Database` (a `DbConnection` and a dialect), not a driver
+  object; `onWarning` is `OnWarning` and has `forwarded_for_ignored`
+  today. `Identify` is synchronous.
+- `Headers` is any sequence of name and value pairs, so a repeated header
+  is passed once per line; a dictionary works too. `RequestContext.Request`
+  is the host's own object, which `Identify` receives. `routes.exclude` takes strings only, no regular
+  expressions. Numbers are `int`, so a profile or setting above
+  2,147,483,647 is refused.
+- `Identify`, `Country`, `Now`, `ViewsRule` and `RoutesRule` are plain
+  delegates. The description only records that they are set; it never calls them.
+- `ComplianceDescription` is a record; `with { SoftwareVersion = ... }`
+  pins the version, for tests.
+
+## Develop
+
+```sh
+../scripts/sdk-assets.sh   # profiles.json, migrations, dashboard bundle
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 TESTINGPLATFORM_TELEMETRY_OPTOUT=1
+dotnet restore --locked-mode
+dotnet format --verify-no-changes
+dotnet build
+dotnet test
+```
+
+`make check` at the repository root runs these steps when `dotnet` is
+installed. `global.json` names the SDK release; any later patch of it
+works. A new package reference needs a release at least 14 days old and
+an updated `packages.lock.json` (`dotnet restore --force-evaluate`) in
+its own commit.
+
+The tests compare every case in `spec/compliance` byte for byte and the
+annex with the snapshots under
+`ts/packages/zaehlwerk/src/compliance/__snapshots__/`. Ingestion has fixed
+hash, props, route, bot, device and referrer-host values that were computed
+with the TypeScript SDK's own functions.
+
+The tests run on SQLite in memory, and on PostgreSQL when `ZW_TEST_PG_URL`
+is set to a `postgres://user:password@host:port/database` URL (each test
+uses a schema of its own, dropped afterwards):
+
+```sh
+ZW_TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres dotnet test
+```
+
+### Conformance scenarios
+
+`tests/Zaehlwerk.Tests/Scenarios/` runs every file of `spec/scenarios`
+for each of its profiles and backends: `view` and `track` steps go
+through `ZaehlwerkService`, `expect` tables, `scan` and `configure` as
+the README of the scenarios defines them. `Z02`, `Z09`, `Z11-views` and
+both `Z12` files pass in full. The others need jobs (#165), queries (#166)
+or the HTTP handler (#167) and are on a named pending list in
+`ScenarioTests.cs` with their issue and the step they stop at. A pending
+file runs up to that step with every earlier step checked in full (a
+failure there fails the run), and a pending file that passes completely
+fails the run, so the list shrinks as the issues land. In `configure`
+steps, a setting the C# options cannot express (`trackEverything`) is
+reported as the invalid setting it names, since no such property can be
+written.

@@ -4,9 +4,9 @@
 Zählwerk is an embedded, privacy-first usage-analytics library: events
 are stored in the host application's own SQLite or PostgreSQL database
 and shown to its administrators in a built-in dashboard. Privacy is a
-profile enforced in the query layer, including `internal-betrvg` for
-tools used by employees in Germany. TypeScript first (Steward is the
-acceptance case), then Python, Go and Rust.
+profile enforced in the query layer, including `workforce` (formerly
+`internal-betrvg`) for tools used by employees. TypeScript first
+(Steward is the acceptance case), then Python, Go and C#/.NET.
 
 - **Spec (source of truth): `spec/SPEC.md`.** Read only the section your
   task names; do not load the whole spec unless the task is a spec change.
@@ -41,7 +41,7 @@ acceptance case), then Python, Go and Rust.
   behaviour (decision 0005).
 - TypeScript: Node.js 24+, ESM, `strict`, vitest, ESLint, Prettier.
 - Layout: `spec/`, `ts/` (workspace: core with adapters, dashboard),
-  later `python/`, `go/`, `rust/`, `docs/`.
+  `python/`, `go/` and `dotnet/` (the SDK ports, decision 0010), `docs/`.
 
 ## Tasks
 A task is one unit of work for one session and one branch. With

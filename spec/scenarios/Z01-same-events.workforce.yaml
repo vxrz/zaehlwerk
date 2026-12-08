@@ -1,6 +1,6 @@
 id: Z01
-title: The same events give the same answers under internal-betrvg, with day rollups only and the raw events gone after day close
-profiles: [internal-betrvg]
+title: The same events give the same answers under workforce, with day rollups only and the raw events gone after day close
+profiles: [workforce]
 config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
@@ -86,7 +86,7 @@ steps:
         period: { from: "2026-12-01", to: "2026-12-01" }
     expect:
       answer:
-        profile: internal-betrvg
+        profile: workforce
         k: 5
         rows:
           - { kind: view, events: 5, visitors: 5 }
