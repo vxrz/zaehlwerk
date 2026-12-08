@@ -36,6 +36,13 @@ export interface Answer {
   rows: CellValues[];
   suppressed: { cell: Record<string, string>; reason: SuppressionReason }[];
   partial: { cell: Record<string, string> }[];
+  /**
+   * Present when the period includes the current UTC day (decision 0013):
+   * that day is answered from its raw events before `through` (ISO time),
+   * so its numbers are partial and still grow. Under `time_resolution: day`
+   * `through` is the day's start, and the day has no numbers yet.
+   */
+  partial_day?: { day: string; through: string };
 }
 
 export type SuppressionReason = 'below_k' | 'complementary';
@@ -76,6 +83,6 @@ export interface QueryConfig {
   accessLog?: boolean;
   /** Called for every question before it is answered; a throw stops it. */
   onAccess?: (entry: AccessEntry) => void | Promise<void>;
-  /** Clock for access-log times; default `Date.now`. */
+  /** Clock for access-log times and the day so far; default `Date.now`. */
   now?: () => number;
 }

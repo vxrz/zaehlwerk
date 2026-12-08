@@ -1,4 +1,6 @@
-import type { RollupDims } from '../store/store.js';
+import { groupProps, groupingRow } from '../jobs/day-close.js';
+import type { Profile } from '../profiles.js';
+import type { OpenDayGroup, RollupDayRow, RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
@@ -16,7 +18,21 @@ import type {
 } from './types.js';
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const SEP = '\u0000';
+/** Reads of the day so far retried when day close moved meanwhile. */
+const OPEN_DAY_ATTEMPTS = 3;
+
+/**
+ * How far the day so far is read (decision 0013): raw events before the
+ * start of the current bucket of the profile's time resolution, so two
+ * answers differ by whole hours at most, or, under `time_resolution: day`,
+ * today is not answered before day close.
+ */
+export function dayThrough(now: number, profile: Profile): number {
+  const unit = profile.time_resolution === 'hour' ? HOUR_MS : DAY_MS;
+  return Math.floor(now / unit) * unit;
+}
 
 export interface Query {
   /** The profile's k as applied to every answer. */
@@ -104,15 +120,21 @@ export function createQuery(config: QueryConfig): Query {
         return refusal(e.code, e.message);
       }
       await record(actor, question, 'answered');
+      const at = now();
+      const through = dayThrough(at, profile);
       const answer =
         p.granularity === 'hour'
-          ? await answerHours(p, k, app, config)
-          : await answerDays(p, k, app, config);
+          ? await answerHours(p, k, app, config, through)
+          : await answerDays(p, k, app, config, through);
       const rule = config.profile.query.suppressed_rows;
+      const today = new Date(at).toISOString().slice(0, 10);
       return {
         profile: profileId,
         suppressed_rows: rule,
         ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
+        ...(p.days.includes(today)
+          ? { partial_day: { day: today, through: iso(through) } }
+          : {}),
       };
     },
   };
@@ -291,25 +313,109 @@ function withoutPerson(p: Plan, config: QueryConfig): (c: DayCell) => boolean {
   return (c) => names.has(c.values[at] ?? '') && (c.visitors ?? 0) === 0;
 }
 
+/**
+ * The question's grouping on days not closed yet, built from their raw
+ * events exactly as day close will build it (decision 0013): same members,
+ * same values, exact distinct visitors.
+ */
+function openDayRows(
+  groups: readonly OpenDayGroup[],
+  p: Plan,
+  config: QueryConfig,
+): RollupDayRow[] {
+  const hashed = config.profile.visitor.identity.length > 0;
+  const depth = moduleDepthOf(config);
+  const cells = new Map<string, { row: RollupDayRow; visitors: Set<string> }>();
+  for (const g of groups) {
+    const r = groupingRow(g, p.members, groupProps(g.props), depth);
+    if (r === undefined) continue;
+    const key = JSON.stringify([
+      g.day,
+      r.kind,
+      r.name,
+      r.props,
+      r.referrer_host,
+      r.country,
+      r.device,
+    ]);
+    let cell = cells.get(key);
+    if (cell === undefined) {
+      cell = {
+        row: {
+          day: g.day,
+          kind: r.kind,
+          name: r.name,
+          props: r.props,
+          referrer_host: r.referrer_host,
+          country: r.country,
+          device: r.device,
+          events: 0,
+          visitors: null,
+        },
+        visitors: new Set(),
+      };
+      cells.set(key, cell);
+    }
+    cell.row.events += g.events;
+    if (g.visitor !== null) cell.visitors.add(g.visitor);
+  }
+  return [...cells.values()].map((c) => ({
+    ...c.row,
+    visitors: hashed ? c.visitors.size : null,
+  }));
+}
+
+/**
+ * The day rows of the question's grouping: closed days from `rollup_day`,
+ * the days after the last closed one from their raw events read through
+ * `through`. If day close moves while reading, the read is repeated, so a
+ * day is never counted twice or lost to a purge; when it keeps moving, the
+ * open days are left out.
+ */
+async function dayRows(
+  p: Plan,
+  app: string,
+  config: QueryConfig,
+  through: number,
+): Promise<RollupDayRow[]> {
+  const first = p.days[0] ?? '';
+  const last = p.days[p.days.length - 1] ?? first;
+  const start = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  const { store } = config;
+  for (let attempt = 1; ; attempt++) {
+    const closed = await store.lastClosedDay();
+    const rows = await store.readRollupDay(
+      app,
+      first,
+      last,
+      p.members.join(','),
+    );
+    const from = Math.max(
+      start(first),
+      closed === undefined ? -Infinity : start(closed) + DAY_MS,
+    );
+    const to = Math.min(start(last) + DAY_MS, through);
+    if (from >= to) return rows;
+    const open = await store.readOpenDays(app, from, to);
+    if ((await store.lastClosedDay()) === closed)
+      return [...rows, ...openDayRows(open, p, config)];
+    if (attempt >= OPEN_DAY_ATTEMPTS) return rows;
+  }
+}
+
 /** Day-cells of every grouped member, with their suppression, per day. */
 async function dayCells(
   p: Plan,
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<{
   cells: DayCell[];
   hidden: Map<DayCell, SuppressionReason>;
   exempt: Set<DayCell>;
 }> {
-  const first = p.days[0] ?? '';
-  const last = p.days[p.days.length - 1] ?? first;
-  const rows = await config.store.readRollupDay(
-    app,
-    first,
-    last,
-    p.members.join(','),
-  );
+  const rows = await dayRows(p, app, config, through);
   const perDay = new Map<string, DayCell[]>();
   for (const r of rows) {
     const values = scoped(r, p);
@@ -354,8 +460,9 @@ async function answerDays(
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<Body> {
-  const { cells, hidden } = await dayCells(p, k, app, config);
+  const { cells, hidden } = await dayCells(p, k, app, config, through);
   const select = selector(p);
   const perDayBucket = p.granularity === 'day';
   const groups = new Map<string, { values: string[]; cells: DayCell[] }>();
@@ -399,10 +506,13 @@ async function answerHours(
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<Body> {
   const first = Date.parse(`${p.days[0] ?? ''}T00:00:00Z`);
-  const end = first + p.days.length * DAY_MS;
-  const rows = await config.store.readRollupHour(app, first, end);
+  // Hours at or after `through` are not covered by the day so far.
+  const end = Math.min(first + p.days.length * DAY_MS, through);
+  const rows =
+    end > first ? await config.store.readRollupHour(app, first, end) : [];
 
   // Sum the hourly rows into hour cells of every grouped member.
   const perHour = new Map<number, Map<string, DayCell>>();
@@ -429,7 +539,13 @@ async function answerHours(
   const dayReason = new Map<string, SuppressionReason | null>();
   const dayExempt = new Set<string>();
   if (suppressing) {
-    const { cells, hidden, exempt } = await dayCells(p, k, app, config);
+    const { cells, hidden, exempt } = await dayCells(
+      p,
+      k,
+      app,
+      config,
+      through,
+    );
     for (const c of cells) {
       dayReason.set(`${c.day}${SEP}${c.key}`, hidden.get(c) ?? null);
       if (exempt.has(c)) dayExempt.add(`${c.day}${SEP}${c.key}`);
@@ -445,7 +561,8 @@ async function answerHours(
       const initial = new Map<number, SuppressionReason>();
       const free = new Set<number>();
       cells.forEach((c, i) => {
-        // A day-cell that is missing (day not closed yet) counts as empty.
+        // A day not closed yet has its day-cell so far (decision 0013); a
+        // day-cell that is still missing fails closed.
         const reason = dayReason.get(`${c.day}${SEP}${c.key}`);
         if (reason !== null) initial.set(i, reason ?? 'below_k');
         if (dayExempt.has(`${c.day}${SEP}${c.key}`)) free.add(i);

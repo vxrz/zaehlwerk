@@ -1,4 +1,5 @@
 import type { JobStatus } from '../jobs/index.js';
+import { dayThrough } from '../query/index.js';
 import type { Query } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
@@ -243,6 +244,9 @@ export function createHandler(deps: HttpDeps) {
       },
       last_day_close: status.last_day_close,
       day_close_overdue: status.day_close_overdue,
+      today_through: new Date(dayThrough(now(), profile))
+        .toISOString()
+        .replace('.000Z', 'Z'),
       rights,
       access_log: cfg.accessLog,
       access_log_exportable: cfg.accessLog && profile.access_log.exportable,
