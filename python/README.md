@@ -204,8 +204,12 @@ else:
   error propagates and nothing is answered. `ask` raises `TypeError` for
   an empty actor.
 - Answers cover closed hours and closed days, as in TypeScript.
+- `ask` has no cap on the period yet, as the TypeScript SDK's `ask()` on
+  main: a period over thousands of years builds a list of every day before
+  reading anything. `maxPeriodDays` is checked only by the HTTP API there;
+  #155 adds the cap to `ask()` too.
 - `tests/test_query_parity.py` replays about 200 events through the Python
-  SDK and compares thirty answers and the access log with what the
+  SDK and compares 31 answers and the access log with what the
   TypeScript SDK gave, for four configurations, on SQLite and PostgreSQL.
   Its fixture, `tests/fixtures/ts_query.json`, is generated: run
   `tests/fixtures/regen-ts-query.sh` (after `cd ts && npm ci`).
