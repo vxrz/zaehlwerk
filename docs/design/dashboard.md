@@ -435,6 +435,7 @@ Today so far: counted through 10:00 AM UTC. Read at 10:07 AM UTC.   [ Refresh ]
   view reads again by itself every 5 minutes while it is on screen and the
   page is visible. Neither happens within a minute of the last read: the
   button is disabled with the note "Refresh is possible once a minute."
+  "Read at" is when the last answer arrived, not when the button was pressed.
 - **Before today has numbers.** While the last whole bucket the server
   reads through still lies before today (the first hour of a day, and the
   whole day under a profile that answers whole days only, such as

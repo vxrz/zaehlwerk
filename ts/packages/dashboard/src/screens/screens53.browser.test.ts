@@ -610,6 +610,49 @@ describe('Access log', () => {
     await expectNoAxeViolations(el);
   });
 
+  it('shows an unavailable entry as not answered, and filters by it', async () => {
+    const f = fakeApi53({
+      log: (url) => ({
+        entries:
+          url.searchParams.get('outcome') === 'unavailable'
+            ? [entry(1, { outcome: 'unavailable' })]
+            : [entry(1, { outcome: 'unavailable' }), entry(2)],
+        next: null,
+      }),
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    startAt(el, { section: 'access-log' });
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({ section: 'access-log' });
+    await vi.waitFor(() => {
+      expect(rowsOf(el)).toHaveLength(2);
+    });
+    expect(bodyText(el)).toContain('⏸ Could not be answered');
+    expect(bodyText(el)).not.toContain('⊘ Refused');
+    const outcome = one<HTMLSelectElement>(root(el), '.bar select');
+    const labels = [...(outcome?.options ?? [])].map((o) =>
+      o.textContent.trim(),
+    );
+    expect(labels).toContain('Could not be answered');
+    if (outcome) {
+      outcome.value = 'unavailable';
+      outcome.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await vi.waitFor(() => {
+      expect(f.calls.at(-1)).toBe(
+        '/zw/api/v1/access-log?limit=50&outcome=unavailable',
+      );
+      expect(rowsOf(el)).toHaveLength(1);
+    });
+    await expectNoAxeViolations(el);
+  });
+
   it('is in German', async () => {
     const el = await mount(pages(), 'access-log', { locale: 'de' });
     expect(bodyText(el)).toContain('Aufrufe nach Seite, 30 Tage');
@@ -684,6 +727,7 @@ describe('Access log', () => {
       'answered',
       'not_allowed_by_profile',
       'invalid_question',
+      'unavailable',
     ]);
     outcome?.focus();
     if (outcome) {

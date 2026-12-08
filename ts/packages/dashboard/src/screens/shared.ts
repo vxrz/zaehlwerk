@@ -688,9 +688,7 @@ export abstract class ScreenElement extends LitElement {
       @zw-reset=${() => {
         this.reset();
       }}
-      >${extra ?? nothing}${
-        s.status === 'ready' ? content(s.data) : nothing
-      }</zw-card
+      >${extra ?? nothing}${s.status === 'ready' ? content(s.data) : nothing}</zw-card
     >`;
   }
 }

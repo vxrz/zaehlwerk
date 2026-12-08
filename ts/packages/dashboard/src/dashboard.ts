@@ -163,6 +163,7 @@ export class ZaehlwerkDashboard extends LitElement {
 
   #push = false;
   #refreshing = false;
+  #startedAt: number | undefined;
   #autoTimer: ReturnType<typeof setInterval> | undefined;
   #cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   #client: ApiClient | undefined;
@@ -227,6 +228,9 @@ export class ZaehlwerkDashboard extends LitElement {
     this.addEventListener('zw-explain', this.#onExplain);
     this.addEventListener('zw-room', this.#onRoom);
     this.addEventListener('zw-rows', this.#onRows);
+    // A host may move the element: its timers stop on disconnect, and
+    // `updated` does not run again on connect.
+    if (this.hasUpdated) this.#syncTimers();
   }
 
   override disconnectedCallback(): void {
@@ -260,6 +264,8 @@ export class ZaehlwerkDashboard extends LitElement {
 
   readonly #onRows = (e: Event) => {
     this.rows = (e as CustomEvent<SuppressedRows>).detail;
+    // A screen's answer has arrived: that is when the numbers were read.
+    this.readAt = this.now();
   };
 
   readonly #onRoom = (e: Event) => {
@@ -345,10 +351,7 @@ export class ZaehlwerkDashboard extends LitElement {
     const client = this.client;
     try {
       const meta = await client.meta();
-      if (client === this.#client) {
-        this.load = { status: 'ready', meta };
-        this.readAt = this.now();
-      }
+      if (client === this.#client) this.load = { status: 'ready', meta };
     } catch (e) {
       if (client !== this.#client) return;
       const error =
@@ -367,11 +370,16 @@ export class ZaehlwerkDashboard extends LitElement {
     return this.view.period.preset === 'today';
   }
 
+  /** The last read or the start of the last refresh, whichever is later. */
+  get #lastRead(): number | undefined {
+    const at = [this.readAt, this.#startedAt].filter((t) => t !== undefined);
+    return at.length === 0 ? undefined : Math.max(...at);
+  }
+
   /** Whether the minute since the last read has passed. */
   get #canRefresh(): boolean {
-    return (
-      this.readAt === undefined || this.now() - this.readAt >= MIN_REFRESH_MS
-    );
+    const last = this.#lastRead;
+    return last === undefined || this.now() - last >= MIN_REFRESH_MS;
   }
 
   /**
@@ -384,6 +392,8 @@ export class ZaehlwerkDashboard extends LitElement {
     if (this.load.status !== 'ready' || !this.#canRefresh || this.#refreshing)
       return;
     this.#refreshing = true;
+    // The floor counts from here, so a slow answer cannot be asked twice.
+    this.#startedAt = this.now();
     const client = new ApiClient({ api: this.api, fetch: () => this.fetch });
     let meta: Meta | undefined;
     try {
@@ -394,7 +404,6 @@ export class ZaehlwerkDashboard extends LitElement {
     this.#refreshing = false;
     if (this.#clientKey !== this.api) return;
     this.#client = client;
-    this.readAt = this.now();
     if (meta !== undefined) this.load = { status: 'ready', meta };
   }
 
@@ -410,12 +419,13 @@ export class ZaehlwerkDashboard extends LitElement {
     }, this.autoRefreshMs);
     clearTimeout(this.#cooldownTimer);
     this.#cooldownTimer = undefined;
-    if (!this.#canRefresh && this.readAt !== undefined)
+    const last = this.#lastRead;
+    if (!this.#canRefresh && last !== undefined)
       this.#cooldownTimer = setTimeout(
         () => {
           this.requestUpdate();
         },
-        this.readAt + MIN_REFRESH_MS - this.now() + 1,
+        last + MIN_REFRESH_MS - this.now() + 1,
       );
   }
 
@@ -735,9 +745,7 @@ export class ZaehlwerkDashboard extends LitElement {
           type="checkbox"
           .checked=${cmp.on && this.view.compare}
           ?disabled=${!cmp.on}
-          aria-describedby=${ifDefined(
-            hint === undefined ? undefined : 'compare-hint',
-          )}
+          aria-describedby=${ifDefined(hint === undefined ? undefined : 'compare-hint')}
           @change=${(e: Event) => {
             this.setView({ compare: (e.target as HTMLInputElement).checked });
           }}

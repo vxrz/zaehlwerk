@@ -316,6 +316,127 @@ describe('refreshing', () => {
   });
 });
 
+describe('timers', () => {
+  const real = [
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+  ] as const;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('clears the interval and the cooldown on removal and restarts them on reconnect', async () => {
+    vi.useFakeTimers({ toFake: [...real] });
+    const base = vi.getTimerCount();
+    const api = fakeApi({
+      meta: { today_through: THROUGH },
+      stats: todayWorld(false),
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.setAttribute('period', 'today');
+    el.now = () => NOW;
+    el.fetch = api;
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    // Answers have arrived, so the minute is running.
+    await vi.waitFor(() => {
+      expect(q<HTMLButtonElement>(el, '#refresh')?.disabled).toBe(true);
+    });
+    const running = vi.getTimerCount();
+    expect(running).toBeGreaterThanOrEqual(base + 2);
+    el.remove();
+    // Both of ours are gone.
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(running - 2);
+    const removed = vi.getTimerCount();
+    document.body.append(el);
+    await el.updateComplete;
+    expect(vi.getTimerCount()).toBeGreaterThanOrEqual(removed + 2);
+    el.remove();
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(removed);
+  });
+
+  it('keeps reading by itself after the element was moved', async () => {
+    let now = NOW;
+    const { el, api } = await mount({ now: () => now, autoRefreshMs: 40 });
+    const parent = document.createElement('div');
+    document.body.append(parent);
+    mounted.push(parent);
+    parent.append(el);
+    await el.updateComplete;
+    now = NOW + 61_000;
+    await vi.waitFor(() => {
+      expect(metaCalls(api)).toBe(2);
+    });
+  });
+});
+
+describe('a refresh', () => {
+  it('keeps the numbers on screen while the new answers are on their way', async () => {
+    let now = NOW;
+    let gate = false;
+    let hold: (() => void) | undefined;
+    const api = fakeApi({
+      meta: { today_through: THROUGH },
+      stats: todayWorld(false),
+    });
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.setAttribute('period', 'today');
+    el.now = () => now;
+    el.fetch = (url, init) =>
+      gate && url.includes('/stats')
+        ? new Promise<Response>((resolve) => {
+            const go = () => {
+              resolve(api(url, init));
+            };
+            const before = hold;
+            hold = () => {
+              before?.();
+              go();
+            };
+          })
+        : api(url, init);
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    await settled(el);
+    const stateOf = () =>
+      deepAll<HTMLElement & { state: string }>(el, 'zw-card').map(
+        (c) => c.state,
+      );
+    expect(stateOf()).not.toContain('loading');
+    now = NOW + 61_000;
+    el.requestUpdate();
+    await el.updateComplete;
+    gate = true;
+    q<HTMLButtonElement>(el, '#refresh')?.click();
+    await vi.waitFor(() => {
+      expect(stateOf()).toContain('refetching');
+    });
+    expect(stateOf()).not.toContain('loading');
+    expect(tiles(el)).toHaveLength(3);
+    // The read time moves when answers arrive, not when the click happened.
+    expect(q(el, '[role=status]')?.textContent).toContain(
+      'Read at 10:00 AM UTC.',
+    );
+    gate = false;
+    now = NOW + 62_000;
+    hold?.();
+    await vi.waitFor(() => {
+      expect(q(el, '[role=status]')?.textContent).toContain(
+        'Read at 10:01 AM UTC.',
+      );
+    });
+  });
+});
+
 describe('before today has numbers', () => {
   it('says so, asks nothing, and shows no zero (an hourly profile)', async () => {
     const { el, api } = await mount({
