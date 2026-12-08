@@ -177,6 +177,13 @@ describe('period controls', () => {
       expect(focused(el)?.textContent.trim()).toBe('Custom range…');
     });
     key(focused(el) ?? null, 'Home');
+    await vi.waitFor(() => {
+      expect(focused(el)?.textContent.trim()).toBe('Today');
+    });
+    key(focused(el) ?? null, 'ArrowDown');
+    await vi.waitFor(() => {
+      expect(focused(el)?.textContent.trim()).toBe('Last 7 days');
+    });
     key(focused(el) ?? null, 'ArrowDown');
     await vi.waitFor(() => {
       expect(focused(el)?.textContent.trim()).toBe('Last 30 days');

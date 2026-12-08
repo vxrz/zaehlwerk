@@ -142,9 +142,14 @@ export class ZwOverview extends ScreenElement {
     };
   }
 
+  /** Today is one partial day: no trend to draw, so none is asked. */
+  get #today(): boolean {
+    return this.#c.view.period.preset === 'today';
+  }
+
   #linePlan(t: Trend): Plan<Series> | undefined {
     const filters = this.#filters(t);
-    if (filters === undefined) return undefined;
+    if (filters === undefined || this.#today) return undefined;
     const period = periodOfView(this.#c);
     const before = comparisonOf(this.#c);
     // One day at a time, so the metric is visitors even for a long period.
@@ -355,7 +360,7 @@ export class ZwOverview extends ScreenElement {
         }
       ></zw-card>`;
     return html`${this.#kpis()}
-      <div class="stack">${this.#chart()}</div>
+      ${this.#today ? nothing : html`<div class="stack">${this.#chart()}</div>`}
       <div class="grid two">
         ${this.#top('pages')}
         ${this.#filters('events') === undefined ? nothing : this.#top('events')}

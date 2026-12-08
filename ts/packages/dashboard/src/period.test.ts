@@ -197,3 +197,27 @@ describe('checkCustom', () => {
     expect(checkCustom(range, META, now)).toBe(why);
   });
 });
+
+describe('today', () => {
+  const now = at('2026-12-03');
+  it('is the one preset that includes today', () => {
+    expect(resolve({ preset: 'today' }, now)).toEqual({
+      from: '2026-12-03',
+      to: '2026-12-03',
+    });
+    expect(isEmpty(resolve({ preset: 'today' }, now))).toBe(false);
+    // Every other preset still ends yesterday.
+    expect(resolve({ preset: '7d' }, now).to).toBe('2026-12-02');
+  });
+  it('has no comparison: part of a day is not set against a whole one', () => {
+    expect(comparisonFor({ preset: 'today' }, META, now)).toEqual({
+      on: false,
+      reason: 'today',
+    });
+  });
+  it('is not a custom range: a typed date today is still refused', () => {
+    expect(
+      checkCustom({ from: '2026-12-03', to: '2026-12-03' }, META, now),
+    ).toBe('today is not closed yet');
+  });
+});

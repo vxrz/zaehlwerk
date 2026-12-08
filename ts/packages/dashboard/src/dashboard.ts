@@ -19,6 +19,7 @@ import {
   formatList,
   formatRange,
   formatShortDate,
+  formatTime,
   pickLocale,
   t,
   type Key,
@@ -63,6 +64,20 @@ type Load =
  */
 const GRACE_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+/** The numbers of today are read at most this often, by hand or by timer. */
+const MIN_REFRESH_MS = 60_000;
+/** How often the Today view reads again by itself. */
+const AUTO_REFRESH_MS = 5 * 60_000;
+/** The sections whose numbers follow the period (not Unused or the access log). */
+const PERIOD_SECTIONS: ReadonlySet<Section> = new Set([
+  'overview',
+  'pages',
+  'events',
+  'sources',
+  'devices',
+  'countries',
+]);
 /** The design's breakpoint for the component's own width. */
 const NARROW_PX = 600;
 
@@ -105,6 +120,7 @@ export class ZaehlwerkDashboard extends LitElement {
     customError: { state: true },
     room: { state: true },
     rows: { state: true },
+    readAt: { state: true },
   };
 
   static override styles = [tokens, styles];
@@ -138,10 +154,17 @@ export class ZaehlwerkDashboard extends LitElement {
    * about totals.
    */
   declare rows: SuppressedRows | undefined;
+  /** When the numbers on screen were last read (epoch ms), or `undefined`. */
+  declare readAt: number | undefined;
+  /** How often Today reads again by itself. For tests only. */
+  autoRefreshMs = AUTO_REFRESH_MS;
   /** The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
   #push = false;
+  #refreshing = false;
+  #autoTimer: ReturnType<typeof setInterval> | undefined;
+  #cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   #client: ApiClient | undefined;
   #clientKey = '';
 
@@ -167,6 +190,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.customError = '';
     this.room = MAX_MEMBERS;
     this.rows = undefined;
+    this.readAt = undefined;
   }
 
   /** The sections the host listed, in order; empty means "all allowed". */
@@ -207,6 +231,7 @@ export class ZaehlwerkDashboard extends LitElement {
 
   override disconnectedCallback(): void {
     this.#observer?.disconnect();
+    this.#stopTimers();
     document.removeEventListener('pointerdown', this.#onOutsidePointer);
     window.removeEventListener('hashchange', this.#onHash);
     window.removeEventListener('popstate', this.#onHash);
@@ -298,6 +323,7 @@ export class ZaehlwerkDashboard extends LitElement {
         document.addEventListener('pointerdown', this.#onOutsidePointer);
     }
     if (changed.has('api')) void this.#loadMeta();
+    this.#syncTimers();
     if (changed.has('view')) {
       if (this.syncUrl) {
         const fragment = formatFragment(this.view);
@@ -319,7 +345,10 @@ export class ZaehlwerkDashboard extends LitElement {
     const client = this.client;
     try {
       const meta = await client.meta();
-      if (client === this.#client) this.load = { status: 'ready', meta };
+      if (client === this.#client) {
+        this.load = { status: 'ready', meta };
+        this.readAt = this.now();
+      }
     } catch (e) {
       if (client !== this.#client) return;
       const error =
@@ -329,6 +358,116 @@ export class ZaehlwerkDashboard extends LitElement {
       this.load = { status: 'failed', error };
       this.#emit('zw-error', error);
     }
+  }
+
+  // Today: read again by hand or every few minutes, never within a minute
+  // of the last read.
+
+  get #isToday(): boolean {
+    return this.view.period.preset === 'today';
+  }
+
+  /** Whether the minute since the last read has passed. */
+  get #canRefresh(): boolean {
+    return (
+      this.readAt === undefined || this.now() - this.readAt >= MIN_REFRESH_MS
+    );
+  }
+
+  /**
+   * Reads everything again: a client with empty caches asks meta (which
+   * says how far today is read now) and then every screen's questions.
+   * Without an answer for meta the screens still ask and show their own
+   * states.
+   */
+  async #refresh(): Promise<void> {
+    if (this.load.status !== 'ready' || !this.#canRefresh || this.#refreshing)
+      return;
+    this.#refreshing = true;
+    const client = new ApiClient({ api: this.api, fetch: () => this.fetch });
+    let meta: Meta | undefined;
+    try {
+      meta = await client.meta();
+    } catch {
+      // The screens' questions fail the same way and say so themselves.
+    }
+    this.#refreshing = false;
+    if (this.#clientKey !== this.api) return;
+    this.#client = client;
+    this.readAt = this.now();
+    if (meta !== undefined) this.load = { status: 'ready', meta };
+  }
+
+  /** The timers run only while the Today view is on screen. */
+  #syncTimers(): void {
+    const want = this.#isToday && this.load.status === 'ready';
+    if (!want) {
+      this.#stopTimers();
+      return;
+    }
+    this.#autoTimer ??= setInterval(() => {
+      if (!document.hidden) void this.#refresh();
+    }, this.autoRefreshMs);
+    clearTimeout(this.#cooldownTimer);
+    this.#cooldownTimer = undefined;
+    if (!this.#canRefresh && this.readAt !== undefined)
+      this.#cooldownTimer = setTimeout(
+        () => {
+          this.requestUpdate();
+        },
+        this.readAt + MIN_REFRESH_MS - this.now() + 1,
+      );
+  }
+
+  #stopTimers(): void {
+    clearInterval(this.#autoTimer);
+    clearTimeout(this.#cooldownTimer);
+    this.#autoTimer = undefined;
+    this.#cooldownTimer = undefined;
+  }
+
+  /**
+   * Today has no numbers while the last whole bucket the server reads
+   * through still lies before today: under a profile that answers whole
+   * days, until the day has ended, and in the first hour of a day.
+   */
+  #todayEmpty(meta: Meta): boolean {
+    return (
+      this.#isToday &&
+      Date.parse(meta.today_through) <= Math.floor(this.now() / DAY_MS) * DAY_MS
+    );
+  }
+
+  #renderToday(meta: Meta) {
+    const loc = this.#loc;
+    const through = Date.parse(meta.today_through);
+    const empty = this.#todayEmpty(meta);
+    const can = this.#canRefresh;
+    return html`<div class="filters">
+      ${
+        empty || this.readAt === undefined
+          ? nothing
+          : html`<span role="status"
+              >${this.#t('today_status', {
+                through: formatTime(loc, through),
+                read: formatTime(loc, this.readAt),
+              })}</span
+            >`
+      }
+      <button
+        type="button"
+        id="refresh"
+        ?disabled=${!can}
+        @click=${() => void this.#refresh()}
+      >
+        ${this.#t('refresh')}
+      </button>
+      ${
+        can
+          ? nothing
+          : html`<span class="muted">${this.#t('refresh_wait')}</span>`
+      }
+    </div>`;
   }
 
   #emit(name: string, detail: unknown): void {
@@ -497,6 +636,7 @@ export class ZaehlwerkDashboard extends LitElement {
       </div>`;
     } else {
       content = html`${this.#renderFilters(meta, now)}
+      ${this.#isToday ? this.#renderToday(meta) : nothing}
       ${this.#renderSections(meta)}`;
     }
     return html`${this.#renderHeader(meta)}${overdue}${content}
@@ -523,7 +663,13 @@ export class ZaehlwerkDashboard extends LitElement {
     const hint = cmp.on
       ? undefined
       : this.#t(
-          cmp.reason === 'retention' ? 'compare_retention' : 'compare_no_days',
+          (
+            {
+              retention: 'compare_retention',
+              'no-days': 'compare_no_days',
+              today: 'compare_today',
+            } as const
+          )[cmp.reason],
         );
     const items: { label: string; period?: PeriodSpec }[] = PRESETS.map(
       (p) => ({
@@ -589,7 +735,9 @@ export class ZaehlwerkDashboard extends LitElement {
           type="checkbox"
           .checked=${cmp.on && this.view.compare}
           ?disabled=${!cmp.on}
-          aria-describedby=${ifDefined(hint === undefined ? undefined : 'compare-hint')}
+          aria-describedby=${ifDefined(
+            hint === undefined ? undefined : 'compare-hint',
+          )}
           @change=${(e: Event) => {
             this.setView({ compare: (e.target as HTMLInputElement).checked });
           }}
@@ -869,8 +1017,10 @@ export class ZaehlwerkDashboard extends LitElement {
   #unusedPeriod(): { period: PeriodSpec; lastDays: number | undefined } {
     const chosen = this.view.period;
     const initial = this.#initialView().period;
+    // Today is part of a day: what has not been used yet is not unused.
     const period: PeriodSpec =
-      chosen.preset !== undefined && chosen.preset === initial.preset
+      chosen.preset === 'today' ||
+      (chosen.preset !== undefined && chosen.preset === initial.preset)
         ? { preset: '90d' }
         : chosen;
     const m = /^(\d+)d$/.exec(period.preset ?? '');
@@ -910,6 +1060,26 @@ export class ZaehlwerkDashboard extends LitElement {
 
   /** The body of a section: one element for each screen. */
   #renderScreen(meta: Meta, section: Section) {
+    if (PERIOD_SECTIONS.has(section) && this.#todayEmpty(meta)) {
+      const hourly = meta.granularities.includes('hour');
+      return html`<div class="card" part="card">
+        <p>
+          ${
+            hourly
+              ? this.#t('today_none_hour', {
+                  time: formatTime(
+                    this.#loc,
+                    // The first hour is read once it is over and its grace has passed.
+                    Math.floor(this.now() / DAY_MS) * DAY_MS +
+                      HOUR_MS +
+                      GRACE_MS,
+                  ),
+                })
+              : this.#t('today_none_day')
+          }
+        </p>
+      </div>`;
+    }
     const ctx = this.#screenContext(meta);
     switch (section) {
       case 'overview':
@@ -975,6 +1145,7 @@ export class ZaehlwerkDashboard extends LitElement {
           ),
         })}
       </p>
+      ${this.#isToday ? html`<p>${this.#t('explain_today')}</p>` : nothing}
       <p>${this.#t('explain_never')}</p>
       <div class="actions">
         <button

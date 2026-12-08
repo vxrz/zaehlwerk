@@ -49,3 +49,11 @@ describe('view state fragment', () => {
     expect(parseFragment('', base)).toEqual(base);
   });
 });
+
+describe('today in the fragment', () => {
+  it('round-trips the today preset', () => {
+    const view = defaultView({ preset: 'today' });
+    expect(formatFragment(view)).toBe('#section=overview&period=today');
+    expect(parseFragment('#period=today', defaultView())).toEqual(view);
+  });
+});
