@@ -137,10 +137,13 @@ defer z.Close()          // stops the scheduler, waits for background work
   events for `product` (module depth 1 and 2), `public-site` and
   `workforce` against row counts, SHA-256 digests and listed rows made by
   the TypeScript SDK (`testdata/jobs_parity.json`).
-- **Leases.** Each job runs under its own lease row in `<prefix>meta`
-  (ten minutes, taken with one statement), so two processes or goroutines
-  never run the same job at once. A day is claimed by moving
-  `job/day_close/last` forward inside the day's transaction.
+- **Leases.** Each job runs under its own lease row in `<prefix>meta`,
+  taken with one statement, so normally two processes or goroutines do
+  not run the same job at once. The lease lasts ten minutes and is not
+  renewed: a job that runs longer can be taken over. Day close stays safe
+  then, because a day is claimed by moving `job/day_close/last` forward
+  inside the day's transaction; rollup writes absolute counts, so a
+  second run gives the same rows.
 - **Scheduler.** With `Jobs: "auto"` (the default) `New` starts one
   goroutine: it catches up at once and then wakes at five minutes past
   every hour. It stops on `Close` or when the context passed to `New` is
@@ -154,9 +157,9 @@ defer z.Close()          // stops the scheduler, waits for background work
   `LastDayClose`) and start `RunJobs` in the background; the call itself
   does not wait. A failing background run is reported as `job_failed`.
   After `Close`, `Record`, `Track` and `RunJobs` return `ErrClosed`.
-- **Job drivers.** `Config.JobsDriver` has no way to hand a round over
-  yet: with one set the instance runs no scheduler of its own, and
-  `RunJobs` and the overdue check still run the jobs in-process.
+- **Job drivers.** Go has no hand-over to a `Config.JobsDriver` yet. With
+  one set the instance runs no scheduler of its own, but `RunJobs` and the
+  overdue check still run the jobs in-process, under the same leases.
 
 ## Develop
 
