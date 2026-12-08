@@ -347,6 +347,58 @@ describe('Sources', () => {
     expect(bodyText(el)).toContain('Direkt oder unbekannt');
     expect(bodyText(el)).toContain('Summe');
   });
+
+  const campaigns = (): Api53 => ({
+    meta: {
+      ...META53,
+      k: 5,
+      dimensions: [...META53.dimensions, 'utm_source'],
+    },
+    stats: (dims) => {
+      if (dims[0] !== 'utm_source')
+        return api().stats?.(dims, new URL('x:')) ?? answer([]);
+      return answer(
+        [
+          { utm_source: '', events: 3100 },
+          { utm_source: 'newsletter', events: 880 },
+          { utm_source: 'partner', events: null },
+        ],
+        [{ cell: { utm_source: 'partner' }, reason: 'below_k' }],
+      );
+    },
+  });
+
+  it('adds a table of campaign sources where the host records them', async () => {
+    const el = await mount(campaigns(), 'sources');
+    const tables = deep(root(el), 'zw-bar-table');
+    expect(tables).toHaveLength(2);
+    const text = bodyText(el);
+    expect(text).toContain('Campaign sources');
+    expect(text).toContain('No campaign');
+    expect(text).toContain('newsletter');
+    expect(text).toContain('880');
+    await expectNoAxeViolations(el);
+    const de = await mount(campaigns(), 'sources', { locale: 'de' });
+    expect(bodyText(de)).toContain('Kampagnenquellen');
+    expect(bodyText(de)).toContain('Keine Kampagne');
+  });
+
+  it('asks nothing by utm_source where meta does not list it', async () => {
+    const asked: string[][] = [];
+    const base = api();
+    await mount(
+      {
+        ...base,
+        stats: (dims, url) => {
+          asked.push(dims);
+          return base.stats?.(dims, url) ?? answer([]);
+        },
+      },
+      'sources',
+    );
+    expect(asked.flat()).not.toContain('utm_source');
+    expect(asked.flat()).toContain('referrer_host');
+  });
 });
 
 describe('Devices', () => {

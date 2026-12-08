@@ -34,6 +34,7 @@ function dimensionName(locale: Locale, dim: string): string {
     'route',
     'name',
     'referrer_host',
+    'utm_source',
     'country',
     'device',
     'module',
