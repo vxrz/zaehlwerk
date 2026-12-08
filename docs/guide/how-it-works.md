@@ -69,7 +69,7 @@ identity = "u:<user id>"   or   "a:<ip>" 0x00 "<user agent>"
   agent, can recompute that person's hash for that day.
 - The profile says which identity is used, in order of preference.
   `public-site` uses IP and user agent only. `product` and
-  `internal-betrvg` use the host's user id when one is passed and fall
+  `workforce` use the host's user id when one is passed and fall
   back to IP and user agent. If neither is available the visitor is
   `null`.
 - The identity itself is never stored in any profile.
@@ -83,7 +83,12 @@ A host picks one profile per app. The values below come from
 [`spec/profiles.yaml`](../../spec/profiles.yaml); the code reads that
 file and never hard-codes them.
 
-| Setting | `public-site` | `product` | `internal-betrvg` |
+The profiles are named by who they are for. `workforce` was called
+`internal-betrvg` before 0.3; that name is still accepted, means the
+same profile and keeps a host's compliance fingerprint
+([decision 0011](../decisions/0011-use-case-profile-names.md)).
+
+| Setting | `public-site` | `product` | `workforce` |
 |---|---|---|---|
 | For | Public websites | Customer-facing apps | Tools used by employees |
 | Cookies, local storage | None | None | None |
@@ -99,9 +104,9 @@ file and never hard-codes them.
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
 
-A host may raise k in every profile. For `internal-betrvg` it can never
+A host may raise k in every profile. For `workforce` it can never
 go below 5; the query layer refuses to start with a lower value. The
-`internal-betrvg` profile is designed so that a works agreement can say
+`workforce` profile is designed so that a works agreement can say
 that per-person evaluation is technically impossible: no user id is
 stored, nothing under five users is shown, answers are per day, and
 visitor hashes and salts are deleted at day close.
@@ -230,16 +235,16 @@ together hold 11. The answer looks like this (rows are sorted by value):
 }
 ```
 
-### Rows below k under `internal-betrvg`
+### Rows below k under `workforce`
 
 Under `product` the answer above lists the hidden rows without numbers.
-Under `internal-betrvg` the rows themselves are left out (profile field
+Under `workforce` the rows themselves are left out (profile field
 `query.suppressed_rows: hide`, decision 0007), because a row would say
 that someone used `/audit` that day:
 
 ```json
 {
-  "profile": "internal-betrvg",
+  "profile": "workforce",
   "suppressed_rows": "hide",
   "k": 5,
   "rows": [
@@ -276,7 +281,7 @@ summed but not marked, and fully hidden ones are left out.
 ## Hour buckets
 
 Hour buckets (granularity `hour`) exist only where the profile keeps
-hourly rollups (`public-site` and `product`). Under `internal-betrvg` an
+hourly rollups (`public-site` and `product`). Under `workforce` an
 hourly question is refused with `not_allowed_by_profile`. Hour buckets
 answer `events` only; asking for `visitors` is `invalid_question`.
 
@@ -331,8 +336,8 @@ answer. Refused questions are recorded too.
 - If writing the log or the hook throws, the error propagates and the
   question is not answered.
 - The log is on by default where the profile enables it, required in
-  `product` and `internal-betrvg`, and cannot be switched off there.
-  `internal-betrvg` marks it exportable for works-council review; the
+  `product` and `workforce`, and cannot be switched off there.
+  `workforce` marks it exportable for works-council review; the
   export itself is not built yet.
 
 ## Known limits
@@ -360,5 +365,6 @@ answer. Refused questions are recorded too.
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
 - `utm_source` is not stored; the access log has no retention job. Of
-  the generated documents, only the works-agreement annex is built
-  (`renderCompliance`).
+  the generated documents, the legal packs `eu`, `de`, `at`, `fr`, `uk`,
+  `ch` and `us-ca` are built (`renderCompliance`; see the TypeScript
+  guide for what each produces).

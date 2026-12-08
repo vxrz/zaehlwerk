@@ -20,7 +20,7 @@ body:
     id: profile
     attributes:
       label: Profile
-      options: [public-site, product, internal-betrvg]
+      options: [public-site, product, workforce, internal-betrvg (earlier name of workforce), a custom profile]
     validations:
       required: true
   - type: textarea

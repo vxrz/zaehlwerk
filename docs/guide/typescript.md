@@ -69,7 +69,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createZaehlwerk } from 'zaehlwerk';
 
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3, { sync } / { async }
   app: 'steward',
   props: { 'process.run_started': ['trigger'] },
@@ -85,7 +85,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   typed and checked at startup. A bad value, a value the profile does not
   allow (k below its floor, retention beyond it, `country` or `identify`
   where the profile has none, the access log off where it is required,
-  the collector without `routes` under `internal-betrvg`) or an unknown
+  the collector without `routes` under `workforce`) or an unknown
   setting throws `ZaehlwerkConfigError` with `code: 'invalid_config'`
   and `setting`, for example `retention.rawDays`. `bots: 'separate'` is
   refused until it exists.
@@ -179,7 +179,7 @@ const executor: SyncExecutor = {
 };
 
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database: { sync: executor, dialect: 'postgres' },
 });
 ```
@@ -263,7 +263,7 @@ single process that does not care about restarts).
 import { ingest, loadProfiles } from 'zaehlwerk';
 
 const profiles = loadProfiles();               // reads spec/profiles.json
-const profile = profiles['internal-betrvg'];
+const profile = profiles.workforce;
 const props = { 'process.run_started': ['trigger'] };   // allow-list per event
 
 const ctx = { profile, app: 'steward', props, salts: store.salts };
@@ -297,7 +297,7 @@ const run = await ingest(
 if (run !== null) await store.insertEvent(run);
 ```
 
-Under `internal-betrvg` the stored view row looks like this: no IP, no
+Under `workforce` the stored view row looks like this: no IP, no
 user agent, no user id, no path, time cut to the day.
 
 ```ts
@@ -336,7 +336,7 @@ for (const [route, n] of Object.entries(counts)) {
 }
 
 const query = createQuery({
-  profileId: 'internal-betrvg',
+  profileId: 'workforce',
   profile,
   app: 'steward',
   store,
@@ -381,7 +381,7 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 - `suppressed` names every hidden cell and why. `partial` names cells
   spanning several days whose numbers leave out hidden days.
 - `suppressed_rows` is the profile's rule for rows below k (decision
-  0007). Under `internal-betrvg` it is `hide`: the same question answers
+  0007). Under `workforce` it is `hide`: the same question answers
   only `/monitors` and `/processes`, and `suppressed` and `partial` are
   always empty, so neither a hidden row nor how many there are can be
   read. Read a missing row or bucket there as "none, or fewer than k
@@ -409,7 +409,7 @@ answered. It is returned, not thrown:
 await query.ask('admin-1', {
   metrics: ['events'],
   period: { from: day, to: day },
-  granularity: 'hour',            // internal-betrvg answers per day only
+  granularity: 'hour',            // workforce answers per day only
 });
 // { error: 'not_allowed_by_profile', detail: 'the profile answers per day at most' }
 
@@ -424,7 +424,7 @@ await query.ask('admin-1', {
 
 | Code | When |
 |---|---|
-| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
+| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `workforce`, a prop not on the allow-list |
 | `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
 ### Access log and onAccess
@@ -457,13 +457,16 @@ starts before the upgrade therefore count only the newer days.
 If writing the log or the hook throws, the error propagates and the
 question is not answered. Pass `accessLog: false` to skip the table where
 the profile does not require it (`public-site`); `product` and
-`internal-betrvg` refuse to start without it. `createQuery` throws if `k`
+`workforce` refuse to start without it. `createQuery` throws if `k`
 is below the profile's minimum.
 
 ## Profiles
 
 `loadProfiles(path?)` reads and validates `spec/profiles.json` and returns
-`{ 'public-site': ..., product: ..., 'internal-betrvg': ... }`. Without a
+`{ 'public-site': ..., product: ..., workforce: ..., 'internal-betrvg': ... }`;
+`internal-betrvg` is the earlier name of `workforce` and holds the same
+object (decision 0011); a profiles file needs its `aliases` section for
+that, so one written for an older version is refused. Without a
 path it reads the copy of the file shipped inside the package. The runtime
 reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are
@@ -480,7 +483,7 @@ const zw = createZaehlwerk({
   profile: {
     id: 'small-team',
     for: 'Tools used by a team of eight',
-    extends: 'internal-betrvg',
+    extends: 'workforce',
     k: { default: 3, min: 3 },
     query: { suppressed_rows: 'show' },
   },
@@ -509,7 +512,7 @@ const zw = createZaehlwerk({
   `k: 2` is refused.
 - `describeConfiguration` marks the profile with `custom: true` and
   `extends`, and the annex says that the operator defined it. The legal
-  reasoning written for `internal-betrvg` does not carry over; the annex
+  reasoning written for `workforce` does not carry over; the annex
   states your profile's rules as configured.
 
 ## Jobs
@@ -547,7 +550,7 @@ const d = await retention(store, {
 
 - `rollup` keeps a watermark in `zw_meta` (`job/rollup_hour/last`, the
   last rolled-up hour) and never recomputes an hour below it. Under
-  `internal-betrvg` there are no hourly rollups and it returns
+  `workforce` there are no hourly rollups and it returns
   `skipped: true`.
 - `retention` deletes hourly and daily rollups past `rollups.*.retention_months`
   (calendar months, UTC, clamped to the last day of the month: 31 Mar minus 1 month is 28 Feb) and raw events past `raw_retention` days. It
@@ -559,7 +562,7 @@ const d = await retention(store, {
   dimensions the profile allows (the props allow-list and any prop key
   found in the day's events included), with exact distinct visitors. In
   the same transaction it deletes the day's salt and, as the profile
-  says, the day's raw events (`internal-betrvg`) or only their visitor
+  says, the day's raw events (`workforce`) or only their visitor
   hashes. It records the last closed day in `zw_meta`
   (`job/day_close/last`), also for days without events, and never
   recomputes a closed day. No salt is ever created for a closed day, so
@@ -681,7 +684,7 @@ serve the API with no adapter:
 
 ```ts
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database,
   identify: (req) => (req as MyRequest).user?.id,
   authorize: (req, action) => (req as MyRequest).user?.can(action) ?? false,
@@ -705,9 +708,9 @@ Single-page apps send route changes to the collector,
 
 ```ts
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database,
-  // required under internal-betrvg: the routes the beacon may report
+  // required under workforce: the routes the beacon may report
   collector: { routes: ['/processes', '/processes/:id'] },
 });
 // pass the connection's address for the rate limit and the visitor
@@ -1238,7 +1241,7 @@ referrer rule are the same as in the other adapters).
   every navigation would send the same template. Never build it from the
   URL.
 - List the templates in `collector.routes` (required under
-  `internal-betrvg`); catch-alls are sent as `/prefix/*`.
+  `workforce`); catch-alls are sent as `/prefix/*`.
 - With Next's own `basePath` (in `next.config`), the beacon is sent to
   `endpoint` exactly as given, so include that prefix
   (`endpoint="/app/zw/collect"`), and set Zählwerk's `basePath` to the
@@ -1342,13 +1345,13 @@ A demo or test instance can show figures before real days have
 passed. Give it a clock with `now` and move the clock forward one day
 at a time: send events as on that day, then move it past midnight UTC
 and run the jobs. Day close, salts and k then work as in production,
-so under `internal-betrvg` a day shows figures only once at least k
+so under `workforce` a day shows figures only once at least k
 visitors were seen on it.
 
 ```ts
 let t = Date.parse('2026-11-02T09:00:00Z');
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database,
   jobs: 'manual',
   now: () => t,
@@ -1404,7 +1407,7 @@ Zählwerk's own rules instead of written by hand
 import { describeConfiguration } from 'zaehlwerk';
 
 const description = describeConfiguration({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   app: 'my-app',
   events: ['report.exported'],
   props: { 'report.exported': ['format'] },
@@ -1456,10 +1459,77 @@ const annex = renderCompliance(describeConfiguration(config), {
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 
+Other documents come in legal packs, one per jurisdiction (decision
+0012). Name the pack and the document:
+
+```ts
+import {
+  COMPLIANCE_PACKS,
+  describeConfiguration,
+  renderCompliance,
+} from 'zaehlwerk';
+
+const description = describeConfiguration(config);
+const record = renderCompliance(description, {
+  locale: 'en',
+  pack: 'eu',
+  document: 'record-of-processing',
+});
+```
+
+| Pack | Documents |
+| --- | --- |
+| `eu` | `record-of-processing`, `privacy-policy` |
+| `de` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+| `at` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+| `fr` | `audience-measurement-check` |
+| `uk` | `record-of-processing`, `privacy-policy` |
+| `ch` | `record-of-processing`, `privacy-policy` |
+| `us-ca` | `privacy-policy` |
+
+- `record-of-processing` is an entry for the record of processing
+  activities under the headings of Art. 30(1) GDPR, including a general
+  description of the technical and organisational measures.
+- `privacy-policy` is the section on usage analytics for your privacy
+  policy, addressed to the visitor.
+- `at`: the same annex as `de`, with a note that it can be attached to
+  a works agreement under § 96(1) No. 3 or § 96a ArbVG; whether and
+  which applies is for the parties to assess.
+- `fr`, `audience-measurement-check` (French and English): your
+  configuration against the CNIL's criteria for audience measurement
+  exempt from consent, with a result per criterion. Three results (the
+  purpose, cross-referencing with other data, and the information and
+  objection of users) always stay with you. The aggregate-statistics result is "not met" when a view shows
+  one person or k is 1. A "met" result says what the configuration does (and, where events
+  have no person behind them, that they are counted exactly below k);
+  it does not say that the exemption applies, and the document does not
+  call the statistics anonymous. The French text has not had a
+  native-speaker check.
+- `uk` (English) and `ch` (German and English): the entry and the
+  section of `eu`, under the UK GDPR and the Swiss revFADP (disclosure
+  abroad and the controller as placeholders). `us-ca` (English): the
+  section for a privacy policy under the CCPA, with placeholders for the
+  date, the category names, sale or sharing, opt-out preference signals
+  and consumer rights.
+- Unless said otherwise above, documents are written in English and German. What only you know (the
+  controller, the purpose, the legal basis, other recipients, transfers
+  to third countries, your own measures and the visitors' rights) is a
+  placeholder in italics. Neither names a legal basis for you.
+- `renderCompliance(description, { locale })` without a pack renders the
+  works-agreement annex, as before; `pack: 'de'` with
+  `document: 'works-agreement-annex'` renders the same text.
+- A pack reads only the description: it changes nothing that is
+  recorded and leaves the fingerprint alone.
+- `COMPLIANCE_PACKS` lists each pack's documents and their locales. An
+  unknown pack or document, a locale a document is not written in, or
+  only one of `pack` and `document` throws a `RangeError` that names
+  the accepted values. An unknown locale without a pack throws a
+  `TypeError`, as in 0.2. `locale: 'fr'` is a valid type, so `{ locale:
+  'fr' }` without a pack compiles but throws that `TypeError` at
+  runtime: French is available only for the `fr` pack.
+
 ## Planned
 
 - A funnel section in the dashboard.
-- After M1: an MCP server, CSV export of answers, and the record of
-  processing activities and the technical and organisational measures,
-  built on the compliance description. See the
+- After M1: an MCP server and CSV export of answers. See the
   [spec](../../spec/SPEC.md), "Consumers".

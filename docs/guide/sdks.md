@@ -69,14 +69,14 @@ finding.
 |---|---|---|
 | Z01 | Same events through each SDK give identical rollups and answers | Yes |
 | Z02 | A request to `/processes/4711` is stored as `/processes/:id` | Yes |
-| Z03 | Under `internal-betrvg`, no IP, user agent, user id or raw URL in any table | Yes |
-| Z04 | An hourly question under `internal-betrvg` is refused | Yes |
+| Z03 | Under `workforce`, no IP, user agent, user id or raw URL in any table | Yes |
+| Z04 | An hourly question under `workforce` is refused | Yes |
 | Z05 | A group below k is suppressed, and so is the next smallest | Yes |
 | Z06 | The same visitor on two days counts as 2 visitor-days | Yes |
 | Z07 | Day close deletes the salt and purges raw events as the profile says | Yes |
 | Z08 | A crashed rollup job repeats with the same rows, no double counts | Yes |
 | Z09 | A prop not on the allow-list is dropped at ingestion | Yes |
-| Z10 | Under `internal-betrvg`, the collector drops beacons with a raw path, an id, an email or an unknown route and stores nothing of them | Yes |
+| Z10 | Under `workforce`, the collector drops beacons with a raw path, an id, an email or an unknown route and stores nothing of them | Yes |
 | Z11 | Only HTML pages are views; with `views: 'none'` the beacon of a single-page app records them | Yes |
 | Z12 | Configuration that weakens a profile stops start-up, naming the setting | Yes |
 | Z13 | A missed day close runs on the next request, warns and shows in meta | Yes |
