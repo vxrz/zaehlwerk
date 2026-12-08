@@ -1,7 +1,9 @@
 package zaehlwerk
 
 import (
+	"database/sql"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -10,14 +12,35 @@ import (
 // CollectMaxBodyLimit is the largest body limit a collector may set, in bytes.
 const CollectMaxBodyLimit = 65536
 
-// RecordInput is a finished server request, as an adapter passes it to a
-// views rule.
+// RecordInput is a finished server request, as an adapter passes it to
+// Record and to a views rule.
 type RecordInput struct {
 	Method string
 	// Route is the matched route template with :name parameters, or "".
-	Route       string
-	Status      int
+	Route string
+	// Status is the response status; there is no default, so a zero
+	// status is not a page view.
+	Status int
+	// ContentType is the response's Content-Type.
 	ContentType string
+	// Headers are the request headers: User-Agent, Referer, X-Forwarded-For
+	// and the prefetch headers are read.
+	Headers http.Header
+	// RemoteAddress is the connection's address, as http.Request.RemoteAddr
+	// has it ("203.0.113.7:51234" is fine).
+	RemoteAddress string
+	// Request is the host's own request object, passed to Config.Identify.
+	Request any
+	// At is when the request happened, in integer ms UTC; 0 means now.
+	At int64
+}
+
+// Warning is something the host should know about, passed to
+// Config.OnWarning.
+type Warning struct {
+	// Code is "forwarded_for_ignored", for now.
+	Code    string
+	Message string
 }
 
 // Retention shortens how long data is kept. A nil field keeps the
@@ -68,11 +91,17 @@ type Dashboard struct {
 
 // Config is what a host passes to configure Zählwerk, as far as it is
 // ported: the settings that validation and the compliance description
-// need. Zero values mean "not set" and take the spec's default. Settings
-// that only matter with a database (the database itself, jobs driver
-// hooks and the access callbacks) arrive with the ingestion and query
-// tasks.
+// need, and what ingestion needs to store events. Zero values mean "not
+// set" and take the spec's default. Settings that only matter for jobs,
+// queries and the HTTP handler arrive with their tasks.
 type Config struct {
+	// Database is the host's connection pool, with its Dialect (SQLite or
+	// Postgres). New needs both; Validate and DescribeConfiguration do not.
+	Database *sql.DB
+	Dialect  Dialect
+	// OnWarning receives warnings; the default writes to the standard log.
+	OnWarning func(Warning)
+
 	// Profile is a built-in profile id or an alias. Give either Profile
 	// or CustomProfile.
 	Profile       string
