@@ -1,6 +1,6 @@
 id: Z07
-title: Day close deletes the salt and, under internal-betrvg, the raw events with their visitor hashes
-profiles: [internal-betrvg]
+title: Day close deletes the salt and, under workforce, the raw events with their visitor hashes
+profiles: [workforce]
 config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0

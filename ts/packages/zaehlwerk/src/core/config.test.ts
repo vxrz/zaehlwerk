@@ -61,7 +61,7 @@ describe('resolveConfig', () => {
 
   it('accepts what the profile allows', () => {
     const c = resolveConfig({
-      profile: 'internal-betrvg',
+      profile: 'workforce',
       database,
       k: 10,
       retention: { rollupDayMonths: 12 },
@@ -81,11 +81,11 @@ describe('resolveConfig', () => {
   });
 
   const cases: [ProfileId, Record<string, unknown>, string][] = [
-    ['internal-betrvg', { k: 4 }, 'k'],
+    ['workforce', { k: 4 }, 'k'],
     ['product', { k: 0 }, 'k'],
     ['product', { k: 2.5 }, 'k'],
     [
-      'internal-betrvg',
+      'workforce',
       { retention: { rollupDayMonths: 26 } },
       'retention.rollupDayMonths',
     ],
@@ -95,17 +95,17 @@ describe('resolveConfig', () => {
       'retention.rollupHourMonths',
     ],
     ['product', { retention: { rawDays: 31 } }, 'retention.rawDays'],
-    ['internal-betrvg', { retention: { rawDays: 1 } }, 'retention.rawDays'],
+    ['workforce', { retention: { rawDays: 1 } }, 'retention.rawDays'],
     ['product', { retention: { forever: true } }, 'retention.forever'],
-    ['internal-betrvg', { country: fn }, 'country'],
+    ['workforce', { country: fn }, 'country'],
     ['product', { country: 'DE' }, 'country'],
-    ['internal-betrvg', { accessLog: false }, 'accessLog'],
+    ['workforce', { accessLog: false }, 'accessLog'],
     ['product', { accessLog: false }, 'accessLog'],
     ['public-site', { identify: fn }, 'identify'],
     ['product', { identify: 'user' }, 'identify'],
-    ['internal-betrvg', { collector: true }, 'collector'],
+    ['workforce', { collector: true }, 'collector'],
     [
-      'internal-betrvg',
+      'workforce',
       { collector: { origins: ['https://a.example'] } },
       'collector',
     ],

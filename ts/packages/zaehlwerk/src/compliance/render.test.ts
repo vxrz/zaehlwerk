@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { describeConfiguration } from './describe.js';
 import type { DescribableConfig } from './describe.js';
-import { renderCompliance } from './render.js';
+import { renderCompliance } from './packs.js';
 import type { ComplianceLocale } from './render.js';
 
 const fn = () => undefined;
@@ -30,7 +30,7 @@ function pinned(config: DescribableConfig) {
 }
 
 const LOCALES: ComplianceLocale[] = ['en', 'de'];
-const PROFILES = ['public-site', 'product', 'internal-betrvg'] as const;
+const PROFILES = ['public-site', 'product', 'workforce'] as const;
 
 const headings = (md: string) =>
   md
@@ -72,6 +72,38 @@ describe('renderCompliance', () => {
       `./__snapshots__/custom.small-team.${locale}.md`,
     );
   });
+
+  it.each(LOCALES)(
+    'states raw events and visitor hashes separately when they differ (%s)',
+    async (locale) => {
+      const config = JSON.parse(
+        readFileSync(
+          new URL(
+            '../../../../../spec/compliance/custom.hash-daily.json',
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      ) as { config: DescribableConfig };
+      const md = renderCompliance(pinned(config.config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/custom.hash-daily.${locale}.md`,
+      );
+      expect(md).not.toMatch(
+        /mit ihrem Besucher-Hashwert: 30|with their visitor hash: 30/,
+      );
+      const at = renderCompliance(pinned(config.config), {
+        locale,
+        pack: 'at',
+        document: 'works-agreement-annex',
+      });
+      expect(at).toContain(
+        locale === 'en'
+          ? 'Single events: 30 days. Their visitor hash is deleted at day close.'
+          : 'Einzelne Ereignisse: 30 Tage. Ihr Besucher-Hashwert wird beim Tagesabschluss gelöscht.',
+      );
+    },
+  );
 
   it.each(LOCALES)(
     'says nothing about such events when none are declared (%s)',
@@ -170,7 +202,7 @@ describe('renderCompliance', () => {
   );
 
   it('leaves the purpose to the operator and claims no legal assessment', () => {
-    const d = describeConfiguration({ profile: 'internal-betrvg' });
+    const d = describeConfiguration({ profile: 'workforce' });
     const en = renderCompliance(d, { locale: 'en' });
     const de = renderCompliance(d, { locale: 'de' });
     expect(en).toContain('_Purpose: to be filled in by the operator._');
@@ -188,7 +220,7 @@ describe('renderCompliance', () => {
 
   it('states the late day close, and what the host must do with manual jobs', () => {
     const md = renderCompliance(
-      describeConfiguration({ profile: 'internal-betrvg', jobs: 'manual' }),
+      describeConfiguration({ profile: 'workforce', jobs: 'manual' }),
       { locale: 'en' },
     );
     expect(md).toContain('salt and single events are still stored');

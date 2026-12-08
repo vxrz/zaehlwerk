@@ -29,7 +29,7 @@ import { createZaehlwerk } from 'zaehlwerk';
 import { zaehlwerk } from 'zaehlwerk/fastify';
 
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg', // or 'product', 'public-site'
+  profile: 'workforce', // or 'product', 'public-site'
   database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3
   app: 'my-app',
   authorize: (req, action) => isAdmin(req), // who may see the numbers
@@ -44,11 +44,14 @@ The dashboard is then at `/zw/`, and its API at `/zw/api/v1/`.
 
 ## Profiles
 
-| Profile           | For                     | In short                                                                                                        |
-| ----------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `public-site`     | Public websites         | No user ids; raw events for 30 days, hourly and daily counts                                                    |
-| `product`         | Customer-facing apps    | Raw events for 30 days, hourly and daily counts, k-anonymous answers (k 5 by default), access log               |
-| `internal-betrvg` | Tools used by employees | Raw events only until day close, daily counts only, k of at least 5, rows below k hidden, exportable access log |
+| Profile       | For                     | In short                                                                                                        |
+| ------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `public-site` | Public websites         | No user ids; raw events for 30 days, hourly and daily counts                                                    |
+| `product`     | Customer-facing apps    | Raw events for 30 days, hourly and daily counts, k-anonymous answers (k 5 by default), access log               |
+| `workforce`   | Tools used by employees | Raw events only until day close, daily counts only, k of at least 5, rows below k hidden, exportable access log |
+
+`internal-betrvg` is the earlier name of `workforce` and is still accepted;
+a host that keeps it keeps its compliance fingerprint.
 
 The profiles are data ([`spec/profiles.yaml`](https://github.com/vxrz/zaehlwerk/blob/main/spec/profiles.yaml)),
 checked at start-up: configuration that would weaken a profile is
@@ -75,7 +78,12 @@ salt) hold for every profile.
 `describeConfiguration(config)` says what your configuration records,
 keeps and refuses, and `renderCompliance(description, { locale })` turns
 that into a Markdown annex for a works agreement, in English or German.
-Generate it at build time and keep it next to your privacy documents.
+With `pack: 'eu'` it renders a record-of-processing entry
+(`document: 'record-of-processing'`) or a privacy-policy section
+(`document: 'privacy-policy'`) instead. Packs `at`, `fr`, `uk`, `ch` and
+`us-ca` cover Austria, France, the United Kingdom, Switzerland and
+California (`COMPLIANCE_PACKS` lists them). Generate them at build time and
+keep them next to your privacy documents.
 Events no person causes (`eventsWithoutPerson`, for example scheduled
 runs) are recorded without a visitor, counted without the minimum of k,
 and named in the annex.

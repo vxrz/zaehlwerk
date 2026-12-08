@@ -1,11 +1,15 @@
 import type { ComplianceDescription } from './describe.js';
 
-export type ComplianceLocale = 'en' | 'de';
+/** The locales of the works-agreement annex and the `eu` documents. */
+export type BaseLocale = 'en' | 'de';
+
+/** Every locale a document of any pack is written in. */
+export type ComplianceLocale = BaseLocale | 'fr';
 
 type D = ComplianceDescription;
 
 /** Everything a locale says; each sentence reads one field of the description. */
-interface Words {
+export interface Words {
   title: string;
   intro: string;
   headings: [string, string, string, string, string, string, string];
@@ -27,11 +31,11 @@ interface Words {
   fingerprint: (d: D) => string[];
 }
 
-const code = (s: string) => `\`${s}\``;
-const plural = (n: number, one: string, many: string) =>
+export const code = (s: string) => `\`${s}\``;
+export const plural = (n: number, one: string, many: string) =>
   `${String(n)} ${n === 1 ? one : many}`;
-const list = (items: readonly string[]) => items.map(code).join(', ');
-const noPerson = (d: D) => d.events.without_person ?? [];
+export const list = (items: readonly string[]) => items.map(code).join(', ');
+export const noPerson = (d: D) => d.events.without_person ?? [];
 
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
@@ -128,9 +132,12 @@ const EN: Words = {
   withoutPerson:
     'The operator declares which events have no person behind them (marked under 2) and makes sure that no person causes them. Such an event is recorded without reading the request: no IP address, user agent or user id.',
   retention: (d) => [
-    d.retention.raw_events === 'day_close'
-      ? 'Single events with their visitor hash: until day close, shortly after midnight UTC. After that only daily figures remain.'
-      : `Single events with their visitor hash: ${plural(d.retention.raw_events.days, 'day', 'days')}.`,
+    d.retention.raw_events !== 'day_close' &&
+    d.visitor.hash_kept === 'until_day_close'
+      ? `Single events: ${plural(d.retention.raw_events.days, 'day', 'days')}. Their visitor hash is deleted at day close.`
+      : d.retention.raw_events === 'day_close'
+        ? 'Single events with their visitor hash: until day close, shortly after midnight UTC. After that only daily figures remain.'
+        : `Single events with their visitor hash: ${plural(d.retention.raw_events.days, 'day', 'days')}.`,
     'The daily salt: deleted at day close.',
     d.retention.rollup_hour_months === false
       ? 'Hourly figures: not kept.'
@@ -202,7 +209,7 @@ const DE: Words = {
   ],
   purpose: '_Zweck: vom Betreiber zu ergänzen._',
   limits: (d) => [
-    `Profil ${code(d.profile.id)} (${d.profile.custom === true ? d.profile.for : ({ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id] ?? d.profile.for)}).${d.profile.custom === true ? ` Der Betreiber hat dieses Profil festgelegt${d.profile.extends === undefined ? '' : `, auf Grundlage von ${code(d.profile.extends)}`}; seine Regeln stehen in diesem Dokument.` : ''} Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
+    `Profil ${code(d.profile.id)} (${d.profile.custom === true ? d.profile.for : ({ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', workforce: 'von Beschäftigten genutzte Werkzeuge', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id] ?? d.profile.for)}).${d.profile.custom === true ? ` Der Betreiber hat dieses Profil festgelegt${d.profile.extends === undefined ? '' : `, auf Grundlage von ${code(d.profile.extends)}`}; seine Regeln stehen in diesem Dokument.` : ''} Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
     d.answers.per_person_views
       ? 'Einige Ansichten zeigen Daten zu einer einzelnen Person.'
       : 'Keine Ansicht zeigt Daten zu einer einzelnen Person.',
@@ -287,9 +294,12 @@ const DE: Words = {
   withoutPerson:
     'Welche Ereignisse keine Person dahinter haben, legt der Betreiber fest (unter 2. gekennzeichnet); er stellt sicher, dass keine Person sie auslöst. Ein solches Ereignis wird erfasst, ohne die Anfrage zu lesen: ohne IP-Adresse, User-Agent und Benutzerkennung.',
   retention: (d) => [
-    d.retention.raw_events === 'day_close'
-      ? 'Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.'
-      : `Einzelne Ereignisse mit ihrem Besucher-Hashwert: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}.`,
+    d.retention.raw_events !== 'day_close' &&
+    d.visitor.hash_kept === 'until_day_close'
+      ? `Einzelne Ereignisse: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}. Ihr Besucher-Hashwert wird beim Tagesabschluss gelöscht.`
+      : d.retention.raw_events === 'day_close'
+        ? 'Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.'
+        : `Einzelne Ereignisse mit ihrem Besucher-Hashwert: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}.`,
     'Das tägliche Salz: wird beim Tagesabschluss gelöscht.',
     d.retention.rollup_hour_months === false
       ? 'Stundenzahlen: werden nicht aufbewahrt.'
@@ -348,20 +358,22 @@ const DE: Words = {
   ],
 };
 
-const WORDS: Record<ComplianceLocale, Words> = { en: EN, de: DE };
+/** The annex's sentences per locale; other documents reuse them so the facts read the same. */
+export const ANNEX_WORDS: Record<BaseLocale, Words> = { en: EN, de: DE };
 
-const bullets = (lines: readonly string[]) =>
+export const bullets = (lines: readonly string[]) =>
   lines.map((l) => `- ${l}`).join('\n');
 
 /**
  * Renders a description as Markdown with fixed headings, for use as or in
- * an annex to a works agreement. The operator fills in the purpose.
+ * an annex to a works agreement. The operator fills in the purpose. This is
+ * the `works-agreement-annex` of the `de` pack.
  */
-export function renderCompliance(
+export function renderAnnex(
   description: ComplianceDescription,
-  options: { locale: ComplianceLocale },
+  locale: BaseLocale,
 ): string {
-  const w = WORDS[options.locale];
+  const w = ANNEX_WORDS[locale];
   const d = description;
   const [h1, h2, h3, h4, h5, h6, h7] = w.headings;
   const rows = w
