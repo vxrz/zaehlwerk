@@ -13,6 +13,7 @@
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
 | Goals and same-day funnels, `goals` and `funnels` (Z22, #113) | Available; see [Goals and funnels](#goals-and-funnels) |
+| Entry pages and single-page visitors, `entryPages` (Z23, #115) | Available; see [Entry pages and single-page visitors](#entry-pages-and-single-page-visitors) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Jobs as Laufzettel workflows, `zaehlwerk/laufzettel` (#35) | Available; see [Jobs as Laufzettel workflows](#jobs-as-laufzettel-workflows) |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
@@ -131,6 +132,9 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
 - **Goals and funnels.** `goals` names conversions and `funnels` lists
   2 to 6 goals that day close links within one UTC day; see
   [Goals and funnels](#goals-and-funnels).
+- **Entry pages.** `entryPages: true` counts where visits start and how
+  many visitors viewed one page only; see
+  [Entry pages and single-page visitors](#entry-pages-and-single-page-visitors).
 - **Identity** is the same on every path: the client address (through
   `trustProxy`), the `User-Agent` header and `identify(request)` where
   the profile uses user ids. With `trustProxy: false` an
@@ -398,8 +402,8 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 
 | Field | Meaning |
 |---|---|
-| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets. A funnel question asks for `visitors`, `visitor_days` and `conversion` |
-| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list), and `goal` where goals are configured (alone, see below). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
+| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets. A funnel question asks for `visitors`, `visitor_days` and `conversion`; where `entryPages` is set, `single_page_visitors` and `single_page_share` are asked alone (see below) |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list), and `goal` where goals are configured (alone, see below), and `entry_route` where `entryPages` is set (alone, see below). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
@@ -480,6 +484,54 @@ const answer = await zw.ask('admin-1', {
 - Changing a funnel or one of its goals makes the days closed before
   answer as empty for it, because the stored steps belong to the old
   definition.
+
+### Entry pages and single-page visitors
+
+Set `entryPages: true` to count, at day close, the page each visitor
+started on and the visitors who viewed one page only (decision 0016):
+
+```ts
+const zw = createZaehlwerk({ profile: 'product', database, entryPages: true });
+const answer = await zw.ask('admin-1', {
+  metrics: ['visitor_days'],
+  dimensions: ['entry_route'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+// rows: { entry_route: '/pricing', visitor_days: 41 },
+//       { entry_route: '', visitor_days: 17 }, ...
+await zw.ask('admin-1', {
+  metrics: ['single_page_visitors', 'single_page_share'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+```
+
+- **The entry page** of a visitor is the route of their views in their
+  first time bucket (hour) of the UTC day. When that hour holds views of
+  several routes the order is not stored and not guessed: the visitor
+  counts under the entry route `''`. A day's entry cells add up to its
+  visitors with a view. Days are never linked.
+- **Single-page visitors** are the visitors with exactly one view that
+  day; `single_page_share` divides them by the visitors with a view,
+  over the days on which the count is shown.
+- `entry_route` is a dimension of its own (with `visitors` or
+  `visitor_days`, no filters, per day or for the period); the
+  single-page metrics are asked without dimensions or filters. Hour
+  buckets are refused with `invalid_question`.
+- An entry route whose count is 1 to k − 1 below its route's visitors is
+  hidden as `complementary`, and so is the smallest shown entry route
+  when exactly one is hidden. A single-page count is hidden the same way
+  against the day's visitors with a view.
+- Entry pages need the profile's `entry_pages.allowed`, k of at least its
+  `entry_pages.min_k` (5 in `product` and `public-site`, so set `k: 5`
+  under `public-site`), a visitor hash, and `time_resolution: hour`.
+  `internal-betrvg` refuses them; a custom profile with
+  `extends: 'internal-betrvg'`, `time_resolution: 'hour'` and
+  `entry_pages: { allowed: true }` can allow them where a works agreement
+  covers it, and the annex says so. Each of these stops startup with a
+  `ZaehlwerkConfigError` naming `entryPages`.
+- The dashboard's Pages section shows both under the route list when no
+  filter is set.
+- Days closed before `entryPages` was set answer as empty.
 
 ### Refusal
 
@@ -1545,6 +1597,11 @@ const annex = renderCompliance(describeConfiguration(config), {
   is hidden. Under a custom profile on `internal-betrvg` that allows
   funnels, it also says that the built-in profile refuses them and
   that the linking is a matter for the works agreement.
+- With `entryPages`, "evaluation and k-anonymity" says how entry pages
+  and single-page visitors are counted, that a visitor's views are
+  linked within one UTC day only, how a number is hidden and the known
+  limit. Under a custom profile on `internal-betrvg` that allows them it
+  also says that the built-in profile refuses them.
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 

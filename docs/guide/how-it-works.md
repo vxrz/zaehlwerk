@@ -389,6 +389,13 @@ answer. Refused questions are recorded too.
   plus `[a, b, c]` gives those who reached `a` only. This is the same
   kind of limit as above. The host fixes goals and funnels, and the
   compliance documents list them.
+- **Entry pages and single-page visitors are checked two numbers at a
+  time.** Besides the day's visitors minus the single-page count, the
+  rule also checks it minus the unknown entry route. The entry cells of a
+  module's routes against the module's cell, or a route's visitors minus
+  its entry cell against its other cells, can leave a number between 1
+  and k − 1. Many visitors who view several pages do so within their
+  first hour, so the entry route `''` is often large.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.

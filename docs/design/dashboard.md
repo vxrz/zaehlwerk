@@ -206,6 +206,17 @@ are formatted for the locale; the examples use English. Symbols:
   - Both depend on the open question "module grouping" in the spec. Until
     the query layer supports it, the "Group by" control is not shown, and
     Pages lists routes only.
+- **Entry pages and single-page visitors** (decision 0016) are two more
+  cards under the list, shown only where `/meta` lists the dimension
+  `entry_route` and no filter is set, because their questions take no
+  filters and no other dimension.
+  - The entry-page table has the columns entry page and visitor-days;
+    the entry route `''` reads "Several pages in the first hour". Its
+    total is the visitor-days of views.
+  - The single-page card shows the number of visitors who viewed one
+    page only, and the share of the visitors with a view. Both are
+    answers of their own question, never computed from table rows; a
+    hidden number reads "< k" or "hidden", never 0.
 - **Rows** can be sorted by every column, and `aria-sort` marks the sorted
   column. Hidden rows sort last in either direction, because their values
   are unknown.
