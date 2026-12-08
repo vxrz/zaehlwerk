@@ -78,6 +78,8 @@ class ResolvedConfig:
     #: For a custom profile: the built-in profile it extends, as written.
     extends: str | None
     profile: Profile
+    #: The host's database handle, or None when only describing.
+    database: Any
     app: str
     table_prefix: str
     base_path: str
@@ -98,6 +100,9 @@ class ResolvedConfig:
     collector: CollectorConfig | None
     jobs: str | object
     access_log: bool
+    #: False (ignore `X-Forwarded-For`), a hop count, or a list of proxy addresses.
+    trust_proxy: bool | int | list[str]
+    on_warning: Callable[..., Any] | None
     now: Callable[..., Any] | None
     dashboard: Mapping[str, Any] = field(default_factory=dict)
 
@@ -201,16 +206,16 @@ def _base_path(v: object) -> str:
     return trimmed or "/"
 
 
-def _trust_proxy(v: object) -> None:
+def _trust_proxy(v: object) -> bool | int | list[str]:
     if v is None or v is False:
-        return
+        return False
     if _is_int(v):
-        if not 1 <= v <= 16:  # type: ignore[operator]
+        assert isinstance(v, int)
+        if not 1 <= v <= 16:
             _err("trustProxy", "a hop count must be 1 to 16")
-        return
+        return v
     if isinstance(v, list | tuple):
-        _string_list(v, "trustProxy")
-        return
+        return _string_list(v, "trustProxy")
     _err("trustProxy", "must be false, a hop count or a list of proxy addresses")
 
 
@@ -407,13 +412,14 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
             _err(key, "must be a function")
 
     dashboard = _dashboard(cfg.get("dashboard"))
-    _trust_proxy(cfg.get("trustProxy"))
+    trust_proxy = _trust_proxy(cfg.get("trustProxy"))
 
     return ResolvedConfig(
         profile_id=id_,
         is_custom=is_custom,
         extends=extends,
         profile=profile,
+        database=cfg.get("database"),
         app=app,
         table_prefix=prefix,
         base_path=_base_path(cfg.get("basePath")),
@@ -430,6 +436,8 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
         collector=_collector(cfg.get("collector"), profile),
         jobs=jobs,
         access_log=access_log,
+        trust_proxy=trust_proxy,
+        on_warning=cfg.get("onWarning"),
         now=cfg.get("now"),
         dashboard=dashboard,
     )

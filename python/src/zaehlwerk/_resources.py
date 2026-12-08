@@ -17,3 +17,15 @@ def asset(name: str) -> Traversable:
             f"zaehlwerk: generated file {name!r} is missing; run scripts/sdk-assets.sh"
         )
     return path
+
+
+def asset_names(directory: str) -> list[str]:
+    """The sorted file names inside a generated directory such as
+    `schema/sqlite`."""
+    path = files("zaehlwerk").joinpath("_assets", *directory.split("/"))
+    if not path.is_dir():
+        raise FileNotFoundError(
+            f"zaehlwerk: generated directory {directory!r} is missing; "
+            "run scripts/sdk-assets.sh"
+        )
+    return sorted(p.name for p in path.iterdir() if p.is_file())
