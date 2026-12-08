@@ -37,6 +37,8 @@ export interface ComplianceDescription {
       routes: string[] | HostRule | 'any' | null;
       routes_required: boolean;
       origins: string[];
+      /** Present when Web Vitals samples are accepted (decision 0018). */
+      web_vitals?: true;
     };
   };
   fields: {
@@ -174,6 +176,9 @@ export function describeConfiguration(
         routes: collectorRoutes,
         routes_required: p.collector.routes_required,
         origins: c.collector === false ? [] : sorted(c.collector.origins ?? []),
+        ...(c.collector !== false && c.collector.vitals === true
+          ? { web_vitals: true as const }
+          : {}),
       },
     },
     fields: {

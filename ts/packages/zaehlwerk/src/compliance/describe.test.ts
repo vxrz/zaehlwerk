@@ -143,6 +143,19 @@ describe('describeConfiguration', () => {
     expect(any.page_views.collector.routes).toBe('any');
   });
 
+  it('names Web Vitals only when they are on', () => {
+    const plain = describeConfiguration({
+      profile: 'product',
+      collector: true,
+    });
+    expect(plain.page_views.collector).not.toHaveProperty('web_vitals');
+    const on = describeConfiguration({
+      profile: 'product',
+      collector: { vitals: true },
+    });
+    expect(on.page_views.collector.web_vitals).toBe(true);
+  });
+
   it('declares the events named in props, and records other names without props', () => {
     const d = describeConfiguration({
       profile: 'product',

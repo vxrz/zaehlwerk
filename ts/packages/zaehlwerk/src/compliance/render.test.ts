@@ -138,6 +138,7 @@ describe('renderCompliance', () => {
     [{ collector: true }, 'for any route template'],
     [{ collector: { routes: fn } }, 'for routes the application accepts'],
     [{ collector: false }, 'Page views from the browser: off.'],
+    [{ collector: { vitals: true } }, 'Web Vitals (loading time'],
     [{ views: 'none' }, 'Server page views: none.'],
     [{ views: 'all' }, 'every request that matches a route'],
     [{ jobs: 'auto' }, 'Deletion runs automatically in the application.'],
@@ -203,6 +204,16 @@ describe('renderCompliance', () => {
     expect(md).toContain('Es wird kein Zugriffsprotokoll geführt.');
     expect(md).not.toContain('exportiert');
     expect(md).not.toContain('Zugriffsprotokoll: Zählwerk');
+  });
+
+  it('says when Web Vitals are collected (de)', () => {
+    const d = describeConfiguration({
+      profile: 'product',
+      collector: { vitals: true },
+    });
+    expect(renderCompliance(d, { locale: 'de' })).toContain(
+      'Web Vitals (Ladezeit, Reaktion auf Eingaben, Layoutverschiebungen)',
+    );
   });
 
   it('says when times come from a host clock (#91)', () => {
