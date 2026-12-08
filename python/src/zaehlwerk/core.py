@@ -1,8 +1,7 @@
 """The core: configuration, store and ingestion behind one object.
 
-Port of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`: ingestion, the jobs
-and the query layer. The HTTP handler follows in a later task, so
-`Zaehlwerk` has no `handler` yet.
+Port of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`: ingestion, the jobs,
+the query layer and the HTTP handler (`handle`).
 """
 
 from __future__ import annotations
@@ -10,7 +9,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from types import TracebackType
@@ -18,6 +17,15 @@ from typing import Any, Literal
 
 from .config import ResolvedConfig, ZaehlwerkConfigError, resolve_config
 from .db import to_executor
+from .http.collect import Collector
+from .http.handler import Handler
+from .http.types import (
+    HandlerContext,
+    HttpRequest,
+    HttpResponse,
+    merge_headers,
+    normalize_method,
+)
 from .ingest import (
     CountryLookup,
     DayClosedError,
@@ -156,8 +164,116 @@ class Zaehlwerk:
                 now=self._now,
             )
         )
+        self._rejected_key = f"collector_rejected/{cfg.app}"
+        collector = cfg.collector
+        self._collect = (
+            None
+            if collector is None
+            else Collector(
+                collector,
+                # The page's own Referer header is the raw URL of the page:
+                # only the beacon's `referrer` field (the external referrer)
+                # is used.
+                record=lambda beacon, request, ctx: self._view(
+                    beacon["route"],
+                    RequestContext(
+                        headers=request.headers,
+                        remote_address=ctx.remote_address,
+                        request=request if ctx.request is None else ctx.request,
+                    ),
+                    beacon.get("referrer"),
+                    self._now(),
+                ),
+                reject=lambda _reason: self._store.jobs.bump_meta(
+                    self._rejected_key, 1, self._now()
+                ),
+                client=lambda request, ctx: (
+                    client_ip(
+                        request.header("x-forwarded-for"),
+                        ctx.remote_address,
+                        cfg.trust_proxy,
+                    )
+                    or ""
+                ),
+                trust_proxy=cfg.trust_proxy is not False,
+                fail=self._record_failed,
+                now=self._now,
+            )
+        )
+        self._handler = Handler(
+            cfg=cfg,
+            query=self._query,
+            store=self._store,
+            status=self._runner.status,
+            begin=self._begin,
+            is_closed=lambda: self._closed,
+            collect=self._collect,
+            rejected=self._rejected,
+            now=self._now,
+        )
         self._store.migrate()
         self._runner.start()
+
+    def _rejected(self) -> int:
+        raw = self._store.jobs.get_meta(self._rejected_key)
+        try:
+            return int(float(raw)) if raw is not None else 0
+        except ValueError:
+            return 0
+
+    def _record_failed(self, error: BaseException) -> None:
+        self.warn(
+            ZwWarning(
+                code="record_failed",
+                message=f"Zählwerk: a beacon could not be recorded: {error}",
+                error=error,
+            )
+        )
+
+    @property
+    def base_path(self) -> str:
+        """`basePath`, without a trailing slash; `/` for the root."""
+        return self._cfg.base_path
+
+    def handle(
+        self,
+        method: str,
+        path: str,
+        query: str = "",
+        headers: Iterable[tuple[str, str]] | Mapping[str, str] | None = None,
+        body: bytes = b"",
+        *,
+        remote_address: str | None = None,
+        request: Any = None,
+        actor: str | None = None,
+    ) -> HttpResponse:
+        """Answers one HTTP request: the API under `basePath`
+        (`/api/v1/meta`, `/stats`, `/access-log`), the collector
+        (`POST /collect`) and the dashboard's files (spec "Query layer and
+        API", "Collector", "Dashboard"). `path` is the path as sent,
+        `query` the query string without `?`, `headers` the header lines as
+        `(name, value)` pairs (names in any case; lines of one name are
+        joined with `, `) and `body` the request body (only the collector
+        reads it).
+
+        `request` is the framework's own request object, handed to
+        `authorize`, `identify` and `collector.rateLimitKey`; without it they
+        get an `HttpRequest`. `actor` names the actor in the access log
+        (default `identify(request)`, else `anonymous`). `remote_address` is
+        the connection's address; the collector needs it. Without
+        `trust_proxy`, `X-Forwarded-For` is never read.
+
+        Never raises: a failure is a 500, and a closed core answers 503."""
+        return self._handler(
+            HttpRequest(
+                method=normalize_method(method),
+                path=path,
+                query=query.removeprefix("?"),
+                headers=merge_headers(headers),
+                body=body,
+            ),
+            HandlerContext(request=request, actor=actor, remote_address=remote_address),
+        )
 
     def _job_warning(
         self,
