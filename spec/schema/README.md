@@ -33,7 +33,7 @@ Names below omit the prefix.
 | `salt` | One 32-byte salt per UTC day (`day` is `YYYY-MM-DD`) |
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
-| `rollup_day_num` | Per `rollup_day` cell (the same `day`, `app`, `grouping` and dimension columns) and numeric prop `num_key`: the integer `total`, the `events` that carried the key and their distinct `visitors` (nullable). Only cells with at least one such event have a row |
+| `rollup_day_num` | Per `rollup_day` cell (the same `day`, `app`, `grouping` and dimension columns) and numeric prop `num_key`: the integer `total`, the `events` that carried the key, their distinct `visitors` (nullable), the largest absolute per-visitor sum `top` and the sum of absolute per-visitor sums `abs_total`, all per the day's visitor hashes. `total`, `top` and `abs_total` are NULL where `abs_total` is above 2^53 - 1. Day close deletes a day's rows before writing them. Only cells with at least one such event have a row |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
 | `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 

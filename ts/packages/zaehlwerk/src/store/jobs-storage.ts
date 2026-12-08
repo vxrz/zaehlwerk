@@ -29,11 +29,17 @@ export interface DayGroup {
   events: number;
 }
 
-/** A numeric prop of one day-cell: integer sum, events, distinct visitors. */
+/**
+ * A numeric prop of one day-cell: integer sum, events, distinct visitors,
+ * the largest absolute per-visitor sum and the sum of absolute per-visitor
+ * sums. `total`, `top` and `absTotal` are null above 2^53 - 1.
+ */
 export interface DayNum {
-  total: number;
+  total: number | null;
   events: number;
   visitors: number | null;
+  top: number | null;
+  absTotal: number | null;
 }
 
 /** One `rollup_day` row to write: absolute values, never increments. */
@@ -212,7 +218,9 @@ function sqls(prefix: string) {
     deleteEvents: (app?: string) =>
       `DELETE FROM ${prefix}events WHERE ts < ?${appClause(app)}`,
     dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COALESCE(nums, '') AS nums, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor, nums`,
-    upsertDayNum: `INSERT INTO ${prefix}rollup_day_num (day, app, grouping, ${DIMS}, num_key, total, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device, num_key) DO UPDATE SET total = excluded.total, events = excluded.events, visitors = excluded.visitors`,
+    // A rerun of a day leaves no keys of an earlier run behind.
+    clearDayNum: `DELETE FROM ${prefix}rollup_day_num WHERE day = ?`,
+    upsertDayNum: `INSERT INTO ${prefix}rollup_day_num (day, app, grouping, ${DIMS}, num_key, total, events, visitors, top, abs_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device, num_key) DO UPDATE SET total = excluded.total, events = excluded.events, visitors = excluded.visitors, top = excluded.top, abs_total = excluded.abs_total`,
     upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, grouping, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events, visitors = excluded.visitors`,
     // The marker row exists before the claim; '' sorts before every day.
     ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
@@ -255,7 +263,7 @@ function dayNumParams(day: string, r: DayRollupRow): Param[][] {
     .sort()
     .map((key) => {
       const n = (r.nums ?? {})[key] as DayNum;
-      return [...head, key, n.total, n.events, n.visitors];
+      return [...head, key, n.total, n.events, n.visitors, n.top, n.absTotal];
     });
 }
 
@@ -360,6 +368,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
           const end = dayEnd(day);
           const groups = db.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
           const rows = build(groups.map(dayGroup));
+          db.run(q.clearDayNum, [day]);
           for (const r of rows) {
             db.run(q.upsertDay, dayParams(day, r));
             for (const n of dayNumParams(day, r)) db.run(q.upsertDayNum, n);
@@ -443,6 +452,7 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
         const end = dayEnd(day);
         const groups = await tx.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
         const rows = build(groups.map(dayGroup));
+        await tx.run(q.clearDayNum, [day]);
         for (const r of rows) {
           await tx.run(q.upsertDay, dayParams(day, r));
           for (const n of dayNumParams(day, r)) await tx.run(q.upsertDayNum, n);

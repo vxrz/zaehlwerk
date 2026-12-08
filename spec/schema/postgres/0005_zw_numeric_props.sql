@@ -1,6 +1,9 @@
 -- Numeric props (decision 0017): the raw values in events.nums, and per
--- day-cell and key their sum, the events that carried the key and the
--- distinct visitors among them. Additive: existing rows are unchanged.
+-- day-cell and key their sum, the events that carried the key, the
+-- distinct visitors among them, the largest absolute per-visitor sum
+-- (top) and the sum of absolute per-visitor sums (abs_total). total, top
+-- and abs_total are NULL where abs_total is above 2^53 - 1.
+-- Additive: existing rows are unchanged.
 ALTER TABLE {{prefix}}events ADD COLUMN nums TEXT;
 
 CREATE TABLE IF NOT EXISTS {{prefix}}rollup_day_num (
@@ -14,9 +17,11 @@ CREATE TABLE IF NOT EXISTS {{prefix}}rollup_day_num (
   country       TEXT    NOT NULL DEFAULT '',
   device        TEXT    NOT NULL DEFAULT '',
   num_key       TEXT    NOT NULL,
-  total         BIGINT NOT NULL,
+  total         BIGINT,
   events        BIGINT NOT NULL,
   visitors      BIGINT,
+  top           BIGINT,
+  abs_total     BIGINT,
   PRIMARY KEY (app, day, grouping, kind, name, props, referrer_host, country, device, num_key)
 );
 

@@ -81,9 +81,14 @@ export interface RollupDayRow extends RollupDims {
 export interface RollupDayNumRow extends RollupDims {
   day: string;
   key: string;
-  total: number;
+  /** Null, as `top` and `absTotal`, where the sum is above 2^53 - 1. */
+  total: number | null;
   events: number;
   visitors: number | null;
+  /** The largest absolute per-visitor sum of the day. */
+  top: number | null;
+  /** The sum of absolute per-visitor sums of the day. */
+  absTotal: number | null;
 }
 
 export interface RollupHourRow extends RollupDims {
@@ -142,15 +147,19 @@ function dayRow(r: Raw): RollupDayRow {
   };
 }
 
+const nullable = (v: unknown): number | null =>
+  v === null || v === undefined ? null : num(v);
+
 function dayNumRow(r: Raw): RollupDayNumRow {
   return {
     day: String(r.day),
     ...dims(r),
     key: String(r.num_key),
-    total: num(r.total),
+    total: nullable(r.total),
     events: num(r.events),
-    visitors:
-      r.visitors === null || r.visitors === undefined ? null : num(r.visitors),
+    visitors: nullable(r.visitors),
+    top: nullable(r.top),
+    absTotal: nullable(r.abs_total),
   };
 }
 
@@ -218,7 +227,7 @@ function sqls(prefix: string) {
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     // Keys arrive as parameters; the list is never empty (see readDayNum).
     readDayNum: (keys: number) =>
-      `SELECT day, ${DIMS}, num_key, total, events, visitors FROM ${prefix}rollup_day_num WHERE app = ? AND grouping = ? AND day >= ? AND day <= ? AND num_key IN (${Array.from({ length: keys }, () => '?').join(', ')})`,
+      `SELECT day, ${DIMS}, num_key, total, events, visitors, top, abs_total FROM ${prefix}rollup_day_num WHERE app = ? AND grouping = ? AND day >= ? AND day <= ? AND num_key IN (${Array.from({ length: keys }, () => '?').join(', ')})`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
   };

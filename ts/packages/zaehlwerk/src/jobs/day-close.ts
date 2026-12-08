@@ -6,6 +6,7 @@ import { compareBytes } from '../query/suppress.js';
 import type { Store } from '../store/index.js';
 import type {
   DayGroup,
+  DayNum,
   DayPurge,
   DayRollupRow,
 } from '../store/jobs-storage.js';
@@ -86,10 +87,46 @@ function valueOf(
   return g[m as 'country' | 'device' | 'kind' | 'name' | 'referrer_host'];
 }
 
+/**
+ * A numeric prop of one cell: the events that carried it and the exact
+ * sum per visitor; events without a visitor add up under `null`.
+ */
+interface CellNum {
+  events: number;
+  byVisitor: Map<string | null, bigint>;
+}
+
 interface Cell {
   row: DayRollupRow;
   visitors: Set<string>;
-  nums: Map<string, { total: number; events: number; visitors: Set<string> }>;
+  nums: Map<string, CellNum>;
+}
+
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const abs = (v: bigint) => (v < 0n ? -v : v);
+
+/**
+ * Sum, largest absolute per-visitor sum and sum of absolute per-visitor
+ * sums (decision 0017), exact; all three null above 2^53 - 1.
+ */
+function numOf(n: CellNum, hashed: boolean): DayNum {
+  let total = 0n;
+  let top = 0n;
+  let absTotal = 0n;
+  for (const v of n.byVisitor.values()) {
+    total += v;
+    absTotal += abs(v);
+    if (abs(v) > top) top = abs(v);
+  }
+  const visitors = [...n.byVisitor.keys()].filter((v) => v !== null).length;
+  const safe = absTotal <= SAFE;
+  return {
+    total: safe ? Number(total) : null,
+    events: n.events,
+    visitors: hashed ? visitors : null,
+    top: safe ? Number(top) : null,
+    absTotal: safe ? Number(absTotal) : null,
+  };
 }
 
 /** The integer numeric props of a group's events (decision 0017). */
@@ -174,14 +211,15 @@ export function buildDayRows(
       cell.row.events += g.events;
       if (g.visitor !== null) cell.visitors.add(g.visitor);
       for (const [k, v] of nums) {
-        const n = cell.nums.get(k) ?? {
-          total: 0,
+        const n: CellNum = cell.nums.get(k) ?? {
           events: 0,
-          visitors: new Set<string>(),
+          byVisitor: new Map<string | null, bigint>(),
         };
-        n.total += v * g.events;
+        n.byVisitor.set(
+          g.visitor,
+          (n.byVisitor.get(g.visitor) ?? 0n) + BigInt(v) * BigInt(g.events),
+        );
         n.events += g.events;
-        if (g.visitor !== null) n.visitors.add(g.visitor);
         cell.nums.set(k, n);
       }
     }
@@ -196,14 +234,7 @@ export function buildDayRows(
       };
       if (c.nums.size > 0)
         row.nums = Object.fromEntries(
-          [...c.nums].map(([k, n]) => [
-            k,
-            {
-              total: n.total,
-              events: n.events,
-              visitors: hashed ? n.visitors.size : null,
-            },
-          ]),
+          [...c.nums].map(([k, n]) => [k, numOf(n, hashed)]),
         );
       return row;
     });
