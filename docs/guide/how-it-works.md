@@ -99,6 +99,7 @@ file and never hard-codes them.
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
 | Same-day funnels | From k = 5 | From k = 5 | No; a custom profile may allow them |
+| Entry pages and single-page visitors | From k = 5 | From k = 5 | No; a custom profile with hour resolution may allow them |
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
@@ -343,6 +344,41 @@ custom profile that extends `internal-betrvg` with
 `funnels: { allowed: true }`; the compliance annex then states that the
 built-in profile refuses funnels and that the linking is a matter for
 the works agreement. Goals need no permission under any profile.
+
+## Entry pages and single-page visitors
+
+With `entryPages: true`, day close counts, per UTC day, the page each
+visitor started on and how many visitors viewed one page only. It reads
+the daily visitor hash next to the raw events before it deletes them, and
+stores day-cells. Nothing links a person across days.
+
+Stored times are truncated to the hour, so the order of views within an
+hour is not known and is not guessed. A visitor's entry page is the route
+of their views in their first hour of the day, when all of those views
+are of one route. When that hour holds two or more routes, the visitor
+counts under the entry route `''`, shown as "several pages in the first
+hour". A day's entry cells therefore add up to its visitors with a view.
+A single-page visitor viewed exactly one page that day;
+`single_page_share` divides them by the visitors with a view.
+
+An entry cell is compared with the cells that contain it: the visitors
+of its route, of its module and of all views. It is hidden below k, and
+when one of those shown cells exceeds it by 1 to k - 1. Because the
+entry cells add up to the day's visitors, hiding one cell would let a
+reader subtract the rest; so while exactly one is hidden, or the hidden
+ones add up to 1 to k - 1, the smallest shown one is hidden too. The
+single-page count is hidden below k (0 is shown) and when it differs from
+the visitors with a view, or from them minus the unknown entries, by 1 to
+k - 1. A period of several days adds up only the days on which a number
+is shown, and the share uses the same days (decision 0016).
+
+Entry pages need k of at least the profile's `entry_pages.min_k` (5 in
+`product` and `public-site`) and hour resolution. `internal-betrvg`
+refuses them, because they link the pages one employee views within a
+day; a works agreement that covers it uses a custom profile that extends
+`internal-betrvg` with `time_resolution: hour` and
+`entry_pages: { allowed: true }`, and the compliance annex then says that
+the built-in profile refuses entry pages.
 
 ## Filters pick cells after suppression
 
