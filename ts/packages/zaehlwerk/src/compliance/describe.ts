@@ -8,6 +8,7 @@ import type {
   ProfileId,
   TimeResolution,
 } from '../profiles.js';
+import { loadProfiles } from '../profiles.js';
 import { VERSION } from '../version.js';
 
 /** A host function, named but never shown. */
@@ -75,6 +76,11 @@ export interface ComplianceDescription {
     linked: 'same_utc_day';
     time_order: 'not_checked';
     min_k: number;
+    /**
+     * Present only when a custom profile allows funnels that the built-in
+     * profile it extends refuses: that profile's id.
+     */
+    refused_by?: ProfileId;
   };
   retention: {
     raw_events: { days: number } | 'day_close';
@@ -171,6 +177,11 @@ export function describeConfiguration(
   const funnels: Record<string, string[]> = {};
   for (const id of Object.keys(c.funnels).sort())
     funnels[id] = [...(c.funnels[id] ?? [])];
+  const base = c.custom?.extends;
+  const refusedBy =
+    base !== undefined && !loadProfiles()[base].funnels.allowed
+      ? base
+      : undefined;
 
   const body: Omit<ComplianceDescription, 'software' | 'fingerprint'> = {
     format: 1,
@@ -235,6 +246,7 @@ export function describeConfiguration(
             linked: 'same_utc_day' as const,
             time_order: 'not_checked' as const,
             min_k: p.funnels.min_k,
+            ...(refusedBy === undefined ? {} : { refused_by: refusedBy }),
           },
         }
       : {}),

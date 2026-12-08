@@ -85,11 +85,19 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
   `conversion` is step *i* divided by step 1, over the days where both
   are shown (a missing step counts 0). It is rounded to four decimals,
   and is `null` when there is no such day.
-- **Low k.** What a profile allows is data in `spec/profiles.yaml`:
-  `funnels: { allowed, min_k }`.
-  - All three built-in profiles allow funnels with `min_k: 5`.
+- **Which profiles allow them.** What a profile allows is data in
+  `spec/profiles.yaml`: `funnels: { allowed, min_k }`.
+  - `product` and `public-site` allow funnels with `min_k: 5`.
     `public-site` (default k 1) therefore needs `k` raised to 5 before
     funnels start.
+  - `internal-betrvg` refuses them. A funnel links the steps one
+    employee takes within a day through the daily hash. Whether that is
+    acceptable is for the works agreement to decide, not for a library
+    default. A host whose agreement covers it uses a custom profile
+    that extends `internal-betrvg` with `funnels: { allowed: true }`.
+  - Funnels need a visitor hash. A profile whose only identity source
+    is `user_id` keeps none without `identify`, so startup refuses
+    funnels there instead of counting nothing.
   - At k 1 a step can be one person's actions on one day, which comes
     close to a per-person view. So `min_k` is at least 2 in every
     profile, as a consistency rule.
@@ -98,7 +106,13 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
 - **Disclosure.** The compliance description gains `goals` and `funnels`
   only when they are configured. Existing fingerprints and annex texts
   stay as they are. The annex lists them and says that steps are linked
-  within one UTC day only.
+  within one UTC day only. When a custom profile allows funnels that
+  the built-in profile it extends refuses, the description says so in
+  `funnels.refused_by`, and the annex states it and that the linking
+  is a matter for the works agreement.
+- **Limits.** At most 50 goals and 20 funnels, because every set is
+  checked against every other each day. A goal's event must be a
+  declared name, so a misspelled name stops startup.
 
 ## Alternatives considered
 - **Goal cells of their own.** A goal cell would be identical to a

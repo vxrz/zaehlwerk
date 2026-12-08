@@ -100,6 +100,24 @@ describe('renderCompliance', () => {
   );
 
   it.each(LOCALES)(
+    'states a custom profile that allows funnels internal-betrvg refuses (%s)',
+    async (locale) => {
+      const file = new URL(
+        '../../../../../spec/compliance/funnels.works-agreement.json',
+        import.meta.url,
+      );
+      const { config } = JSON.parse(readFileSync(file, 'utf8')) as {
+        config: DescribableConfig;
+      };
+      const md = renderCompliance(pinned(config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/funnels.works-agreement.${locale}.md`,
+      );
+      expect(md).toMatch(/works agreement|Betriebsvereinbarung/);
+    },
+  );
+
+  it.each(LOCALES)(
     'says nothing about goals or funnels when none are configured (%s)',
     (locale) => {
       const md = renderCompliance(pinned(stewardConfig()), { locale });

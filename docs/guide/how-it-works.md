@@ -98,6 +98,7 @@ file and never hard-codes them.
 | k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
+| Same-day funnels | From k = 5 | From k = 5 | No; a custom profile may allow them |
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
@@ -332,8 +333,16 @@ checked smaller first, so the result does not depend on the order of
 the configuration. No two shown numbers of which one contains the other
 then differ by 1 to k − 1, also across funnels such as `[a, b, c]` and
 `[a, c]`. Funnels need k of at least the profile's `funnels.min_k`
-(5 in the built-in profiles), because at k = 1 a step can be one
+(5 in `product` and `public-site`), because at k = 1 a step can be one
 person's path through a day (decision 0015).
+
+`internal-betrvg` refuses funnels: a funnel links the steps one
+employee takes within a day, and whether that is acceptable is for the
+works agreement to decide. A host whose agreement covers it uses a
+custom profile that extends `internal-betrvg` with
+`funnels: { allowed: true }`; the compliance annex then states that the
+built-in profile refuses funnels and that the linking is a matter for
+the works agreement. Goals need no permission under any profile.
 
 ## Filters pick cells after suppression
 

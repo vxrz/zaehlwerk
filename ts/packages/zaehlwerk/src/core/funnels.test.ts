@@ -177,6 +177,25 @@ describe('goals and funnels: configuration', () => {
         funnels,
       }),
     ).toBe('funnels');
+    // internal-betrvg refuses them; a custom profile on it may allow them.
+    expect(refused({ profile: 'internal-betrvg', goals: GOALS, funnels })).toBe(
+      'funnels',
+    );
+    expect(refused({ profile: 'internal-betrvg', goals: GOALS })).toBe(
+      'started',
+    );
+    expect(
+      refused({
+        profile: {
+          id: 'works-agreement',
+          for: 'Internal tools whose works agreement covers funnels',
+          extends: 'internal-betrvg',
+          funnels: { allowed: true },
+        },
+        goals: GOALS,
+        funnels,
+      }),
+    ).toBe('started');
     // Goals alone need no permission: they are named filter questions.
     expect(refused({ goals: GOALS, k: 1 })).toBe('started');
   });

@@ -189,7 +189,12 @@ const EN: Words = {
     ...(d.funnels === undefined
       ? []
       : [
-          `Funnels: ${funnelWords(d)}. A funnel counts per day how many visitors reached a step and every step before it. Steps are linked only by the daily visitor hash within one UTC day, never across days; the order of the events within the day is not checked. A step is shown only for at least k visitors, and only if its difference from the previous shown step and from the goals of the steps up to it is 0 or at least k. Funnels need k of at least ${String(d.funnels.min_k)}.`,
+          `Funnels: ${funnelWords(d)}. A funnel counts per day how many visitors reached a step and every step before it. Steps are linked only by the daily visitor hash within one UTC day, never across days; the order of the events within the day is not checked. A step is shown only for at least k visitors, and only if it differs by 0 or at least k from every shown goal and every shown step, in any funnel, whose goals are a part of its own. Funnels need k of at least ${String(d.funnels.min_k)}.`,
+        ]),
+    ...(d.funnels?.refused_by === undefined
+      ? []
+      : [
+          `The profile \`${d.funnels.refused_by}\` does not allow funnels; the custom profile \`${d.profile.id}\` allows them. Funnels link the steps a person takes within one day through the daily visitor hash; whether this is permitted is a matter for the works agreement.`,
         ]),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
     'Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.',
@@ -362,7 +367,12 @@ const DE: Words = {
     ...(d.funnels === undefined
       ? []
       : [
-          `Trichter: ${funnelWords(d)}. Ein Trichter zählt je Tag, wie viele Besucher einen Schritt und alle Schritte davor erreicht haben. Schritte werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; die Reihenfolge der Ereignisse innerhalb des Tages wird nicht geprüft. Ein Schritt wird nur bei mindestens k Besuchern angezeigt, und nur wenn sein Abstand zum vorigen angezeigten Schritt und zu den Zielen der Schritte bis zu ihm 0 oder mindestens k beträgt. Trichter setzen k von mindestens ${String(d.funnels.min_k)} voraus.`,
+          `Trichter: ${funnelWords(d)}. Ein Trichter zählt je Tag, wie viele Besucher einen Schritt und alle Schritte davor erreicht haben. Schritte werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; die Reihenfolge der Ereignisse innerhalb des Tages wird nicht geprüft. Ein Schritt wird nur bei mindestens k Besuchern angezeigt, und nur wenn er sich von jedem angezeigten Ziel und jedem angezeigten Schritt, in jedem Trichter, dessen Ziele ein Teil seiner eigenen sind, um 0 oder mindestens k unterscheidet. Trichter setzen k von mindestens ${String(d.funnels.min_k)} voraus.`,
+        ]),
+    ...(d.funnels?.refused_by === undefined
+      ? []
+      : [
+          `Das Profil \`${d.funnels.refused_by}\` erlaubt keine Trichter; das eigene Profil \`${d.profile.id}\` erlaubt sie. Trichter verknüpfen die Schritte, die eine Person innerhalb eines Tages geht, über den täglichen Besucher-Hash; ob das zulässig ist, regelt die Betriebsvereinbarung.`,
         ]),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',
     'Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.',

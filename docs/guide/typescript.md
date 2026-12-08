@@ -433,15 +433,19 @@ const zw = createZaehlwerk({
   dimension or filter.
 - **A funnel step** counts the visitors who reached that step and every
   step before it on the same UTC day. Day close counts them from the
-  day's events before it deletes the hashes, so this works under
-  `internal-betrvg` too. Steps are never linked across days, and the
+  day's events before it deletes the hashes, so this also works where
+  hashes are kept only until day close. Steps are never linked across
+  days, and the
   order of the events within a day is not checked.
 - A goal's event must be declared in `events`, `props` or
   `eventsWithoutPerson`, so a misspelled name stops startup. At most 50
   goals and 20 funnels.
 - Funnels need the profile's `funnels.allowed` and k of at least its
   `funnels.min_k` (5 in `product` and `public-site`), so under
-  `public-site` set `k: 5` first. They also need a visitor hash: a
+  `public-site` set `k: 5` first. `internal-betrvg` refuses funnels;
+  where a works agreement covers them, use a custom profile with
+  `extends: 'internal-betrvg'` and `funnels: { allowed: true }`, and
+  the annex says so. They also need a visitor hash: a
   custom profile whose identity is only `user_id` needs `identify`. A
   step whose goal is in `eventsWithoutPerson` is refused, because
   nothing links such events. Each of these stops startup with a
@@ -1511,8 +1515,10 @@ description.fingerprint; // 'sha256:…'
   without it the key is absent and the fingerprint is unchanged.
 - With `goals` or `funnels`, `goals` lists each goal's definition and
   `funnels` each funnel's steps, with `linked: 'same_utc_day'`,
-  `time_order: 'not_checked'` and the profile's `min_k`; without them
-  the keys are absent and the fingerprint is unchanged.
+  `time_order: 'not_checked'` and the profile's `min_k`, plus
+  `refused_by: 'internal-betrvg'` where a custom profile allows funnels
+  that profile refuses; without them the keys are absent and the
+  fingerprint is unchanged.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
@@ -1536,7 +1542,9 @@ const annex = renderCompliance(describeConfiguration(config), {
   are counted exactly, also below k.
 - Goals and funnels are listed in "evaluation and k-anonymity", with
   the rule that steps are linked within one UTC day only and how a step
-  is hidden.
+  is hidden. Under a custom profile on `internal-betrvg` that allows
+  funnels, it also says that the built-in profile refuses them and
+  that the linking is a matter for the works agreement.
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 
