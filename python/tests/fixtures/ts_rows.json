@@ -1,0 +1,346 @@
+[
+ {
+  "label": "product user",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/processes/:id",
+   "at": 1796116530123,
+   "userId": "u-anna",
+   "ip": "203.0.113.7",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0",
+   "referrer": "https://Example.ORG:8080/a?b=1"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "2857e974008a7634a40a592262e94bb7",
+   "referrer_host": "example.org",
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "product ip",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "ip": "203.0.113.7",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "e4ca9f5bf80cbf100458ce4d8b45527e",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "public-site ip",
+  "profile": "public-site",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "ip": "203.0.113.7",
+   "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile",
+   "referrer": "https://münchen.example/x"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "d51ead3c16725c73a02dd4a8c4d2c739",
+   "referrer_host": "xn--mnchen-3ya.example",
+   "country": null,
+   "device": "mobile"
+  },
+  "propsText": null
+ },
+ {
+  "label": "workforce user",
+  "profile": "workforce",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "userId": "u-ünï",
+   "ip": "203.0.113.7",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0",
+   "referrer": "https://intranet.example/wiki"
+  },
+  "row": {
+   "ts": 1796083200000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "d2c4cc363d3c1894ba7a89c5ab49eca5",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "no identity",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": null,
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "empty ua",
+  "profile": "public-site",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "ip": "198.51.100.1"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "45a54ab7f47138b0c980a9285ca500c1",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "tablet",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "userId": "x",
+   "userAgent": "Mozilla/5.0 (Linux; Android 13; SM-X700) Safari"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "e07887aaed70e3e0170aa88034cb6f7c",
+   "referrer_host": null,
+   "country": null,
+   "device": "tablet"
+  },
+  "propsText": null
+ },
+ {
+  "label": "track props",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "event",
+   "name": "report.exported",
+   "at": 1796116530123,
+   "userId": "u1",
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0",
+   "props": {
+    "7": "seven",
+    "format": "pdf",
+    "n": 1.5,
+    "ok": true,
+    "big": 1e+21,
+    "long": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "extra": "no"
+   }
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": {
+    "7": "seven",
+    "format": "pdf",
+    "n": 1.5,
+    "ok": true,
+    "big": 1e+21
+   },
+   "visitor": "482ad9f6e656cb1b652837a2e265fc71",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": "{\"7\":\"seven\",\"format\":\"pdf\",\"n\":1.5,\"ok\":true,\"big\":1e+21}"
+ },
+ {
+  "label": "track props 2",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "event",
+   "name": "report.exported",
+   "at": 1796116530123,
+   "userId": "u1",
+   "props": {
+    "long": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "big": 3,
+    "n": 0.000001,
+    "ok": false
+   }
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": {
+    "n": 0.000001,
+    "ok": false,
+    "big": 3,
+    "long": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   },
+   "visitor": "482ad9f6e656cb1b652837a2e265fc71",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": "{\"n\":0.000001,\"ok\":false,\"big\":3,\"long\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"}"
+ },
+ {
+  "label": "track proto",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "event",
+   "name": "report.exported",
+   "at": 1796116530123,
+   "userId": "u1",
+   "props": {
+    "__proto__": "p",
+    "format": "pdf"
+   }
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": {
+    "format": "pdf"
+   },
+   "visitor": "482ad9f6e656cb1b652837a2e265fc71",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": "{\"format\":\"pdf\"}"
+ },
+ {
+  "label": "track no props",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "event",
+   "name": "report.other",
+   "at": 1796116530123,
+   "userId": "u1",
+   "props": {
+    "format": "pdf"
+   }
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.other",
+   "props": null,
+   "visitor": "482ad9f6e656cb1b652837a2e265fc71",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "country",
+  "profile": "product",
+  "country": true,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "ip": "203.0.113.7"
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "29bd7640342aa2bddcf821f2fbd9b383",
+   "referrer_host": null,
+   "country": "DE",
+   "device": "desktop"
+  },
+  "propsText": null
+ },
+ {
+  "label": "hour",
+  "profile": "workforce",
+  "country": false,
+  "input": {
+   "kind": "view",
+   "route": "/p",
+   "at": 1796116530123,
+   "userId": "u"
+  },
+  "row": {
+   "ts": 1796083200000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/p",
+   "props": null,
+   "visitor": "657498404dffdaf3c21f8e3b21ae710b",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": null
+ }
+]

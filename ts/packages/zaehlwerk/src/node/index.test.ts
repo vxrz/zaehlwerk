@@ -224,7 +224,7 @@ describe('zaehlwerk/node', () => {
   it('never fails the response when recording fails; warns record_failed', async () => {
     const { events, warnings, base } = setup(
       {
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         identify: () => {
           throw new Error('session store down');
         },

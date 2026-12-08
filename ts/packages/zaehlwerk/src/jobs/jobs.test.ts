@@ -326,13 +326,10 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         expect(await meta(db, 'k')).toBe('900');
       });
 
-      it('is skipped under internal-betrvg', async () => {
+      it('is skipped under workforce', async () => {
         const db = await fresh();
         await add(db, T('2026-12-01T09:00:00Z'), 3);
-        const r = await rollup(
-          db.store,
-          opts(NOW, profiles['internal-betrvg']),
-        );
+        const r = await rollup(db.store, opts(NOW, profiles['workforce']));
         expect(r).toEqual({ skipped: true, hours: 0, from: null, to: null });
         expect(await count(db, 'rollup_hour')).toBe(0);
         expect(await meta(db, META_ROLLUP_HOUR_LAST)).toBeUndefined();
@@ -426,7 +423,7 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         );
         await expect(
           retention(db.store, {
-            ...opts(NOW_R, profiles['internal-betrvg']),
+            ...opts(NOW_R, profiles['workforce']),
             retention: { rawDays: 1 },
           }),
         ).rejects.toThrow(/retention\.rawDays/);
@@ -482,10 +479,7 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         const db = await fresh();
         await add(db, T('2020-01-01T10:00:00Z'), 2);
         await setMeta(db, META_DAY_CLOSE_LAST, '2026-12-14');
-        const r = await retention(
-          db.store,
-          opts(NOW_R, profiles['internal-betrvg']),
-        );
+        const r = await retention(db.store, opts(NOW_R, profiles['workforce']));
         expect(r.events).toBe(0);
         expect(await count(db, 'events')).toBe(2);
       });

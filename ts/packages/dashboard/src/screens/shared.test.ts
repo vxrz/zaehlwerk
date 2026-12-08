@@ -13,7 +13,7 @@ import {
 } from './shared.js';
 
 const answer = (over: Partial<StatsAnswer>): StatsAnswer => ({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   k: 5,
   rows: [],
   suppressed: [],
