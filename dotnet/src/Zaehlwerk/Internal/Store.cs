@@ -24,7 +24,11 @@ internal sealed partial class Store : ISaltSource
         _prefix = ValidatePrefix(prefix ?? "zw_");
         _now = now ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         _migrations = LoadMigrations(db.Dialect);
+        Jobs = new JobStore(db, _prefix);
     }
+
+    /// <summary>The statements the jobs need.</summary>
+    public JobStore Jobs { get; }
 
     /// <summary>Checks a table prefix; every place that pastes one into SQL calls this first.</summary>
     public static string ValidatePrefix(string prefix)

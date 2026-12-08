@@ -22,7 +22,8 @@ internal sealed record ResolvedConfig(
     CollectorOptions? Collector,
     string Jobs,
     bool AccessLog,
-    bool HostClock);
+    bool HostClock,
+    int ModuleDepth);
 
 /// <summary>Validates a <see cref="ZaehlwerkOptions"/> in the order the TypeScript SDK checks its settings.</summary>
 internal static class ConfigResolver
@@ -275,7 +276,8 @@ internal static class ConfigResolver
             input.Collector,
             jobs,
             accessLog,
-            input.Now is not null);
+            input.Now is not null,
+            input.Modules?.Depth ?? 1);
     }
 
     private static void CheckDashboard(DashboardOptions? d)
