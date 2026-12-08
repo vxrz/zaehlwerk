@@ -111,6 +111,9 @@ using (zw.WithRequest(new RequestContext { Headers = headers, RemoteAddress = ip
   percent-decoding, IDNA, IPv6, refusal of ports above 65535); its IDNA
   step uses .NET's `IdnMapping`, which needs ICU, so run with
   globalization not set to invariant when referrers carry non-ASCII hosts.
+  A difference: `IdnMapping` refuses a non-ASCII label whose encoded form is
+  over 63 characters, which the URL standard accepts. Such a referrer has no
+  host, and such an `Origin` matches nothing (the collector answers 403).
 - Salts are in the database, shared by every process on it. Day close
   deletes them; a day that was closed has no salt, and an event of that
   day with a person is not recorded.
@@ -208,7 +211,7 @@ var options = new ZaehlwerkOptions
 {
     Profile = "product",
     Database = new DatabaseOptions { Connection = db },
-    Authorize = (request, action) => HostRights.Allows(request, action),   // View, Audit, Admin
+    Authorize = async (request, action) => await HostRights.AllowsAsync(request, action),   // View, Audit, Admin
     Identify = request => (request as MyRequest)?.UserId,
     TrustProxy = TrustProxyOptions.FromHops(1),
     Collector = new CollectorOptions { Routes = ["/", "/items/:id"], Origins = ["https://app.example"] },
@@ -271,8 +274,10 @@ HttpResponse res = await zw.HandleAsync(
   from `X-Forwarded-For` (lines joined with ", ", as Node does), and the page's
   host from `X-Forwarded-Host`.
 - **No header carries a line break.** The 308 redirect of the dashboard puts
-  the query in `Location` with tab, CR and LF removed and everything but
-  unreserved ASCII percent-encoded, and the handler refuses to send any header
+  the query in `Location` with tab, CR and LF removed, the fragment cut off,
+  and space, control characters, non-ASCII bytes and `"`, `<`, `>` and `'`
+  percent-encoded (the URL standard's query set; existing `%XX` escapes and
+  other ASCII stay), and the handler refuses to send any header
   with a line break in its name or value (500).
 - **Dashboard files** come from the bundle embedded in the assembly
   (`_assets/zaehlwerk-dashboard.js`, by `scripts/sdk-assets.sh`); a package
@@ -295,8 +300,11 @@ HttpResponse res = await zw.HandleAsync(
   are `RollupHour` and `RollupDay`. Typos in field names cannot occur, but
   a profile document read by `ProfileCatalog.Parse` still refuses unknown
   fields.
-- `authorize` and the collector's `rateLimitKey` are synchronous
-  functions, as `Identify` is: `Authorize` gets a `ZaehlwerkAction` (`View`,
+- `Authorize` and the collector's `RateLimitKey` may be asynchronous, as in
+  TypeScript: they return a `ValueTask` (`ValueTask.FromResult(true)` for a
+  plain answer), and an exception or a faulted task is a 500
+  `{"error":"internal"}` for `Authorize`, and no key (the address alone
+  limits) for `RateLimitKey`. `Identify` is synchronous. `Authorize` gets a `ZaehlwerkAction` (`View`,
   `Audit`, `Admin`) where TypeScript passes a string. `HandleAsync` takes an
   `HttpRequest` with the path as sent and no URL, so the page's own host is
   the `Host` header, not the request URL's; and where TypeScript's `URL`
@@ -354,7 +362,7 @@ included, and so must the access log. `Fixtures/regen-ts-query.sh` and
 `Fixtures/regen-ts-query-order.sh` regenerate them.
 
 The HTTP test replays `Fixtures/ts_http.json`, a byte-identical copy of the
-Python port's fixture: 16 events, a job run and about 220 requests for three
+Python port's fixture: 63 events, a job run and about 220 requests for three
 configurations, with status, headers and body of every answer written by the
 TypeScript handler (the bundle by its SHA-256). `Fixtures/regen-ts-http.sh`
 regenerates it; keep it equal to `python/tests/fixtures/ts_http.json`.
