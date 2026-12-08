@@ -507,4 +507,36 @@ public class JobsTests
         Assert.NotEmpty(await db.AllAsync("SELECT name FROM zw_meta"));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => zw.RunJobsAsync(ct: Ct));
     }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task DisposeTwiceIsHarmless(string backend)
+    {
+        await using var db = await TestDb.OpenAsync(backend);
+        var zw = ZaehlwerkService.Create(Options(db, new Clock("2026-12-02T00:30:00Z"), jobs: JobsMode.Auto));
+        await zw.Ready;
+        await zw.DisposeAsync();
+        await zw.DisposeAsync();
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task PropKeysAreWrittenInUtf16OrderInBothRollups(string backend)
+    {
+        // The surrogates of U+1F600 (D83D) sort before U+E000 in UTF-16, but after it in UTF-8.
+        const string bmp = "\uE000";
+        const string astral = "\U0001F600";
+        await using var db = await TestDb.OpenAsync(backend);
+        var clock = new Clock("2026-12-01T09:05:00Z");
+        await using var zw = ZaehlwerkService.Create(Options(db, clock, tweak: o => o.Props = new Dictionary<string, IReadOnlyList<string>> { ["e"] = [astral, bmp] }));
+        await zw.TrackAsync("e", new Dictionary<string, object?> { [astral] = "a", [bmp] = "b" }, Person("u1"), Ct);
+        await zw.RunJobsAsync(T("2026-12-02T00:10:00Z"), Ct);
+        await zw.IdleAsync();
+
+        var want = $"{{\"{astral}\":\"a\",\"{bmp}\":\"b\"}}";
+        Assert.Equal(want, (string)Assert.Single(await db.AllAsync("SELECT props FROM zw_rollup_hour"))["props"]!);
+        var days = await db.AllAsync("SELECT grouping, props FROM zw_rollup_day WHERE props <> ''");
+        // The grouping lists its members in byte order, the props JSON in UTF-16 order.
+        Assert.Contains(days, r => (string)r["props"]! == want && (string)r["grouping"]! == $"prop.{bmp},prop.{astral}");
+    }
 }

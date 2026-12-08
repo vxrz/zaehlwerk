@@ -232,7 +232,10 @@ public sealed class ZaehlwerkOptions
     /// <summary>Turns the browser beacon on; null leaves it off (<c>collector</c>).</summary>
     public CollectorOptions? Collector { get; set; }
 
-    /// <summary>Who runs deletion and day close; the default is auto (<c>jobs</c>). Give this or <see cref="JobsDriver"/>.</summary>
+    /// <summary>Who runs deletion and day close; the default is auto (<c>jobs</c>). Give this or <see cref="JobsDriver"/>.
+    /// Warning: the jobs run in the background on the connection in <see cref="Database"/>, through the same
+    /// semaphore as recording. A host must not use that connection outside Zählwerk while jobs run
+    /// (it fails with "command already in progress"); give Zählwerk a connection of its own.</summary>
     public JobsMode? Jobs { get; set; }
 
     /// <summary>A job system the host provides (<c>jobs</c>).</summary>
