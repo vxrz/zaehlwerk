@@ -58,6 +58,10 @@ with any rule set either way, while the technical guarantees (nothing
 on the device, no IP addresses, user agents or raw URLs stored, a daily
 salt) hold for every profile.
 
+Where a profile allows it, `utmSource: true` keeps the `utm_source`
+parameter of page views as a short code (never the URL), for the
+`utm_source` dimension and the campaign table on the Sources screen.
+
 ## Entry points
 
 | Import                                                     | What                                                |
