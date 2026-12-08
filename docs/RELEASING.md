@@ -258,6 +258,14 @@ set-up_ above (public repository, protected `main`).
    `pip install zaehlwerk==0.1.0` works, and
    `python -c "import zaehlwerk; print(zaehlwerk.__version__)"` prints
    the version. The release page on pypi.org shows the files.
+   Then check the attestation: `uv publish` uploads one per file with
+   trusted publishing (the workflow does not pass `--no-attestations`).
+   On pypi.org, open the release's _Download files_ tab and each file's
+   _view details_: it must show the provenance, naming this repository,
+   `release-python.yml`, the environment `pypi` and the tagged commit,
+   linking to the workflow run. A file with no provenance means the
+   upload did not go through the workflow: treat the release as broken
+   and yank it.
 5. Write the release notes on GitHub (Releases → Draft a new release,
    pick the tag).
 
