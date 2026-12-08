@@ -13,10 +13,12 @@ import { createServer, request as httpRequest } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
+import mysql from 'mysql2/promise';
 import pg from 'pg';
 import { parse } from 'yaml';
 import { vi } from 'vitest';
 import { ZaehlwerkConfigError } from '../core/config.js';
+import { mysqlServers } from '../db/mysql.fixture.js';
 import type { RequestContext, ZaehlwerkConfig } from '../core/config.js';
 import { createZaehlwerk } from '../core/zaehlwerk.js';
 import type { Zaehlwerk } from '../core/zaehlwerk.js';
@@ -125,7 +127,7 @@ export interface Expect {
 
 /** A scenario database: the host's handle plus the prefix Zählwerk uses. */
 export interface ScenarioDb {
-  kind: 'sqlite' | 'postgres';
+  kind: 'sqlite' | 'postgres' | 'mysql';
   database: ZaehlwerkConfig['database'];
   prefix: string;
   all(sql: string): Promise<Row[]>;
@@ -137,6 +139,8 @@ export interface ScenarioDb {
 
 export interface ScenarioBackend {
   name: string;
+  /** The server is not configured: its URL variable is unset. */
+  skip: boolean;
   open(): Promise<ScenarioDb>;
 }
 
@@ -185,19 +189,83 @@ const ACTIONS = [
 /** Creates and drops the per-run schemas; each run then has its own pool. */
 let control: pg.Pool | undefined;
 
-/** Closes the PostgreSQL control pool; call from `afterAll`. */
+/** Creates and drops the per-run MySQL databases, one pool per server URL. */
+const mysqlControl = new Map<string, mysql.Pool>();
+
+/** Closes the control pools; call from `afterAll`. */
 export async function closeScenarioPool(): Promise<void> {
   await control?.end();
   control = undefined;
+  for (const p of mysqlControl.values()) await p.end();
+  mysqlControl.clear();
 }
 
 /**
- * SQLite in memory (prefix `zw_`), and PostgreSQL when `ZW_TEST_PG_URL` is
- * set, with a random table prefix per database that is dropped afterwards.
+ * A MySQL or MariaDB backend: one database per run, like the PostgreSQL
+ * schema, so that the scan sees only this run's tables. The user of `url`
+ * needs the right to create and drop databases.
+ */
+function mysqlBackend(name: string, url: string | undefined): ScenarioBackend {
+  return {
+    name,
+    skip: url === undefined,
+    open: async () => {
+      if (url === undefined) throw new Error(`no URL for ${name} is set`);
+      const database = `zwscn_${randomBytes(6).toString('hex')}`;
+      let ctl = mysqlControl.get(url);
+      if (ctl === undefined) {
+        ctl = mysql.createPool({ uri: url, connectionLimit: 1 });
+        mysqlControl.set(url, ctl);
+      }
+      await ctl.query(`CREATE DATABASE ${database}`);
+      const u = new URL(url);
+      const p = mysql.createPool({
+        host: u.hostname,
+        port: u.port === '' ? 3306 : Number(u.port),
+        user: decodeURIComponent(u.username),
+        password: decodeURIComponent(u.password),
+        database,
+        connectionLimit: 4,
+      });
+      const all = async (sql: string, params?: unknown[]) =>
+        (
+          await (params === undefined
+            ? p.query(sql)
+            : p.execute(sql, params as mysql.ExecuteValues[]))
+        )[0] as Row[];
+      return {
+        kind: 'mysql',
+        database: p,
+        prefix: 'zw_',
+        all: (sql) => all(sql),
+        exec: async (sql, params) => {
+          await all(sql, params);
+        },
+        allTables: async () =>
+          (
+            await all(
+              'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
+            )
+          ).map((r) => String(r.name)),
+        drop: async () => {
+          await p.end();
+          await ctl.query(`DROP DATABASE IF EXISTS ${database}`);
+        },
+      };
+    },
+  };
+}
+
+/**
+ * SQLite in memory (prefix `zw_`); PostgreSQL when `ZW_TEST_PG_URL` is set,
+ * with a schema per run that is dropped afterwards; MySQL and MariaDB when
+ * `ZW_TEST_MYSQL_URL` or `ZW_TEST_MARIADB_URL` is set, with a database per
+ * run.
  */
 export const scenarioBackends: ScenarioBackend[] = [
   {
     name: 'sqlite',
+    skip: false,
     open: () => {
       const database = new DatabaseSync(':memory:');
       const all = (sql: string) => database.prepare(sql).all() as Row[];
@@ -222,6 +290,7 @@ export const scenarioBackends: ScenarioBackend[] = [
   },
   {
     name: 'postgres',
+    skip: process.env.ZW_TEST_PG_URL === undefined,
     open: async () => {
       const url = process.env.ZW_TEST_PG_URL;
       if (url === undefined) throw new Error('ZW_TEST_PG_URL is not set');
@@ -258,6 +327,7 @@ export const scenarioBackends: ScenarioBackend[] = [
       };
     },
   },
+  ...mysqlServers.map(({ label, url }) => mysqlBackend(label, url)),
 ];
 
 /**
@@ -495,10 +565,10 @@ async function summary(db: ScenarioDb): Promise<string> {
  * core has no awaitable for it (`idle` is internal to the job runner), so
  * this waits until the summary holds still for a window of quiet samples
  * and no lease is held: 5 samples over about 25 ms on SQLite, 10 over
- * about 50 ms on PostgreSQL.
+ * about 50 ms on a server database.
  */
 async function settle(db: ScenarioDb): Promise<void> {
-  const need = db.kind === 'postgres' ? 10 : 5;
+  const need = db.kind === 'sqlite' ? 5 : 10;
   let quiet = 0;
   let last = '';
   for (let round = 0; quiet < need && round < 1000; round++) {

@@ -29,7 +29,6 @@ const dir = new URL('../../../../../spec/scenarios/', import.meta.url);
 const files = readdirSync(dir)
   .filter((f) => f.endsWith('.yaml'))
   .sort();
-const pgUrl = process.env.ZW_TEST_PG_URL;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -70,7 +69,7 @@ describe('conformance scenarios (spec/scenarios)', () => {
           const name = `${profileName(profile)} on ${backend.name}`;
           const key = `${file} ${profileName(profile)} ${backend.name}`;
           generated.add(key);
-          const skip = backend.name === 'postgres' && pgUrl === undefined;
+          const skip = backend.skip;
           const known = KNOWN_FAILING[key];
           const body = () => runScenario(s, profile, backend);
           if (skip) it.skip(name, body);
