@@ -2,9 +2,10 @@
 
 The Python SDK of Zählwerk. It is being ported from the TypeScript SDK.
 Today it validates configuration, writes the compliance description and
-records views and events into SQLite or PostgreSQL and runs the jobs
-(rollup, day close, retention), with the same rows as TypeScript. It has no
-queries, HTTP handler or framework adapters yet. The ground rules are in
+records views and events into SQLite or PostgreSQL, runs the jobs
+(rollup, day close, retention) and answers questions, with the same rows
+and answers as TypeScript. It has no HTTP handler or framework adapters
+yet. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -103,7 +104,7 @@ with zw.with_request(
   tests compare against values computed by it (`tests/fixtures/`).
 - `onWarning` receives `ZwWarning` objects (`forwarded_for_ignored` so far);
   without it they go to the `zaehlwerk` logger.
-- Queries come with #137 and the HTTP handler with #138.
+- The HTTP handler comes with #138.
 
 ## Jobs
 
@@ -142,8 +143,8 @@ report.day_close.ran                      # False when another process held the 
   closed; if so they call `onWarning` with `day_close_overdue` (once per
   overdue day) and start the jobs in a background thread, whatever `jobs`
   says. `status()` returns `JobStatus(last_day_close, day_close_overdue)`.
-  A failed background run is reported as `job_failed`. `ask` will do the
-  same check when queries arrive (#137).
+  A failed background run is reported as `job_failed`. `ask` does the same
+  check.
 - `idle(timeout=None)` waits until no background run is in flight; the
   scenario runner and the tests use it.
 - The scheduler and the overdue check use your database connection from a
@@ -155,6 +156,59 @@ report.day_close.ran                      # False when another process held the 
 - A `jobs` value that is an object with `bind(context)` (a jobs driver, as `laufzettel(lz)`
   is for TypeScript; none exists for Python yet) takes the jobs over: its returned function is
   called with the time for every round, and no leases are used.
+
+## Ask questions
+
+Every reader goes through `ask` (spec "Query layer and API"); the profile's
+rules are applied there, so no caller can ask for more than the profile
+allows.
+
+```python
+answer = zw.ask(
+    "admin@invented.example",  # the actor, as written to the access log
+    {
+        "metrics": ["events", "visitors"],
+        "dimensions": ["route"],
+        "filters": {"device": ["mobile"]},
+        "period": {"from": "2026-12-01", "to": "2026-12-01"},
+    },
+)
+if "error" in answer:  # a refusal: not_allowed_by_profile or invalid_question
+    print(answer["error"], answer["detail"])
+else:
+    for row in answer["rows"]:  # {"route": "/orders/:id", "events": 12, "visitors": 7}
+        ...
+```
+
+- A question is a mapping with the keys of the HTTP API's JSON: `metrics`
+  (`events`, `visitors`, `visitor_days`), `dimensions` (at most two of
+  `kind`, `name`, `route`, `module`, `referrer_host`, `country`, `device`
+  and `prop.<key>` for an allow-listed prop), `filters` (a dimension to a
+  list of exactly one value), `period` (`from` and `to`, inclusive UTC
+  days) and `granularity` (`"day"` or `"hour"`). A list or tuple is an
+  array; `dimensions` and `filters` may be None, `granularity` may not.
+- The answer is a dict: `profile`, `suppressed_rows`, `k`, `rows`,
+  `suppressed` (each `{"cell", "reason"}`, `below_k` or `complementary`)
+  and `partial`, with the same values and key order as the TypeScript
+  SDK's JSON. A refusal is `{"error", "detail"}`; both are typed as
+  `Answer` and `Refusal` (`zaehlwerk.query`), and `"error" in answer` tells
+  them apart.
+- k is checked on day-cells, with complementary and module-line
+  suppression, rows with no person behind them, `hide` under `workforce`,
+  hour buckets that follow their day-cell, and cells over several days
+  that add up their visible days (`partial`).
+- Every question, refused or answered, is written to `<prefix>access_log`
+  (actor, time, action `stats`, outcome and the question's shape as
+  JSON text, never the answer) where the profile keeps the access log, and
+  handed to `onAccess` as an `AccessEntry` first. If either fails, the
+  error propagates and nothing is answered. `ask` raises `TypeError` for
+  an empty actor.
+- Answers cover closed hours and closed days, as in TypeScript.
+- `tests/test_query_parity.py` replays about 200 events through the Python
+  SDK and compares thirty answers and the access log with what the
+  TypeScript SDK gave, for four configurations, on SQLite and PostgreSQL.
+  Its fixture, `tests/fixtures/ts_query.json`, is generated: run
+  `tests/fixtures/regen-ts-query.sh` (after `cd ts && npm ci`).
 
 `aliases` in `profiles.json` follows the spec change in #156 (J1), which
 adds `aliases: { internal-betrvg: workforce }` to `spec/profiles.yaml`. The
@@ -172,8 +226,11 @@ merges.
   `/pattern/` (plus `i`), as JavaScript writes a `RegExp`.
 - The jobs run on threads, not as a promise: `run_jobs()` blocks until done,
   and the scheduler and the overdue check use a thread each (see Jobs).
-- `identify(request)`, `country(ip)` and `views(record)` are plain callables
-  that return a value; they are not awaited.
+- `identify(request)`, `country(ip)`, `views(record)` and `onAccess(entry)`
+  are plain callables that return a value; they are not awaited.
+- `ask` blocks and returns a dict (the answer's JSON); a question's numbers
+  are Python numbers, so `{"x": 1.0}` is logged as `{"x":1}`, as
+  `JSON.stringify` writes it.
 
 ## Develop
 
@@ -197,14 +254,13 @@ the TypeScript snapshots, and run `spec/scenarios/` (below).
 
 `tests/scenario_runner.py` runs every file in `spec/scenarios/` once per
 listed profile, on SQLite and, with `ZW_TEST_PG_URL`, on PostgreSQL. It runs
-`view` (through `record`), `track`, `run` (through `run_jobs`), `configure`,
-`scan` and `expect` of
-tables and warnings. The scenarios that also need queries or the HTTP
-handler are on `PENDING` in `tests/test_scenarios.py`, each with the issue
-that adds what it needs (#137 queries, #138 HTTP). A pending scenario must
-still fail, and every step before the pinned one must pass, so one that gets
-further moves its pin, and one that starts passing fails the run until it is
-taken off the list. Passing today: Z02, Z03, Z08, Z09, Z11 (`views`) and
-Z12. Z06, Z07 and Z13 run all their jobs and table steps and stop at their
-first `query` (or, for Z13, `expect.meta`) step. The runner calls `run_jobs()`
-for a `run` step and `idle()` after every step.
+`view` (through `record`), `track`, `run` (through `run_jobs`), `query`
+(through `ask`), `configure`, `scan` and `expect` of tables and warnings.
+The scenarios that also need the HTTP handler are on `PENDING` in
+`tests/test_scenarios.py`, with the issue that adds it (#138). A pending
+scenario must still fail, and every step before the pinned one must pass,
+so one that gets further moves its pin, and one that starts passing fails
+the run until it is taken off the list. Every scenario passes except Z10,
+Z11 (`views: none`), Z13 and Z14: Z10 and Z14 start with a `collect` step,
+and Z11 (`views: none`) and Z13 stop at their `expect.meta` step. The
+runner calls `run_jobs()` for a `run` step and `idle()` after every step.

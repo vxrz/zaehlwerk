@@ -5,7 +5,7 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL and runs the jobs (rollup, day close, retention); no queries or adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL, runs the jobs (rollup, day close, retention) and answers questions through `ask`; no HTTP handler or adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
@@ -127,8 +127,9 @@ ingestion (views, `track()`, the visitor hash and daily salts) and the
 store with the migrator for `sqlite3` and psycopg 3, and the jobs:
 rollup, day close and retention, each under a lease, with `run_jobs()`, a
 background thread as the in-process scheduler and the overdue check on
-`record` and `track` (see [`python/README.md`](../../python/README.md));
-it has no queries or HTTP handler yet. `make check` builds the generated
+`record`, `track` and `ask`, and the query layer: `ask` with day-cell
+suppression and the access log (see
+[`python/README.md`](../../python/README.md)); it has no HTTP handler yet. `make check` builds the generated
 files and runs ruff, mypy and pytest for `python/` and gofmt, `go vet` and
 `go test` for `go/` when `uv` and `go` are installed; CI installs both. The
 minimum versions are declared (`requires-python`, the `go` line in `go.mod`) but
@@ -136,7 +137,7 @@ CI tests the newer releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
-| Python | Z02, Z03, Z08, Z09, Z11 (`views`) and Z12 on SQLite and PostgreSQL; the jobs steps of Z06, Z07 and Z13 pass up to their first `query` or meta step, and the other scenarios are on its pending list (#137 queries, #138 HTTP) | All 7, byte for byte; the annex in English and German matches the TypeScript text |
+| Python | All but Z10, Z11 (`views: none`), Z13 and Z14 on SQLite and PostgreSQL; those four need the HTTP handler (#138) and pass every step before their first `collect` or meta step | All 7, byte for byte; the annex in English and German matches the TypeScript text |
 | Go | None yet | None yet |
 
 ## Adding an SDK
