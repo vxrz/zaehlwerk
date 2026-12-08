@@ -190,6 +190,7 @@ const EN: Words = {
       ? []
       : [
           `Funnels: ${funnelWords(d)}. A funnel counts per day how many visitors reached a step and every step before it. Steps are linked only by the daily visitor hash within one UTC day, never across days; the order of the events within the day is not checked. A step is shown only for at least k visitors, and only if it differs by 0 or at least k from every shown goal and every shown step, in any funnel, whose goals are a part of its own. Funnels need k of at least ${String(d.funnels.min_k)}.`,
+          'Known limit: combining three or more of the numbers shown (for example the visitors of a day, two goals and the funnel step that links them) can reveal a group smaller than k, such as the people who reached one goal but neither of two others. k is the main protection; it can be raised.',
         ]),
     ...(d.funnels?.refused_by === undefined
       ? []
@@ -368,6 +369,7 @@ const DE: Words = {
       ? []
       : [
           `Trichter: ${funnelWords(d)}. Ein Trichter zählt je Tag, wie viele Besucher einen Schritt und alle Schritte davor erreicht haben. Schritte werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; die Reihenfolge der Ereignisse innerhalb des Tages wird nicht geprüft. Ein Schritt wird nur bei mindestens k Besuchern angezeigt, und nur wenn er sich von jedem angezeigten Ziel und jedem angezeigten Schritt, in jedem Trichter, dessen Ziele ein Teil seiner eigenen sind, um 0 oder mindestens k unterscheidet. Trichter setzen k von mindestens ${String(d.funnels.min_k)} voraus.`,
+          'Bekannte Grenze: Wer drei oder mehr der angezeigten Zahlen verrechnet (etwa die Besucher eines Tages, zwei Ziele und den Trichterschritt, der sie verknüpft), kann eine Gruppe kleiner als k erkennen, etwa die Personen, die ein Ziel, aber keines von zwei anderen erreicht haben. k ist der wichtigste Schutz; er kann erhöht werden.',
         ]),
     ...(d.funnels?.refused_by === undefined
       ? []
