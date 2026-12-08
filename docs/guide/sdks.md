@@ -128,10 +128,10 @@ store with the migrator for `sqlite3` and psycopg 3, and the jobs:
 rollup, day close and retention, each under a lease, with `run_jobs()`, a
 background thread as the in-process scheduler and the overdue check on
 `record` and `track` (see [`python/README.md`](../../python/README.md));
-it has no queries or HTTP handler yet. `make check` builds the generated files and runs
-ruff, mypy and pytest for `python/` and gofmt, `go vet` and `go test` for
-`go/` when `uv` and `go` are installed; CI installs both. The minimum
-versions are declared (`requires-python`, the `go` line in `go.mod`) but
+it has no queries or HTTP handler yet. `make check` builds the generated
+files and runs ruff, mypy and pytest for `python/` and gofmt, `go vet` and
+`go test` for `go/` when `uv` and `go` are installed; CI installs both. The
+minimum versions are declared (`requires-python`, the `go` line in `go.mod`) but
 CI tests the newer releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |

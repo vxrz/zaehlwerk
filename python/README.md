@@ -115,7 +115,9 @@ person) and deletes the day's salt and, where the profile says so, its raw
 events or visitor hashes, and `retention` deletes what is older than its
 lifetime. Each catches up on everything that is due. They write the same
 rows as the TypeScript jobs; `tests/test_jobs_parity.py` compares them with
-rows the TypeScript SDK computed.
+rows the TypeScript SDK computed. That fixture, `tests/fixtures/ts_jobs.json`,
+is generated, not written by hand: run `tests/fixtures/regen-ts-jobs.sh`
+(after `cd ts && npm ci`) to rewrite it from the TypeScript SDK.
 
 ```python
 zw = Zaehlwerk({..., "jobs": "manual"})  # or "auto", the default
