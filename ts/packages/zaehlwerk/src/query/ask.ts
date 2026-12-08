@@ -55,8 +55,9 @@ export interface Query {
   readonly dimensions: readonly string[];
   /**
    * Answers one question for `actor`. The question is logged and handed to
-   * `onAccess` first; if either fails, the error propagates and nothing is
-   * answered.
+   * `onAccess` before any answer is returned; if either fails, the error
+   * propagates and nothing is answered. A question that cannot be answered
+   * now (`QueryBusy`) is logged with the outcome `unavailable`.
    */
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
   /**
@@ -133,13 +134,21 @@ export function createQuery(config: QueryConfig): Query {
         await record(actor, question, e.code);
         return refusal(e.code, e.message);
       }
-      await record(actor, question, 'answered');
       const at = now();
       const through = dayThrough(at, profile);
-      const answer =
-        p.granularity === 'hour'
-          ? await answerHours(p, k, app, config, through)
-          : await answerDays(p, k, app, config, through);
+      let answer: Body;
+      try {
+        answer =
+          p.granularity === 'hour'
+            ? await answerHours(p, k, app, config, through)
+            : await answerDays(p, k, app, config, through);
+      } catch (e) {
+        // Not answered: the audit record must not say it was.
+        if (e instanceof QueryBusy)
+          await record(actor, question, 'unavailable');
+        throw e;
+      }
+      await record(actor, question, 'answered');
       const rule = config.profile.query.suppressed_rows;
       const counting = iso(through).slice(0, 10);
       const last = p.days[p.days.length - 1] ?? '';

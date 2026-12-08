@@ -11,7 +11,7 @@ import type { Profile, ProfileId } from '../profiles.js';
 import { sqliteStore } from '../store/index.js';
 import type { Store } from '../store/index.js';
 import { QueryBusy, createQuery, dayThrough } from './ask.js';
-import type { Answer, Question } from './types.js';
+import type { AccessEntry, Answer, Question } from './types.js';
 
 // Decision 0013: days not closed yet are answered from their raw events.
 
@@ -386,7 +386,18 @@ describe('the day so far', () => {
     const marks: (string | undefined)[] = [];
     for (let i = 0; i < 4; i++) marks.push(undefined, '2026-11-29');
     const m = moving(store, marks);
-    const q = query(m.store, 'product', () => T('2026-12-02T00:20:00Z'));
+    const seen: AccessEntry[] = [];
+    const q = createQuery({
+      profileId: 'product',
+      profile: profiles.product,
+      app: APP,
+      store: m.store,
+      k: 5,
+      now: () => T('2026-12-02T00:20:00Z'),
+      onAccess: (e) => {
+        seen.push(e);
+      },
+    });
     await expect(
       q.ask('admin', {
         metrics: ['events'],
@@ -394,6 +405,17 @@ describe('the day so far', () => {
       }),
     ).rejects.toBeInstanceOf(QueryBusy);
     expect(m.reads()).toBe(3);
+    // The audit record says it was not answered, never `answered`.
+    expect(seen.map((e) => e.outcome)).toEqual(['unavailable']);
+    const log = await store.readAccess(APP, 10);
+    expect(log.map((r) => [r.actor, r.outcome])).toEqual([
+      ['admin', 'unavailable'],
+    ]);
+    // The access-log API can filter for it.
+    expect(
+      (await store.readAccess(APP, 10, undefined, { outcome: 'unavailable' }))
+        .length,
+    ).toBe(1);
   });
 
   it('counts the hours the hourly rollup may close, so hours and day agree', async () => {

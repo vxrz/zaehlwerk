@@ -401,7 +401,8 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
   close (decision 0013). `/meta` reports the current `today_through`.
 - If day close keeps moving while a question reads, `ask` throws
   `QueryBusy` (the HTTP API answers `503` with `Retry-After: 1`); asking
-  again answers it.
+  again answers it. The access log records it with the outcome
+  `unavailable`.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 
@@ -445,8 +446,8 @@ await query.ask('admin-1', {
 ### Access log and onAccess
 
 Every question, including refused ones, is written to `zw_access_log`
-(where the profile enables the log) and passed to `onAccess` first. The
-hook also gets the outcome:
+(where the profile enables the log) and passed to `onAccess` before any
+answer is returned. The hook also gets the outcome:
 
 ```ts
 // In createQuery's config:
@@ -454,7 +455,7 @@ onAccess: (entry) => { /* write entry to your own audit trail */ }
 // entry = {
 //   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
 //   question: { metrics: [...], ... },       // the shape, not the answer
-//   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
+//   outcome: 'answered' | 'unavailable' | 'not_allowed_by_profile' | 'invalid_question',
 // }
 ```
 

@@ -84,7 +84,9 @@ exactly. The question is what this may reveal.
   more: if day close has closed every day the question needs, they answer
   it; otherwise the question is not answered and can be asked again
   (`QueryBusy` in TypeScript, `503` with `Retry-After` over HTTP). A day
-  is never left out while `partial_day` claims to cover it.
+  is never left out while `partial_day` claims to cover it. The access log
+  records such a question with the outcome `unavailable`, not `answered`,
+  so the audit record never claims an answer that was not given.
 - **Unchanged.** `authorize`, the access log and `onAccess` see a
   question about today like any other. Ingestion, day close and the
   rollups are unchanged; nothing new is stored.

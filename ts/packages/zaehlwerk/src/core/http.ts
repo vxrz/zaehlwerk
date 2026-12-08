@@ -48,7 +48,12 @@ const STATS_PARAMS = [
   'to',
 ];
 const CSV_COLUMNS = ['at', 'actor', 'action', 'outcome', 'question'] as const;
-const OUTCOMES = ['answered', 'not_allowed_by_profile', 'invalid_question'];
+const OUTCOMES = [
+  'answered',
+  'unavailable',
+  'not_allowed_by_profile',
+  'invalid_question',
+];
 
 /** A malformed request: answered with 400 `invalid_question`. */
 class BadRequest extends Error {}

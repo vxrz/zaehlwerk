@@ -68,7 +68,8 @@ export interface AccessEntry {
   actor: string;
   action: 'stats' | 'access_log';
   question: unknown;
-  outcome: 'answered' | RefusalCode;
+  /** `unavailable`: let through, but not answered now (decision 0013). */
+  outcome: 'answered' | 'unavailable' | RefusalCode;
 }
 
 export interface QueryConfig {
