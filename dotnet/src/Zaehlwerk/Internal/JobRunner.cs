@@ -39,6 +39,7 @@ internal sealed class JobRunner(JobRunnerOptions options) : IDisposable
     private Task? _scheduler;
     private bool _again;
     private bool _closed;
+    private bool _disposed;
     private long? _lastCheck;
     private string? _warnedFor;
 
@@ -51,12 +52,12 @@ internal sealed class JobRunner(JobRunnerOptions options) : IDisposable
     /// lease. A job that throws releases its lease and the following jobs
     /// still run; the first error is then thrown.
     /// </summary>
-    public async Task<RunReport> RunJobsAsync(long? at = null, CancellationToken ct = default)
+    public async Task<RunReport> RunJobsAsync(long? at = null, CancellationToken ct = default, CancellationToken stop = default)
     {
         var now = at ?? options.Now();
         var errors = new List<Exception>();
-        var rollup = await SettleAsync(Leased(LeaseRollup, now, c => RollupJob.RunAsync(options.Jobs, options.Profile, now, null, c), ct), errors).ConfigureAwait(false);
-        var dayClose = await SettleAsync(Leased(LeaseDayClose, now, c => DayCloseJob.RunAsync(options.Jobs, options.Profile, now, options.PropKeys, options.ModuleDepth, c), ct), errors).ConfigureAwait(false);
+        var rollup = await SettleAsync(Leased(LeaseRollup, now, c => RollupJob.RunAsync(options.Jobs, options.Profile, now, null, c, stop), ct), errors).ConfigureAwait(false);
+        var dayClose = await SettleAsync(Leased(LeaseDayClose, now, c => DayCloseJob.RunAsync(options.Jobs, options.Profile, now, options.PropKeys, options.ModuleDepth, c, stop), ct), errors).ConfigureAwait(false);
         var retention = await SettleAsync(Leased(LeaseRetention, now, c => RetentionJob.RunAsync(options.Jobs, options.Profile, now, options.Retention, null, c), ct), errors).ConfigureAwait(false);
         if (errors.Count > 0)
         {
@@ -241,7 +242,11 @@ internal sealed class JobRunner(JobRunnerOptions options) : IDisposable
     {
         try
         {
-            await RunJobsAsync().ConfigureAwait(false);
+            await RunJobsAsync(null, default, _stop.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+        {
+            // Closed: the run stopped between days; the next run continues.
         }
         catch (Exception e)
         {
@@ -294,12 +299,16 @@ internal sealed class JobRunner(JobRunnerOptions options) : IDisposable
         }
     }
 
-    /// <summary>Stops the timer and waits for background work; later <see cref="Start"/> and <see cref="Nudge"/> do nothing.</summary>
+    /// <summary>Stops the timer and waits for background work; calling it again does nothing; later <see cref="Start"/> and <see cref="Nudge"/> do nothing.</summary>
     public async Task CloseAsync()
     {
         Task? scheduler;
         lock (_lock)
         {
+            if (_disposed)
+            {
+                return;
+            }
             _closed = true;
             scheduler = _scheduler;
         }
@@ -312,5 +321,16 @@ internal sealed class JobRunner(JobRunnerOptions options) : IDisposable
     }
 
     /// <summary>Releases the timer's cancellation source; call after <see cref="CloseAsync"/>.</summary>
-    public void Dispose() => _stop.Dispose();
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+        }
+        _stop.Dispose();
+    }
 }
