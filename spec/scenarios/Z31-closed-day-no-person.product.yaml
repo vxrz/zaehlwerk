@@ -1,0 +1,25 @@
+id: Z31
+title: An event with no person behind it is refused on a closed day, as every other event
+profiles: [product]
+config:
+  app: steward
+  events_without_person: [monitor.check_ran]
+  props: { monitor.check_ran: [result] }
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  ip: 203.0.113.31
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z31-ua-5c1d
+steps:
+  - at: "2026-12-01T09:00:00Z"
+    track: { name: monitor.check_ran, props: { result: ok } }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  # This profile keeps raw events after day close, so a late row would show.
+  - at: "2026-12-01T20:00:00Z"
+    track: { name: monitor.check_ran, props: { result: late } }
+  - collect: { route: "/processes/:id" }
+  - expect:
+      tables:
+        zw_salt: []
+        zw_events:
+          - { name: monitor.check_ran, visitor: null, props: { result: ok } }

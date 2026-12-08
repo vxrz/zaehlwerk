@@ -80,6 +80,7 @@ finding.
 | Z11 | Only HTML pages are views; with `views: 'none'` the beacon of a single-page app records them | Yes |
 | Z12 | Configuration that weakens a profile stops start-up, naming the setting | Yes |
 | Z13 | A missed day close runs on the next request, warns and shows in meta | Yes |
+| Z31 | An event with no person, and a beacon, dated on a closed day are not recorded | Yes |
 
 The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/README.md)
 and defined by `scenario.schema.json`.
