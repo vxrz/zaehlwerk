@@ -6,7 +6,9 @@ import type {
   ZwWarning,
 } from '../jobs/index.js';
 import {
+  PROFILE_ALIASES,
   PROFILE_IDS,
+  PROFILE_NAMES,
   ProfileError,
   customProfile,
   loadProfiles,
@@ -45,7 +47,7 @@ export interface RecordInput extends RequestContext {
 export type Action = 'view' | 'admin' | 'audit';
 
 export interface CollectorConfig {
-  /** Known route templates, or a predicate; required under internal-betrvg. */
+  /** Known route templates, or a predicate; required under workforce. */
   routes?: readonly string[] | ((route: string) => boolean);
   /** Origins allowed besides the same origin (CORS). */
   origins?: readonly string[];
@@ -170,11 +172,13 @@ function resolveProfile(input: unknown): {
     typeof input !== 'object' ||
     input === null
   ) {
-    if (!(PROFILE_IDS as readonly unknown[]).includes(input))
+    if (!(PROFILE_NAMES as readonly unknown[]).includes(input))
       throw new ZaehlwerkConfigError(
         'profile',
-        `must be one of ${PROFILE_IDS.join(', ')}, or a custom profile`,
+        `must be one of ${PROFILE_IDS.join(', ')} (or an earlier name: ${PROFILE_ALIASES.join(', ')}), or a custom profile`,
       );
+    // An alias keeps its name here, so the compliance description shows
+    // what the host wrote (decision 0011).
     const id = input as ProfileId;
     return { id, profile: builtIn[id] };
   }

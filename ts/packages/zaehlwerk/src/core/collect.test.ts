@@ -577,7 +577,7 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
 
     it('answers 500 and warns record_failed when recording fails', async () => {
       const { zw, warnings } = make({
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         collector: { routes: ['/a'] },
         identify: () => {
           throw new Error('session store down');
@@ -591,7 +591,7 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
 
     it('runs scenario Z10 (spec/scenarios)', async () => {
       const file = new URL(
-        '../../../../../spec/scenarios/Z10-collector.internal-betrvg.yaml',
+        '../../../../../spec/scenarios/Z10-collector.workforce.yaml',
         import.meta.url,
       );
       const z10 = parse(readFileSync(file, 'utf8')) as Scenario;

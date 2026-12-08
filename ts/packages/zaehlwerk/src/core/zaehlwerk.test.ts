@@ -280,7 +280,7 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
     });
 
     it('end to end: record, runJobs, then ask', async () => {
-      const { zw } = make('internal-betrvg');
+      const { zw } = make('workforce');
       const visits: [string, number][] = [
         ['/processes', 6],
         ['/monitors', 5],
@@ -300,7 +300,7 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       });
       if ('error' in a) throw new Error(a.detail);
       // /audit is below k; /monitors is hidden too, so /audit cannot be
-      // computed from the total. internal-betrvg leaves both rows out
+      // computed from the total. workforce leaves both rows out
       // (decision 0007).
       expect(a.suppressed_rows).toBe('hide');
       expect(a.rows).toEqual([{ route: '/processes', events: 6, visitors: 6 }]);
@@ -310,7 +310,7 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
     it('a request starts an overdue day close in the background (Z13)', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(T('2026-12-01T13:00:00Z'));
-      const { zw, warnings, rows } = make('internal-betrvg');
+      const { zw, warnings, rows } = make('workforce');
       for (let u = 1; u <= 5; u++)
         await zw.record(
           view({ remoteAddress: `198.51.100.${String(u)}`, at: Date.now() }),
@@ -332,7 +332,7 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
 
     it('loads invented history with a host clock, day by day (#91)', async () => {
       let t = T('2026-11-02T09:00:00Z');
-      const { zw, rows } = make('internal-betrvg', { now: () => t });
+      const { zw, rows } = make('workforce', { now: () => t });
       for (const day of ['2026-11-02', '2026-11-03', '2026-11-04']) {
         t = T(`${day}T09:00:00Z`);
         for (let u = 1; u <= 5; u++) {
