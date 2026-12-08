@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -88,16 +89,65 @@ type Answer struct {
 }
 
 // AccessEntry is what the access log records of a question: its shape,
-// never its answer. Action is "stats"; Outcome is "answered" or the
-// refusal code. Question is a copy: changing it does not change the
+// never its answer. Action is "stats" for a question and "access_log"
+// for a read of the log through the HTTP API; Outcome is "answered" or
+// the refusal code. Question is a copy: changing it does not change the
 // question Ask answers.
 type AccessEntry struct {
-	At       int64
-	App      string
-	Actor    string
-	Action   string
+	At     int64
+	App    string
+	Actor  string
+	Action string
+	// Question is the question, for Action "stats".
 	Question Question
-	Outcome  string
+	// Read is what was asked of the log, for Action "access_log".
+	Read    *AccessRead
+	Outcome string
+}
+
+// AccessRead is the shape of a read of the access log: the parameters
+// the request gave, which are all the log keeps of it.
+type AccessRead struct {
+	// Format is "json" or "csv".
+	Format string
+	Limit  int
+	// Before is the entry id the page starts below; 0 if not given.
+	Before int64
+	// Actor and Outcome are the filters; "" if not given.
+	Actor, Outcome string
+}
+
+// shape is the read as JSON.stringify writes it: format and limit, then
+// the parameters that were given.
+func (a AccessRead) shape() string {
+	s := `{"format":` + jsString(a.Format) + `,"limit":` + strconv.Itoa(a.Limit)
+	if a.Before != 0 {
+		s += `,"before":` + strconv.FormatInt(a.Before, 10)
+	}
+	if a.Actor != "" {
+		s += `,"actor":` + jsString(a.Actor)
+	}
+	if a.Outcome != "" {
+		s += `,"outcome":` + jsString(a.Outcome)
+	}
+	return s + "}"
+}
+
+// recordRead writes a read of the access log into the log (when it is
+// on) and hands it to OnAccess, as a question is.
+func (z *Zaehlwerk) recordRead(ctx context.Context, actor string, read AccessRead, outcome string) error {
+	e := AccessEntry{At: z.now(), App: z.r.app, Actor: actor, Action: "access_log", Read: &read, Outcome: outcome}
+	if z.r.accessLog {
+		if _, err := z.store.db.Exec(ctx,
+			"INSERT INTO "+z.store.prefix+"access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)",
+			e.At, e.App, e.Actor, e.Action, read.shape(), e.Outcome); err != nil {
+			return err
+		}
+	}
+	if z.cfg.OnAccess != nil {
+		return z.cfg.OnAccess(ctx, e)
+	}
+	return nil
 }
 
 const dayMSQuery = 86_400_000

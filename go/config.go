@@ -39,13 +39,14 @@ type RecordInput struct {
 // Warning is something the host should know about, passed to
 // Config.OnWarning.
 type Warning struct {
-	// Code is "forwarded_for_ignored", "day_close_overdue" or "job_failed".
+	// Code is "forwarded_for_ignored", "day_close_overdue", "job_failed"
+	// or "record_failed" (the collector could not record a beacon).
 	Code    string
 	Message string
 	// LastDayClose is set with "day_close_overdue": the last closed day,
 	// or nil if none.
 	LastDayClose *string
-	// Err is set with "job_failed": what failed.
+	// Err is set with "job_failed" and "record_failed": what failed.
 	Err error
 }
 
@@ -65,6 +66,18 @@ type TrustProxy struct {
 	Addresses []string
 }
 
+// Action is what Config.Authorize is asked about.
+type Action string
+
+const (
+	// ActionView reads statistics (meta and stats).
+	ActionView Action = "view"
+	// ActionAdmin administers; it may also read the access log.
+	ActionAdmin Action = "admin"
+	// ActionAudit reads the access log.
+	ActionAudit Action = "audit"
+)
+
 // CollectorConfig turns the browser beacon on. A Collector that is nil
 // is off; an empty one is on for any route template.
 type CollectorConfig struct {
@@ -79,7 +92,8 @@ type CollectorConfig struct {
 	// RateLimit is requests per client address and minute; 0 means 60.
 	RateLimit int
 	// RateLimitKey is a host-provided key (a session or tenant, never
-	// the user id) for the rate limit.
+	// the user id) for the rate limit. It gets the *http.Request; "",
+	// a key over 256 characters and a panic count as no key.
 	RateLimitKey func(request any) string
 	// RateLimitPerAddress applies when RateLimitKey is used; 0 means
 	// ten times RateLimit.
@@ -95,11 +109,10 @@ type Dashboard struct {
 	Theme map[string]string
 }
 
-// Config is what a host passes to configure Zählwerk, as far as it is
-// ported: the settings that validation and the compliance description
-// need, and what ingestion, the jobs and the query layer need. Zero
-// values mean "not set" and take the spec's default. Settings that only
-// matter for the HTTP handler arrive with its task.
+// Config is what a host passes to configure Zählwerk: the settings that
+// validation and the compliance description need, and what ingestion, the
+// jobs, the query layer and the HTTP handler need. Zero values mean "not
+// set" and take the spec's default.
 type Config struct {
 	// Database is the host's connection pool, with its Dialect (SQLite or
 	// Postgres). New needs both; Validate and DescribeConfiguration do not.
@@ -134,8 +147,16 @@ type Config struct {
 	// Bots is "exclude" (default). "separate" is not available yet.
 	Bots string
 
-	// Identify returns the user id behind a request.
+	// Identify returns the user id behind a request. The HTTP handler
+	// passes its *http.Request; a host that calls Record or Track passes
+	// what it likes in RecordInput.Request or Request.Request.
 	Identify func(request any) string
+	// Authorize says whether a request may do an action on the HTTP API
+	// (meta and stats need ActionView; the access log needs ActionAudit
+	// or ActionAdmin). With nil, every request is denied. A panic is
+	// answered 500 without detail. The dashboard page and the collector
+	// never ask it.
+	Authorize func(r *http.Request, action Action) bool
 	// Country looks up a country code from an IP address.
 	Country    func(ip string) string
 	TrustProxy *TrustProxy
@@ -151,7 +172,9 @@ type Config struct {
 	// before it is answered, whether or not the access log is on; an
 	// error stops the question and Ask returns it, and a panic is not
 	// recovered. Ask calls it from the caller's goroutine, so it must be
-	// safe for concurrent use.
+	// safe for concurrent use. The HTTP handler also calls it for each
+	// read of the access log (AccessEntry.Action "access_log"), refused
+	// ones too, from the request's goroutine.
 	OnAccess func(ctx context.Context, e AccessEntry) error
 	// Now is the host's clock in integer ms UTC, for demo and test
 	// instances.
@@ -183,6 +206,7 @@ type resolved struct {
 	extends     string // as the host wrote it
 	app         string
 	tablePrefix string
+	basePath    string // "/" or a path without a trailing slash
 	maxPeriod   int
 	k           int
 	retention   Retention
@@ -438,6 +462,7 @@ func resolveConfig(c Config) (*resolved, error) {
 	if err := checkBasePath(c.BasePath); err != nil {
 		return nil, err
 	}
+	r.basePath = normalBasePath(c.BasePath)
 	if err := checkRetention(c.Retention, p); err != nil {
 		return nil, err
 	}
@@ -506,6 +531,18 @@ func checkBasePath(v string) error {
 		return bad("basePath", "must be a path such as /zw (letters, digits, . _ ~ - and /)")
 	}
 	return nil
+}
+
+// normalBasePath is the default /zw, the path without trailing slashes, or
+// "/".
+func normalBasePath(v string) string {
+	if v == "" {
+		return "/zw"
+	}
+	if t := strings.TrimRight(v, "/"); t != "" {
+		return t
+	}
+	return "/"
 }
 
 func checkTrustProxy(t *TrustProxy) error {
