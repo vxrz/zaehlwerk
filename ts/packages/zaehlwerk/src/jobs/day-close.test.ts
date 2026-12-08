@@ -14,7 +14,7 @@ import { META_DAY_CLOSE_LAST, dayClose, rollup } from './index.js';
 useDbs();
 const profiles = loadProfiles();
 const product = profiles.product;
-const betrvg = profiles['internal-betrvg'];
+const workforce = profiles.workforce;
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0';
 
 const close = (db: Db, iso: string, profile: Profile = product) =>
@@ -253,15 +253,15 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       ]);
     });
 
-    it('purges raw events and visitor hashes under internal-betrvg (Z07)', async () => {
+    it('purges raw events and visitor hashes under workforce (Z07)', async () => {
       const db = await fresh();
       await feed(
         db,
-        betrvg,
+        workforce,
         users('z07-b', 2, '2026-12-01T13:00:00Z', '/audit'),
       );
       expect(await count(db, 'events')).toBe(2);
-      await close(db, '2026-12-02T00:05:00Z', betrvg);
+      await close(db, '2026-12-02T00:05:00Z', workforce);
       expect(await count(db, 'events')).toBe(0);
       expect(await count(db, 'salt')).toBe(0);
       expect(await dayRows(db, 'kind,name')).toMatchObject([
@@ -291,8 +291,12 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
 
     it('waits for the grace period after midnight', async () => {
       const db = await fresh();
-      await feed(db, betrvg, users('g', 1, '2026-12-01T23:59:00Z', '/audit'));
-      const r = await close(db, '2026-12-02T00:04:59Z', betrvg);
+      await feed(
+        db,
+        workforce,
+        users('g', 1, '2026-12-01T23:59:00Z', '/audit'),
+      );
+      const r = await close(db, '2026-12-02T00:04:59Z', workforce);
       expect(r.days).toBe(0);
       expect(await count(db, 'rollup_day')).toBe(0);
       expect(await count(db, 'events')).toBe(1);
@@ -335,17 +339,21 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
 
     it('never recomputes a closed day; late arrivals are purged uncounted', async () => {
       const db = await fresh();
-      await feed(db, betrvg, users('l', 2, '2026-12-01T10:00:00Z', '/audit'));
-      await close(db, '2026-12-02T00:05:00Z', betrvg);
+      await feed(
+        db,
+        workforce,
+        users('l', 2, '2026-12-01T10:00:00Z', '/audit'),
+      );
+      await close(db, '2026-12-02T00:05:00Z', workforce);
       // A late event with a visitor would need the closed day's salt: it is
       // refused, and the salt does not come back.
       await expect(
-        feed(db, betrvg, users('m', 1, '2026-12-01T23:59:00Z', '/audit')),
+        feed(db, workforce, users('m', 1, '2026-12-01T23:59:00Z', '/audit')),
       ).rejects.toThrow(DayClosedError);
       expect(await count(db, 'salt')).toBe(0);
       // A late row that reached the table anyway is purged uncounted.
       await add(db, T('2026-12-01T23:59:00Z'), 1, { name: '/audit' });
-      await close(db, '2026-12-02T01:00:00Z', betrvg);
+      await close(db, '2026-12-02T01:00:00Z', workforce);
       expect(await count(db, 'salt')).toBe(0);
       expect(await count(db, 'events')).toBe(0);
       expect(await dayRows(db, '')).toMatchObject([{ events: 2, visitors: 2 }]);
@@ -363,8 +371,8 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
           name: '/x',
         });
       }
-      await close(one, '2026-12-03T00:05:00Z', betrvg);
-      const opts = { now: T('2026-12-03T00:05:00Z'), profile: betrvg };
+      await close(one, '2026-12-03T00:05:00Z', workforce);
+      const opts = { now: T('2026-12-03T00:05:00Z'), profile: workforce };
       const reports = await Promise.all([
         dayClose(two.store, opts),
         dayClose(two.other(), opts),
@@ -381,11 +389,11 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       ).rejects.toThrow(TypeError);
     });
 
-    it('leaves no visitor hash or salt under internal-betrvg (scan)', async () => {
+    it('leaves no visitor hash or salt under workforce (scan)', async () => {
       const db = await fresh();
       await feed(
         db,
-        betrvg,
+        workforce,
         [
           ...users('z03-u', 3, '2026-12-01T08:00:00Z', '/processes/:id'),
           {
@@ -402,7 +410,7 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
         await db.all(`SELECT DISTINCT visitor FROM ${db.prefix}events`)
       ).map((x) => String(x.visitor));
       expect(hashes).toHaveLength(3);
-      await close(db, '2026-12-02T00:05:00Z', betrvg);
+      await close(db, '2026-12-02T00:05:00Z', workforce);
       expect(await count(db, 'salt')).toBe(0);
       expect(await count(db, 'events')).toBe(0);
       const tables = (
@@ -521,7 +529,7 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       expect(await dayRows(db, 'module.2')).toEqual([]);
     });
 
-    describe.each(['product', 'internal-betrvg'] as const)(
+    describe.each(['product', 'workforce'] as const)(
       'end to end under %s',
       (id: ProfileId) => {
         const profile = profiles[id];
@@ -553,7 +561,7 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
           if ('error' in a) throw new Error(a.detail);
           expect(a.k).toBe(5);
           if (profile.query.suppressed_rows === 'hide') {
-            // spec/scenarios/Z05-k-anonymity.internal-betrvg.yaml: the hidden
+            // spec/scenarios/Z05-k-anonymity.workforce.yaml: the hidden
             // rows are left out, and nothing lists them (decision 0007).
             expect(a.rows).toEqual([
               { route: '/monitors', events: 12, visitors: 12 },

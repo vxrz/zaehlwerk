@@ -30,7 +30,7 @@ function pinned(config: DescribableConfig) {
 }
 
 const LOCALES: ComplianceLocale[] = ['en', 'de'];
-const PROFILES = ['public-site', 'product', 'internal-betrvg'] as const;
+const PROFILES = ['public-site', 'product', 'workforce'] as const;
 
 const headings = (md: string) =>
   md
@@ -170,7 +170,7 @@ describe('renderCompliance', () => {
   );
 
   it('leaves the purpose to the operator and claims no legal assessment', () => {
-    const d = describeConfiguration({ profile: 'internal-betrvg' });
+    const d = describeConfiguration({ profile: 'workforce' });
     const en = renderCompliance(d, { locale: 'en' });
     const de = renderCompliance(d, { locale: 'de' });
     expect(en).toContain('_Purpose: to be filled in by the operator._');
@@ -188,7 +188,7 @@ describe('renderCompliance', () => {
 
   it('states the late day close, and what the host must do with manual jobs', () => {
     const md = renderCompliance(
-      describeConfiguration({ profile: 'internal-betrvg', jobs: 'manual' }),
+      describeConfiguration({ profile: 'workforce', jobs: 'manual' }),
       { locale: 'en' },
     );
     expect(md).toContain('salt and single events are still stored');

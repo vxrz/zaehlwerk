@@ -1,0 +1,1492 @@
+{
+ "ip": [
+  {
+   "remote": "203.0.113.7",
+   "forwarded": null,
+   "trust": false,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": null,
+   "trust": 1,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": null,
+   "trust": 2,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": "10.0.0.1"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "203.0.113.7",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "203.0.113.7"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": null,
+   "trust": false,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": null,
+   "trust": 1,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": null,
+   "trust": 2,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": "10.0.0.1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "[2001:DB8::1]:443",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "2001:db8::1"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": null,
+   "trust": false,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": null,
+   "trust": 1,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": null,
+   "trust": 2,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": "10.0.0.1"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "::ffff:198.51.100.2",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.2"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": null,
+   "trust": false,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": null,
+   "trust": 1,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": null,
+   "trust": 2,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": "10.0.0.1"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "198.51.100.3:8080",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "198.51.100.3"
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": null,
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": null,
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": null,
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "not an ip",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": null,
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": null,
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": null,
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": null,
+   "trust": false,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": null,
+   "trust": 1,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": null,
+   "trust": 2,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": "198.51.100.9"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": "192.0.2.5"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": "10.0.0.1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": "1.2.3.4"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "FE80::1",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": "fe80::1"
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": null,
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": null,
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": null,
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": null,
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": null,
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "198.51.100.9, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "garbage, 192.0.2.5",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": false,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 1,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": 2,
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "203.0.113.7",
+    "10.0.0.1"
+   ],
+   "result": null
+  },
+  {
+   "remote": "1.2.3.04",
+   "forwarded": "::FFFF:1.2.3.4, 10.0.0.1",
+   "trust": [
+    "192.0.2.5"
+   ],
+   "result": null
+  }
+ ],
+ "routes": [
+  {
+   "route": "/a",
+   "result": "/a"
+  },
+  {
+   "route": "/*",
+   "result": null
+  },
+  {
+   "route": "/files/*",
+   "result": "/files/*"
+  },
+  {
+   "route": "/files/{*splat}",
+   "result": "/files/*"
+  },
+  {
+   "route": "/:path(*)",
+   "result": null
+  },
+  {
+   "route": "/docs/[...slug]",
+   "result": "/docs/*"
+  },
+  {
+   "route": "/docs/[[...slug]]",
+   "result": "/docs/*"
+  },
+  {
+   "route": "/x/:id",
+   "result": "/x/:id"
+  },
+  {
+   "route": "/",
+   "result": "/"
+  },
+  {
+   "route": "*",
+   "result": null
+  },
+  {
+   "route": "/a/:p*",
+   "result": "/a/*"
+  }
+ ],
+ "bots": [
+  {
+   "ua": "Mozilla/5.0 Chrome",
+   "result": false
+  },
+  {
+   "ua": "Googlebot/2.1",
+   "result": true
+  },
+  {
+   "ua": "curl/8.0",
+   "result": true
+  },
+  {
+   "ua": "python-requests/2.31",
+   "result": true
+  },
+  {
+   "ua": "Mozilla/5.0 (compatible; bingbot/2.0)",
+   "result": true
+  },
+  {
+   "ua": "Lighthouse",
+   "result": true
+  },
+  {
+   "ua": "MyRobot",
+   "result": false
+  },
+  {
+   "ua": "Slackbot-LinkExpanding",
+   "result": false
+  },
+  {
+   "ua": "k8s-uptime-kuma",
+   "result": true
+  },
+  {
+   "ua": "Mozilla K",
+   "result": false
+  }
+ ]
+}
