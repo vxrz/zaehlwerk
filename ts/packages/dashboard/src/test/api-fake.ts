@@ -66,7 +66,7 @@ export function world(a: Asked): StatsAnswer {
   const perDay =
     kind === 'view' ? PER_DAY.view : kind === 'event' ? PER_DAY.event : 150;
   const out: StatsAnswer = {
-    profile: 'internal-betrvg',
+    profile: 'workforce',
     k: 5,
     rows: [],
     suppressed: [],

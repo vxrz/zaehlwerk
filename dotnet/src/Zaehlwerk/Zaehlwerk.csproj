@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Zaehlwerk</RootNamespace>
+    <PackageId>Zaehlwerk</PackageId>
+    <Description>Embedded, privacy-first usage analytics stored in the host application's own database.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zaehlwerk.Tests" />
+    <InternalsVisibleTo Include="Zaehlwerk.AspNetCore" />
+    <InternalsVisibleTo Include="Zaehlwerk.AspNetCore.Tests" />
+  </ItemGroup>
+
+  <!-- Generated files from scripts/sdk-assets.sh (decision 0010). Each is
+       embedded under its path inside _assets/, with forward slashes. -->
+  <ItemGroup>
+    <EmbeddedResource Include="_assets/**/*" Exclude="_assets/.gitkeep">
+      <LogicalName>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>
