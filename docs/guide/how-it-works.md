@@ -382,13 +382,18 @@ answer. Refused questions are recorded too.
   same breakdown with a filter, they can still learn the sum of the
   hidden cells and in some cases a hidden cell exactly. k is the main
   protection; a host that needs more raises it.
-- **Goals and funnels are checked two numbers at a time.** Sums and
-  differences of three or more shown numbers can still be below k: the
-  day's visitors minus goals `a` and `b` plus the step `[a, b]` gives
-  the people who reached neither, and `a` minus `[a, b]` minus `[a, c]`
-  plus `[a, b, c]` gives those who reached `a` only. This is the same
-  kind of limit as above. The host fixes goals and funnels, and the
-  compliance documents list them.
+- **Goals and funnels: what remains after the region rules.** On each
+  day, every count a reader can get by adding and subtracting shown goal
+  and step numbers, the day's visitors included, is checked when it
+  splits into blocks (decision 0020): the day's visitors minus goals `a`
+  and `b` plus the step `[a, b]`, or `a` minus `[a, b]` minus `[a, c]`
+  plus `[a, b, c]`, is never 1 to k − 1. Two kinds remain. Counts that
+  the day's visitors, the goals and steps nobody reached give on their
+  own are not hidden: this is the limit above. And in rare combinations
+  of steps whose union is not shown (three pairs of goals in a chain
+  inside a shown four-goal step whose three-goal step is hidden that
+  day), a small count can remain. The host fixes goals and funnels, and
+  the compliance documents list them.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.

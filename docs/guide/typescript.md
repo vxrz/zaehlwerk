@@ -474,6 +474,14 @@ const answer = await zw.ask('admin-1', {
   showing it would tell that two people started a trial and did not
   pay. A funnel can therefore hide a step that a funnel on its own
   would show.
+- Sums and differences of three or more numbers are checked as well,
+  with the day's visitors (decision 0020): if the visitors, two goals
+  and the step that links them tell that 3 people reached neither goal,
+  that step is hidden. Funnels that share goals other than common
+  first steps hide more: with `[home, signup, paid]` and
+  `[pricing, signup, paid]`, the second loses `paid` whenever both would
+  show it, because `signup` and `paid` together are no step. A funnel
+  `[signup, paid]` shows that set and keeps both.
 - `conversion` is the step divided by the first step, over the days on
   which both are shown, rounded to four decimal places.
 - Over HTTP: `GET /zw/api/v1/stats?funnel=checkout&metrics=visitors,conversion&period=30d`.
