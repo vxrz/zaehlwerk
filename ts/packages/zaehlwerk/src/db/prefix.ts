@@ -1,4 +1,8 @@
-export type StoreErrorCode = 'invalid_prefix' | 'invalid_migration';
+export type StoreErrorCode =
+  | 'invalid_prefix'
+  | 'invalid_migration'
+  | 'invalid_dialect'
+  | 'unsupported_database';
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
