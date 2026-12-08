@@ -28,6 +28,8 @@ export interface Profile {
   /** May the host declare event names with no person behind them. */
   events_without_person: { allowed: boolean };
   collector: { routes_required: boolean };
+  /** May the host configure same-day funnels, and from which k (decision 0015). */
+  funnels: { allowed: boolean; min_k: number };
   query: { suppressed_rows: SuppressedRows };
 }
 
@@ -77,6 +79,7 @@ export const PROFILE_FIELDS = [
   'access_log',
   'events_without_person',
   'collector',
+  'funnels',
   'query',
 ] as const;
 
@@ -135,6 +138,7 @@ function profile(v: unknown, p: string): Profile {
     `${p}.events_without_person`,
   );
   const collector = obj(o.collector, `${p}.collector`);
+  const funnels = obj(o.funnels, `${p}.funnels`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
   const out: Profile = {
@@ -192,6 +196,10 @@ function profile(v: unknown, p: string): Profile {
         `${p}.collector.routes_required`,
       ),
     },
+    funnels: {
+      allowed: bool(funnels.allowed, `${p}.funnels.allowed`),
+      min_k: int(funnels.min_k, `${p}.funnels.min_k`),
+    },
     query: {
       suppressed_rows: oneOf(
         query.suppressed_rows,
@@ -212,6 +220,7 @@ const NESTED: Record<string, readonly string[]> = {
   access_log: ['enabled', 'required', 'exportable'],
   events_without_person: ['allowed'],
   collector: ['routes_required'],
+  funnels: ['allowed', 'min_k'],
   query: ['suppressed_rows'],
 };
 
@@ -248,6 +257,8 @@ function consistent(out: Profile, o: Obj, p: string): void {
   // Day close would delete raw events an hourly rollup may not have read.
   if (out.rollups.hour.enabled && out.raw_retention === 'day_close')
     fail(`${p}.rollups.hour.enabled`, 'false when raw_retention is day_close');
+  // At k 1 a funnel step can be one person's actions on one day.
+  if (out.funnels.min_k < 2) fail(`${p}.funnels.min_k`, 'at least 2');
   if (out.country.default && !out.country.allowed)
     fail(`${p}.country.default`, 'false when country.allowed is false');
   if (
@@ -281,6 +292,7 @@ export interface CustomProfile {
   access_log?: Partial<Profile['access_log']>;
   events_without_person?: Partial<Profile['events_without_person']>;
   collector?: Partial<Profile['collector']>;
+  funnels?: Partial<Profile['funnels']>;
   query?: Partial<Profile['query']>;
 }
 

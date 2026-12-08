@@ -1,5 +1,6 @@
 export { createQuery } from './ask.js';
 export type { Query } from './ask.js';
+export type { Goal } from './funnel.js';
 export type {
   AccessEntry,
   Answer,

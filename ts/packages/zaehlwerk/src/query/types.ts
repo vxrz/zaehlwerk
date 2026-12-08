@@ -1,12 +1,15 @@
 import type { Profile, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
+import type { Goal } from './funnel.js';
 
-export type Metric = 'events' | 'visitors' | 'visitor_days';
+/** `conversion` belongs to funnel questions only. */
+export type Metric = 'events' | 'visitors' | 'visitor_days' | 'conversion';
 export type Granularity = 'hour' | 'day';
 
 /**
  * `name`, `route` (the name of `view` events), `referrer_host`, `country`,
- * `device`, or `prop.<key>` for an allow-listed prop.
+ * `device`, `prop.<key>` for an allow-listed prop, or `goal` where goals
+ * are configured.
  */
 export type Dimension = string;
 
@@ -19,6 +22,8 @@ export interface Question {
   /** Inclusive UTC dates, `YYYY-MM-DD`. */
   period: { from: string; to: string };
   granularity?: Granularity;
+  /** A configured funnel id: a funnel question, without dimensions. */
+  funnel?: string;
 }
 
 export type CellValues = Record<string, string | number | null>;
@@ -72,6 +77,10 @@ export interface QueryConfig {
   country?: boolean;
   /** Route segments that form a module (`module` dimension); default 1. */
   modules?: { depth: number };
+  /** Configured goals by id (`goal` dimension). */
+  goals?: Record<string, Goal>;
+  /** Configured funnels: id to goal ids, in order. */
+  funnels?: Record<string, readonly string[]>;
   /** Write zw_access_log; default and whether it may be off from the profile. */
   accessLog?: boolean;
   /** Called for every question before it is answered; a throw stops it. */

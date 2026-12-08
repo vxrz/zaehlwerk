@@ -31,6 +31,7 @@ export type ScenarioProfile = ProfileId | CustomProfile;
 /** The id a scenario profile is named by in test names and answers. */
 export const profileName = (p: ScenarioProfile): string =>
   typeof p === 'string' ? p : p.id;
+import type { Goal } from '../query/funnel.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 
 type Row = Record<string, unknown>;
@@ -60,6 +61,8 @@ const CONFIG_KEYS = [
   'props',
   'modules',
   'events_without_person',
+  'goals',
+  'funnels',
 ];
 
 export interface Scenario {
@@ -75,6 +78,8 @@ export interface Scenario {
     props?: Record<string, string[]>;
     modules?: { depth: number };
     events_without_person?: string[];
+    goals?: Record<string, Goal>;
+    funnels?: Record<string, string[]>;
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -905,6 +910,8 @@ function baseConfig(
   if (c.modules !== undefined) base.modules = c.modules;
   if (c.events_without_person !== undefined)
     base.eventsWithoutPerson = c.events_without_person;
+  if (c.goals !== undefined) base.goals = c.goals;
+  if (c.funnels !== undefined) base.funnels = c.funnels;
   if (c.collector !== undefined)
     base.collector = {
       routes: c.collector.routes,

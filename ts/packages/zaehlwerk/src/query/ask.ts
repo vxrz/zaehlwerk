@@ -1,6 +1,14 @@
 import type { RollupDims } from '../store/store.js';
+import {
+  FUNNEL_GROUPING,
+  funnelDefs,
+  goalFilters,
+  ratio,
+  suppressSteps,
+} from './funnel.js';
+import type { FunnelDef } from './funnel.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
-import type { Member, Plan } from './plan.js';
+import type { Member, Plan, PlanRules } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
 import type { Cell } from './suppress.js';
@@ -51,7 +59,10 @@ export function createQuery(config: QueryConfig): Query {
   const accessLog = config.accessLog ?? profile.access_log.enabled;
   if (!accessLog && profile.access_log.required)
     throw new Error(`${profileId} requires the access log`);
+  const goals = config.goals ?? {};
+  const funnels = funnelDefs(goals, config.funnels ?? {});
   const rules = {
+    goals: Object.keys(goals).length > 0,
     moduleDepth: config.modules?.depth ?? 1,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
@@ -95,24 +106,37 @@ export function createQuery(config: QueryConfig): Query {
     async ask(actor, question) {
       if (typeof actor !== 'string' || actor === '')
         throw new TypeError('actor must be a non-empty string');
-      let p: Plan;
+      let answering: () => Promise<Body>;
+      let dims: Dims;
       try {
-        p = plan(question, rules);
+        if (isFunnelQuestion(question)) {
+          const f = planFunnel(question, rules, funnels, goals);
+          dims = { dimensions: ['step'] };
+          answering = () => answerFunnel(f, k, app, config);
+        } else if (isGoalQuestion(question)) {
+          const g = planGoals(question, rules, goals);
+          dims = { dimensions: ['goal'] };
+          answering = () => answerGoals(g, k, app, config);
+        } else {
+          const p = plan(question, rules);
+          dims = p;
+          answering = () =>
+            p.granularity === 'hour'
+              ? answerHours(p, k, app, config)
+              : answerDays(p, k, app, config);
+        }
       } catch (e) {
         if (!(e instanceof QueryRefusal)) throw e;
         await record(actor, question, e.code);
         return refusal(e.code, e.message);
       }
       await record(actor, question, 'answered');
-      const answer =
-        p.granularity === 'hour'
-          ? await answerHours(p, k, app, config)
-          : await answerDays(p, k, app, config);
+      const answer = await answering();
       const rule = config.profile.query.suppressed_rows;
       return {
         profile: profileId,
         suppressed_rows: rule,
-        ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
+        ...(rule === 'hide' ? hideSuppressed(answer, dims) : answer),
       };
     },
   };
@@ -132,13 +156,15 @@ function shapeOf(question: unknown): unknown {
 }
 
 type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
+/** The dimensions an answer's cells carry, in order. */
+type Dims = Pick<Plan, 'dimensions'>;
 
 /**
  * `suppressed_rows: hide` (decision 0007): the same suppression, but the
  * fully suppressed rows (`below_k` and `complementary`) are left out, and
  * neither they, their number nor `partial` days can be read from the answer.
  */
-function hideSuppressed(body: Body, p: Plan): Body {
+function hideSuppressed(body: Body, p: Dims): Body {
   const key = (cell: CellValues): string =>
     [cell.bucket, ...p.dimensions.map((d) => cell[d])]
       .map((v) => String(v ?? ''))
@@ -267,14 +293,14 @@ function iso(ms: number): string {
   return new Date(ms).toISOString().replace('.000Z', 'Z');
 }
 
-function byBucketThenValues(a: CellValues, b: CellValues, p: Plan): number {
+function byBucketThenValues(a: CellValues, b: CellValues, p: Dims): number {
   return compareMembers(
     [String(a.bucket ?? ''), ...p.dimensions.map((d) => String(a[d] ?? ''))],
     [String(b.bucket ?? ''), ...p.dimensions.map((d) => String(b[d] ?? ''))],
   );
 }
 
-function sortBody(body: Body, p: Plan): void {
+function sortBody(body: Body, p: Dims): void {
   body.rows.sort((a, b) => byBucketThenValues(a, b, p));
   body.suppressed.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
   body.partial.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
@@ -465,5 +491,298 @@ async function answerHours(
     });
   }
   sortBody(body, p);
+  return body;
+}
+
+const invalid = (detail: string) =>
+  new QueryRefusal('invalid_question', detail);
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function isFunnelQuestion(q: unknown): boolean {
+  return isRecord(q) && q.funnel !== undefined;
+}
+
+function isGoalQuestion(q: unknown): boolean {
+  if (!isRecord(q)) return false;
+  return (
+    (Array.isArray(q.dimensions) && q.dimensions.includes('goal')) ||
+    (isRecord(q.filters) && Object.hasOwn(q.filters, 'goal'))
+  );
+}
+
+/** The goals a goal question answers, each with its filter question's plan. */
+type GoalPlans = { id: string; plan: Plan }[];
+
+type Goals = NonNullable<QueryConfig['goals']>;
+
+/**
+ * A goal question (spec "Goals and funnels"): the dimension `goal` or the
+ * filter `goal`, and nothing else. Each goal is answered as the filter
+ * question it stands for.
+ */
+function planGoals(q: Question, rules: PlanRules, goals: Goals): GoalPlans {
+  const dims: unknown = q.dimensions ?? [];
+  const filters: unknown = q.filters ?? {};
+  if (!Array.isArray(dims) || !isRecord(filters))
+    throw invalid('dimensions must be a list and filters an object');
+  if (
+    dims.some((d) => d !== 'goal') ||
+    Object.keys(filters).some((d) => d !== 'goal')
+  )
+    throw invalid('a goal question has no other dimension or filter');
+  let ids = Object.keys(goals).sort((a, b) => compareMembers([a], [b]));
+  if (ids.length === 0) throw invalid('unknown dimension goal');
+  if (Object.hasOwn(filters, 'goal')) {
+    const v: unknown = filters.goal;
+    if (!Array.isArray(v) || v.length !== 1 || typeof v[0] !== 'string')
+      throw invalid('filter goal must hold exactly one value');
+    const id = v[0];
+    if (!Object.hasOwn(goals, id)) throw invalid(`unknown goal ${id}`);
+    ids = [id];
+  }
+  return ids.map((id) => {
+    const goal = goals[id];
+    if (goal === undefined) throw invalid(`unknown goal ${id}`);
+    const inner: Question = {
+      metrics: q.metrics,
+      filters: goalFilters(goal),
+      period: q.period,
+    };
+    if (q.granularity !== undefined) inner.granularity = q.granularity;
+    return { id, plan: plan(inner, rules) };
+  });
+}
+
+async function answerGoals(
+  goals: GoalPlans,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Body> {
+  const body: Body = { k, rows: [], suppressed: [], partial: [] };
+  for (const { id, plan: p } of goals) {
+    const b =
+      p.granularity === 'hour'
+        ? await answerHours(p, k, app, config)
+        : await answerDays(p, k, app, config);
+    for (const row of b.rows) body.rows.push({ goal: id, ...row });
+    for (const s of b.suppressed)
+      body.suppressed.push({ cell: { goal: id, ...s.cell }, reason: s.reason });
+    for (const s of b.partial)
+      body.partial.push({ cell: { goal: id, ...s.cell } });
+  }
+  sortBody(body, { dimensions: ['goal'] });
+  return body;
+}
+
+interface FunnelPlan {
+  funnel: FunnelDef;
+  metrics: Plan['metrics'];
+  /** One bucket per day with granularity `day`, else one for the period. */
+  perDay: boolean;
+  days: string[];
+  /** Per step, the plan of its goal's filter question. */
+  goals: Plan[];
+}
+
+const FUNNEL_METRICS: readonly string[] = [
+  'visitors',
+  'visitor_days',
+  'conversion',
+];
+
+/**
+ * A funnel question: a configured `funnel`, metrics from `visitors`,
+ * `visitor_days` and `conversion`, no dimensions or filters, granularity
+ * `day` or none.
+ */
+function planFunnel(
+  q: Question,
+  rules: PlanRules,
+  funnels: readonly FunnelDef[],
+  goals: Goals,
+): FunnelPlan {
+  const funnel = funnels.find((f) => f.id === q.funnel);
+  if (funnel === undefined)
+    throw invalid(`unknown funnel ${JSON.stringify(q.funnel)}`);
+  const dims: unknown = q.dimensions ?? [];
+  const filters: unknown = q.filters ?? {};
+  if (!Array.isArray(dims) || dims.length > 0)
+    throw invalid('a funnel question has no dimensions');
+  if (!isRecord(filters) || Object.keys(filters).length > 0)
+    throw invalid('a funnel question has no filters');
+  if (!Array.isArray(q.metrics) || q.metrics.length === 0)
+    throw invalid('metrics must be a non-empty list');
+  const metrics = [...new Set(q.metrics)];
+  if (metrics.some((m) => !FUNNEL_METRICS.includes(m)))
+    throw invalid('a funnel answers visitors, visitor_days and conversion');
+  const granularity: unknown = q.granularity;
+  if (granularity !== undefined && granularity !== 'day')
+    throw invalid('funnels are counted per day');
+  // The period, and the one-day rule for visitors, as for any question.
+  const counted = metrics.filter((m) => m !== 'conversion');
+  const base = plan(
+    {
+      metrics: counted.length > 0 ? counted : ['visitor_days'],
+      period: q.period,
+      ...(granularity === 'day' ? { granularity: 'day' as const } : {}),
+    },
+    rules,
+  );
+  return {
+    funnel,
+    metrics,
+    perDay: granularity === 'day',
+    days: base.days,
+    goals: funnel.steps.map((id) => {
+      const goal = goals[id];
+      if (goal === undefined) throw invalid(`unknown goal ${id}`);
+      return plan(
+        {
+          metrics: ['visitors'],
+          filters: goalFilters(goal),
+          period: q.period,
+          granularity: 'day',
+        },
+        rules,
+      );
+    }),
+  };
+}
+
+interface GoalState {
+  hidden?: SuppressionReason;
+  visitors: number;
+}
+
+/** Per day, a goal's own day-cell: its suppression reason, its visitors. */
+async function goalStates(
+  p: Plan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Map<string, GoalState>> {
+  const { cells, hidden } = await dayCells(p, k, app, config);
+  const select = selector(p);
+  const out = new Map<string, GoalState>();
+  for (const c of cells) {
+    if (select(c.values) === undefined) continue;
+    const reason = hidden.get(c);
+    out.set(c.day, {
+      ...(reason === undefined ? {} : { hidden: reason }),
+      visitors: c.visitors ?? 0,
+    });
+  }
+  return out;
+}
+
+/** The stored step counts of one funnel, per day (current definition only). */
+async function stepCounts(
+  f: FunnelPlan,
+  app: string,
+  config: QueryConfig,
+): Promise<Map<string, number[]>> {
+  const n = f.funnel.steps.length;
+  const first = f.days[0] ?? '';
+  const last = f.days[f.days.length - 1] ?? first;
+  const rows = await config.store.readRollupDay(
+    app,
+    first,
+    last,
+    FUNNEL_GROUPING,
+  );
+  const counts = new Map<string, number[]>();
+  for (const r of rows) {
+    if (r.name !== f.funnel.id) continue;
+    let key: unknown;
+    try {
+      key = JSON.parse(r.props);
+    } catch {
+      continue;
+    }
+    if (!isRecord(key) || key.def !== f.funnel.def) continue;
+    const step = Number(key.step);
+    if (!Number.isInteger(step) || step < 1 || step > n) continue;
+    const row = counts.get(r.day) ?? Array.from({ length: n }, () => 0);
+    row[step - 1] = r.visitors ?? 0;
+    counts.set(r.day, row);
+  }
+  return counts;
+}
+
+/**
+ * Answers a funnel question (spec "Goals and funnels"): steps are
+ * suppressed per day against their goals' day-cells, below k and by the
+ * gap rule; buckets add up only the days on which a step is shown.
+ */
+async function answerFunnel(
+  f: FunnelPlan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Body> {
+  const counts = await stepCounts(f, app, config);
+  const states = await Promise.all(
+    f.goals.map((p) => goalStates(p, k, app, config)),
+  );
+  const days = [...counts.keys()].sort();
+  const hidden = new Map<string, Map<number, SuppressionReason>>();
+  for (const day of days)
+    hidden.set(
+      day,
+      suppressSteps(
+        counts.get(day) ?? [],
+        k,
+        states.map((s) => s.get(day)?.hidden),
+        states.map((s) => {
+          const g = s.get(day);
+          return g === undefined || g.hidden !== undefined
+            ? undefined
+            : g.visitors;
+        }),
+      ),
+    );
+  const count = (d: string, i: number) => counts.get(d)?.[i] ?? 0;
+  const isHidden = (d: string, i: number) => hidden.get(d)?.has(i) === true;
+
+  const body: Body = { k, rows: [], suppressed: [], partial: [] };
+  const buckets = f.perDay ? days.map((d) => [d]) : [days];
+  for (const inBucket of buckets) {
+    const head = inBucket[0];
+    if (head === undefined) continue;
+    const bucket = f.perDay ? `${head}T00:00:00Z` : undefined;
+    f.funnel.steps.forEach((step, i) => {
+      const cells = inBucket.filter((d) => count(d, i) > 0);
+      if (cells.length === 0) return;
+      const cell: Record<string, string> =
+        bucket === undefined ? { step } : { bucket, step };
+      const row: CellValues = { ...cell };
+      const shown = cells.filter((d) => !isHidden(d, i));
+      if (shown.length === 0) {
+        const reason = cells.some((d) => hidden.get(d)?.get(i) === 'below_k')
+          ? 'below_k'
+          : 'complementary';
+        body.suppressed.push({ cell, reason });
+        for (const m of f.metrics) row[m] = null;
+        body.rows.push(row);
+        return;
+      }
+      if (shown.length < cells.length) body.partial.push({ cell });
+      const visitors = shown.reduce((s, d) => s + count(d, i), 0);
+      // Over the days on which step 1 is shown and this step is not hidden.
+      const both = inBucket.filter(
+        (d) => count(d, 0) > 0 && !isHidden(d, 0) && !isHidden(d, i),
+      );
+      const conversion = ratio(
+        both.reduce((s, d) => s + count(d, i), 0),
+        both.reduce((s, d) => s + count(d, 0), 0),
+      );
+      for (const m of f.metrics)
+        row[m] = m === 'conversion' ? conversion : visitors;
+      body.rows.push(row);
+    });
+  }
   return body;
 }

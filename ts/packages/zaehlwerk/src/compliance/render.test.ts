@@ -81,6 +81,32 @@ describe('renderCompliance', () => {
     },
   );
 
+  it.each(LOCALES)(
+    'lists goals and funnels, linked within one day only (%s)',
+    async (locale) => {
+      const file = new URL(
+        '../../../../../spec/compliance/funnels.product.json',
+        import.meta.url,
+      );
+      const { config } = JSON.parse(readFileSync(file, 'utf8')) as {
+        config: DescribableConfig;
+      };
+      const md = renderCompliance(pinned(config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/funnels.product.${locale}.md`,
+      );
+      expect(md).toMatch(/within one UTC day|innerhalb eines UTC-Tages/);
+    },
+  );
+
+  it.each(LOCALES)(
+    'says nothing about goals or funnels when none are configured (%s)',
+    (locale) => {
+      const md = renderCompliance(pinned(stewardConfig()), { locale });
+      expect(md).not.toMatch(/Goals:|Funnels:|Ziele:|Trichter:/);
+    },
+  );
+
   it.each(LOCALES)("renders Steward's configuration (%s)", async (locale) => {
     const md = renderCompliance(pinned(stewardConfig()), { locale });
     await expect(md).toMatchFileSnapshot(

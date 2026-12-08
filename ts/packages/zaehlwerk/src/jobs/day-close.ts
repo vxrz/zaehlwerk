@@ -1,4 +1,6 @@
 import type { Profile } from '../profiles.js';
+import { buildFunnelRows } from '../query/funnel.js';
+import type { FunnelDef } from '../query/funnel.js';
 import { isModuleMember, moduleMember, moduleOf } from '../query/module.js';
 import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
@@ -26,6 +28,8 @@ export interface DayCloseOptions {
   props?: Record<string, readonly string[]>;
   /** Route segments that form a module; default 1 (decision 0008). */
   modules?: { depth: number };
+  /** Configured funnels, whose steps day close counts (decision 0015). */
+  funnels?: readonly FunnelDef[];
 }
 
 export interface DayCloseReport {
@@ -170,6 +174,19 @@ export function buildDayRows(
     .map(([, c]) => ({ ...c.row, visitors: hashed ? c.visitors.size : null }));
 }
 
+/** A row's primary-key columns, as one comparable string. */
+const rowKey = (r: DayRollupRow) =>
+  JSON.stringify([
+    r.app,
+    r.grouping,
+    r.kind,
+    r.name,
+    r.props,
+    r.referrer_host,
+    r.country,
+    r.device,
+  ]);
+
 /** The base members the profile allows, before prop keys. */
 function baseMembers(profile: Profile, moduleDepth: number): Member[] {
   const m: Member[] = ['device', 'kind', moduleMember(moduleDepth), 'name'];
@@ -205,8 +222,15 @@ export async function dayClose(
   const base = baseMembers(profile, depth);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
-  const build = (groups: DayGroup[]) =>
-    buildDayRows(groups, base, propKeys, hashed, depth);
+  const funnels = hashed ? (opts.funnels ?? []) : [];
+  const build = (groups: DayGroup[]) => {
+    const rows = buildDayRows(groups, base, propKeys, hashed, depth);
+    if (funnels.length === 0) return rows;
+    // Funnel steps link the day's events by hash, before the hashes go.
+    return [...rows, ...buildFunnelRows(groups, funnels)].sort((a, b) =>
+      compareBytes(rowKey(a), rowKey(b)),
+    );
+  };
 
   // The last day that is closable: its end plus the grace is not after now.
   const lastClosable = toDay(

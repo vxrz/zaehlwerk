@@ -33,6 +33,20 @@ const plural = (n: number, one: string, many: string) =>
 const list = (items: readonly string[]) => items.map(code).join(', ');
 const noPerson = (d: D) => d.events.without_person ?? [];
 
+/** One goal as words: `id` (page `/x`) or `id` (event `e` with `k` = `v`). */
+const goalWords =
+  (page: string, event: string, withProp: string) =>
+  ([id, g]: [string, NonNullable<D['goals']>[string]]) => {
+    if ('route' in g) return `${code(id)} (${page} ${code(g.route)})`;
+    const prop = Object.entries(g.prop ?? {})[0];
+    return `${code(id)} (${event} ${code(g.event)}${prop === undefined ? '' : ` ${withProp} ${code(prop[0])} = ${code(prop[1])}`})`;
+  };
+
+const funnelWords = (d: D) =>
+  Object.entries(d.funnels?.steps ?? {})
+    .map(([id, steps]) => `${code(id)} (${steps.map(code).join(' → ')})`)
+    .join(', ');
+
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
   intro:
@@ -163,6 +177,20 @@ const EN: Words = {
           `Events with no person behind them (${list(noPerson(d))}) are counted exactly, also below k. A row that also counts other events follows k.`,
         ]
       : []),
+    ...(d.goals === undefined
+      ? []
+      : [
+          `Goals: ${Object.entries(d.goals)
+            .map(goalWords('page', 'event', 'with'))
+            .join(
+              ', ',
+            )}. Each goal is counted as the figures of that page or event, with the same k-anonymity.`,
+        ]),
+    ...(d.funnels === undefined
+      ? []
+      : [
+          `Funnels: ${funnelWords(d)}. A funnel counts per day how many visitors reached a step and every step before it. Steps are linked only by the daily visitor hash within one UTC day, never across days; the order of the events within the day is not checked. A step is shown only for at least k visitors, and only if its difference from the previous shown step and from the goals of the steps up to it is 0 or at least k. Funnels need k of at least ${String(d.funnels.min_k)}.`,
+        ]),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
     'Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.',
     `One question covers at most ${String(d.answers.max_period_days)} days.`,
@@ -322,6 +350,20 @@ const DE: Words = {
           `Ereignisse ohne Person dahinter (${list(noPerson(d))}) werden genau gezählt, auch unter k. Eine Zeile, die auch andere Ereignisse zählt, folgt k.`,
         ]
       : []),
+    ...(d.goals === undefined
+      ? []
+      : [
+          `Ziele: ${Object.entries(d.goals)
+            .map(goalWords('Seite', 'Ereignis', 'mit'))
+            .join(
+              ', ',
+            )}. Jedes Ziel wird mit den Zahlen dieser Seite oder dieses Ereignisses gezählt, mit derselben k-Anonymität.`,
+        ]),
+    ...(d.funnels === undefined
+      ? []
+      : [
+          `Trichter: ${funnelWords(d)}. Ein Trichter zählt je Tag, wie viele Besucher einen Schritt und alle Schritte davor erreicht haben. Schritte werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; die Reihenfolge der Ereignisse innerhalb des Tages wird nicht geprüft. Ein Schritt wird nur bei mindestens k Besuchern angezeigt, und nur wenn sein Abstand zum vorigen angezeigten Schritt und zu den Zielen der Schritte bis zu ihm 0 oder mindestens k beträgt. Trichter setzen k von mindestens ${String(d.funnels.min_k)} voraus.`,
+        ]),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',
     'Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.',
     `Eine Abfrage umfasst höchstens ${String(d.answers.max_period_days)} Tage.`,
