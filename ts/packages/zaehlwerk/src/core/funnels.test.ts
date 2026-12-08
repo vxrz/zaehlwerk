@@ -238,6 +238,52 @@ describe('goals and funnels: configuration', () => {
   });
 });
 
+describe('goals and funnels: the documented three-way limit', () => {
+  it('lets a reader derive "a only" below k from four shown numbers', async () => {
+    // This pins the residual risk that decision 0015 and the spec's
+    // "Goals and funnels" state: the gap rule compares two sets at a
+    // time, so a - (a and b) - (a and c) + (a, b and c) is not checked.
+    // If a stricter rule closes it, this test fails and the docs must
+    // change with it.
+    const { zw } = make({
+      events: ['a', 'b', 'c'],
+      goals: { a: { event: 'a' }, b: { event: 'b' }, c: { event: 'c' } },
+      funnels: { abc: ['a', 'b', 'c'], ac: ['a', 'c'] },
+    });
+    // 10 people do a, b and c; 5 a and b; 5 a and c; 2 only a.
+    const groups: [number, string[]][] = [
+      [10, ['a', 'b', 'c']],
+      [5, ['a', 'b']],
+      [5, ['a', 'c']],
+      [2, ['a']],
+    ];
+    let person = 0;
+    for (const [n, names] of groups)
+      for (let i = 0; i < n; i++) {
+        person++;
+        for (const name of names)
+          await zw.track(name, undefined, { request: request(person) });
+      }
+    await zw.runJobs(T('2026-12-02T00:10:00Z'));
+
+    const step = async (funnel: string) =>
+      (await zw.ask('admin', {
+        funnel,
+        metrics: ['visitors'],
+        period: DAY,
+      })) as { rows: { step: string; visitors: number | null }[] };
+    const abc = (await step('abc')).rows.map((r) => r.visitors);
+    const ac = (await step('ac')).rows.map((r) => r.visitors);
+    expect(abc).toEqual([22, 15, 10]);
+    expect(ac).toEqual([22, 15]);
+    const [a = 0, ab = 0, abcCount = 0] = abc;
+    const aOnly = a - ab - (ac[1] ?? 0) + abcCount;
+    expect(aOnly).toBe(2);
+    expect(aOnly).toBeGreaterThanOrEqual(1);
+    expect(aOnly).toBeLessThan(5);
+  });
+});
+
 describe('goals and funnels: answers', () => {
   it('answers a funnel through ask and the HTTP API, and logs the question', async () => {
     const { zw, db } = make();
