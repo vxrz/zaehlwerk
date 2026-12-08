@@ -239,8 +239,11 @@ Everything else has a default: migrations run on start, jobs run in-process, and
 | `zaehlwerk/hono` | Middleware and route | The matched handler's path (`matchedRoutes`) after `next()`, not the middleware's own `routePath` |
 | `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | A `route` prop, or a manifest of `app/` built at build time; Next has no runtime API for the matched pattern |
 | `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps on React Router | The `path` values of the matched branch of a `routes` prop, joined; or a `route` prop |
+| `zaehlwerk/sveltekit` | `handle` hook; client `afterNavigate` helper | `event.route.id` (`/blog/[slug]` becomes `/blog/:slug`) |
+| `zaehlwerk/nuxt` | Nitro server middleware (Node presets); client helper for vue-router | The vue-router path of the matched page, set by an app plugin; for server routes Nitro's matched route (`event.context.matchedRoute`) |
+| `zaehlwerk/astro` | Middleware; client `astro:page-load` helper | `context.routePattern` (`/blog/[slug]` becomes `/blog/:slug`) |
 | `zaehlwerk/node` | Plain `http` handler | Given by the host |
-| `zaehlwerk/web` | Any fetch-style runtime (Bun, Deno, Remix, SvelteKit, Astro) | Given by the host |
+| `zaehlwerk/web` | Any fetch-style runtime (Bun, Deno, Remix) | Given by the host |
 | `zaehlwerk/browser` | Cookieless beacon for client-side route changes | Given by the integration or a `data-route` attribute |
 | `zaehlwerk/laufzettel` | Runs the jobs as Laufzettel workflows | – |
 
@@ -253,7 +256,7 @@ Everything else has a default: migrations run on start, jobs run in-process, and
 
 The route template is Fastify's `routeOptions.url` with regex constraints and optional markers removed: `/runs/:id(^\\d+)` is `/runs/:id`, `/x/:id?` is `/x/:id`; `*` stays. The adapter applies none of the rules below; `record` does.
 
-**Which requests are views.** Server adapters record a request as a `view` only when it is a `GET`, is not a prefetch (`Sec-Purpose` or `Purpose: prefetch`, `Next-Router-Prefetch`) and is answered with a 2xx page, by default an HTML response. The API calls of a single-page app are therefore not page views; `views: 'all'`, `'none'` or a predicate changes the last condition. Adapters write every template with `:name` parameters. A route that is only a catch-all (`*`, `/*`, `/{*splat}`, `/:path(*)`, `[...slug]`, `[[...slug]]`) is never recorded, because its template says nothing about the page; a wildcard after a fixed prefix is recorded as the prefix and `*`, for example `/docs/*`.
+**Which requests are views.** Server adapters record a request as a `view` only when it is a `GET`, is not a prefetch (`Sec-Purpose` or `Purpose: prefetch`, `Next-Router-Prefetch`) and is answered with a 2xx page, by default an HTML response. The API calls of a single-page app are therefore not page views; `views: 'all'`, `'none'` or a predicate changes the last condition. Adapters write every template with `:name` parameters; a bracket route id (`[id]`, `[[id]]`, `[...rest]`) becomes `:id` or `*`, and a segment that mixes text with a parameter (`post-[id]`) has no template and is not recorded. A route that is only a catch-all (`*`, `/*`, `/{*splat}`, `/:path(*)`, `[...slug]`, `[[...slug]]`) is never recorded, because its template says nothing about the page; a wildcard after a fixed prefix is recorded as the prefix and `*`, for example `/docs/*`.
 
 A page must be counted either by the server or by the beacon, not both, or it counts twice. A backend that serves a single-page app's shell for every path, as Steward's does, sets `views: 'none'` and records page views with the beacon.
 

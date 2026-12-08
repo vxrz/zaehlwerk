@@ -33,11 +33,14 @@ Fastify backend, or Steward. Two problems follow:
   | `zaehlwerk/express` | Middleware and router | `req.baseUrl + req.route.path`, set only for route-level matches |
   | `zaehlwerk/koa` | Middleware | `@koa/router`'s matched route path (`ctx._matchedRoute`), read when the response finishes |
   | `zaehlwerk/nest` | Mounts the Express or Fastify adapter of the Nest platform | That adapter's (Nest registers its routes there), global prefix included |
+  | `zaehlwerk/sveltekit` | `handle` hook; client `afterNavigate` helper | `event.route.id`, brackets converted to `:name` |
+  | `zaehlwerk/nuxt` | Nitro server middleware (Node presets); client helper | The vue-router path of the page, set by an app plugin; else Nitro's matched route |
+  | `zaehlwerk/astro` | Middleware; client `astro:page-load` helper | `context.routePattern`, brackets converted to `:name` |
   | `zaehlwerk/hono` | Middleware and route | The matched handler's path (`matchedRoutes`) after `next()` |
   | `zaehlwerk/next` | Route handler for API, collector and dashboard; client `<Pageview />` | A `route` prop or a build-time manifest of `app/`; no runtime API gives the pattern |
   | `zaehlwerk/react-router` | Client `<Pageview />` for single-page apps | The paths of `useMatches()` joined (data routers), else a `route` prop |
   | `zaehlwerk/node` | Plain `http` handler | Given by the host |
-  | `zaehlwerk/web` | Any fetch-style runtime: Bun, Deno, Remix, SvelteKit, Astro | Given by the host |
+  | `zaehlwerk/web` | Any fetch-style runtime: Bun, Deno, Remix | Given by the host |
   | `zaehlwerk/browser` | The beacon script, for any client-side router | The integration, or a `data-route` attribute |
   | `zaehlwerk/laufzettel` | Runs the jobs as Laufzettel workflows (decision 0004) | – |
 
