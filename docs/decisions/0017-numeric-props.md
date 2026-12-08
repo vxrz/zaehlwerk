@@ -153,6 +153,16 @@ sums can be known.
     the bounds.
   - p bounds one visitor; two who together dominate a value are not
     caught.
+  - The guarantee is about absolute per-visitor sums. With `min` < 0,
+    values cancel, and a shown net sum can still equal one person's
+    value: A +50, B +25 and C −25 give a sum of 50, A's value, while A
+    has 50 % of an `abs_total` of 100 and passes at p = 50. A host that
+    declares signed values should lower p or keep them non-negative.
+  - Events without a visitor hash (a profile or request that yields
+    none) all count as one sender of their cell. So, unless the cell
+    has no person behind it, a value they make up more than p of is
+    `dominated`, and one made only of them always is: the rule fails
+    closed rather than treating them as many people.
 - `internal-betrvg` refuses numeric props unless a custom profile
   allows them.
 - **Port follow-ups.** The ports read the new profile field, the
