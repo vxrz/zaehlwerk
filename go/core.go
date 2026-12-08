@@ -19,6 +19,7 @@ type Zaehlwerk struct {
 	now      func() int64
 	ic       IngestContext
 	noPerson map[string]bool
+	runner   *runner
 
 	warnOnce sync.Once
 }
@@ -78,6 +79,15 @@ func New(ctx context.Context, cfg Config) (*Zaehlwerk, error) {
 	for _, n := range r.noPerson {
 		z.noPerson[n] = true
 	}
+	depth := 1
+	if cfg.ModulesDepth != nil {
+		depth = *cfg.ModulesDepth
+	}
+	z.runner = newRunner(ctx, runnerDeps{
+		store: store, profile: r.profile, props: r.props, depth: depth, retention: cfg.Retention,
+		app: r.app, auto: r.jobs == "auto", warn: z.warn, clock: now,
+	})
+	z.runner.start()
 	z.ic = IngestContext{Profile: r.profile, App: r.app, Props: r.props, Salts: store}
 	if cfg.Country != nil {
 		z.ic.Country = cfg.Country
@@ -136,6 +146,9 @@ func (z *Zaehlwerk) ingest(ctx context.Context, in IngestInput) (stored bool, cl
 // bots. The IP address, user agent, user id and raw path are read for
 // the hash and never stored.
 func (z *Zaehlwerk) Record(ctx context.Context, in RecordInput) (RecordResult, error) {
+	if err := z.begin(); err != nil {
+		return RecordResult{}, err
+	}
 	if !isView(in, z.r.views, z.cfg.ViewsFunc) {
 		return RecordResult{Reason: "not_a_view"}, nil
 	}
@@ -182,6 +195,9 @@ func (z *Zaehlwerk) Record(ctx context.Context, in RecordInput) (RecordResult, e
 // (see WithRequest); a name declared in EventsWithoutPerson never reads
 // the request, so it has no visitor.
 func (z *Zaehlwerk) Track(ctx context.Context, name string, props map[string]any) error {
+	if err := z.begin(); err != nil {
+		return err
+	}
 	in := IngestInput{Kind: "event", Name: name, Props: props, At: z.now()}
 	if !z.noPerson[name] {
 		req, has := ctx.Value(requestKey{}).(Request)
@@ -190,4 +206,49 @@ func (z *Zaehlwerk) Track(ctx context.Context, name string, props map[string]any
 	}
 	_, _, err := z.ingest(ctx, in)
 	return err
+}
+
+// begin refuses calls after Close and runs the overdue check (spec "Day
+// close must run") without delaying the caller.
+func (z *Zaehlwerk) begin() error {
+	if err := z.closedErr(); err != nil {
+		return err
+	}
+	z.runner.nudge()
+	return nil
+}
+
+// RunJobs runs rollup, day close and retention in this order, each under
+// its own lease, so two processes never run the same job at once; a job
+// whose lease another process holds reports Reason "leased". A job that
+// fails releases its lease, the following jobs still run, and the error
+// joins every failure. With Jobs "manual" the host calls this at least
+// once a day.
+func (z *Zaehlwerk) RunJobs(ctx context.Context) (RunReport, error) {
+	if err := z.closedErr(); err != nil {
+		return RunReport{}, err
+	}
+	return z.runner.runJobs(ctx, z.now())
+}
+
+func (z *Zaehlwerk) closedErr() error {
+	z.runner.mu.Lock()
+	defer z.runner.mu.Unlock()
+	if z.runner.closed {
+		return ErrClosed
+	}
+	return nil
+}
+
+// Status says when day close last ran and whether it is overdue.
+func (z *Zaehlwerk) Status(ctx context.Context) (JobStatus, error) {
+	return z.runner.status(ctx)
+}
+
+// Close stops the scheduler and waits for background work. The host's
+// database stays open. Record, Track and RunJobs return ErrClosed after it.
+// Cancelling the context given to New does the same, without waiting.
+func (z *Zaehlwerk) Close() error {
+	z.runner.close()
+	return nil
 }

@@ -38,9 +38,14 @@ type RecordInput struct {
 // Warning is something the host should know about, passed to
 // Config.OnWarning.
 type Warning struct {
-	// Code is "forwarded_for_ignored", for now.
+	// Code is "forwarded_for_ignored", "day_close_overdue" or "job_failed".
 	Code    string
 	Message string
+	// LastDayClose is set with "day_close_overdue": the last closed day,
+	// or nil if none.
+	LastDayClose *string
+	// Err is set with "job_failed": what failed.
+	Err error
 }
 
 // Retention shortens how long data is kept. A nil field keeps the
@@ -267,8 +272,9 @@ func resolveProfile(c Config) (*resolved, error) {
 
 // JobsDriver is a job system the host runs deletion and day close in
 // (for example a workflow engine). Setting one makes the description
-// say "host_driver". The job runner arrives with a later task and will
-// add methods; today the SDK only needs to know that one is set.
+// say "host_driver" and the instance starts no scheduler. Handing a round
+// of the jobs over to the driver is not implemented yet: RunJobs and the
+// overdue check run them in-process.
 type JobsDriver interface {
 	// Name says which job system it is, for messages.
 	Name() string
