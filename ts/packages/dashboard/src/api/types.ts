@@ -1,6 +1,7 @@
 /** Shapes of the HTTP API (spec "Query layer and API"). */
 
-export type Metric = 'events' | 'visitors' | 'visitor_days';
+/** `conversion` belongs to funnel questions only. */
+export type Metric = 'events' | 'visitors' | 'visitor_days' | 'conversion';
 export type Granularity = 'day' | 'hour';
 
 export interface Meta {
@@ -36,6 +37,8 @@ export interface StatsQuestion {
   filters?: Record<string, string>;
   period: { from: string; to: string };
   granularity?: Granularity;
+  /** A configured funnel id: a funnel question, without dimensions. */
+  funnel?: string;
 }
 
 export type SuppressionReason = 'below_k' | 'complementary';

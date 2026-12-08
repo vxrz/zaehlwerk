@@ -33,6 +33,7 @@ import { styles, tokens } from './styles.js';
 import './screens/sources.js';
 import './screens/devices.js';
 import './screens/countries.js';
+import './screens/goals.js';
 import './screens/unused.js';
 import './screens/access-log.js';
 import {
@@ -74,7 +75,11 @@ const BREAKDOWN_DIMENSION: Partial<Record<Section, string>> = {
 };
 
 /** Sections whose screens ignore the filter row, so it is not shown. */
-const NO_FILTER_ROW: ReadonlySet<Section> = new Set(['unused', 'access-log']);
+const NO_FILTER_ROW: ReadonlySet<Section> = new Set([
+  'goals',
+  'unused',
+  'access-log',
+]);
 
 /**
  * `<zaehlwerk-dashboard>`: the frame (header, filter row, sections and page
@@ -95,6 +100,7 @@ export class ZaehlwerkDashboard extends LitElement {
     sections: { type: String },
     period: { type: String },
     funnel: { type: String },
+    funnels: { type: String },
     syncUrl: { type: Boolean, attribute: 'sync-url' },
     fetch: { attribute: false },
     view: { state: true },
@@ -121,6 +127,8 @@ export class ZaehlwerkDashboard extends LitElement {
   declare sections: string;
   declare period: string;
   declare funnel: string;
+  /** Ids of configured funnels for the Goals screen. */
+  declare funnels: string;
   declare syncUrl: boolean;
   /** The host's own `fetch`, for bearer tokens or CSRF headers. */
   declare fetch: FetchLike | undefined;
@@ -157,6 +165,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.sections = '';
     this.period = '30d';
     this.funnel = '';
+    this.funnels = '';
     this.syncUrl = false;
     this.fetch = undefined;
     this.view = defaultView();
@@ -824,6 +833,19 @@ export class ZaehlwerkDashboard extends LitElement {
             this.#reset53(meta);
           }}
         ></zw-countries-screen>`;
+      case 'goals':
+        return html`<zw-goals-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${this.#range()}
+          .funnels=${this.funnels}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-goals-screen>`;
       case 'unused': {
         const { period, lastDays } = this.#unusedPeriod();
         return html`<zw-unused-screen

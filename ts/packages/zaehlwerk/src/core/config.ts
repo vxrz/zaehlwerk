@@ -12,6 +12,7 @@ import {
   loadProfiles,
 } from '../profiles.js';
 import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
+import type { Goal } from '../query/funnel.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 import type { HandlerContext } from './http.js';
@@ -66,6 +67,17 @@ export interface CollectorConfig {
   rateLimitPerAddress?: number;
 }
 
+/** The languages of the dashboard's texts (`dashboard.locale`). */
+export type DashboardLocale = 'de' | 'en' | 'fr' | 'es' | 'it' | 'nl';
+export const DASHBOARD_LOCALES: readonly DashboardLocale[] = [
+  'de',
+  'en',
+  'fr',
+  'es',
+  'it',
+  'nl',
+];
+
 /** The host's database: a driver object or a custom executor. */
 export type DatabaseInput =
   | { prepare: unknown; exec: unknown }
@@ -91,6 +103,10 @@ export interface ZaehlwerkConfig {
    */
   eventsWithoutPerson?: readonly string[];
   modules?: { depth: number };
+  /** Goal id to `{ event, prop? }` or `{ route }` (decision 0015). */
+  goals?: Record<string, Goal>;
+  /** Funnel id to 2 to 6 goal ids, linked within one UTC day. */
+  funnels?: Record<string, readonly string[]>;
   routes?: { exclude?: readonly (string | RegExp)[] };
   views?: 'html' | 'all' | 'none' | ((request: RecordInput) => boolean);
   bots?: 'exclude' | 'separate';
@@ -109,7 +125,7 @@ export interface ZaehlwerkConfig {
   now?: () => number;
   dashboard?: {
     title?: string;
-    locale?: 'de' | 'en';
+    locale?: DashboardLocale;
     theme?: Record<string, string>;
   };
 }
@@ -131,6 +147,8 @@ export const CONFIG_SETTINGS = [
   'events',
   'eventsWithoutPerson',
   'modules',
+  'goals',
+  'funnels',
   'routes',
   'views',
   'bots',
@@ -233,6 +251,8 @@ export interface ResolvedConfig {
   events: string[];
   eventsWithoutPerson: string[];
   modules: { depth: number };
+  goals: Record<string, Goal>;
+  funnels: Record<string, string[]>;
   exclude: (string | RegExp)[];
   views: NonNullable<ZaehlwerkConfig['views']>;
   identify: ZaehlwerkConfig['identify'];
@@ -262,6 +282,157 @@ const isFn = (v: unknown): v is (...args: never[]) => unknown =>
   typeof v === 'function';
 const nonEmpty = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0;
+
+/** Goal and funnel ids: shown in answers and the compliance documents. */
+const GOAL_ID = /^[a-z][a-z0-9_-]{0,31}$/;
+/** Each goal and funnel step is checked against every other each day. */
+const MAX_GOALS = 50;
+const MAX_FUNNELS = 20;
+
+function goalsOf(
+  v: unknown,
+  props: Record<string, string[]>,
+  events: readonly string[],
+): Record<string, Goal> {
+  const out: Record<string, Goal> = {};
+  if (v === undefined) return out;
+  if (!isObject(v))
+    throw new ZaehlwerkConfigError('goals', 'must map goal ids to goals');
+  if (Object.keys(v).length > MAX_GOALS)
+    throw new ZaehlwerkConfigError(
+      'goals',
+      `at most ${String(MAX_GOALS)} goals`,
+    );
+  for (const [id, g] of Object.entries(v)) {
+    const at = `goals.${id}`;
+    if (!GOAL_ID.test(id))
+      throw new ZaehlwerkConfigError(
+        at,
+        'the id must be lowercase letters, digits, _ and -, at most 32, starting with a letter',
+      );
+    if (!isObject(g))
+      throw new ZaehlwerkConfigError(
+        at,
+        'must be { event, prop? } or { route }',
+      );
+    const keys = Object.keys(g).sort().join(',');
+    if (keys === 'route') {
+      if (typeof g.route !== 'string' || !g.route.startsWith('/'))
+        throw new ZaehlwerkConfigError(`${at}.route`, 'must start with /');
+      out[id] = { route: g.route };
+      continue;
+    }
+    if (keys !== 'event' && keys !== 'event,prop')
+      throw new ZaehlwerkConfigError(
+        at,
+        'must be { event, prop? } or { route }',
+      );
+    const event = g.event;
+    if (!nonEmpty(event) || event.startsWith('/'))
+      throw new ZaehlwerkConfigError(
+        `${at}.event`,
+        'must be an event name; a route is { route }',
+      );
+    if (!events.includes(event) && !Object.hasOwn(props, event))
+      throw new ZaehlwerkConfigError(
+        `${at}.event`,
+        `${event} is not a known event: list it in events, props or eventsWithoutPerson`,
+      );
+    if (g.prop === undefined) {
+      out[id] = { event };
+      continue;
+    }
+    const prop = isObject(g.prop) ? Object.entries(g.prop) : [];
+    const [key, value] = prop[0] ?? [];
+    if (prop.length !== 1 || key === undefined)
+      throw new ZaehlwerkConfigError(`${at}.prop`, 'must hold exactly one key');
+    if (!(props[event] ?? []).includes(key))
+      throw new ZaehlwerkConfigError(
+        `${at}.prop`,
+        `${key} is not allow-listed for ${event} in props`,
+      );
+    if (!nonEmpty(value) || value.length > 200)
+      throw new ZaehlwerkConfigError(
+        `${at}.prop`,
+        'the value must be a non-empty string of at most 200 characters',
+      );
+    out[id] = { event, prop: { [key]: value } };
+  }
+  return out;
+}
+
+function funnelsOf(
+  v: unknown,
+  goals: Record<string, Goal>,
+  ctx: {
+    id: string;
+    profile: Profile;
+    k: number;
+    withoutPerson: string[];
+    identified: boolean;
+  },
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (v === undefined) return out;
+  if (!isObject(v))
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      'must map funnel ids to goal ids',
+    );
+  if (Object.keys(v).length === 0) return out;
+  const { allowed, min_k } = ctx.profile.funnels;
+  if (!allowed)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `${ctx.id} does not allow funnels`,
+    );
+  if (ctx.k < min_k)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `need k of at least ${String(min_k)} under ${ctx.id}`,
+    );
+  if (!ctx.identified)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `${ctx.id} hashes only user ids, so without identify no visitor hash links the steps`,
+    );
+  if (Object.keys(v).length > MAX_FUNNELS)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `at most ${String(MAX_FUNNELS)} funnels`,
+    );
+  for (const [id, steps] of Object.entries(v)) {
+    const at = `funnels.${id}`;
+    if (!GOAL_ID.test(id))
+      throw new ZaehlwerkConfigError(
+        at,
+        'the id must be lowercase letters, digits, _ and -, at most 32, starting with a letter',
+      );
+    if (
+      !Array.isArray(steps) ||
+      steps.length < 2 ||
+      steps.length > 6 ||
+      new Set(steps).size !== steps.length
+    )
+      throw new ZaehlwerkConfigError(at, 'must list 2 to 6 distinct goal ids');
+    for (const step of steps as unknown[]) {
+      if (typeof step !== 'string' || !Object.hasOwn(goals, step))
+        throw new ZaehlwerkConfigError(at, `${String(step)} is not a goal`);
+      const goal = goals[step];
+      if (
+        goal !== undefined &&
+        'event' in goal &&
+        ctx.withoutPerson.includes(goal.event)
+      )
+        throw new ZaehlwerkConfigError(
+          at,
+          `${step} is an event without a person, which no hash links`,
+        );
+    }
+    out[id] = [...(steps as string[])];
+  }
+  return out;
+}
 
 function stringList(v: unknown, setting: string): string[] {
   if (!Array.isArray(v) || !v.every(nonEmpty))
@@ -523,6 +694,18 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     modules = { depth: d };
   }
 
+  const goals = goalsOf(input.goals, props, events);
+  const funnels = funnelsOf(input.funnels, goals, {
+    id,
+    profile,
+    k,
+    withoutPerson,
+    // As in the compliance description: user_id counts only with identify.
+    identified: profile.visitor.identity.some(
+      (s) => s !== 'user_id' || input.identify !== undefined,
+    ),
+  });
+
   let exclude: (string | RegExp)[] = [];
   if (input.routes !== undefined) {
     if (!isObject(input.routes))
@@ -601,7 +784,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     for (const key of Object.keys(input.dashboard))
       if (!['title', 'locale', 'theme'].includes(key))
         throw new ZaehlwerkConfigError(`dashboard.${key}`, 'is not a setting');
-    oneOf(input.dashboard.locale, 'dashboard.locale', ['de', 'en'], 'en');
+    oneOf(input.dashboard.locale, 'dashboard.locale', DASHBOARD_LOCALES, 'en');
     const { title, theme } = input.dashboard;
     if (
       title !== undefined &&
@@ -645,6 +828,8 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     events,
     eventsWithoutPerson: [...new Set(withoutPerson)],
     modules,
+    goals,
+    funnels,
     exclude,
     views,
     identify: input.identify as ZaehlwerkConfig['identify'],

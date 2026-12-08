@@ -37,6 +37,18 @@ describe('statsParams', () => {
     });
     expect(p.getAll('dimension')).toEqual(['route', 'device']);
   });
+
+  it('sends a funnel question with its id and the conversion metric', () => {
+    expect(
+      statsParams({
+        metrics: ['visitor_days', 'conversion'],
+        funnel: 'checkout',
+        period: { from: '2026-11-01', to: '2026-11-30' },
+      }).toString(),
+    ).toBe(
+      'metrics=visitor_days%2Cconversion&funnel=checkout&from=2026-11-01&to=2026-11-30',
+    );
+  });
 });
 
 describe('ApiClient', () => {

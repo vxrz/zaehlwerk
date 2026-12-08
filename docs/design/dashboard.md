@@ -16,7 +16,7 @@ Contents:
 7. [Accessibility](#accessibility)
 8. [Responsive layout](#responsive-layout)
 9. [Theming, light and dark](#theming-light-and-dark)
-10. [Wording, German and English](#wording-german-and-english)
+10. [Wording and languages](#wording-and-languages)
 11. [Component interface](#component-interface)
 12. [Data the dashboard needs](#data-the-dashboard-needs)
 13. [Budget](#budget)
@@ -76,6 +76,7 @@ flowchart TD
     N --> O[Overview]
     N --> P["Pages (routes)"]
     N --> E[Events]
+    N --> G["Goals****"]
     N --> S["Sources (referrers)*"]
     N --> D["Devices, countries*"]
     N --> U["Unused***"]
@@ -86,13 +87,13 @@ flowchart TD
 
 \* Only where the profile allows the dimension. \*\* Only where the
 profile keeps an access log and the person has `audit`. \*\*\* Only once
-meta lists the known names (open question in the spec).
+meta lists the known names (open question in the spec). \*\*\*\* Only where meta lists the `goal` dimension.
 
 - **One filter row scopes everything below it.** Period, comparison and
-  filters apply to every tile, chart and table in every section. Unused
-  and the access log are the exceptions: they take no filters, so the
-  filters part of the row is not shown there (Unused follows the period;
-  the access log has its own actor and outcome filters).
+  filters apply to every tile, chart and table in every section. Goals,
+  Unused and the access log are the exceptions: they take no filters, so
+  the filters part of the row is not shown there (Goals and Unused follow
+  the period; the access log has its own actor and outcome filters).
 - **Totals can differ from the sum of the rows**, because hidden rows are
   part of the total. A filtered slice can also hide different cells than
   the unfiltered table (see "Known limit" in the spec). Every table with
@@ -241,6 +242,8 @@ are formatted for the locale; the examples use English. Symbols:
   - It is labelled "events per step", not conversion, because people are
     not linked across days, and no step-to-step ratio is shown.
   - A hidden step shows `< 5` or "hidden" like any other cell.
+  - Planned: `funnel` is declared, but no screen reads it yet. Configured
+    funnels (decision 0015) use `funnels` on [Goals](#goals).
 
 **Decisions for Overview, Pages and Events**
 - **One question per number.** Each tile, each series, each table and each
@@ -287,6 +290,66 @@ are formatted for the locale; the examples use English. Symbols:
   number are listed, at most 100 at a time.
 - **Links** use the text colour with an underline: the accent does not meet
   4.5:1 on the surface.
+
+### Goals
+
+The conversions of the goals the host configured, and one funnel per id
+the host names in the `funnels` attribute (decision 0015). The screen is
+offered only where meta lists the `goal` dimension. It takes no filters
+and follows the period.
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Goals                                                                      │
+│ People who reached each goal in this period. One person can reach several  │
+│ goals, so the rows do not add up to a total.                               │
+│ Goal            Visitor-days                                               │
+│ pricing         ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮  400                                      │
+│ paid            ▮▮                 40                                      │
+│ trial           ░                 hidden ⓘ                                 │
+│                                                                            │
+│ Funnel checkout                                                            │
+│ Step     Visitor-days   Share of the first step                          │
+│ pricing  400            ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮  100 %                            │
+│ trial    ░ < 5 ⓘ        –                                                  │
+│ paid     40             ▮▮  10 %                                           │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Goals** are a ranked bar table by goal id, from one question with the
+  dimension `goal`. There is no total: goals overlap, and the API gives
+  none.
+- **A funnel** is its own question (`funnel`, metrics `visitors` or
+  `visitor_days`, and `conversion`), drawn as a real table in the API's
+  step order: step id, people, and the share of the first step that the
+  API calls `conversion`, with a bar for that share. The screen never
+  divides or adds, and no bar is drawn from the people counts.
+  The steps are people who did all steps so far on the same day, which a
+  help text says, with the fact that the order inside a day is not checked.
+- **The `funnels` attribute** holds space-separated ids of configured
+  funnels. The API does not list them, so the host names them. With no
+  `funnels` the screen shows goals only.
+- **Hidden steps** show `< k` or "hidden" and the shared explaining
+  button, with a hatched stub. Their share is a dash with a hidden text
+  for screen readers, never a number. A shown step the API gives no share
+  for reads "No share shown" and has no bar: a bar is drawn only from a
+  `conversion` the API gave.
+- **Under `suppressed_rows: hide`** a step the API leaves out has no row
+  and nothing says why, so the card's "left out" note applies and the
+  screen never lists or counts missing steps.
+- **A refused funnel** gets no chart. The screen tells the two refusals
+  apart by the API's error code. `not_allowed_by_profile` says the funnel
+  is not available under the named profile and why (funnels link one
+  person's steps within a day; some profiles, for example those for tools
+  employees use, do not allow that, and a host can allow it only through
+  its own profile, as a matter for the works agreement).
+  `invalid_question`, for example an id that is not configured, says only
+  that the funnel cannot be shown and that funnels need a profile that
+  allows them and a configured funnel. Both quote the server's answer.
+  Goals under the same profile are still shown.
+- **Never computed here:** the residual risk of the gap rule (spec "Goals
+  and funnels", "Known limit") belongs to the query layer. The screen does
+  not compare goal numbers with step numbers and shows only answers.
 
 ### Sources and devices
 
@@ -687,11 +750,18 @@ WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
 the Steward integration checks it and falls back to the default accent if
 it does not.
 
-## Wording, German and English
+## Wording and languages
 
-The wording is short and plain, and the same everywhere. German uses
-neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
-so "1 day" and "2 days" are both correct.
+The wording is short and plain, and the same everywhere. The dashboard has
+six languages: English, German, French, Spanish, Italian and Dutch. Each has
+its own catalog in `ts/packages/dashboard/src/i18n.ts`, with the same keys in
+the same order; a test fails when a language misses a key, has an extra one,
+or a placeholder differs from English. German uses neutral forms
+("Personen", not "Nutzer"). The other languages address the reader formally
+(vous, usted, Lei, u). The texts are machine-assisted drafts that need a
+native speaker's review before release. Messages use ICU plural rules, so
+"1 day" and "2 days" are both correct. Numbers and dates are formatted with
+`Intl` for the active locale, never by hand.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -763,6 +833,7 @@ host and are never translated.
   sections="overview pages events devices unused access-log"
   period="30d"
   funnel="setup.unlocked setup.sso_configured setup.platform_added process.created"
+  funnels="checkout"
   sync-url
 ></zaehlwerk-dashboard>
 ```
@@ -770,13 +841,14 @@ host and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `locale` | the page's `lang`, else `en` | `de`, `en`, `fr`, `es`, `it` or `nl` (a region tag such as `fr-BE` gives its language) |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
-| `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
+| `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `goals`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
-| `funnel` | none | Ordered event names for the funnel view |
+| `funnel` | none | Ordered event names for the funnel view (planned, not read yet) |
+| `funnels` | none | Space-separated ids of configured funnels (`funnels` in the host's configuration) to chart on the Goals screen |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 
 **Period menu.** Presets as rows: Last 7 days, Last 30 days, Last 90 days,
@@ -826,8 +898,10 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  both locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales and the styles. Each added language costs about 3 kB
+  gzipped; once 70 kB no longer holds, the catalogs move to separately
+  loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.

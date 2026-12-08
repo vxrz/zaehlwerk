@@ -1,0 +1,53 @@
+id: Z22
+title: A custom profile on internal-betrvg that allows funnels counts the steps at day close before the hashes are deleted, and leaves hidden steps out
+profiles:
+  # internal-betrvg refuses funnels; a works agreement can allow them.
+  - id: works-agreement
+    for: Internal tools whose works agreement covers same-day funnels
+    extends: internal-betrvg
+    funnels: { allowed: true }
+config:
+  app: steward
+  events: [process.run_started, report.exported]
+  goals:
+    opened: { route: "/processes" }
+    started: { event: process.run_started }
+    exported: { event: report.exported }
+  funnels:
+    runs: [opened, started, exported]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z22-ua-7d40
+steps:
+  # 20 people open /processes, 14 of them start a run, 12 of those
+  # export a report: the last drop-off (2) is below k.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z22-e, count: 20 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: process.run_started }
+    as_users: { prefix: z22-e, count: 14 }
+  - at: "2026-12-01T11:00:00Z"
+    track: { name: report.exported }
+    as_users: { prefix: z22-e, count: 12 }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  # The raw events with their hashes, and the salt, are gone.
+  - expect:
+      tables:
+        zw_events: []
+        zw_salt: []
+  - query:
+      actor: z22-council
+      question:
+        funnel: runs
+        metrics: [visitors, conversion]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        k: 5
+        rows:
+          - { step: opened, visitors: 20, conversion: 1 }
+          - { step: started, visitors: 14, conversion: 0.7 }
+        suppressed: []
+        partial: []
