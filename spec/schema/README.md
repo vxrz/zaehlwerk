@@ -15,7 +15,10 @@ from Laufzettel's) and record themselves in `{{prefix}}meta` as
 Migrations are additive and each is applied once, in name order, in one
 transaction, so a statement such as `ALTER TABLE ... ADD COLUMN` needs no
 guard: `0002_zw_access_log_outcome` adds the nullable `access_log.outcome`
-column and leaves existing rows at `NULL`.
+column and leaves existing rows at `NULL`, and `0004_zw_annotations` adds the
+`annotations` table (no existing table changes). Migration numbers are not
+reused; a database applies each name it has not applied yet, so a
+migration numbered `0003` merged later still applies.
 
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
 `BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
@@ -32,6 +35,7 @@ Names below omit the prefix.
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
+| `annotations` | Operator notes on a day: `id`, `app`, `day` (`YYYY-MM-DD`), `text` (at most 200 characters, checked by Zählwerk, not by a `CHECK`) and `created_at` (ms), from migration `0004_zw_annotations`. Index on `(app, day)`. Text is typed by the host and never taken from events or visitors |
 | `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 
 Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
