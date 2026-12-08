@@ -218,7 +218,8 @@ function dayEnd(day: string): number {
   return Date.parse(`${day}T00:00:00Z`) + DAY_MS;
 }
 
-function dayGroup(r: Raw): DayGroup {
+/** A raw-event group as read by `dayGroups` or the day-so-far read. */
+export function dayGroup(r: Raw): DayGroup {
   return {
     app: String(r.app),
     kind: String(r.kind),

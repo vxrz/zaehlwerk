@@ -297,7 +297,7 @@
             "additionalProperties": false,
             "properties": {
               "cell": { "type": "object" },
-              "reason": { "enum": ["below_k", "complementary"] }
+              "reason": { "enum": ["below_k", "complementary", "partial_day"] }
             }
           }
         },
@@ -308,6 +308,15 @@
             "required": ["cell"],
             "additionalProperties": false,
             "properties": { "cell": { "type": "object" } }
+          }
+        },
+        "partial_day": {
+          "type": "object",
+          "required": ["day", "through"],
+          "additionalProperties": false,
+          "properties": {
+            "day": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+            "through": { "type": "string" }
           }
         }
       }

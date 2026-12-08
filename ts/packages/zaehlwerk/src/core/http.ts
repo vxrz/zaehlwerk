@@ -1,4 +1,5 @@
 import type { JobStatus } from '../jobs/index.js';
+import { QueryBusy, dayThrough } from '../query/index.js';
 import type { Query } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
@@ -47,7 +48,12 @@ const STATS_PARAMS = [
   'to',
 ];
 const CSV_COLUMNS = ['at', 'actor', 'action', 'outcome', 'question'] as const;
-const OUTCOMES = ['answered', 'not_allowed_by_profile', 'invalid_question'];
+const OUTCOMES = [
+  'answered',
+  'unavailable',
+  'not_allowed_by_profile',
+  'invalid_question',
+];
 
 /** A malformed request: answered with 400 `invalid_question`. */
 class BadRequest extends Error {}
@@ -243,6 +249,9 @@ export function createHandler(deps: HttpDeps) {
       },
       last_day_close: status.last_day_close,
       day_close_overdue: status.day_close_overdue,
+      today_through: new Date(dayThrough(now(), profile))
+        .toISOString()
+        .replace('.000Z', 'Z'),
       rights,
       access_log: cfg.accessLog,
       access_log_exportable: cfg.accessLog && profile.access_log.exportable,
@@ -358,6 +367,9 @@ export function createHandler(deps: HttpDeps) {
       return await accessLog(req, url, ctx);
     } catch (e) {
       if (e instanceof BadRequest) return invalid(e.message);
+      // Day close kept moving while the question read (decision 0013).
+      if (e instanceof QueryBusy)
+        return json({ error: 'unavailable' }, 503, { 'retry-after': '1' });
       if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
       return json({ error: 'internal' }, 500);
     }

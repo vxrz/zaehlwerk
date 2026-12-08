@@ -545,7 +545,7 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
           profile: profiles[id],
           app: APP,
           store: db.store,
-          now: () => 1,
+          now: () => T('2026-12-02T00:05:00Z'),
           k: 5,
         });
         const a = await q.ask('admin', {

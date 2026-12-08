@@ -217,10 +217,15 @@ answer:
 - `suppressed` lists every suppressed cell with its dimension values and
   a reason: `below_k` (fewer than k distinct visitors) or
   `complementary` (hidden so that a `below_k` cell cannot be computed
-  from the total).
+  from the total), or `partial_day` (only the visitor metrics of a row
+  counting the day so far are withheld; its `events` are shown).
 - `partial` lists cells spanning several days whose numbers leave out
   suppressed days (spec, "Day-cells").
-- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`, `partial`)
+- `partial_day` is `{ day, through }` when the period reaches the day
+  being counted (spec, "The day so far"); it compares exactly. Rows of
+  that day show `events` only and are listed in `suppressed` with the
+  reason `partial_day`.
+- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`, `partial`, `partial_day`)
   are not compared, and an SDK may add fields such as timings.
 - A refusal is `{ error: <code> }`; the runner compares only the code.
 

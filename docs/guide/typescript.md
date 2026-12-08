@@ -387,6 +387,22 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
   read. Read a missing row or bucket there as "none, or fewer than k
   people", never as 0, and say once that groups and days with fewer than
   k people are left out.
+- `partial_day` is there when the period reaches the day still being
+  counted, for example
+  `{ "day": "2026-12-01", "through": "2026-12-01T10:00:00Z" }`: that day
+  is counted from its raw events before `through`, the start of the
+  current hour (`product`, `public-site`) or day (`internal-betrvg`) once
+  the hourly rollup's grace of five minutes has passed, with k checked on
+  the day so far, so its numbers still grow. Its rows show `events` only:
+  `visitors` and `visitor_days` are `null`, and with `suppressed_rows:
+  show` the row is listed in `suppressed` with the reason `partial_day`.
+  Under `internal-betrvg` today has no numbers until it has ended. A day
+  that has ended is answered in full, visitors included, even before day
+  close (decision 0013). `/meta` reports the current `today_through`.
+- If day close keeps moving while a question reads, `ask` throws
+  `QueryBusy` (the HTTP API answers `503` with `Retry-After: 1`); asking
+  again answers it. The access log records it with the outcome
+  `unavailable`.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 
@@ -430,8 +446,8 @@ await query.ask('admin-1', {
 ### Access log and onAccess
 
 Every question, including refused ones, is written to `zw_access_log`
-(where the profile enables the log) and passed to `onAccess` first. The
-hook also gets the outcome:
+(where the profile enables the log) and passed to `onAccess` before any
+answer is returned. The hook also gets the outcome:
 
 ```ts
 // In createQuery's config:
@@ -439,7 +455,7 @@ onAccess: (entry) => { /* write entry to your own audit trail */ }
 // entry = {
 //   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
 //   question: { metrics: [...], ... },       // the shape, not the answer
-//   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
+//   outcome: 'answered' | 'unavailable' | 'not_allowed_by_profile' | 'invalid_question',
 // }
 ```
 

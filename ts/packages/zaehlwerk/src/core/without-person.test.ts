@@ -224,6 +224,7 @@ describe('events with no person behind them: hours', () => {
       await zw.track('process.viewed', undefined, { request: request(n) });
     for (let n = 1; n <= 9; n++)
       await zw.track('report.exported', undefined, { request: request(n) });
+    at('2026-12-02T00:10:00Z');
     await zw.runJobs(T('2026-12-02T00:10:00Z'));
     const a = await ask(zw, {
       metrics: ['events'],
