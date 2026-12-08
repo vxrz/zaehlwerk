@@ -223,10 +223,22 @@ export function createHandler(deps: HttpDeps) {
     const hour =
       profile.time_resolution === 'hour' && profile.rollups.hour.enabled;
     const routes = cfg.collector === false ? undefined : cfg.collector.routes;
+    // One unit and bounds per key (config refuses others); sorted keys.
+    const numeric = Object.fromEntries(
+      Object.values(cfg.numericProps)
+        .flatMap((keys) => Object.entries(keys))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+    const numericKeys = Object.keys(numeric);
     return json({
       profile: cfg.profileId,
       app: cfg.app,
-      metrics: ['events', 'visitors', 'visitor_days'],
+      metrics: [
+        'events',
+        'visitors',
+        'visitor_days',
+        ...numericKeys.flatMap((key) => [`sum:${key}`, `avg:${key}`]),
+      ],
       dimensions: query.dimensions,
       modules: cfg.modules,
       granularities: hour ? ['day', 'hour'] : ['day'],
@@ -250,6 +262,7 @@ export function createHandler(deps: HttpDeps) {
       collector_rejected: await deps.rejected(),
       routes: Array.isArray(routes) ? routes : [],
       events: [...new Set([...Object.keys(cfg.props), ...cfg.events])].sort(),
+      ...(numericKeys.length === 0 ? {} : { numeric }),
     });
   }
 
