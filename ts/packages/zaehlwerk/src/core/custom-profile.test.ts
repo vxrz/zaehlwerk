@@ -14,11 +14,11 @@ afterEach(async () => {
   for (const zw of open.splice(0)) await zw.close();
 });
 
-// internal-betrvg for a small team: k 3 instead of 5, rows below k shown.
+// workforce for a small team: k 3 instead of 5, rows below k shown.
 const SMALL_TEAM: CustomProfile = {
   id: 'small-team',
   for: 'Tools used by a team of eight',
-  extends: 'internal-betrvg',
+  extends: 'workforce',
   k: { default: 3, min: 3 },
   query: { suppressed_rows: 'show' },
 };
@@ -140,21 +140,21 @@ describe('a custom profile', () => {
       id: 'small-team',
       for: 'Tools used by a team of eight',
       custom: true,
-      extends: 'internal-betrvg',
+      extends: 'workforce',
       weakening_refused: true,
     });
     expect(d.answers.k).toEqual({ value: 3, default: 3, min: 3 });
     expect(d.answers.rows_below_k).toBe('shown_without_numbers');
     expect(d.fingerprint).not.toBe(
-      describeConfiguration({ profile: 'internal-betrvg' }).fingerprint,
+      describeConfiguration({ profile: 'workforce' }).fingerprint,
     );
     const en = renderCompliance(d, { locale: 'en' });
     expect(en).toContain(
-      'Profile `small-team` (Tools used by a team of eight). The operator defined this profile, based on `internal-betrvg`',
+      'Profile `small-team` (Tools used by a team of eight). The operator defined this profile, based on `workforce`',
     );
     const de = renderCompliance(d, { locale: 'de' });
     expect(de).toContain(
-      'Profil `small-team` (Tools used by a team of eight). Der Betreiber hat dieses Profil festgelegt, auf Grundlage von `internal-betrvg`',
+      'Profil `small-team` (Tools used by a team of eight). Der Betreiber hat dieses Profil festgelegt, auf Grundlage von `workforce`',
     );
   });
 });

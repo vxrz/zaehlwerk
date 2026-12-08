@@ -42,7 +42,7 @@ const executor = toExecutor(new DatabaseSync(':memory:'));
 const store = sqliteStore(executor);
 const migrated = await store.migrate();
 
-const profile = loadProfiles()['internal-betrvg'];
+const profile = loadProfiles()['workforce'];
 const row = await ingest(
   { kind: 'view', route: '/home', ip: '203.0.113.7', userAgent: 'Mozilla/5.0',
     userId: 'u1', at: Date.UTC(2026, 11, 1, 10) },
@@ -54,7 +54,7 @@ executor.run(
   ['2026-12-01', 'demo', '/home', 9, 9],
 );
 const query = createQuery({
-  profileId: 'internal-betrvg', profile, app: 'demo', store, props: {},
+  profileId: 'workforce', profile, app: 'demo', store, props: {},
 });
 const answer = await query.ask('admin', {
   metrics: ['events'], dimensions: ['route'],
@@ -266,6 +266,6 @@ describe('packed package', () => {
     expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
     expect(
       readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.json'), 'utf8'),
-    ).toContain('internal-betrvg');
+    ).toContain('workforce');
   }, 60_000);
 });

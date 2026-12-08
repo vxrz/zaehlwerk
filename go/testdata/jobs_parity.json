@@ -1,0 +1,520 @@
+{
+ "props": {
+  "report.exported": [
+   "format",
+   "pages",
+   "flag",
+   "note"
+  ]
+ },
+ "events": [
+  {
+   "ts": 1796116200000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "v1",
+   "referrer_host": "a.example",
+   "country": "DE",
+   "device": "desktop"
+  },
+  {
+   "ts": 1796116800000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "v2",
+   "referrer_host": "a.example",
+   "country": "DE",
+   "device": "mobile"
+  },
+  {
+   "ts": 1796118600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "v1",
+   "referrer_host": "a.example",
+   "country": "DE",
+   "device": "desktop"
+  },
+  {
+   "ts": 1796119500000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/audit/log/:id",
+   "props": null,
+   "visitor": "v3",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796120400000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/audit",
+   "props": null,
+   "visitor": "v3",
+   "referrer_host": null,
+   "country": "AT",
+   "device": "desktop"
+  },
+  {
+   "ts": 1796121000000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": "{\"format\":\"pdf\",\"pages\":3}",
+   "visitor": "v1",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796121600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": "{\"flag\":true,\"format\":\"csv\"}",
+   "visitor": "v2",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796122800000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": "{\"format\":\"pdf\",\"note\":\"\"}",
+   "visitor": "v1",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796123400000,
+   "app": "other",
+   "kind": "event",
+   "name": "report.exported",
+   "props": "{\"format\":\"pdf\"}",
+   "visitor": "v1",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796124000000,
+   "app": "steward",
+   "kind": "event",
+   "name": "job.run",
+   "props": null,
+   "visitor": null,
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796124600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/",
+   "props": null,
+   "visitor": "v4",
+   "referrer_host": null,
+   "country": null,
+   "device": "tablet"
+  },
+  {
+   "ts": 1796126100000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/audit",
+   "props": null,
+   "visitor": "v4",
+   "referrer_host": null,
+   "country": null,
+   "device": "tablet"
+  },
+  {
+   "ts": 1796171400000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "v5",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1796172600000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/audit",
+   "props": null,
+   "visitor": "v5",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  {
+   "ts": 1704463200000,
+   "app": "steward",
+   "kind": "view",
+   "name": "/processes/:id",
+   "props": null,
+   "visitor": "v9",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  }
+ ],
+ "cases": [
+  {
+   "profile": "product",
+   "depth": 1,
+   "now": 1796173200000,
+   "tables": {
+    "rollup_hour": {
+     "rows": 11,
+     "sha256": "f54904ea1fe2637ca267e3987fd4ad194e2e54525004d3da3bb8c94d5f19cd9b"
+    },
+    "rollup_day": {
+     "rows": 1841,
+     "sha256": "9833140f4c6406a5f3ec693b206d5262e15696efca5e8d347318ae512b9f820b"
+    },
+    "events": {
+     "rows": 14,
+     "sha256": "55f1f583fcb2e612bf9dd0948cfd8e0ca6092b1092ed4360998fc7bbdb3c1ea1"
+    }
+   },
+   "salts": [],
+   "meta": {
+    "job/day_close/last": "2026-12-01",
+    "job/rollup_hour/last": "1796166000000"
+   },
+   "rollup_day_shown": [
+    "2026-12-01\u001fother\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f11\u001f4",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fAT\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fdesktop\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f8\u001f3",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fkind\u001fview\u001f\u001f\u001f\u001f\u001f\u001f7\u001f4",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/processes\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f\u001f\u001f\u001f\u001f8\u001f4",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1"
+   ],
+   "rollup_hour_shown": [
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fdesktop\u001f2",
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fmobile\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001fAT\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001fjob.run\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/\u001f\u001f\u001f\u001ftablet\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001f\u001ftablet\u001f1"
+   ],
+   "events_left": [
+    "1796116200000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796116800000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv2\u001fa.example\u001fDE\u001fmobile",
+    "1796118600000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796119500000\u001fsteward\u001fview\u001f/audit/log/:id\u001fNULL\u001fv3\u001fNULL\u001fNULL\u001fdesktop",
+    "1796120400000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv3\u001fNULL\u001fAT\u001fdesktop",
+    "1796121000000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796121600000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001fv2\u001fNULL\u001fNULL\u001fdesktop",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796123400000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124000000\u001fsteward\u001fevent\u001fjob.run\u001fNULL\u001fNULL\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124600000\u001fsteward\u001fview\u001f/\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796126100000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796171400000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop",
+    "1796172600000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop"
+   ]
+  },
+  {
+   "profile": "product",
+   "depth": 2,
+   "now": 1796173200000,
+   "tables": {
+    "rollup_hour": {
+     "rows": 11,
+     "sha256": "f54904ea1fe2637ca267e3987fd4ad194e2e54525004d3da3bb8c94d5f19cd9b"
+    },
+    "rollup_day": {
+     "rows": 1869,
+     "sha256": "5fd88f09fb068bf1898a21720c7d8ee3aeb51d3df34eefba6f0edaa4753ee71d"
+    },
+    "events": {
+     "rows": 14,
+     "sha256": "55f1f583fcb2e612bf9dd0948cfd8e0ca6092b1092ed4360998fc7bbdb3c1ea1"
+    }
+   },
+   "salts": [],
+   "meta": {
+    "job/day_close/last": "2026-12-01",
+    "job/rollup_hour/last": "1796166000000"
+   },
+   "rollup_day_shown": [
+    "2026-12-01\u001fother\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f11\u001f4",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fAT\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fdesktop\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f8\u001f3",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fkind\u001fview\u001f\u001f\u001f\u001f\u001f\u001f7\u001f4",
+    "2026-12-01\u001fsteward\u001fkind,module.2\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,module.2\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,module.2\u001fview\u001f/audit/log\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,module.2\u001fview\u001f/processes\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f\u001f\u001f\u001f\u001f8\u001f4",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1"
+   ],
+   "rollup_hour_shown": [
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fdesktop\u001f2",
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fmobile\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001fAT\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001fjob.run\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/\u001f\u001f\u001f\u001ftablet\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001f\u001ftablet\u001f1"
+   ],
+   "events_left": [
+    "1796116200000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796116800000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv2\u001fa.example\u001fDE\u001fmobile",
+    "1796118600000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796119500000\u001fsteward\u001fview\u001f/audit/log/:id\u001fNULL\u001fv3\u001fNULL\u001fNULL\u001fdesktop",
+    "1796120400000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv3\u001fNULL\u001fAT\u001fdesktop",
+    "1796121000000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796121600000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001fv2\u001fNULL\u001fNULL\u001fdesktop",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796123400000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124000000\u001fsteward\u001fevent\u001fjob.run\u001fNULL\u001fNULL\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124600000\u001fsteward\u001fview\u001f/\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796126100000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796171400000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop",
+    "1796172600000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop"
+   ]
+  },
+  {
+   "profile": "workforce",
+   "depth": 1,
+   "now": 1796173200000,
+   "tables": {
+    "rollup_hour": {
+     "rows": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "rollup_day": {
+     "rows": 712,
+     "sha256": "a7918e65a13d19c2e4d3a688fc6d4f09c7e2d1f2e2346daf6287d0d5adcc6d8a"
+    },
+    "events": {
+     "rows": 2,
+     "sha256": "942d1967fd442236f194c186f3ac22fae0b4937d837293da867cedd76ddc62b5"
+    }
+   },
+   "salts": [],
+   "meta": {
+    "job/day_close/last": "2026-12-01"
+   },
+   "rollup_day_shown": [
+    "2026-12-01\u001fother\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f11\u001f4",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f8\u001f3",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fkind\u001fview\u001f\u001f\u001f\u001f\u001f\u001f7\u001f4",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/processes\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f\u001f\u001f\u001f\u001f8\u001f4",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1"
+   ],
+   "rollup_hour_shown": [],
+   "events_left": [
+    "1796171400000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop",
+    "1796172600000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop"
+   ]
+  },
+  {
+   "profile": "public-site",
+   "depth": 1,
+   "now": 1796173200000,
+   "tables": {
+    "rollup_hour": {
+     "rows": 11,
+     "sha256": "f54904ea1fe2637ca267e3987fd4ad194e2e54525004d3da3bb8c94d5f19cd9b"
+    },
+    "rollup_day": {
+     "rows": 1841,
+     "sha256": "9833140f4c6406a5f3ec693b206d5262e15696efca5e8d347318ae512b9f820b"
+    },
+    "events": {
+     "rows": 14,
+     "sha256": "55f1f583fcb2e612bf9dd0948cfd8e0ca6092b1092ed4360998fc7bbdb3c1ea1"
+    }
+   },
+   "salts": [],
+   "meta": {
+    "job/day_close/last": "2026-12-01",
+    "job/rollup_hour/last": "1796166000000"
+   },
+   "rollup_day_shown": [
+    "2026-12-01\u001fother\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fother\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001f\u001f\u001f\u001f\u001f\u001f\u001f\u001f11\u001f4",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fevent\u001f\u001f\u001f\u001f\u001fdesktop\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fAT\u001fdesktop\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fdesktop\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fcountry,device,kind\u001fview\u001f\u001f\u001f\u001fDE\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fdesktop\u001f8\u001f3",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001fmobile\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fdevice\u001f\u001f\u001f\u001f\u001f\u001ftablet\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind\u001fevent\u001f\u001f\u001f\u001f\u001f\u001f4\u001f2",
+    "2026-12-01\u001fsteward\u001fkind\u001fview\u001f\u001f\u001f\u001f\u001f\u001f7\u001f4",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,module.1\u001fview\u001f/processes\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fevent\u001freport.exported\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001fjob.run\u001f\u001f\u001f\u001f\u001f1\u001f0",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit\u001f\u001f\u001f\u001f\u001f2\u001f2",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fkind,name,prop.format\u001fview\u001f/processes/:id\u001f\u001f\u001f\u001f\u001f3\u001f2",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f\u001f\u001f\u001f\u001f8\u001f4",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"csv\"}\u001f\u001f\u001f\u001f1\u001f1",
+    "2026-12-01\u001fsteward\u001fprop.format\u001f\u001f\u001f{\"format\":\"pdf\"}\u001f\u001f\u001f\u001f2\u001f1"
+   ],
+   "rollup_hour_shown": [
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fdesktop\u001f2",
+    "1796115600000\u001fsteward\u001fview\u001f/processes/:id\u001f\u001fa.example\u001fDE\u001fmobile\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001f\u001f\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001fAT\u001fdesktop\u001f1",
+    "1796119200000\u001fsteward\u001fview\u001f/audit/log/:id\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001fjob.run\u001f\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001f\u001f\u001fdesktop\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/\u001f\u001f\u001f\u001ftablet\u001f1",
+    "1796122800000\u001fsteward\u001fview\u001f/audit\u001f\u001f\u001f\u001ftablet\u001f1"
+   ],
+   "events_left": [
+    "1796116200000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796116800000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv2\u001fa.example\u001fDE\u001fmobile",
+    "1796118600000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv1\u001fa.example\u001fDE\u001fdesktop",
+    "1796119500000\u001fsteward\u001fview\u001f/audit/log/:id\u001fNULL\u001fv3\u001fNULL\u001fNULL\u001fdesktop",
+    "1796120400000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv3\u001fNULL\u001fAT\u001fdesktop",
+    "1796121000000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"pages\":3}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796121600000\u001fsteward\u001fevent\u001freport.exported\u001f{\"flag\":true,\"format\":\"csv\"}\u001fv2\u001fNULL\u001fNULL\u001fdesktop",
+    "1796122800000\u001fsteward\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\",\"note\":\"\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796123400000\u001fother\u001fevent\u001freport.exported\u001f{\"format\":\"pdf\"}\u001fv1\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124000000\u001fsteward\u001fevent\u001fjob.run\u001fNULL\u001fNULL\u001fNULL\u001fNULL\u001fdesktop",
+    "1796124600000\u001fsteward\u001fview\u001f/\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796126100000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv4\u001fNULL\u001fNULL\u001ftablet",
+    "1796171400000\u001fsteward\u001fview\u001f/processes/:id\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop",
+    "1796172600000\u001fsteward\u001fview\u001f/audit\u001fNULL\u001fv5\u001fNULL\u001fNULL\u001fdesktop"
+   ]
+  }
+ ]
+}

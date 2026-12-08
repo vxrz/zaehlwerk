@@ -261,7 +261,7 @@ describe('zaehlwerk/express', () => {
         app.get('/a', html());
       },
       {
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         identify: () => {
           throw new Error('session store down');
         },
