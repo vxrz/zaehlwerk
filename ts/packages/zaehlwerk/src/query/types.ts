@@ -2,8 +2,17 @@ import type { Profile, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
 import type { Goal } from './funnel.js';
 
-/** `conversion` belongs to funnel questions only. */
-export type Metric = 'events' | 'visitors' | 'visitor_days' | 'conversion';
+/**
+ * `conversion` belongs to funnel questions only, `single_page_*` to
+ * single-page questions (decision 0016).
+ */
+export type Metric =
+  | 'events'
+  | 'visitors'
+  | 'visitor_days'
+  | 'conversion'
+  | 'single_page_visitors'
+  | 'single_page_share';
 export type Granularity = 'hour' | 'day';
 
 /**
@@ -81,6 +90,8 @@ export interface QueryConfig {
   goals?: Record<string, Goal>;
   /** Configured funnels: id to goal ids, in order. */
   funnels?: Record<string, readonly string[]>;
+  /** Whether day close counts entry pages (`entry_route`, `single_page_*`). */
+  entryPages?: boolean;
   /** Write zw_access_log; default and whether it may be off from the profile. */
   accessLog?: boolean;
   /** Called for every question before it is answered; a throw stops it. */

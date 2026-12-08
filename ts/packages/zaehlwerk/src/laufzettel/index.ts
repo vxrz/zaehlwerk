@@ -147,6 +147,7 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
           profile,
           props: ctx.props,
           ...(ctx.funnels === undefined ? {} : { funnels: ctx.funnels }),
+          ...(ctx.entryPages === true ? { entryPages: true } : {}),
         }),
       );
       register(WORKFLOW_RETENTION, (now) =>

@@ -65,6 +65,8 @@ export interface PlanRules {
   moduleDepth?: number;
   /** Whether goals are configured: `goal` is then a dimension. */
   goals?: boolean;
+  /** Whether entry pages are configured: `entry_route` is then a dimension. */
+  entryPages?: boolean;
 }
 
 /** The members a question dimension stands for. */
@@ -89,6 +91,7 @@ export function allowedDimensions(rules: PlanRules): string[] {
     return true;
   });
   if (rules.goals === true) out.push('goal');
+  if (rules.entryPages === true) out.push('entry_route');
   for (const key of [...rules.propKeys].sort()) out.push(`prop.${key}`);
   return out;
 }

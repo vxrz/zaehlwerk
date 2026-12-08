@@ -61,6 +61,8 @@ export interface JobsContext {
   props?: Record<string, readonly string[]>;
   /** Configured funnels, passed to day close. */
   funnels?: readonly FunnelDef[];
+  /** Whether day close counts entry pages. */
+  entryPages?: boolean;
   retention?: RetentionOverrides;
   /** The runner's `onWarning`; never throws. */
   warn: (warning: ZwWarning) => void;
@@ -86,6 +88,8 @@ export interface JobRunnerOptions {
   modules?: { depth: number };
   /** Configured funnels, passed to day close. */
   funnels?: readonly FunnelDef[];
+  /** Whether day close counts entry pages and single-page visitors. */
+  entryPages?: boolean;
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /**
@@ -142,6 +146,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     profile,
     props: opts.props,
     ...(opts.funnels === undefined ? {} : { funnels: opts.funnels }),
+    ...(opts.entryPages === true ? { entryPages: true } : {}),
     retention: opts.retention,
     warn: (w) => {
       warn(w);
@@ -211,6 +216,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
           props: opts.props,
           modules: opts.modules,
           ...(opts.funnels === undefined ? {} : { funnels: opts.funnels }),
+          ...(opts.entryPages === true ? { entryPages: true } : {}),
         }),
       ),
       errors,

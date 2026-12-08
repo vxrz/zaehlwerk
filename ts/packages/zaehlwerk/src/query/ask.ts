@@ -1,5 +1,11 @@
 import type { RollupDims } from '../store/store.js';
 import {
+  ENTRY_GROUPING,
+  SINGLE_PAGE_GROUPING,
+  suppressEntries,
+} from './entry.js';
+import type { EntryDay, EntrySuppression } from './entry.js';
+import {
   FUNNEL_GROUPING,
   funnelDefs,
   goalFilters,
@@ -64,6 +70,7 @@ export function createQuery(config: QueryConfig): Query {
   const funnels = funnelDefs(goals, config.funnels ?? {});
   const rules = {
     goals: Object.keys(goals).length > 0,
+    entryPages: config.entryPages === true,
     moduleDepth: config.modules?.depth ?? 1,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
@@ -114,6 +121,10 @@ export function createQuery(config: QueryConfig): Query {
           const f = planFunnel(question, rules, funnels, goals);
           dims = { dimensions: ['step'] };
           answering = () => answerFunnel(f, k, app, config);
+        } else if (isEntryQuestion(question)) {
+          const e = planEntry(question, rules);
+          dims = { dimensions: e.single ? [] : ['entry_route'] };
+          answering = () => answerEntry(e, k, app, config);
         } else if (isGoalQuestion(question)) {
           const g = planGoals(question, rules, goals);
           dims = { dimensions: ['goal'] };
@@ -830,5 +841,256 @@ async function answerFunnel(
       body.rows.push(row);
     });
   }
+  return body;
+}
+
+const ENTRY_METRICS: readonly string[] = ['visitors', 'visitor_days'];
+const SINGLE_METRICS: readonly string[] = [
+  'single_page_visitors',
+  'single_page_share',
+];
+
+function isEntryQuestion(q: unknown): boolean {
+  if (!isRecord(q)) return false;
+  return (
+    (Array.isArray(q.dimensions) && q.dimensions.includes('entry_route')) ||
+    (Array.isArray(q.metrics) &&
+      q.metrics.some((m) => SINGLE_METRICS.includes(m as string)))
+  );
+}
+
+interface EntryPlan {
+  /** A single-page question; else an `entry_route` question. */
+  single: boolean;
+  metrics: Plan['metrics'];
+  /** One bucket per day with granularity `day`, else one for the period. */
+  perDay: boolean;
+  days: string[];
+  /** The `view` cell of `[kind]`, and the `[route]` and `[module]` breakdowns. */
+  view: Plan;
+  route: Plan;
+  module: Plan;
+}
+
+/**
+ * An entry question (spec "Entry pages and single-page visitors"): the
+ * dimension `entry_route` alone, or the single-page metrics alone; no
+ * filters; granularity `day` or none.
+ */
+function planEntry(q: Question, rules: PlanRules): EntryPlan {
+  if (!rules.profile.entry_pages.allowed)
+    throw new QueryRefusal(
+      'not_allowed_by_profile',
+      'the profile does not allow entry pages',
+    );
+  if (rules.entryPages !== true)
+    throw invalid('entry pages are not configured');
+  const dims: unknown = q.dimensions ?? [];
+  const filters: unknown = q.filters ?? {};
+  if (!Array.isArray(dims)) throw invalid('dimensions must be a list');
+  if (!isRecord(filters) || Object.keys(filters).length > 0)
+    throw invalid('an entry question has no filters');
+  if (!Array.isArray(q.metrics) || q.metrics.length === 0)
+    throw invalid('metrics must be a non-empty list');
+  const metrics = [...new Set(q.metrics)];
+  const single = dims.length === 0;
+  if (single) {
+    if (metrics.some((m) => !SINGLE_METRICS.includes(m)))
+      throw invalid(
+        'single_page_visitors and single_page_share are asked without other metrics',
+      );
+  } else {
+    if (dims.some((d) => d !== 'entry_route'))
+      throw invalid('entry_route has no other dimension');
+    if (metrics.some((m) => !ENTRY_METRICS.includes(m)))
+      throw invalid('entry_route answers visitors and visitor_days');
+  }
+  const granularity: unknown = q.granularity;
+  if (granularity !== undefined && granularity !== 'day')
+    throw invalid('entry pages are counted per day');
+  const day = granularity === 'day' ? { granularity: 'day' as const } : {};
+  // The period, and the one-day rule for visitors, as for any question.
+  const base = plan(
+    { metrics: single ? ['visitor_days'] : metrics, period: q.period, ...day },
+    rules,
+  );
+  const cells = (d: Partial<Question>) =>
+    plan(
+      { metrics: ['visitors'], period: q.period, granularity: 'day', ...d },
+      rules,
+    );
+  return {
+    single,
+    metrics,
+    perDay: granularity === 'day',
+    days: base.days,
+    view: cells({ dimensions: ['kind'] }),
+    route: cells({ dimensions: ['route'] }),
+    module: cells({ dimensions: ['module'] }),
+  };
+}
+
+/** Per day, the shown visitors of each cell of a plan, by its values. */
+async function shownCells(
+  p: Plan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Map<string, Map<string, number>>> {
+  const { cells, hidden } = await dayCells(p, k, app, config);
+  const select = selector(p);
+  const out = new Map<string, Map<string, number>>();
+  for (const c of cells) {
+    const values = select(c.values);
+    if (values === undefined || hidden.has(c)) continue;
+    const perDay = out.get(c.day) ?? new Map<string, number>();
+    out.set(c.day, perDay);
+    perDay.set(values.join(SEP), c.visitors ?? 0);
+  }
+  return out;
+}
+
+interface EntryCounts extends EntryDay {
+  hidden: EntrySuppression;
+}
+
+/** Each day's entry cells and single-page count, with their suppression. */
+async function entryDays(
+  e: EntryPlan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Map<string, EntryCounts>> {
+  const first = e.days[0] ?? '';
+  const last = e.days[e.days.length - 1] ?? first;
+  const [entryRows, singleRows, views, routes, modules] = await Promise.all([
+    config.store.readRollupDay(app, first, last, ENTRY_GROUPING),
+    config.store.readRollupDay(app, first, last, SINGLE_PAGE_GROUPING),
+    shownCells(e.view, k, app, config),
+    shownCells(e.route, k, app, config),
+    shownCells(e.module, k, app, config),
+  ]);
+  const depth = moduleDepthOf(config);
+  const days = new Map<
+    string,
+    { entries: Map<string, number>; single?: number }
+  >();
+  const dayOf = (d: string) => {
+    const got = days.get(d) ?? { entries: new Map<string, number>() };
+    days.set(d, got);
+    return got;
+  };
+  for (const r of entryRows)
+    if ((r.visitors ?? 0) > 0)
+      dayOf(r.day).entries.set(r.name, r.visitors ?? 0);
+  for (const r of singleRows) dayOf(r.day).single = r.visitors ?? 0;
+  const out = new Map<string, EntryCounts>();
+  for (const [day, { entries, single }] of days) {
+    const shownRoutes = routes.get(day) ?? new Map<string, number>();
+    const shownModules = modules.get(day) ?? new Map<string, number>();
+    const routeCells = new Map<string, number>();
+    const moduleCells = new Map<string, number>();
+    for (const r of entries.keys()) {
+      if (r === '') continue;
+      const R = shownRoutes.get(r);
+      if (R !== undefined) routeCells.set(r, R);
+      const M = shownModules.get(moduleOf(r, depth));
+      if (M !== undefined) moduleCells.set(r, M);
+    }
+    const counts: EntryDay = {
+      views: views.get(day)?.get('view'),
+      entries,
+      single,
+      routes: routeCells,
+      modules: moduleCells,
+    };
+    out.set(day, { ...counts, hidden: suppressEntries(counts, k) });
+  }
+  return out;
+}
+
+/**
+ * Answers an entry or single-page question: cells are suppressed per day;
+ * buckets add up only the days on which a cell is shown, and the share
+ * divides by the `view` visitors of exactly those days.
+ */
+async function answerEntry(
+  e: EntryPlan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Body> {
+  const perDay = await entryDays(e, k, app, config);
+  const days = [...perDay.keys()].sort();
+  const body: Body = { k, rows: [], suppressed: [], partial: [] };
+  const add = (
+    cell: Record<string, string>,
+    cells: string[],
+    reasonOf: (d: string) => SuppressionReason | undefined,
+    values: (shown: string[]) => CellValues,
+  ) => {
+    if (cells.length === 0) return;
+    const shown = cells.filter((d) => reasonOf(d) === undefined);
+    const row: CellValues = { ...cell };
+    if (shown.length === 0) {
+      const reason = cells.some((d) => reasonOf(d) === 'below_k')
+        ? 'below_k'
+        : 'complementary';
+      body.suppressed.push({ cell, reason });
+      for (const m of e.metrics) row[m] = null;
+    } else {
+      if (shown.length < cells.length) body.partial.push({ cell });
+      Object.assign(row, values(shown));
+    }
+    body.rows.push(row);
+  };
+  const buckets = e.perDay ? days.map((d) => [d]) : [days];
+  for (const inBucket of buckets) {
+    const head = inBucket[0];
+    if (head === undefined) continue;
+    const base: Record<string, string> = e.perDay
+      ? { bucket: `${head}T00:00:00Z` }
+      : {};
+    if (e.single) {
+      const S = (d: string) => perDay.get(d)?.single ?? 0;
+      add(
+        base,
+        inBucket.filter((d) => perDay.get(d)?.single !== undefined),
+        (d) => perDay.get(d)?.hidden.single,
+        (shown) => {
+          const visitors = shown.reduce((s, d) => s + S(d), 0);
+          // The `view` cell is shown on every day on which S is shown.
+          const views = shown.reduce(
+            (s, d) => s + (perDay.get(d)?.views ?? 0),
+            0,
+          );
+          const out: CellValues = {};
+          for (const m of e.metrics)
+            out[m] =
+              m === 'single_page_share' ? ratio(visitors, views) : visitors;
+          return out;
+        },
+      );
+      continue;
+    }
+    const routes = new Set<string>();
+    for (const d of inBucket)
+      for (const r of perDay.get(d)?.entries.keys() ?? []) routes.add(r);
+    for (const r of routes) {
+      const E = (d: string) => perDay.get(d)?.entries.get(r) ?? 0;
+      add(
+        { ...base, entry_route: r },
+        inBucket.filter((d) => E(d) > 0),
+        (d) => perDay.get(d)?.hidden.entries.get(r),
+        (shown) => {
+          const visitors = shown.reduce((s, d) => s + E(d), 0);
+          const out: CellValues = {};
+          for (const m of e.metrics) out[m] = visitors;
+          return out;
+        },
+      );
+    }
+  }
+  sortBody(body, { dimensions: e.single ? [] : ['entry_route'] });
   return body;
 }

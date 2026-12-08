@@ -27,6 +27,17 @@ export interface DayGroup {
   events: number;
 }
 
+/** One visitor's views of one route on a day (decision 0016). */
+export interface ViewGroup {
+  app: string;
+  visitor: string;
+  /** The route template. */
+  name: string;
+  /** The earliest stored time of these views, at the profile's resolution. */
+  first: number;
+  views: number;
+}
+
 /** One `rollup_day` row to write: absolute values, never increments. */
 export interface DayRollupRow {
   app: string;
@@ -77,7 +88,8 @@ export interface JobStorage {
   /**
    * In one transaction: claims `day` by moving the meta value `marker`
    * forward to it, reads the day's raw events grouped by dimensions and
-   * visitor, upserts the rows `build` makes from them into `rollup_day`,
+   * visitor (and, with `views`, its views per visitor and route), upserts
+   * the rows `build` makes from them into `rollup_day`,
    * deletes the salts of `day` and earlier and purges as `purge` says up to
    * the end of `day`. Returns the number of rows written, or `null` when
    * `marker` is already at or after `day` (closed by another run; nothing
@@ -86,9 +98,10 @@ export interface JobStorage {
   closeDay(
     day: string,
     marker: string,
-    build: (groups: DayGroup[]) => DayRollupRow[],
+    build: (groups: DayGroup[], views: ViewGroup[]) => DayRollupRow[],
     purge: DayPurge,
     now: number,
+    views?: boolean,
   ): Promise<number | null>;
   /** Moves a `YYYY-MM-DD` meta value forward only. */
   advanceDay(name: string, day: string, now: number): Promise<void>;
@@ -198,6 +211,7 @@ function sqls(prefix: string) {
     deleteEvents: (app?: string) =>
       `DELETE FROM ${prefix}events WHERE ts < ?${appClause(app)}`,
     dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor`,
+    viewGroups: `SELECT app, visitor, name, MIN(ts) AS first, COUNT(*) AS views FROM ${prefix}events WHERE kind = 'view' AND visitor IS NOT NULL AND ts >= ? AND ts < ? GROUP BY app, visitor, name`,
     upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, grouping, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events, visitors = excluded.visitors`,
     // The marker row exists before the claim; '' sorts before every day.
     ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
@@ -229,6 +243,16 @@ function dayGroup(r: Raw): DayGroup {
     device: String(r.device),
     visitor: typeof r.visitor === 'string' ? r.visitor : null,
     events: num(r.events),
+  };
+}
+
+function viewGroup(r: Raw): ViewGroup {
+  return {
+    app: String(r.app),
+    visitor: String(r.visitor),
+    name: String(r.name),
+    first: num(r.first),
+    views: num(r.views),
   };
 }
 
@@ -322,7 +346,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
       Promise.resolve(
         db.run(q.deleteEvents(app), [ms, ...appParam(app)]).changes,
       ),
-    closeDay(day, marker, build, purge, now) {
+    closeDay(day, marker, build, purge, now, views = false) {
       return Promise.resolve(
         db.tx(() => {
           db.run(q.ensureMarker, [marker, now]);
@@ -330,7 +354,10 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
             return null;
           const end = dayEnd(day);
           const groups = db.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
-          const rows = build(groups.map(dayGroup));
+          const viewed = views
+            ? db.all<Raw>(q.viewGroups, [end - DAY_MS, end])
+            : [];
+          const rows = build(groups.map(dayGroup), viewed.map(viewGroup));
           for (const r of rows) db.run(q.upsertDay, dayParams(day, r));
           db.run(q.deleteSalts, [day]);
           const sql = purgeSql(q, purge);
@@ -402,14 +429,17 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
       return (await db.run(q.deleteEvents(app), [ms, ...appParam(app)]))
         .changes;
     },
-    closeDay(day, marker, build, purge, now) {
+    closeDay(day, marker, build, purge, now, views = false) {
       return db.tx(async (tx) => {
         await tx.run(q.ensureMarker, [marker, now]);
         if ((await tx.run(q.claimDay, [day, now, marker, day])).changes === 0)
           return null;
         const end = dayEnd(day);
         const groups = await tx.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
-        const rows = build(groups.map(dayGroup));
+        const viewed = views
+          ? await tx.all<Raw>(q.viewGroups, [end - DAY_MS, end])
+          : [];
+        const rows = build(groups.map(dayGroup), viewed.map(viewGroup));
         for (const r of rows) await tx.run(q.upsertDay, dayParams(day, r));
         await tx.run(q.deleteSalts, [day]);
         const sql = purgeSql(q, purge);
