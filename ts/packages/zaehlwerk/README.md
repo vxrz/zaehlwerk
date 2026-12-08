@@ -42,6 +42,10 @@ await app.register(zaehlwerk, { zw }); // records views, serves /zw/
 
 The dashboard is then at `/zw/`, and its API at `/zw/api/v1/`.
 
+Mark a day, such as a release, with `await zw.annotate({ day: '2026-12-01',
+text: 'Release 2.4' })`; the dashboard shows it on its trend charts. The text
+is for operators (200 characters at most): do not put personal data in it.
+
 ## Profiles
 
 | Profile           | For                     | In short                                                                                                        |

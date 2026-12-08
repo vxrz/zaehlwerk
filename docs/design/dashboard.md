@@ -503,6 +503,14 @@ Four forms cover every screen. The job the data has to do picks the form:
   and the summary label repeats it.
 - **Hourly axis:** a label is the time in UTC, with the date added to the
   first label and wherever the day changes.
+- **Notes:** an operator's note on a day (spec "Annotations") is a dashed
+  line with a diamond at the top, at that day's point (the first hour of the
+  day on an hourly chart); the shape, not a colour, marks it, and the marker
+  has the note as its `title`. The chart's label adds "Notes: 2", the notes
+  are listed as text under the chart, the cursor announces them on their day
+  and the tooltip shows them. They are reached with the same arrow keys as
+  the days, so they add no tab stop. A note outside the period is left out,
+  and a chart whose notes cannot be read has no markers.
 
 ## Accessibility
 
