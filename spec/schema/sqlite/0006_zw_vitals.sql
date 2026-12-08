@@ -1,5 +1,5 @@
 -- Web Vitals per route as daily histograms (decision 0018).
--- `bucket` is the upper bound of the bucket; `samples` the number of
+-- `bucket` is the upper bound of the bucket, `samples` the number of
 -- samples in it. Values: ms for lcp and inp, thousandths for cls.
 CREATE TABLE IF NOT EXISTS {{prefix}}vitals (
   app     TEXT    NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS {{prefix}}vitals (
   PRIMARY KEY (app, day, route, metric, bucket)
 );
 
--- Distinct visitors who sent a sample per cell, for the k check.
+-- Distinct visitors who sent a sample per cell, compared with k.
 CREATE TABLE IF NOT EXISTS {{prefix}}vitals_visitors (
   app      TEXT    NOT NULL,
   day      TEXT    NOT NULL,

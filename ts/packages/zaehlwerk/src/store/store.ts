@@ -46,11 +46,40 @@ export interface Store {
     filter?: AccessFilter,
   ): Promise<StoredAccessRow[]>;
   /**
+   * Records one Web Vitals sample (decision 0018): adds 1 to the bucket of
+   * each value, notes `visitor` for the cell and counts it once. Only while
+   * `day` is not closed, under the day-close marker lock; returns `false`
+   * when it is closed and nothing was written.
+   */
+  insertVitals(sample: VitalsSample): Promise<boolean>;
+  /** Web Vitals histograms and visitor counts of one metric, closed days only. */
+  readVitals(
+    app: string,
+    fromDay: string,
+    toDay: string,
+    metric: string,
+  ): Promise<VitalsRows>;
+  /**
    * @internal Narrow database access for the jobs. Only `rollup` and
    * `retention` may call it: its deletes skip the watermark and day-close
    * safety gates those functions enforce.
    */
   jobs: JobStorage;
+}
+
+/** One Web Vitals sample: a bucket per metric, already bucketed. */
+export interface VitalsSample {
+  day: string;
+  app: string;
+  route: string;
+  /** The daily visitor hash; kept only until day close. */
+  visitor: string;
+  values: { metric: string; bucket: number }[];
+}
+
+export interface VitalsRows {
+  buckets: { day: string; route: string; bucket: number; samples: number }[];
+  visitors: { day: string; route: string; visitors: number }[];
 }
 
 /** Dimension columns of a rollup row; `''` means none. */
@@ -156,6 +185,31 @@ function eventParams(row: EventRow) {
   ];
 }
 
+function vitalsParams(
+  app: string,
+  metric: string,
+  fromDay: string,
+  toDay: string,
+): Param[] {
+  return [app, metric, fromDay, toDay, META_DAY_CLOSE_LAST];
+}
+
+function vitalsRows(buckets: Raw[], visitors: Raw[]): VitalsRows {
+  return {
+    buckets: buckets.map((r) => ({
+      day: String(r.day),
+      route: String(r.route),
+      bucket: num(r.bucket),
+      samples: num(r.samples),
+    })),
+    visitors: visitors.map((r) => ({
+      day: String(r.day),
+      route: String(r.route),
+      visitors: num(r.visitors),
+    })),
+  };
+}
+
 function accessParams(r: AccessRow) {
   return [r.at, r.app, r.actor, r.action, r.question, r.outcome];
 }
@@ -186,6 +240,14 @@ function sqls(prefix: string) {
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
+    // Web Vitals (decision 0018): written under the marker lock like a
+    // salt, so a closed day's histogram never changes.
+    dayClosed: `SELECT 1 AS closed FROM ${prefix}meta WHERE name = ? AND value >= ?`,
+    insertSeen: `INSERT INTO ${prefix}vitals_seen (day, app, route, metric, visitor) VALUES (?, ?, ?, ?, ?) ON CONFLICT (day, app, route, metric, visitor) DO NOTHING`,
+    bumpVisitors: `INSERT INTO ${prefix}vitals_visitors (app, day, route, metric, visitors) VALUES (?, ?, ?, ?, 1) ON CONFLICT (app, day, route, metric) DO UPDATE SET visitors = ${prefix}vitals_visitors.visitors + 1`,
+    bumpSamples: `INSERT INTO ${prefix}vitals (app, day, route, metric, bucket, samples) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (app, day, route, metric, bucket) DO UPDATE SET samples = ${prefix}vitals.samples + 1`,
+    readVitals: `SELECT day, route, bucket, samples FROM ${prefix}vitals WHERE app = ? AND metric = ? AND day >= ? AND day <= ? AND day <= (SELECT value FROM ${prefix}meta WHERE name = ?)`,
+    readVitalsVisitors: `SELECT day, route, visitors FROM ${prefix}vitals_visitors WHERE app = ? AND metric = ? AND day >= ? AND day <= ? AND day <= (SELECT value FROM ${prefix}meta WHERE name = ?)`,
   };
 }
 
@@ -269,6 +331,32 @@ export function syncStore(
       const rows = db.all<Raw>(sql, params);
       return Promise.resolve(rows.map(accessRow));
     },
+    insertVitals(v) {
+      const written = db.tx(() => {
+        db.run(q.ensureMarker, [META_DAY_CLOSE_LAST, Date.now()]);
+        db.run(q.lockMarker, [META_DAY_CLOSE_LAST]);
+        if (db.get(q.dayClosed, [META_DAY_CLOSE_LAST, v.day]) !== undefined)
+          return false;
+        for (const { metric, bucket } of v.values) {
+          const cell = [v.app, v.day, v.route, metric];
+          const seen = [v.day, v.app, v.route, metric, v.visitor];
+          if (db.run(q.insertSeen, seen).changes > 0)
+            db.run(q.bumpVisitors, cell);
+          db.run(q.bumpSamples, [...cell, bucket]);
+        }
+        return true;
+      });
+      return Promise.resolve(written);
+    },
+    readVitals(app, fromDay, toDay, metric) {
+      const params = vitalsParams(app, metric, fromDay, toDay);
+      return Promise.resolve(
+        vitalsRows(
+          db.all<Raw>(q.readVitals, params),
+          db.all<Raw>(q.readVitalsVisitors, params),
+        ),
+      );
+    },
   };
 }
 
@@ -321,6 +409,29 @@ export function asyncStore(
     },
     async insertAccess(r) {
       await db.run(q.insertAccess, accessParams(r));
+    },
+    insertVitals(v) {
+      return db.tx(async (tx) => {
+        await tx.run(q.ensureMarker, [META_DAY_CLOSE_LAST, Date.now()]);
+        await tx.run(q.lockMarker, [META_DAY_CLOSE_LAST]);
+        const closed = [META_DAY_CLOSE_LAST, v.day];
+        if ((await tx.get(q.dayClosed, closed)) !== undefined) return false;
+        for (const { metric, bucket } of v.values) {
+          const cell = [v.app, v.day, v.route, metric];
+          const seen = [v.day, v.app, v.route, metric, v.visitor];
+          if ((await tx.run(q.insertSeen, seen)).changes > 0)
+            await tx.run(q.bumpVisitors, cell);
+          await tx.run(q.bumpSamples, [...cell, bucket]);
+        }
+        return true;
+      });
+    },
+    async readVitals(app, fromDay, toDay, metric) {
+      const params = vitalsParams(app, metric, fromDay, toDay);
+      return vitalsRows(
+        await db.all<Raw>(q.readVitals, params),
+        await db.all<Raw>(q.readVitalsVisitors, params),
+      );
     },
   };
 }
