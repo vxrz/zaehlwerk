@@ -2,9 +2,9 @@
 
 The Go SDK of Zählwerk, module `github.com/vxrz/zaehlwerk/go`. It is
 being ported from the TypeScript SDK. Today it validates configuration,
-produces the compliance description and records views and events into
-SQLite or PostgreSQL; it does not yet run jobs, answer queries or serve
-HTTP. The ground rules are in
+produces the compliance description, records views and events into
+SQLite or PostgreSQL and runs the jobs (rollup, day close, retention); it
+does not yet answer queries or serve HTTP. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -109,9 +109,54 @@ err = z.Track(ctx, "report.exported", map[string]any{"format": "pdf"})
   and its tests use `modernc.org/sqlite` and pgx's `stdlib`.
 - `Migrate` and `Store` work with a table prefix (`[a-z0-9_]{1,16}`).
 - The scenario runner (`scenarios_test.go`) runs `spec/scenarios` on
-  SQLite, and on PostgreSQL when `ZW_TEST_PG_URL` is set. Scenarios that
-  need jobs (#142), queries (#143) or HTTP (#144) are on its pending
-  list; a listed scenario that passes fails the run.
+  SQLite, and on PostgreSQL when `ZW_TEST_PG_URL` is set, with the custom
+  profiles of Z16 and the `run` steps. Scenarios that need queries (#143)
+  or HTTP (#144) are on its pending list, pinned at their first such step:
+  every step before it runs and is checked, tables included. A listed
+  scenario that passes fails the run.
+
+## Jobs
+
+```go
+rep, err := z.RunJobs(ctx) // rollup, day close, retention, in this order
+// rep.Rollup.Ran, rep.DayClose.Report.Days, rep.Retention.Report.Events ...
+// A job whose lease another process holds: Ran false, Reason "leased".
+
+st, err := z.Status(ctx) // LastDayClose (*string) and DayCloseOverdue
+defer z.Close()          // stops the scheduler, waits for background work
+```
+
+- **Same rows as TypeScript.** Rollup (`rollup_hour`, with the watermark
+  `job/rollup_hour/last` and the five-minute grace), day close (every
+  grouping of up to four members with the profile's dimensions, module
+  cells at `ModulesDepth`, prop keys from `Props` and the events, events
+  without a person, exact distinct visitors, salt deletion and the purge
+  the profile asks for, one transaction per day) and retention
+  (`Config.Retention`, only shortening) are ports of
+  `ts/packages/zaehlwerk/src/jobs`. `jobs_test.go` replays one set of raw
+  events for `product` (module depth 1 and 2), `public-site` and
+  `workforce` against row counts, SHA-256 digests and listed rows made by
+  the TypeScript SDK (`testdata/jobs_parity.json`).
+- **Leases.** Each job runs under its own lease row in `<prefix>meta`
+  (ten minutes, taken with one statement), so two processes or goroutines
+  never run the same job at once. A day is claimed by moving
+  `job/day_close/last` forward inside the day's transaction.
+- **Scheduler.** With `Jobs: "auto"` (the default) `New` starts one
+  goroutine: it catches up at once and then wakes at five minutes past
+  every hour. It stops on `Close` or when the context passed to `New` is
+  cancelled; pass a context that lives as long as the instance, not a
+  request's. It uses no dependency beyond the standard library. With
+  `Jobs: "manual"` the host calls `RunJobs` at least once a day.
+- **Overdue check.** `Record` and `Track` (and `ask` once queries exist)
+  check, at most once a minute per instance, whether a UTC day ended more
+  than two hours ago and is not closed. If so they call
+  `OnWarning` once per overdue day (`day_close_overdue`, with
+  `LastDayClose`) and start `RunJobs` in the background; the call itself
+  does not wait. A failing background run is reported as `job_failed`.
+  After `Close`, `Record`, `Track` and `RunJobs` return `ErrClosed`.
+- **Job drivers.** `Config.JobsDriver` has no way to hand a round over
+  yet: with one set the instance runs no scheduler of its own, and
+  `RunJobs` and the overdue check still run the jobs in-process.
 
 ## Develop
 
