@@ -714,6 +714,9 @@ const zw = createZaehlwerk({
   `job/digest/last` (the Sunday of the last week handed out) in `zw_meta`
   before it calls `weekly`, so a week is handed out at most once across
   restarts and any number of processes.
+- **When building fails** (a question or the database throws before `weekly`
+  is called), the marker is not set: `onWarning` gets `digest_failed` and the
+  next run tries the week again.
 - **When `weekly` throws or rejects**, the week is not retried: the runner
   calls `onWarning` with `code: 'digest_failed'` and the error, and goes
   on. Retry your mail transport inside `weekly`; a process that dies while
@@ -726,7 +729,12 @@ const zw = createZaehlwerk({
   'suppressed', reason }`, `{ state: 'hidden' }` (profiles with
   `suppressed_rows: hide`, where a missing row means none or fewer than k)
   or `{ state: 'refused' }`. A suppressed or hidden number is shown as
-  `< k` or "hidden", never as 0.
+  `< k` or "hidden", never as 0. Under `hide` (decision 0007) days below k
+  are dropped from a total, so a total may be lower than the true number
+  and still read as an exact value, as in the dashboard.
+- Exclusivity without a Laufzettel driver comes from the lease and the
+  marker; with one, the marker makes a repeated or duplicated start of the
+  same `week/<Sunday>` key deliver once, as long as the runs do not overlap.
 - **Privacy.** Every number is the answer to a question asked through
   `ask` with the actor `digest`, so k and the profile apply as for the
   dashboard and each question is in the access log (`zw_access_log`) and

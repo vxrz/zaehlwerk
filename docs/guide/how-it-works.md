@@ -155,7 +155,8 @@ own cron, or as Laufzettel workflows (decision 0004):
    distinct visitors, deletes the day's salt and, where the profile says
    so, the raw events.
 3. `zw.retention` daily: deletes rollups older than their lifetime.
-4. `zw.digest`, only with the `digest` setting: checked every hour, hands
+4. `zw.digest`, an optional job that runs only with the `digest` setting:
+   checked every hour, hands
    the latest closed ISO week to the host's `weekly` function once, after
    the day close of its Sunday. The figures come through the query layer.
 
