@@ -463,6 +463,20 @@ def test_a_connection_that_refuses_threads_gives_a_job_failed_hint() -> None:
     h.zw.close()
 
 
+def test_the_overdue_check_gives_the_same_hint_for_a_thread_error() -> None:
+    h = Harness(check_same_thread=True)
+    h.view()
+    h.clock = T("2026-12-02T03:00:00+00:00")
+    # A request on another thread cannot use the connection.
+    t = threading.Thread(target=lambda: h.zw._runner.nudge())
+    t.start()
+    t.join()
+    assert [w.code for w in h.warnings] == ["job_failed"]
+    assert "the day close check failed" in h.warnings[0].message
+    assert "check_same_thread=False" in h.warnings[0].message
+    h.zw.close()
+
+
 def test_a_jobs_driver_takes_the_jobs_over() -> None:
     calls: list[int] = []
 
