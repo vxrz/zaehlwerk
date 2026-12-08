@@ -1,0 +1,40 @@
+id: Z22
+title: Under internal-betrvg, funnels are refused at startup, and goals answer as their filter questions
+profiles: [internal-betrvg]
+config:
+  app: steward
+  events: [process.run_started]
+  goals:
+    opened: { route: "/processes" }
+    started: { event: process.run_started }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z22-ua-3a6e
+steps:
+  # Linking a person's steps within a day is for a works agreement to
+  # allow, through a custom profile (Z22-funnel-custom).
+  - configure: { funnels: { runs: [opened, started] } }
+    expect: { error: invalid_config, setting: funnels }
+  # 7 people open /processes, 5 of them start a run.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z22-b, count: 7 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: process.run_started }
+    as_users: { prefix: z22-b, count: 5 }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  - query:
+      actor: z22-council
+      question:
+        metrics: [visitors]
+        dimensions: [goal]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        k: 5
+        rows:
+          - { goal: opened, visitors: 7 }
+          - { goal: started, visitors: 5 }
+        suppressed: []
+        partial: []

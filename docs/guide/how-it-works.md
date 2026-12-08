@@ -98,6 +98,7 @@ file and never hard-codes them.
 | k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
+| Same-day funnels | From k = 5 | From k = 5 | No; a custom profile may allow them |
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
@@ -304,6 +305,45 @@ The depth is part of what is stored. After you change `modules.depth`,
 days closed before have no modules at the new depth: grouped by module
 they answer as empty, and asked by hour they are hidden.
 
+## Goals and same-day funnels
+
+A goal names a filter question: an event (optionally with one
+allow-listed prop value) or a route. It reads the same day-cells as that
+question, with the same suppression, so it never shows a number its
+breakdown hides. A separately counted goal would: it would equal a cell
+the breakdown hides as complementary, and the total minus the visible
+rows would give the hidden cell below k.
+
+A funnel lists 2 to 6 goals. On each day, step *i* counts the visitors
+who reached steps 1 to *i* that day. Day close links the steps through
+the daily visitor hash before it deletes the hashes, then stores one
+day-cell per step. Nothing links a person across days, and the order of
+the events within a day is not checked: stored times are truncated to
+the hour, or the day under `internal-betrvg`.
+
+Steps are nested, so two steps can each have at least k people while
+they differ by one: steps of 40 and 39 would show that one person
+stopped. So, on each day, every goal and every step of every funnel is
+treated as a set of goals, a step being its goal and the goals before
+it. A set of one goal is hidden when the goal's own cell is hidden
+(step 1 is that very set). A larger set is hidden when it has fewer
+than k visitors, or when its difference to any shown smaller set it
+contains, from any funnel or goal, is between 1 and k − 1. Sets are
+checked smaller first, so the result does not depend on the order of
+the configuration. No two shown numbers of which one contains the other
+then differ by 1 to k − 1, also across funnels such as `[a, b, c]` and
+`[a, c]`. Funnels need k of at least the profile's `funnels.min_k`
+(5 in `product` and `public-site`), because at k = 1 a step can be one
+person's path through a day (decision 0015).
+
+`internal-betrvg` refuses funnels: a funnel links the steps one
+employee takes within a day, and whether that is acceptable is for the
+works agreement to decide. A host whose agreement covers it uses a
+custom profile that extends `internal-betrvg` with
+`funnels: { allowed: true }`; the compliance annex then states that the
+built-in profile refuses funnels and that the linking is a matter for
+the works agreement. Goals need no permission under any profile.
+
 ## Filters pick cells after suppression
 
 A filter does not shrink the data before k is checked. Suppression runs
@@ -342,6 +382,13 @@ answer. Refused questions are recorded too.
   same breakdown with a filter, they can still learn the sum of the
   hidden cells and in some cases a hidden cell exactly. k is the main
   protection; a host that needs more raises it.
+- **Goals and funnels are checked two numbers at a time.** Sums and
+  differences of three or more shown numbers can still be below k: the
+  day's visitors minus goals `a` and `b` plus the step `[a, b]` gives
+  the people who reached neither, and `a` minus `[a, b]` minus `[a, c]`
+  plus `[a, b, c]` gives those who reached `a` only. This is the same
+  kind of limit as above. The host fixes goals and funnels, and the
+  compliance documents list them.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.

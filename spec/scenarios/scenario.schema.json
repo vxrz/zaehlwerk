@@ -42,6 +42,11 @@
             "origins": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
           }
         },
+        "events": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
         "events_without_person": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -54,6 +59,36 @@
             "items": { "type": "string" },
             "uniqueItems": true
           }
+        },
+        "goals": {
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["event"],
+                "additionalProperties": false,
+                "properties": {
+                  "event": { "type": "string", "minLength": 1 },
+                  "prop": { "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": { "type": "string", "minLength": 1 } }
+                }
+              },
+              {
+                "type": "object",
+                "required": ["route"],
+                "additionalProperties": false,
+                "properties": { "route": { "type": "string", "pattern": "^/" } }
+              }
+            ]
+          }
+        },
+        "funnels": {
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "additionalProperties": { "type": "array", "minItems": 2, "maxItems": 6, "uniqueItems": true, "items": { "type": "string" } }
         }
       }
     },
@@ -80,8 +115,8 @@
     "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "dimension": {
       "type": "string",
-      "description": "kind, name, route, module, referrer_host, country, device, or prop.<key> for an allow-listed prop",
-      "pattern": "^(kind|name|route|module|referrer_host|country|device|prop\\.[A-Za-z0-9_.-]+)$"
+      "description": "kind, name, route, module, referrer_host, country, device, goal, or prop.<key> for an allow-listed prop",
+      "pattern": "^(kind|name|route|module|referrer_host|country|device|goal|prop\\.[A-Za-z0-9_.-]+)$"
     },
     "identity": {
       "properties": {
@@ -259,8 +294,9 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["events", "visitors", "visitor_days"] }
+          "items": { "enum": ["events", "visitors", "visitor_days", "conversion"] }
         },
+        "funnel": { "type": "string", "minLength": 1 },
         "dimensions": {
           "type": "array",
           "maxItems": 2,
