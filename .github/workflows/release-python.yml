@@ -1,0 +1,75 @@
+# Publishes the zaehlwerk Python package to PyPI when a tag
+# `python/v<version>` is pushed. Set-up and steps: docs/RELEASING.md.
+name: release-python
+
+on:
+  push:
+    tags:
+      - 'python/v[0-9]+.[0-9]+.[0-9]+'
+      # PEP 440 pre-releases: 0.2.0a1, 0.2.0b2, 0.2.0rc1
+      - 'python/v[0-9]+.[0-9]+.[0-9]+[a-z]*[0-9]*'
+
+permissions: {}
+
+# Never two releases at once, and never cancel one half-way.
+concurrency:
+  group: release-python
+  cancel-in-progress: false
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    # Protected environment: limited to version tags, optionally with a
+    # required reviewer. PyPI's trusted publisher names this environment.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/zaehlwerk/
+    permissions:
+      contents: read
+      id-token: write # PyPI trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to check that the tag is on main
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - name: Check the tag against the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(uv version --project python --short)"
+          if [ "python/v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the package version $version."
+            exit 1
+          fi
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main. Tag a commit of main."
+            exit 1
+          fi
+      # The generated files (profiles, migrations, dashboard bundle) come
+      # from the TypeScript tooling, from a clean install.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build the generated files
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix ts
+          ./scripts/sdk-assets.sh
+      - name: Build and check the sdist and the wheel
+        run: ./scripts/python-dist.sh dist
+      - name: Publish
+        # Trusted publishing (OIDC): PyPI trusts this repository, this
+        # workflow file and the environment `pypi`. No token is stored.
+        run: uv publish --trusted-publishing always dist/*

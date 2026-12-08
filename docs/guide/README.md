@@ -8,6 +8,7 @@ and data-protection officers who check what it does. The
 |---|---|
 | [How it works](how-it-works.md) | Understand ingestion, the visitor hash, the three profiles, the storage tables, rollups, k-anonymity with complementary suppression, the access log and the known limits |
 | [Using the TypeScript SDK](typescript.md) | Install from npm, set up `createZaehlwerk`, adapters, jobs, the HTTP API and the dashboard |
+| [Using the Python SDK](python.md) | Install, set up `Zaehlwerk`, the FastAPI, Starlette, Django and Flask adapters, and releasing |
 | [SDKs and conformance](sdks.md) | See which SDKs exist and how the spec, the profiles and the scenarios keep them alike |
 
 Reference material:
