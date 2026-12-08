@@ -697,6 +697,18 @@ else `anonymous`. `maxPeriodDays` (default 366) caps the period of
 `/stats`. See the spec, "Query layer and API", for parameters and status
 codes.
 
+`GET <basePath>/api/v1/stats?...&format=csv` returns the answer as CSV
+(attachment `zaehlwerk-stats-<from>_<to>.csv`): a first section with
+`profile,k,suppressed_rows,from,to` and one row of values, an empty line, then
+the rows of the JSON answer under a header row (`bucket` when a granularity is
+asked, the dimensions, the metrics, then `partial` and `suppressed`). A
+suppressed metric is an empty cell, never `0`; `partial` is `true` for a row
+that leaves out suppressed days, and `suppressed` holds the reason code of a
+suppressed row. Cells starting with `=`, `+`, `-`, `@`, a tab or a carriage return
+are quoted and prefixed with `'`. The export is a question like any other and
+is written to the access log. The dashboard's "Download CSV" button saves
+these files for the screen on display.
+
 ### Page views from the browser
 
 Single-page apps send route changes to the collector,
@@ -793,7 +805,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -1304,14 +1316,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
@@ -1459,7 +1471,7 @@ const annex = renderCompliance(describeConfiguration(config), {
 ## Planned
 
 - A funnel section in the dashboard.
-- After M1: an MCP server, CSV export of answers, and the record of
+- After M1: an MCP server, and the record of
   processing activities and the technical and organisational measures,
   built on the compliance description. See the
   [spec](../../spec/SPEC.md), "Consumers".

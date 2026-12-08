@@ -26,6 +26,8 @@ export interface Api53 {
   meta?: Meta;
   /** Answers one stats question: its dimensions and the full URL. */
   stats?: (dims: string[], url: URL) => StatsAnswer | Response;
+  /** Answers one stats question asked with `format=csv`: its CSV text. */
+  statsCsv?: (dims: string[], url: URL) => string | Response;
   /** Answers one access-log request. */
   log?: (url: URL) => AccessLogPage | Response;
   /** The text of a CSV page and the next id. */
@@ -37,6 +39,14 @@ export function fakeApi53(api: Api53) {
   return fakeFetch((url) => {
     const path = url.pathname.split('/').pop();
     if (path === 'meta') return jsonResponse(api.meta ?? META53);
+    if (path === 'stats' && url.searchParams.get('format') === 'csv') {
+      const r = api.statsCsv?.(url.searchParams.getAll('dimension'), url);
+      if (r === undefined)
+        return jsonResponse({ error: 'invalid_question' }, 400);
+      return r instanceof Response
+        ? r
+        : new Response(r, { headers: { 'content-type': 'text/csv' } });
+    }
     if (path === 'stats') {
       const r = api.stats?.(url.searchParams.getAll('dimension'), url);
       if (r === undefined)

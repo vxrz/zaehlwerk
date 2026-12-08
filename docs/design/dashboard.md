@@ -16,7 +16,7 @@ Contents:
 7. [Accessibility](#accessibility)
 8. [Responsive layout](#responsive-layout)
 9. [Theming, light and dark](#theming-light-and-dark)
-10. [Wording, German and English](#wording-german-and-english)
+10. [Wording and languages](#wording-and-languages)
 11. [Component interface](#component-interface)
 12. [Data the dashboard needs](#data-the-dashboard-needs)
 13. [Budget](#budget)
@@ -122,6 +122,30 @@ are formatted for the locale; the examples use English. Symbols:
 - `· ·` is the comparison line;
 - `░` is the hatch for hidden values;
 - `◐` marks a partial value.
+
+### CSV download
+
+Every screen that shows answers (Overview, Pages, Events, Sources, Devices,
+Countries) has a "Download CSV" button, right-aligned above the screen. It is
+a plain `<button>`, reachable by Tab and used with Enter or Space, and its
+accessible name includes the screen ("Download CSV: Devices"). The labels
+exist in all six languages. Unused and Access log have none: Unused lists
+names, not answers, and the access log has its own export.
+
+- The file holds the server's CSV (`format=csv`, spec "HTTP API") of each
+  question the screen asks, in order, one after the other with an empty line
+  between; each part has its own first section with profile, k and period.
+  The dashboard computes nothing for it; suppressed values are empty cells,
+  and the `partial` and `suppressed` columns mark rows that are incomplete or
+  hidden.
+  The questions are those of the period and filters on screen when the button
+  is pressed.
+- The file name is `zaehlwerk-<section>-<from>_<to>.csv`. It is saved through
+  the host's `fetch`, so a bearer token or CSRF header applies.
+- While it runs the button reads "Exporting…" and stays focusable
+  (`aria-disabled`); a failure is shown beside it as an alert, and a finished
+  download is announced in a polite live region ("CSV downloaded."). Each export
+  question is written to the access log.
 
 ### Overview
 
@@ -393,7 +417,7 @@ This answers Steward's question "which features are never used".
   reads "– Unknown".
 - **CSV export** of the filtered log, only where the profile marks the log
   exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
-  a tab or a carriage return get a leading `'`, so spreadsheet programs
+  a tab or a carriage return are quoted with a leading `'`, so spreadsheet programs
   do not run them as formulas. The server writes the CSV and that guard;
   the screen passes the same filters, follows the pages until `next` ends
   and downloads one file through the host's `fetch`, so the file matches
@@ -687,11 +711,18 @@ WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
 the Steward integration checks it and falls back to the default accent if
 it does not.
 
-## Wording, German and English
+## Wording and languages
 
-The wording is short and plain, and the same everywhere. German uses
-neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
-so "1 day" and "2 days" are both correct.
+The wording is short and plain, and the same everywhere. The dashboard has
+six languages: English, German, French, Spanish, Italian and Dutch. Each has
+its own catalog in `ts/packages/dashboard/src/i18n.ts`, with the same keys in
+the same order; a test fails when a language misses a key, has an extra one,
+or a placeholder differs from English. German uses neutral forms
+("Personen", not "Nutzer"). The other languages address the reader formally
+(vous, usted, Lei, u). The texts are machine-assisted drafts that need a
+native speaker's review before release. Messages use ICU plural rules, so
+"1 day" and "2 days" are both correct. Numbers and dates are formatted with
+`Intl` for the active locale, never by hand.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -770,7 +801,7 @@ host and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `locale` | the page's `lang`, else `en` | `de`, `en`, `fr`, `es`, `it` or `nl` (a region tag such as `fr-BE` gives its language) |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
@@ -826,8 +857,10 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  both locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales and the styles. Each added language costs about 3 kB
+  gzipped; once 70 kB no longer holds, the catalogs move to separately
+  loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.

@@ -24,6 +24,10 @@ export class ZwSourcesScreen extends Screen53<Breakdown> {
     return this.tr('sources');
   }
 
+  override exportQuestions() {
+    return this.breakdownExport('referrer_host', ['events']);
+  }
+
   protected fetchData(client: ApiClient, _meta: unknown, range: DayRange) {
     return askBreakdown(
       client,

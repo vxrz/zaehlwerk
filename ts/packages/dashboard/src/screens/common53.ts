@@ -7,6 +7,7 @@ import {
   type Meta,
   type Metric,
   type StatsAnswer,
+  type StatsQuestion,
 } from '../api/types.js';
 import type { DayRange } from '../period.js';
 import { t, type Locale } from '../i18n.js';
@@ -143,6 +144,19 @@ export abstract class Screen53<D> extends UiElement {
   }
 
   protected abstract heading(): string;
+  /**
+   * The questions whose answers the screen's CSV download holds; none where
+   * the screen shows no answer.
+   */
+  exportQuestions(): StatsQuestion[] {
+    return [];
+  }
+  /** A views-only breakdown by `dim` and its total, for the download. */
+  protected breakdownExport(dim: string, metrics: Metric[]): StatsQuestion[] {
+    const { range } = this;
+    if (range === undefined) return [];
+    return breakdownQuestions(dim, metrics, this.filters, range) ?? [];
+  }
   protected abstract fetchData(
     client: ApiClient,
     meta: Meta,
@@ -314,6 +328,23 @@ export function breakdownShape(
 }
 
 /**
+ * The two questions of a views-only breakdown: by `dim`, and the total.
+ * `undefined` where the grouping is more than the core allows.
+ */
+export function breakdownQuestions(
+  dim: string,
+  metrics: Metric[],
+  userFilter: Record<string, string>,
+  range: DayRange,
+): [StatsQuestion, StatsQuestion] | undefined {
+  const { filters } = breakdownShape(dim, userFilter);
+  const period = { from: range.from, to: range.to };
+  const breakdown = { metrics, dimensions: [dim], filters, period };
+  if (!fitsMembers(breakdown)) return undefined;
+  return [breakdown, { metrics, filters, period }];
+}
+
+/**
  * A views-only breakdown by `dim` and its total, under the user's filters.
  * A question with more grouped members than the core allows is not sent.
  */
@@ -325,15 +356,10 @@ export async function askBreakdown(
   range: DayRange,
   label: (value: string) => string,
 ): Promise<Breakdown> {
-  const { filters } = breakdownShape(dim, userFilter);
-  const period = { from: range.from, to: range.to };
-  const breakdown = { metrics, dimensions: [dim], filters, period };
-  if (!fitsMembers(breakdown))
+  const questions = breakdownQuestions(dim, metrics, userFilter, range);
+  if (questions === undefined)
     return { tooMany: true, rows: [], total: undefined };
-  const [answer, total] = await client.statsAll([
-    breakdown,
-    { metrics, filters, period },
-  ]);
+  const [answer, total] = await client.statsAll(questions);
   if (answer === undefined || total === undefined) throw new Error('no answer');
   return breakdownOf(answer, total, dim, metrics, label);
 }

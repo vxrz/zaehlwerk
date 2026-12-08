@@ -45,6 +45,7 @@ const STATS_PARAMS = [
   'period',
   'from',
   'to',
+  'format',
 ];
 const CSV_COLUMNS = ['at', 'actor', 'action', 'outcome', 'question'] as const;
 const OUTCOMES = ['answered', 'not_allowed_by_profile', 'invalid_question'];
@@ -169,10 +170,67 @@ function toQuestion(
   return q;
 }
 
-/** RFC 4180 cell; a leading `= + - @ TAB CR` is defused against formulas. */
-export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+/**
+ * RFC 4180 cell. A leading `= + - @ TAB CR` is defused against formulas as
+ * OWASP advises: the cell gets a leading `'` and is always quoted.
+ */
+export function csvCell(value: string | number): string {
+  // A number is written as it is: `-1` is a number, not a formula.
+  if (typeof value === 'number') return String(value);
+  const formula = /^[=+\-@\t\r]/.test(value);
+  const safe = formula ? `'${value}` : value;
+  return formula || /[",\r\n]/.test(safe)
+    ? `"${safe.replaceAll('"', '""')}"`
+    : safe;
+}
+
+const csvLine = (cells: readonly (string | number)[]) =>
+  cells.map(csvCell).join(',');
+
+/** Whether `cell` (a row's grouping values) is the cell of `row`. */
+const sameCell = (row: Answer['rows'][number], cell: Record<string, string>) =>
+  Object.entries(cell).every(([key, value]) => row[key] === value);
+
+/**
+ * The CSV of a stats answer: a first section (header row and one value row:
+ * profile, k, suppressed_rows, from, to), an empty line, then the answer's
+ * rows under their own header row, which ends in `partial` (`true` or
+ * empty) and `suppressed` (the reason codes of the row, joined by `;`, or
+ * empty). A suppressed metric is an empty cell, never 0.
+ */
+export function statsCsv(answer: Answer, question: Question): string {
+  const columns = [
+    ...(question.granularity === undefined ? [] : ['bucket']),
+    ...(question.dimensions ?? []),
+    ...question.metrics,
+  ];
+  return (
+    [
+      csvLine(['profile', 'k', 'suppressed_rows', 'from', 'to']),
+      csvLine([
+        answer.profile,
+        String(answer.k),
+        answer.suppressed_rows,
+        question.period.from,
+        question.period.to,
+      ]),
+      '',
+      csvLine([...columns, 'partial', 'suppressed']),
+      ...answer.rows.map((row) =>
+        csvLine([
+          ...columns.map((c) => row[c] ?? ''),
+          answer.partial.some((p) => sameCell(row, p.cell)) ? 'true' : '',
+          [
+            ...new Set(
+              answer.suppressed
+                .filter((s) => sameCell(row, s.cell))
+                .map((s) => s.reason),
+            ),
+          ].join(';'),
+        ]),
+      ),
+    ].join('\r\n') + '\r\n'
+  );
 }
 
 function numberParam(
@@ -255,9 +313,23 @@ export function createHandler(deps: HttpDeps) {
 
   async function stats(req: unknown, url: URL, ctx: HandlerContext) {
     const question = toQuestion(url.searchParams, now(), cfg.maxPeriodDays);
+    const format = url.searchParams.get('format') ?? 'json';
+    if (format !== 'json' && format !== 'csv')
+      throw new BadRequest('format must be json or csv');
     const actor = await actorOf(req, ctx);
     const answer: Answer | Refusal = await query.ask(actor, question);
-    if (!('error' in answer)) return json(answer);
+    if (!('error' in answer)) {
+      if (format === 'json') return json(answer);
+      const { from, to } = question.period;
+      return new Response(statsCsv(answer, question), {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          // The dates were validated as YYYY-MM-DD, so the name is safe.
+          'content-disposition': `attachment; filename="zaehlwerk-stats-${from}_${to}.csv"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }
     const body = { error: answer.error, message: answer.detail };
     return json(body, answer.error === 'invalid_question' ? 400 : 403);
   }

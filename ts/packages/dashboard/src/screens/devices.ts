@@ -55,6 +55,10 @@ export class ZwDevicesScreen extends Screen53<Breakdown> {
     return key === undefined ? value : this.tr(key);
   }
 
+  override exportQuestions() {
+    return this.breakdownExport('device', ['events', 'visitor_days']);
+  }
+
   protected fetchData(client: ApiClient, _meta: unknown, range: DayRange) {
     return askBreakdown(
       client,

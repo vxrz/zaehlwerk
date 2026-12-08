@@ -102,11 +102,30 @@ export class ApiClient {
     if (params.before !== undefined) p.set('before', params.before);
     if (params.actor !== undefined) p.set('actor', params.actor);
     if (params.outcome !== undefined) p.set('outcome', params.outcome);
-    const response = await this.#request(
-      'access-log',
-      p.toString(),
-      'text/csv',
-    );
+    return this.#csv('access-log', p.toString());
+  }
+
+  /**
+   * One stats answer as CSV (`format=csv`), as the server wrote it: the
+   * first section, an empty line and the rows. Not cached; the server logs
+   * each export as a question.
+   */
+  async statsCsv(question: StatsQuestion): Promise<string> {
+    const p = statsParams(question);
+    p.set('format', 'csv');
+    return (await this.#csv('stats', p.toString())).csv;
+  }
+
+  /** All questions as CSV, in parallel and in order; rejects on the first failure. */
+  statsAllCsv(questions: StatsQuestion[]): Promise<string[]> {
+    return Promise.all(questions.map((q) => this.statsCsv(q)));
+  }
+
+  async #csv(
+    endpoint: string,
+    query: string,
+  ): Promise<{ csv: string; next: string | null }> {
+    const response = await this.#request(endpoint, query, 'text/csv');
     if (!response.ok) {
       let body: unknown;
       try {

@@ -2,7 +2,7 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { ApiClient, type FetchLike } from './api/client.js';
 import { ApiError } from './api/errors.js';
-import type { Meta, SuppressedRows } from './api/types.js';
+import type { Meta, StatsQuestion, SuppressedRows } from './api/types.js';
 import {
   PRESETS,
   comparisonFor,
@@ -28,6 +28,7 @@ import { allowedSections, canView, hasAnyRight } from './sections.js';
 import { CATALOG_KEYS } from './i18n.js';
 import { MAX_MEMBERS, roomFor } from './api/members.js';
 import { breakdownShape } from './screens/common53.js';
+import { NO_EXPORT, downloadAnswers } from './screens/export.js';
 import type { ScreenContext, ViewChange } from './screens/shared.js';
 import { styles, tokens } from './styles.js';
 import './screens/sources.js';
@@ -105,6 +106,7 @@ export class ZaehlwerkDashboard extends LitElement {
     customError: { state: true },
     room: { state: true },
     rows: { state: true },
+    exportState: { state: true },
   };
 
   static override styles = [tokens, styles];
@@ -138,6 +140,8 @@ export class ZaehlwerkDashboard extends LitElement {
    * about totals.
    */
   declare rows: SuppressedRows | undefined;
+  /** The CSV download of a section: running, or what went wrong. */
+  declare exportState: { section: Section; error: string } | 'busy' | undefined;
   /** The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
@@ -167,6 +171,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.customError = '';
     this.room = MAX_MEMBERS;
     this.rows = undefined;
+    this.exportState = undefined;
   }
 
   /** The sections the host listed, in order; empty means "all allowed". */
@@ -772,7 +777,7 @@ export class ZaehlwerkDashboard extends LitElement {
               </button>`,
           )}
         </div>`;
-    return html`${nav}
+    return html`${nav}${this.#renderExport(active)}
       <div
         id="panel"
         role=${this.narrow ? 'group' : 'tabpanel'}
@@ -780,6 +785,62 @@ export class ZaehlwerkDashboard extends LitElement {
       >
         ${this.#renderScreen(meta, active)}
       </div>`;
+  }
+
+  /**
+   * The download button of a screen: one file with the answers the screen
+   * shows. The button stays focusable while it works (`aria-disabled`).
+   */
+  #renderExport(active: Section) {
+    if (NO_EXPORT.has(active)) return nothing;
+    const busy = this.exportState === 'busy';
+    const failed =
+      typeof this.exportState === 'object' &&
+      this.exportState.section === active
+        ? this.exportState.error
+        : '';
+    const done =
+      typeof this.exportState === 'object' &&
+      this.exportState.section === active &&
+      this.exportState.error === '';
+    return html`<div class="export-row">
+      <button
+        type="button"
+        class="export"
+        aria-label=${this.#t('export_csv_for', { section: this.#label(active) })}
+        aria-disabled=${busy ? 'true' : 'false'}
+        @click=${() => void this.#export(active)}
+      >
+        <span aria-hidden="true">⤓</span>
+        ${this.#t(busy ? 'export_busy' : 'export_csv')}
+      </button>
+      ${failed === '' ? nothing : html`<p role="alert">${failed}</p>`}
+      <p class="vh" role="status">${done ? this.#t('export_done') : ''}</p>
+    </div>`;
+  }
+
+  async #export(section: Section): Promise<void> {
+    const client = this.client;
+    if (this.exportState === 'busy') return;
+    // Taken once: a filter or period changed meanwhile must not mix in.
+    const screen = this.#q('#panel > *') as {
+      exportQuestions?: () => StatsQuestion[];
+    } | null;
+    const questions = screen?.exportQuestions?.() ?? [];
+    this.exportState = 'busy';
+    try {
+      await downloadAnswers(client, section, questions);
+      this.exportState = { section, error: '' };
+    } catch (e) {
+      this.exportState = {
+        section,
+        error: this.#t(
+          e instanceof ApiError && e.state === 'no-rights'
+            ? 'no_access'
+            : 'al_export_failed',
+        ),
+      };
+    }
   }
 
   /** The sections whose screens take their props directly. */

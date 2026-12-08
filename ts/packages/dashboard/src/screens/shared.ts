@@ -462,6 +462,11 @@ export abstract class ScreenElement extends LitElement {
   // Unset until first sent: any room, -1 included, is a change from it.
   #room: number | undefined;
 
+  /** The questions whose answers the screen's CSV download holds. */
+  exportQuestions(): StatsQuestion[] {
+    return this.mainQuestions();
+  }
+
   /** The questions that make the screen; they limit how many filters fit. */
   protected mainQuestions(): StatsQuestion[] {
     return [];
