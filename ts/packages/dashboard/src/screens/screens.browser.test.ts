@@ -760,7 +760,7 @@ describe('page states', () => {
     let fail = true;
     const { el } = await mount({
       stats: (a) =>
-        fail ? jsonResponse({ error: 'unavailable' }, 503) : world(a),
+        fail ? jsonResponse({ error: 'internal' }, 500) : world(a),
     });
     expect(cards(el)[0]?.state).toBe('error');
     fail = false;

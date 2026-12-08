@@ -322,7 +322,7 @@ describe('Sources', () => {
     expect(bodyText(denied)).toContain('You do not have access to analytics.');
     denied.remove();
     const broken = await mount(
-      { stats: () => jsonResponse({ error: 'unavailable' }, 503) },
+      { stats: () => jsonResponse({ error: 'internal' }, 500) },
       'sources',
     );
     expect(bodyText(broken)).toContain('Could not load the numbers.');

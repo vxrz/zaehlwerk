@@ -179,3 +179,89 @@ describe('change', () => {
     expect(formatChange('en', 0.002)).toBe('0%');
   });
 });
+
+describe('the day so far (decision 0013)', () => {
+  const partial_day = { day: '2026-12-03', through: '2026-12-03T10:00:00Z' };
+
+  it('reads visitors of a listed partial_day row as hidden for that reason', () => {
+    const cells = new Cells(
+      answer({
+        partial_day,
+        rows: [{ events: 7, visitors: null }],
+        suppressed: [{ cell: {}, reason: 'partial_day' }],
+      }),
+    );
+    expect(cells.total('events')).toEqual({ hidden: false, value: 7 });
+    expect(cells.total('visitors')).toEqual({
+      hidden: true,
+      reason: 'partial_day',
+    });
+    // A card of nothing but today's visitors is a number to explain, not
+    // an "all hidden" card.
+    expect(cells.shape('visitors')).toBe('data');
+  });
+
+  it('names the reason under hide too, where nothing is listed', () => {
+    const cells = new Cells(
+      answer({
+        suppressed_rows: 'hide',
+        partial_day,
+        rows: [{ events: 7, visitors: null }],
+      }),
+    );
+    expect(cells.total('visitors')).toEqual({
+      hidden: true,
+      reason: 'partial_day',
+    });
+    // The same null without a partial day is left out, never a reason.
+    const plain = new Cells(
+      answer({
+        suppressed_rows: 'hide',
+        rows: [{ events: 7, visitors: null }],
+      }),
+    );
+    expect(plain.total('visitors')).toEqual({
+      hidden: true,
+      reason: 'missing',
+    });
+  });
+
+  it('keeps below k as below k, and leaves other days and hours alone', () => {
+    const cells = new Cells(
+      answer({
+        partial_day,
+        rows: [
+          { route: '/a', events: null, visitors: null },
+          { route: '/b', events: 3, visitors: null },
+        ],
+        suppressed: [
+          { cell: { route: '/a' }, reason: 'below_k' },
+          { cell: { route: '/b' }, reason: 'partial_day' },
+        ],
+      }),
+      ['route'],
+    );
+    const [a, b] = cells.rows('route', ['events', 'visitors'], '');
+    expect(a?.values['visitors']).toEqual({ hidden: true, reason: 'below_k' });
+    expect(b?.values['visitors']).toEqual({
+      hidden: true,
+      reason: 'partial_day',
+    });
+    const days = new Cells(
+      answer({
+        partial_day,
+        rows: [
+          { bucket: '2026-12-02T00:00:00Z', visitors: 9 },
+          { bucket: '2026-12-03T00:00:00Z', visitors: null },
+        ],
+        suppressed: [
+          { cell: { bucket: '2026-12-03T00:00:00Z' }, reason: 'partial_day' },
+        ],
+      }),
+    ).series('visitors', ['2026-12-02', '2026-12-03']);
+    expect(days.map((p) => p.value)).toEqual([
+      { hidden: false, value: 9 },
+      { hidden: true, reason: 'partial_day' },
+    ]);
+  });
+});

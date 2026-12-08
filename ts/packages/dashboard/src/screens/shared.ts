@@ -9,6 +9,7 @@ import {
 } from 'lit';
 import type { ApiClient } from '../api/client.js';
 import { roomFor } from '../api/members.js';
+import { withheldForDay } from '../api/partial-day.js';
 import { ApiError } from '../api/errors.js';
 import {
   leavesOut,
@@ -119,6 +120,9 @@ const cellKey = (cell: Record<string, string>) =>
     .map((k) => `${k}=${cell[k] ?? ''}`)
     .join('\u0000');
 
+const bucketOf = (row: StatsAnswer['rows'][number]) =>
+  typeof row['bucket'] === 'string' ? row['bucket'] : undefined;
+
 /**
  * Reads an answer: each row's metric as a `Num`. A `null` is hidden, with
  * the reason the answer lists for that cell; a cell the answer lists as
@@ -144,6 +148,15 @@ export class Cells {
     for (const p of answer.partial) this.#partial.add(cellKey(p.cell));
   }
 
+  /** A `null` visitors of a row that counts the day so far, as `num` reads it. */
+  #dayWithheld(row: StatsAnswer['rows'][number], metric: Metric): boolean {
+    const named = this.#hidden.get(cellKey(this.cell(row)));
+    return (
+      (named === undefined || named.reason === 'partial_day') &&
+      withheldForDay(this.answer, metric, bucketOf(row))
+    );
+  }
+
   /** The cell of a row: its dimension values and, for a series, its bucket. */
   cell(row: StatsAnswer['rows'][number]): Record<string, string> {
     const cell: Record<string, string> = {};
@@ -160,13 +173,15 @@ export class Cells {
         ? { hidden: false, value: v, partial: true }
         : { hidden: false, value: v };
     }
+    const named = this.#hidden.get(cellKey(this.cell(row)));
+    // The day so far shows no visitors; under `hide` no entry says so.
+    if (
+      named === undefined &&
+      withheldForDay(this.answer, metric, bucketOf(row))
+    )
+      return { hidden: true, reason: 'partial_day' };
     if (this.hide) return MISSING;
-    return (
-      this.#hidden.get(cellKey(this.cell(row))) ?? {
-        hidden: true,
-        reason: 'complementary',
-      }
-    );
+    return named ?? { hidden: true, reason: 'complementary' };
   }
 
   /**
@@ -219,7 +234,12 @@ export class Cells {
   shape(metric: Metric): 'empty' | 'all-hidden' | 'data' {
     const rows = this.answer.rows;
     if (rows.length === 0) return 'empty';
-    return rows.every((r) => r[metric] === null) ? 'all-hidden' : 'data';
+    // Visitors of the day so far are a number to explain, not a hidden card.
+    return rows.every(
+      (r) => r[metric] === null && !this.#dayWithheld(r, metric),
+    )
+      ? 'all-hidden'
+      : 'data';
   }
 }
 
@@ -668,7 +688,9 @@ export abstract class ScreenElement extends LitElement {
       @zw-reset=${() => {
         this.reset();
       }}
-      >${extra ?? nothing}${s.status === 'ready' ? content(s.data) : nothing}</zw-card
+      >${extra ?? nothing}${
+        s.status === 'ready' ? content(s.data) : nothing
+      }</zw-card
     >`;
   }
 }

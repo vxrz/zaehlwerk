@@ -412,11 +412,17 @@ export class ZwAccessLogScreen extends UiElement {
   #outcomeCell(e: AccessLogEntry) {
     const o = e.outcome;
     if (o === 'answered')
-      return html`<span aria-hidden="true">✓</span>
-        ${this.tr('outcome_answered')}`;
+      return html`<span aria-hidden="true">✓</span> ${this.tr(
+          'outcome_answered',
+        )}`;
     if (o === undefined || o === null)
-      return html`<span aria-hidden="true">–</span>
-        ${this.tr('outcome_unknown')}`;
+      return html`<span aria-hidden="true">–</span> ${this.tr(
+          'outcome_unknown',
+        )}`;
+    if (o === 'unavailable')
+      return html`<span aria-hidden="true">⏸</span> ${this.tr(
+          'outcome_unavailable',
+        )}`;
     return html`<span aria-hidden="true">⊘</span>
       ${this.tr('outcome_refused')}`;
   }

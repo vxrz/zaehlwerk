@@ -61,7 +61,6 @@ const en = {
   left_out: 'Groups and days with fewer than {k} people are left out.',
   partial: '{h} of {n} days hidden in this number',
   totals_include_hidden: 'The total includes hidden rows.',
-  today_later: 'Today appears after day close.',
   empty_install:
     'No numbers yet. They appear after the first day close, shortly after midnight UTC.',
   next_close: 'Next day close: {time}',
@@ -264,6 +263,23 @@ const en = {
   al_actor_hint: 'Exact name',
   outcome_not_allowed: 'Not allowed by the profile',
   outcome_invalid: 'Invalid question',
+  period_today: 'Today',
+  compare_today: 'Not available: today is not a whole day yet.',
+  partial_day: 'after day end',
+  hidden_partial_day_long: 'shown after the day has ended',
+  today_status:
+    'Today so far: counted through {through} UTC. Read at {read} UTC.',
+  refresh: 'Refresh',
+  refresh_wait: 'Refresh is possible once a minute.',
+  today_none_hour:
+    'Today has no numbers yet. They appear after the first full hour has been read, from {time} UTC.',
+  today_none_day:
+    'This profile shows whole days only, so today has no numbers. A day appears once it has ended.',
+  explain_today:
+    'Today is counted up to the last full hour and keeps growing, so its numbers are partial. Visitors are not shown for today: two readings an hour apart would show how many new people came in that hour. They appear once the day has ended.',
+  unavailable_now:
+    'The numbers could not be read just now. Please try again in a moment.',
+  outcome_unavailable: 'Could not be answered',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -324,7 +340,6 @@ const de: Record<keyof typeof en, Message> = {
   left_out: 'Gruppen und Tage mit weniger als {k} Personen werden ausgelassen.',
   partial: '{h} von {n} Tagen in dieser Zahl ausgeblendet',
   totals_include_hidden: 'Die Summe enthält ausgeblendete Zeilen.',
-  today_later: 'Heute erscheint nach dem Tagesabschluss.',
   empty_install:
     'Noch keine Zahlen. Sie erscheinen nach dem ersten Tagesabschluss, kurz nach Mitternacht UTC.',
   next_close: 'Nächster Tagesabschluss: {time}',
@@ -534,6 +549,23 @@ const de: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Genauer Name',
   outcome_not_allowed: 'Vom Profil nicht erlaubt',
   outcome_invalid: 'Ungültige Frage',
+  period_today: 'Heute',
+  compare_today: 'Nicht verfügbar: Heute ist noch kein ganzer Tag.',
+  partial_day: 'nach Tagesende',
+  hidden_partial_day_long: 'wird nach dem Ende des Tages angezeigt',
+  today_status:
+    'Heute bisher: gezählt bis {through} UTC. Gelesen um {read} UTC.',
+  refresh: 'Aktualisieren',
+  refresh_wait: 'Aktualisieren ist einmal pro Minute möglich.',
+  today_none_hour:
+    'Für heute gibt es noch keine Zahlen. Sie erscheinen, sobald die erste volle Stunde gelesen wurde, ab {time} UTC.',
+  today_none_day:
+    'Dieses Profil zeigt nur ganze Tage, deshalb gibt es für heute keine Zahlen. Ein Tag erscheint, sobald er zu Ende ist.',
+  explain_today:
+    'Heute wird bis zur letzten vollen Stunde gezählt und wächst im Lauf des Tages, die Zahlen sind also unvollständig. Personen werden für heute nicht angezeigt: Zwei Abfragen im Abstand einer Stunde würden zeigen, wie viele neue Personen in dieser Stunde dazugekommen sind. Sie erscheinen, sobald der Tag zu Ende ist.',
+  unavailable_now:
+    'Die Zahlen konnten gerade nicht gelesen werden. Bitte versuchen Sie es gleich noch einmal.',
+  outcome_unavailable: 'Konnte nicht beantwortet werden',
 };
 
 const fr: Record<keyof typeof en, Message> = {
@@ -594,7 +626,6 @@ const fr: Record<keyof typeof en, Message> = {
   left_out: 'Les groupes et les jours de moins de {k} personnes sont exclus.',
   partial: '{h} jours sur {n} masqués dans ce chiffre',
   totals_include_hidden: 'Le total inclut des lignes masquées.',
-  today_later: 'Aujourd’hui apparaît après la clôture du jour.',
   empty_install:
     'Pas encore de chiffres. Ils apparaissent après la première clôture du jour, peu après minuit UTC.',
   next_close: 'Prochaine clôture du jour : {time}',
@@ -805,6 +836,24 @@ const fr: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nom exact',
   outcome_not_allowed: 'Non autorisée par le profil',
   outcome_invalid: 'Question non valide',
+  period_today: 'Aujourd’hui',
+  compare_today:
+    'Non disponible : aujourd’hui n’est pas encore un jour complet.',
+  partial_day: 'après la fin du jour',
+  hidden_partial_day_long: 'affiché après la fin du jour',
+  today_status:
+    'Aujourd’hui jusqu’ici : compté jusqu’à {through} UTC. Lu à {read} UTC.',
+  refresh: 'Actualiser',
+  refresh_wait: 'L’actualisation est possible une fois par minute.',
+  today_none_hour:
+    'Aujourd’hui n’a pas encore de chiffres. Ils apparaissent une fois la première heure complète lue, à partir de {time} UTC.',
+  today_none_day:
+    'Ce profil n’affiche que des jours entiers : aujourd’hui n’a donc pas de chiffres. Un jour apparaît dès qu’il est terminé.',
+  explain_today:
+    'Aujourd’hui est compté jusqu’à la dernière heure complète et continue de croître : ses chiffres sont donc partiels. Les personnes ne sont pas affichées pour aujourd’hui : deux lectures à une heure d’intervalle montreraient combien de nouvelles personnes sont venues pendant cette heure. Elles apparaissent une fois le jour terminé.',
+  unavailable_now:
+    'Les chiffres n’ont pas pu être lus à l’instant. Veuillez réessayer dans un instant.',
+  outcome_unavailable: 'Sans réponse',
 };
 
 const es: Record<keyof typeof en, Message> = {
@@ -864,7 +913,6 @@ const es: Record<keyof typeof en, Message> = {
   left_out: 'Se omiten los grupos y los días con menos de {k} personas.',
   partial: '{h} de {n} días ocultos en esta cifra',
   totals_include_hidden: 'El total incluye filas ocultas.',
-  today_later: 'Hoy aparece después del cierre del día.',
   empty_install:
     'Todavía no hay cifras. Aparecen después del primer cierre del día, poco después de medianoche UTC.',
   next_close: 'Próximo cierre del día: {time}',
@@ -1071,6 +1119,23 @@ const es: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nombre exacto',
   outcome_not_allowed: 'No permitido por el perfil',
   outcome_invalid: 'Pregunta no válida',
+  period_today: 'Hoy',
+  compare_today: 'No disponible: hoy todavía no es un día completo.',
+  partial_day: 'tras el fin del día',
+  hidden_partial_day_long: 'se muestra tras el fin del día',
+  today_status:
+    'Hoy hasta ahora: contado hasta las {through} UTC. Leído a las {read} UTC.',
+  refresh: 'Actualizar',
+  refresh_wait: 'Solo se puede actualizar una vez por minuto.',
+  today_none_hour:
+    'Hoy todavía no tiene cifras. Aparecen cuando se ha leído la primera hora completa, a partir de las {time} UTC.',
+  today_none_day:
+    'Este perfil solo muestra días completos, por lo que hoy no tiene cifras. Un día aparece cuando ha terminado.',
+  explain_today:
+    'Hoy se cuenta hasta la última hora completa y sigue creciendo, por lo que sus cifras son parciales. Las personas no se muestran para hoy: dos lecturas con una hora de diferencia mostrarían cuántas personas nuevas llegaron en esa hora. Aparecen cuando el día ha terminado.',
+  unavailable_now:
+    'No se pudieron leer las cifras en este momento. Inténtelo de nuevo en unos instantes.',
+  outcome_unavailable: 'Sin respuesta',
 };
 
 const it: Record<keyof typeof en, Message> = {
@@ -1131,7 +1196,6 @@ const it: Record<keyof typeof en, Message> = {
   left_out: 'Gruppi e giorni con meno di {k} persone sono esclusi.',
   partial: '{h} giorni su {n} nascosti in questo dato',
   totals_include_hidden: 'Il totale include righe nascoste.',
-  today_later: 'Oggi compare dopo la chiusura del giorno.',
   empty_install:
     'Non ci sono ancora dati. Compaiono dopo la prima chiusura del giorno, poco dopo mezzanotte UTC.',
   next_close: 'Prossima chiusura del giorno: {time}',
@@ -1343,6 +1407,23 @@ const it: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nome esatto',
   outcome_not_allowed: 'Non consentito dal profilo',
   outcome_invalid: 'Domanda non valida',
+  period_today: 'Oggi',
+  compare_today: 'Non disponibile: oggi non è ancora un giorno completo.',
+  partial_day: 'a fine giornata',
+  hidden_partial_day_long: 'mostrato quando la giornata è terminata',
+  today_status:
+    'Oggi finora: conteggio fino alle {through} UTC. Letto alle {read} UTC.',
+  refresh: 'Aggiorna',
+  refresh_wait: 'L’aggiornamento è possibile una volta al minuto.',
+  today_none_hour:
+    'Per oggi non ci sono ancora cifre. Compaiono dopo la lettura della prima ora completa, dalle {time} UTC.',
+  today_none_day:
+    'Questo profilo mostra solo giorni interi, quindi per oggi non ci sono cifre. Un giorno compare quando è terminato.',
+  explain_today:
+    'Oggi viene conteggiato fino all’ultima ora completa e continua a crescere, quindi le sue cifre sono parziali. Le persone non vengono mostrate per oggi: due letture a distanza di un’ora mostrerebbero quante persone nuove sono arrivate in quell’ora. Compaiono quando il giorno è terminato.',
+  unavailable_now:
+    'Al momento non è stato possibile leggere le cifre. Riprovi tra un istante.',
+  outcome_unavailable: 'Senza risposta',
 };
 
 const nl: Record<keyof typeof en, Message> = {
@@ -1403,7 +1484,6 @@ const nl: Record<keyof typeof en, Message> = {
   left_out: 'Groepen en dagen met minder dan {k} personen worden weggelaten.',
   partial: '{h} van {n} dagen verborgen in dit cijfer',
   totals_include_hidden: 'Het totaal bevat verborgen rijen.',
-  today_later: 'Vandaag verschijnt na de dagafsluiting.',
   empty_install:
     'Nog geen cijfers. Ze verschijnen na de eerste dagafsluiting, kort na middernacht UTC.',
   next_close: 'Volgende dagafsluiting: {time}',
@@ -1611,6 +1691,23 @@ const nl: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Exacte naam',
   outcome_not_allowed: 'Niet toegestaan door het profiel',
   outcome_invalid: 'Ongeldige vraag',
+  period_today: 'Vandaag',
+  compare_today: 'Niet beschikbaar: vandaag is nog geen hele dag.',
+  partial_day: 'na afloop van de dag',
+  hidden_partial_day_long: 'wordt getoond zodra de dag voorbij is',
+  today_status:
+    'Vandaag tot nu toe: geteld tot {through} UTC. Gelezen om {read} UTC.',
+  refresh: 'Vernieuwen',
+  refresh_wait: 'Vernieuwen kan één keer per minuut.',
+  today_none_hour:
+    'Voor vandaag zijn er nog geen cijfers. Ze verschijnen zodra het eerste volle uur is gelezen, vanaf {time} UTC.',
+  today_none_day:
+    'Dit profiel toont alleen hele dagen, dus voor vandaag zijn er geen cijfers. Een dag verschijnt zodra hij voorbij is.',
+  explain_today:
+    'Vandaag wordt geteld tot het laatste volle uur en groeit nog, dus de cijfers zijn onvolledig. Personen worden voor vandaag niet getoond: twee metingen met een uur ertussen zouden laten zien hoeveel nieuwe personen er in dat uur bij kwamen. Ze verschijnen zodra de dag voorbij is.',
+  unavailable_now:
+    'De cijfers konden nu niet worden gelezen. Probeer het zo meteen opnieuw.',
+  outcome_unavailable: 'Niet beantwoord',
 };
 
 export type Key = keyof typeof en;

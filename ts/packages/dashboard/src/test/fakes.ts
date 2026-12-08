@@ -12,6 +12,7 @@ export const META: Meta = {
   retention: { raw_days: 0, rollup_hour_months: null, rollup_day_months: 25 },
   last_day_close: '2026-12-02T00:14:00.000Z',
   day_close_overdue: false,
+  today_through: '2026-12-03T10:00:00Z',
   rights: { view: true, admin: false, audit: false },
   access_log: true,
   access_log_exportable: false,

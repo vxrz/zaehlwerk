@@ -316,7 +316,9 @@ export class ZwLineChart extends UiElement {
         ? 'missing_long'
         : n.reason === 'below_k'
           ? 'hidden_below_k_long'
-          : 'hidden_complementary_long',
+          : n.reason === 'partial_day'
+            ? 'hidden_partial_day_long'
+            : 'hidden_complementary_long',
       { k: this.k },
     );
   }
@@ -743,8 +745,11 @@ export class ZwLineChart extends UiElement {
       return html`${this.tr('missing_long', { k: this.k })}`;
     // Hidden from view, the table has no buttons that Tab could land on.
     if (this._table) return this.renderNum(n);
-    return html`<span class="num">${this.numText(n)}</span
-      >${!n.hidden && n.partial ? ` (${this.tr(this.#hourly ? 'some_hours_hidden' : 'some_days_hidden')})` : ''}`;
+    return html`<span class="num">${this.numText(n)}</span>${
+        !n.hidden && n.partial
+          ? ` (${this.tr(this.#hourly ? 'some_hours_hidden' : 'some_days_hidden')})`
+          : ''
+      }`;
   }
 
   #tableView(): TemplateResult {

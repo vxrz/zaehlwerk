@@ -2,9 +2,12 @@
  * The page state an API failure maps to (design "States"):
  * - `no-rights`: 401, or 403 `forbidden` ("You do not have access");
  * - `refused`: 403 `not_allowed_by_profile` or 400 `invalid_question`;
- * - `error`: a network failure, 503, or any other server error.
+ * - `unavailable`: 503 `unavailable`, the question could not be answered
+ *   right now (day close kept moving while it read, or the handler is
+ *   closed) and can be asked again;
+ * - `error`: a network failure, or any other server error.
  */
-export type PageState = 'no-rights' | 'refused' | 'error';
+export type PageState = 'no-rights' | 'refused' | 'unavailable' | 'error';
 
 export type ApiErrorCode =
   | 'forbidden'
@@ -37,6 +40,8 @@ function stateOf(code: ApiErrorCode): PageState {
     case 'not_allowed_by_profile':
     case 'invalid_question':
       return 'refused';
+    case 'unavailable':
+      return 'unavailable';
     default:
       return 'error';
   }
