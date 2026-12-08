@@ -2,6 +2,7 @@ package zaehlwerk
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -141,8 +142,10 @@ func configFromCase(t *testing.T, in map[string]any) Config {
 				}
 			}
 			c.Collector = col
-		case "authorize", "onAccess":
-			// Not ported yet: nothing in the description depends on them.
+		case "onAccess":
+			c.OnAccess = func(context.Context, AccessEntry) error { boom(); return nil }
+		case "authorize":
+			// Not ported yet (HTTP, #144): nothing in the description depends on it.
 		default:
 			t.Fatalf("unmapped setting %q: extend configFromCase", key)
 		}

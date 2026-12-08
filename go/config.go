@@ -1,6 +1,7 @@
 package zaehlwerk
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -96,9 +97,9 @@ type Dashboard struct {
 
 // Config is what a host passes to configure Zählwerk, as far as it is
 // ported: the settings that validation and the compliance description
-// need, and what ingestion needs to store events. Zero values mean "not
-// set" and take the spec's default. Settings that only matter for jobs,
-// queries and the HTTP handler arrive with their tasks.
+// need, and what ingestion, the jobs and the query layer need. Zero
+// values mean "not set" and take the spec's default. Settings that only
+// matter for the HTTP handler arrive with its task.
 type Config struct {
 	// Database is the host's connection pool, with its Dialect (SQLite or
 	// Postgres). New needs both; Validate and DescribeConfiguration do not.
@@ -146,6 +147,10 @@ type Config struct {
 	JobsDriver JobsDriver
 	// AccessLog is nil for the profile's default.
 	AccessLog *bool
+	// OnAccess receives every question Ask is given, refused ones too,
+	// before it is answered, whether or not the access log is on; an
+	// error stops the question and Ask returns it.
+	OnAccess func(ctx context.Context, e AccessEntry) error
 	// Now is the host's clock in integer ms UTC, for demo and test
 	// instances.
 	Now       func() int64
