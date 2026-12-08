@@ -30,7 +30,7 @@ flowchart LR
     end
     subgraph sdks["SDKs"]
         ts["TypeScript<br/>(available)"]
-        py["Python (planned)"]
+        py["Python (in progress)"]
         go["Go (planned)"]
         rs["Rust (planned)"]
     end

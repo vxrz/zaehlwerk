@@ -94,7 +94,8 @@ def filter_props(
         return None
     out: dict[str, PropValue] = {}
     for key in allowed:
-        if key not in props:
+        # JavaScript cannot store a primitive under `__proto__`: it is dropped.
+        if key == "__proto__" or key not in props:
             continue
         value = props[key]
         if isinstance(value, bool):

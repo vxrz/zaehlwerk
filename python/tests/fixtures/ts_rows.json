@@ -243,6 +243,35 @@
   "propsText": "{\"n\":0.000001,\"ok\":false,\"big\":3,\"long\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"}"
  },
  {
+  "label": "track proto",
+  "profile": "product",
+  "country": false,
+  "input": {
+   "kind": "event",
+   "name": "report.exported",
+   "at": 1796116530123,
+   "userId": "u1",
+   "props": {
+    "__proto__": "p",
+    "format": "pdf"
+   }
+  },
+  "row": {
+   "ts": 1796115600000,
+   "app": "steward",
+   "kind": "event",
+   "name": "report.exported",
+   "props": {
+    "format": "pdf"
+   },
+   "visitor": "482ad9f6e656cb1b652837a2e265fc71",
+   "referrer_host": null,
+   "country": null,
+   "device": "desktop"
+  },
+  "propsText": "{\"format\":\"pdf\"}"
+ },
+ {
   "label": "track no props",
   "profile": "product",
   "country": false,

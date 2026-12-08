@@ -122,8 +122,6 @@ merges.
   `/pattern/` (plus `i`), as JavaScript writes a `RegExp`.
 - `identify(request)`, `country(ip)` and `views(record)` are plain callables
   that return a value; they are not awaited.
-- A props key `__proto__` is stored here; the TypeScript SDK silently drops
-  it, because assigning a primitive to `__proto__` does nothing there.
 
 ## Develop
 

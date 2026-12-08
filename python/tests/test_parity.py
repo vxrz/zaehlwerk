@@ -56,7 +56,9 @@ def test_ingest_gives_the_rows_of_the_typescript_sdk(case: dict[str, Any]) -> No
     ctx = IngestContext(
         profile=load_profiles().profiles[case["profile"]],
         app="steward",
-        props={"report.exported": ["format", "n", "7", "ok", "big", "long"]},
+        props={
+            "report.exported": ["format", "n", "7", "ok", "big", "long", "__proto__"]
+        },
         salts=FixedSalt(),
         country=CountryLookup(True, lambda _ip: "de") if case["country"] else None,
     )
