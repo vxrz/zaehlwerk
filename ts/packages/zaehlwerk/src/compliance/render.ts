@@ -5,7 +5,7 @@ export type ComplianceLocale = 'en' | 'de';
 type D = ComplianceDescription;
 
 /** Everything a locale says; each sentence reads one field of the description. */
-interface Words {
+export interface Words {
   title: string;
   intro: string;
   headings: [string, string, string, string, string, string, string];
@@ -27,11 +27,11 @@ interface Words {
   fingerprint: (d: D) => string[];
 }
 
-const code = (s: string) => `\`${s}\``;
-const plural = (n: number, one: string, many: string) =>
+export const code = (s: string) => `\`${s}\``;
+export const plural = (n: number, one: string, many: string) =>
   `${String(n)} ${n === 1 ? one : many}`;
-const list = (items: readonly string[]) => items.map(code).join(', ');
-const noPerson = (d: D) => d.events.without_person ?? [];
+export const list = (items: readonly string[]) => items.map(code).join(', ');
+export const noPerson = (d: D) => d.events.without_person ?? [];
 
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
@@ -348,20 +348,22 @@ const DE: Words = {
   ],
 };
 
-const WORDS: Record<ComplianceLocale, Words> = { en: EN, de: DE };
+/** The annex's sentences per locale; other documents reuse them so the facts read the same. */
+export const ANNEX_WORDS: Record<ComplianceLocale, Words> = { en: EN, de: DE };
 
-const bullets = (lines: readonly string[]) =>
+export const bullets = (lines: readonly string[]) =>
   lines.map((l) => `- ${l}`).join('\n');
 
 /**
  * Renders a description as Markdown with fixed headings, for use as or in
- * an annex to a works agreement. The operator fills in the purpose.
+ * an annex to a works agreement. The operator fills in the purpose. This is
+ * the `works-agreement-annex` of the `de` pack.
  */
-export function renderCompliance(
+export function renderAnnex(
   description: ComplianceDescription,
-  options: { locale: ComplianceLocale },
+  locale: ComplianceLocale,
 ): string {
-  const w = WORDS[options.locale];
+  const w = ANNEX_WORDS[locale];
   const d = description;
   const [h1, h2, h3, h4, h5, h6, h7] = w.headings;
   const rows = w

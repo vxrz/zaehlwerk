@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { describeConfiguration } from './describe.js';
 import type { DescribableConfig } from './describe.js';
-import { renderCompliance } from './render.js';
+import { renderCompliance } from './packs.js';
 import type { ComplianceLocale } from './render.js';
 
 const fn = () => undefined;

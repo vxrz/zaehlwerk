@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { parse } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { describeConfiguration } from '../compliance/describe.js';
-import { renderCompliance } from '../compliance/render.js';
+import { renderCompliance } from '../compliance/packs.js';
 import {
   PROFILE_ALIASES,
   PROFILE_NAMES,
