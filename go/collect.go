@@ -496,12 +496,27 @@ func (c *collector) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	// The page's own Referer header is the raw URL of the page: only the
 	// beacon's referrer field (the external referrer) is used.
-	_, err := z.view(r.Context(), b.route, Request{Headers: r.Header, RemoteAddress: r.RemoteAddr, Request: r}, b.referrer, now)
-	if err != nil {
+	if err := c.record(r, b, now); err != nil {
 		c.fail(w, err, cors)
 		return
 	}
 	reply(w, http.StatusNoContent, "", cors)
+}
+
+// record records a valid beacon like a server view. A failure, or a panic
+// in a host callback such as Identify, is an error for the caller to
+// report.
+func (c *collector) record(r *http.Request, b beacon, now int64) (err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			if rec == http.ErrAbortHandler {
+				panic(rec)
+			}
+			err = fmt.Errorf("panic: %v", rec)
+		}
+	}()
+	_, err = c.z.view(r.Context(), b.route, Request{Headers: r.Header, RemoteAddress: r.RemoteAddr, Request: r}, b.referrer, now)
+	return err
 }
 
 // mediaType is the Content-Type up to its parameters, lower case, or ""
