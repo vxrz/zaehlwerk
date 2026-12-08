@@ -69,6 +69,8 @@ class Query:
     def __init__(self, config: QueryConfig) -> None:
         profile = config.profile
         k = profile.k_default if config.k is None else config.k
+        # An int only: configuration validation already refuses `k=5.0`,
+        # unlike TypeScript (python/README.md, "Differences from TypeScript").
         if not isinstance(k, int) or isinstance(k, bool) or k < profile.k_min:
             raise ValueError(
                 f"k must be an integer of at least {profile.k_min} "

@@ -23,6 +23,7 @@ class Cell:
 
 
 def _bytes(s: str) -> bytes:
+    # TypeScript maps a lone surrogate to U+FFFD here; stored text never holds one.
     return s.encode("utf-8", "surrogatepass")
 
 
