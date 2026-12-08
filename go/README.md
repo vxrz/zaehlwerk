@@ -70,8 +70,9 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
   `WithRequest(ctx, ...)` instead of AsyncLocalStorage.
 - `onAccess` and `authorize` arrive with the query task.
 - A referrer's host is read with `net/url` plus punycode for non-ASCII
-  names; the rarer WHATWG host rules (IPv4 in hex or octal, full UTS #46
-  mapping) are not applied.
+  names and follows the URL standard for IPv4 numbers, IPv6, percent
+  escapes and ports; of UTS #46 only lower case, full-width ASCII and
+  ideographic full stops are mapped.
 
 ## Recording
 
@@ -102,8 +103,9 @@ err = z.Track(ctx, "report.exported", map[string]any{"format": "pdf"})
   building blocks.
 - Salts live in the database (`Store.SaltFor`), are created only for a
   day that is not closed, and are shared by every process.
-- `NewExecutor` wraps a `*sql.DB`; for PostgreSQL it rewrites `?` to
-  `$1…$n`. The drivers are the host's choice: the module imports none,
+- `NewExecutor` wraps a `*sql.DB` (a pool: it does not join a
+  transaction of the host, as in TypeScript); for PostgreSQL it rewrites
+  `?` to `$1…$n`. The drivers are the host's choice: the module imports none,
   and its tests use `modernc.org/sqlite` and pgx's `stdlib`.
 - `Migrate` and `Store` work with a table prefix (`[a-z0-9_]{1,16}`).
 - The scenario runner (`scenarios_test.go`) runs `spec/scenarios` on

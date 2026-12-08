@@ -63,7 +63,9 @@ var pending = map[string]struct {
 	"Z14-no-browser-time.yaml":           {1, []string{"#144"}},
 	"Z15-no-person.product.yaml":         {6, []string{"#142", "#143"}},
 	"Z15-no-person.yaml":                 {6, []string{"#142", "#143"}},
-	"Z16-custom-profile.yaml":            {1, []string{"#142", "#143"}},
+	// Custom profiles come with #142/#143: the scenario also needs jobs and
+	// queries, so it stays pinned at step 1 and checks nothing before it.
+	"Z16-custom-profile.yaml": {1, []string{"#142", "#143"}},
 }
 
 // errPending is a step this runner cannot run yet; issue says which.

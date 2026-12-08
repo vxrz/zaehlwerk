@@ -147,7 +147,7 @@ releases that `uv` and the Go toolchain line pick.
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
 | Python | None yet | None yet |
-| Go | 5 of 30 files (Z02, Z09, Z11-views, both Z12), on SQLite and PostgreSQL; the other 25 are pending on jobs (#142), queries (#143) or HTTP (#144) | All 7 (the description without `software`, byte for byte) |
+| Go | 5 of 29 files (Z02, Z09, Z11-views, both Z12), on SQLite and PostgreSQL; the other 24 are pending on jobs (#142), queries (#143) or HTTP (#144) | All 7 (the description without `software`, byte for byte) |
 
 ## Adding an SDK
 
