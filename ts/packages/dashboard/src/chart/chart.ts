@@ -106,12 +106,13 @@ export class ZaehlwerkChart extends LitElement {
     | { status: 'failed'; error: ApiError };
   /** What the answers do with rows below k (`zw-rows`). */
   declare rows: SuppressedRows | undefined;
-  /** The clock. For tests only: they replace it to fix "now". */
+  /** @internal The clock. For tests only: they replace it to fix "now". */
   now: () => number = () => Date.now();
 
   #client: ApiClient | undefined;
   #clientKey = '';
   #spec: ChartSpec | undefined;
+  #metaAsked = false;
   #reported: unknown;
   #opener: HTMLElement | null = null;
 
@@ -174,6 +175,12 @@ export class ZaehlwerkChart extends LitElement {
       this.#spec = parseChart(this.type, this.question, this.now());
     if (!this.hasUpdated || changed.has('api')) {
       this.rows = undefined;
+      this.#metaAsked = false;
+      this.meta = { status: 'loading' };
+    }
+    // An invalid chart asks nothing, meta included; it asks once valid.
+    if (this.#spec !== undefined && !this.#metaAsked) {
+      this.#metaAsked = true;
       void this.#loadMeta();
     }
     // A failed question is reported once, not on every render.
@@ -213,8 +220,12 @@ export class ZaehlwerkChart extends LitElement {
 
   /** The questions of the chart, once meta and a valid spec are there. */
   #plan(): Plan<Data> | undefined {
-    const spec = this.#spec;
-    if (spec === undefined || this.meta.status !== 'ready') return undefined;
+    if (this.#spec === undefined || this.meta.status !== 'ready')
+      return undefined;
+    // Resolved again on every plan, so a relative period such as "30d" is
+    // the current window after a retry or a change, not the one of page load.
+    const spec = parseChart(this.type, this.question, this.now());
+    if (spec === undefined) return undefined;
     const q = spec.question;
     const metric = q.metrics[0] as Metric;
     const dim = q.dimensions?.[0] ?? '';
@@ -313,7 +324,7 @@ export class ZaehlwerkChart extends LitElement {
 
   #chart(heading: string, data: Data): TemplateResult {
     const loc = this.#loc;
-    const k = this.#k;
+    const k = this.meta.status === 'ready' ? this.meta.meta.k : 0;
     const spec = this.#spec as ChartSpec;
     const metrics = spec.question.metrics;
     switch (data.type) {
@@ -370,10 +381,6 @@ export class ZaehlwerkChart extends LitElement {
     }
   }
 
-  get #k(): number {
-    return this.meta.status === 'ready' ? this.meta.meta.k : 5;
-  }
-
   #renderExplanation() {
     if (this.meta.status !== 'ready') return nothing;
     const { profile, k } = this.meta.meta;
@@ -428,7 +435,7 @@ export class ZaehlwerkChart extends LitElement {
         lang=${loc}
         heading=${heading}
         .locale=${loc}
-        .k=${this.#k}
+        .k=${this.meta.status === 'ready' ? this.meta.meta.k : 0}
         .state=${state}
         .message=${message}
         .resettable=${false}

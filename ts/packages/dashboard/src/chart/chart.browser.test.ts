@@ -316,6 +316,52 @@ describe('<zaehlwerk-chart>', () => {
     await expectNoAxeViolations(el);
   });
 
+  it('asks no meta while the chart is invalid, and once it becomes valid', async () => {
+    const api = fakeApi();
+    const el = await mount({ type: 'number', question: '{"metrics":[]}' }, api);
+    expect(api.calls).toEqual([]);
+    el.setAttribute('question', question({ metrics: ['events'] }));
+    await vi.waitFor(() => {
+      expect(api.calls.map((c) => c.split('?')[0])).toEqual([
+        '/zw/api/v1/meta',
+        '/zw/api/v1/stats',
+      ]);
+    });
+  });
+
+  it('resolves a relative period again on retry, from the clock', async () => {
+    let fail = true;
+    const api = fakeApi({
+      stats: (a) =>
+        fail
+          ? (jsonResponse({ error: 'unavailable' }, 503))
+          : world(a),
+    });
+    const el = document.createElement('zaehlwerk-chart');
+    let now = Date.parse('2026-12-08T12:00:00Z');
+    el.now = () => now;
+    el.setAttribute('type', 'number');
+    el.setAttribute(
+      'question',
+      JSON.stringify({ metrics: ['events'], period: '30d' }),
+    );
+    el.fetch = api;
+    document.body.append(el);
+    mounted.push(el);
+    await settled(el);
+    expect(card(el).state).toBe('error');
+    expect(api.asked.at(-1)?.from).toBe('2026-11-08');
+    fail = false;
+    now = Date.parse('2026-12-09T01:00:00Z'); // the page stayed open overnight
+    card(el).shadowRoot?.querySelector('button')?.click();
+    await vi.waitFor(() => {
+      expect(card(el).state).toBe('ready');
+    });
+    expect(api.asked.at(-1)).toEqual(
+      expect.objectContaining({ from: '2026-11-09', to: '2026-12-08' }),
+    );
+  });
+
   it('asks again when the question changes', async () => {
     const api = fakeApi();
     const el = await mount(
