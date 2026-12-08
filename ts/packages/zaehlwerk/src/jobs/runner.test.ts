@@ -19,7 +19,7 @@ import type { JobRunner, JobRunnerOptions, ZwWarning } from './index.js';
 useDbs();
 const profiles = loadProfiles();
 const product = profiles.product;
-const betrvg = profiles['internal-betrvg'];
+const workforce = profiles.workforce;
 
 const runners: JobRunner[] = [];
 afterEach(async () => {
@@ -514,10 +514,10 @@ describe.each(backends)('job runner on %s', (_label, fresh, skip) => {
       const db = await fresh();
       // A fresh install: no day closed yet, and that is not overdue.
       const { runner, clock, warnings } = make(db, '2026-12-01T13:00:00Z', {
-        profile: betrvg,
+        profile: workforce,
       });
       const ctx = {
-        profile: betrvg,
+        profile: workforce,
         app: 'steward',
         props: {},
         salts: db.store.salts,
