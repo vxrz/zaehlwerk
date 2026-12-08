@@ -239,20 +239,24 @@ z, _ := zaehlwerk.New(ctx, zaehlwerk.Config{
 mux.Handle("/zw/", z.Handler())
 ```
 
-`Handler()` serves, under `BasePath`, `GET /api/v1/{meta,stats,access}`
-(CSV for `format=csv`, with the formula prefix), `POST /api/v1/collect`
+`Handler()` serves, under `BasePath`, `GET /api/v1/{meta,stats,access-log}`
+(CSV for `format=csv`, with the formula prefix), `POST <BasePath>/collect`
 and the dashboard (page, assets, ETag, CSP). Status codes, error
 bodies and headers are those of the TypeScript handler; a test replays
 the requests of `testdata/http_parity.json`, which the TypeScript SDK
 answered (`testdata/regen-http-parity.sh` rewrites it), on both
-backends. Routing is exact: a trailing slash, `//`, `..` and `%2F` give
-404. `WithActor(ctx, actor)` names the actor of a request for the
+backends. The handler's routing is exact: a trailing slash, `//`, `..`
+and `%2F` give 404. `http.ServeMux` cleans the path first and answers
+`//`, `..` and `/./` with a 301 redirect before the handler sees them;
+only `%2F` still reaches it and gives 404. For exact routing, pass the
+handler to an `http.Server` directly (or wrap it in your own handler
+that checks the prefix) instead of mounting it on a `ServeMux`. `WithActor(ctx, actor)` names the actor of a request for the
 access log when `Identify` is not set.
 
 Differences from TypeScript:
 
-- Dot segments in the path (`/zw/./api/v1/meta`) answer 404; the URL
-  standard cleans them in TypeScript.
+- Dot segments in the path (`/zw/./api/v1/meta`) answer 404 when they
+  reach the handler; the URL standard cleans them in TypeScript.
 - The dashboard theme is written with its keys sorted.
 - The collector's same-origin check compares the Origin with the
   request's `Host` (lower-case, default port dropped) and the scheme
