@@ -1,9 +1,16 @@
 """Two thin wrappers that put `Zaehlwerk.handle` behind WSGI or ASGI.
 
 They hold no behaviour and need no dependency: they translate the server's
-request into the arguments of `handle` and its answer back. Mount them
-under `basePath` (or at the root). Framework adapters, which also record
+request into the arguments of `handle` and its answer back. They pass the
+full path, `basePath` included. Framework adapters, which also record
 views, are a separate task.
+
+Paths: `handle` matches the path as sent, so `%2F` must stay encoded. The
+WSGI wrapper uses `RAW_URI` or `REQUEST_URI` when the server sets one (as
+gunicorn and uwsgi do), else the quoted `SCRIPT_NAME + PATH_INFO`, which a
+server has already decoded (`%2F` becomes `/` there, a difference from
+TypeScript). The ASGI wrapper uses `raw_path` (with `root_path` put in
+front when `raw_path` lacks it), else the quoted `path`.
 """
 
 from __future__ import annotations
@@ -63,9 +70,14 @@ def wsgi_app(zw: Zaehlwerk) -> Callable[..., Iterable[bytes]]:
         body = environ["wsgi.input"].read(
             min(max(length, 0), COLLECT_MAX_BODY_LIMIT + 1)
         )
-        path = quote(
-            environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""),
-            safe=_PATH_SAFE,
+        raw = environ.get("RAW_URI") or environ.get("REQUEST_URI") or ""
+        path = (
+            raw.split("?", 1)[0]
+            if raw.startswith("/")
+            else quote(
+                environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""),
+                safe=_PATH_SAFE,
+            )
         )
         res = zw.handle(
             environ["REQUEST_METHOD"],
@@ -99,17 +111,29 @@ def asgi_app(zw: Zaehlwerk) -> Callable[..., Any]:
                 return  # the client went away
             body += event.get("body", b"")
             more = event.get("more_body", False)
-            if len(body) > COLLECT_MAX_BODY_LIMIT + 1:
+            if len(body) > COLLECT_MAX_BODY_LIMIT:
+                # Larger than any collector accepts: read no more; the
+                # handler answers a beacon this size with 413.
                 body = body[: COLLECT_MAX_BODY_LIMIT + 1]
+                break
         headers = [
             (k.decode("latin-1"), v.decode("latin-1")) for k, v in scope["headers"]
         ]
         client = scope.get("client")
-        path = scope.get("raw_path")
+        raw = scope.get("raw_path")
+        root = scope.get("root_path", "")
+        if raw:
+            path = raw.decode("latin-1")
+            if root and not path.startswith(root):
+                path = root + path
+        else:
+            path = quote(scope["path"], safe=_PATH_SAFE)
+            if root and not scope["path"].startswith(root):
+                path = quote(root, safe=_PATH_SAFE) + path
         res: HttpResponse = await asyncio.to_thread(
             zw.handle,
             scope["method"],
-            path.decode("latin-1") if path else quote(scope["path"], safe=_PATH_SAFE),
+            path,
             scope["query_string"].decode("latin-1"),
             headers,
             body,

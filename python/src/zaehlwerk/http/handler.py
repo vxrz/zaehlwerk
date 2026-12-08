@@ -359,7 +359,11 @@ class Handler:
 
     def __call__(self, request: HttpRequest, ctx: HandlerContext) -> HttpResponse:
         try:
-            return self._route(request, ctx)
+            res = self._route(request, ctx)
+            # Defence in depth: no header value may carry a line break.
+            if any(re.search(r"[\r\n]", f"{k}{v}") for k, v in res.headers):
+                raise ValueError("a response header has a line break")
+            return res
         except BadRequest as e:
             return _invalid(str(e))
         except Exception:

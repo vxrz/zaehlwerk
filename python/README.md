@@ -283,6 +283,10 @@ and back, with no dependency and no behaviour of their own:
 worker thread). They pass the full path, `basePath` included, so mount them
 where the server sends it unchanged (usually the root). Framework
 adapters that also record views are a separate task (#139).
+Paths are matched as sent, so `%2F` must stay encoded: the WSGI wrapper uses
+`RAW_URI` or `REQUEST_URI` when the server sets one, else the decoded
+`PATH_INFO` (a difference from TypeScript); the ASGI wrapper uses `raw_path`
+with `root_path` in front.
 
 `tests/fixtures/ts_http.json` is generated: run
 `tests/fixtures/regen-ts-http.sh` (after `cd ts && npm ci`), which builds

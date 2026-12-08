@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from zaehlwerk import HttpRequest, Zaehlwerk
+from zaehlwerk import HttpRequest, HttpResponse, Zaehlwerk
 from zaehlwerk.http import merge_headers
 from zaehlwerk.http.collect import RateLimiter, is_route_template
 from zaehlwerk.http.gateway import asgi_app, wsgi_app
@@ -265,3 +265,90 @@ def test_asgi(zw: Zaehlwerk) -> None:
     assert sent[0]["status"] == 204
     assert (b"cache-control", b"no-store") in sent[0]["headers"]
     assert sent[1] == {"type": "http.response.body", "body": b""}
+
+
+def test_a_query_cannot_inject_headers_into_the_redirect(zw: Zaehlwerk) -> None:
+    res = zw.handle("GET", "/zw", "a=1\r\nSet-Cookie: x=1\tb")
+    assert res.status == 308
+    assert res.header("location") == "/zw/?a=1Set-Cookie: x=1b"
+    assert all("\r" not in v and "\n" not in v for _, v in res.headers)
+
+
+def test_a_header_with_a_line_break_is_refused_centrally() -> None:
+    for zw in _zw(basePath="/"):
+        with mock.patch(
+            "zaehlwerk.http.dashboard.Dashboard.serve",
+            return_value=HttpResponse(200, [("x-a", "b\r\nc: d")]),
+        ):
+            res = zw.handle("GET", "/")
+    assert (res.status, res.body) == (500, b'{"error":"internal"}')
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/zw/api/v1//meta",
+        "//zw/api/v1/meta",
+        "/zw/api/v1/meta/",
+        "/zw/api/v1/../v1/meta",
+        "/zw/api/v1%2Fmeta",
+        "/zw/api%2Fv1/meta",
+        "/zw//",
+        "/zw/dashboard.js/",
+    ],
+)
+def test_odd_paths_are_not_found(zw: Zaehlwerk, path: str) -> None:
+    assert zw.handle("GET", path).status == 404
+
+
+def test_host_with_a_default_port_matches_the_origin() -> None:
+    for zw in _zw():
+        for host in ("example.com:443", "EXAMPLE.com"):
+            res = zw.handle(
+                "POST",
+                "/zw/collect",
+                "",
+                [("Host", host), ("Origin", "https://example.com"), POST[0]],
+                BEACON,
+            )
+            assert res.status == 204
+
+
+def test_wsgi_prefers_the_raw_uri(zw: Zaehlwerk) -> None:
+    environ = {
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": "/zw/api/v1/meta",
+        "RAW_URI": "/zw/api/v1%2Fmeta?x=1",
+        "wsgi.input": io.BytesIO(),
+    }
+    status: list[str] = []
+    wsgi_app(zw)(environ, lambda s, _h: status.append(s))
+    assert status == ["404 Not Found"]
+
+
+def test_asgi_stops_reading_a_huge_body_and_honours_root_path(zw: Zaehlwerk) -> None:
+    sent: list[dict[str, Any]] = []
+    reads = 0
+
+    async def receive() -> dict[str, Any]:
+        nonlocal reads
+        reads += 1
+        return {"type": "http.request", "body": b"x" * 40000, "more_body": True}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/collect",
+        "root_path": "/zw",
+        "query_string": b"",
+        "headers": [
+            (b"content-type", b"text/plain"),
+            (b"sec-fetch-site", b"same-origin"),
+        ],
+    }
+    asyncio.run(asgi_app(zw)(scope, receive, send))
+    assert reads == 2
+    assert sent[0]["status"] == 413

@@ -171,7 +171,7 @@ class _Origin(NamedTuple):
 _DEFAULT_PORTS = {"http": "80", "https": "443", "ws": "80", "wss": "443", "ftp": "21"}
 _SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*):", re.ASCII)
 _C0_AND_SPACE = "".join(chr(c) for c in range(0x21))
-_PORT = re.compile(r"(.*?)(?::(\d*))?", re.DOTALL)
+_PORT = re.compile(r"(.*?)(?::([0-9]*))?", re.DOTALL)
 
 
 def _url_host(url: str) -> str | None:
@@ -238,13 +238,22 @@ def origin_of(headers: dict[str, str], origins: list[str], hosts: list[str]) -> 
 
 def own_hosts(headers: dict[str, str], trust_proxy: bool) -> list[str]:
     """The hosts a same-origin page may have, as `origin_of` compares them."""
-    out: list[str] = []
+    names: list[str] = []
     host = headers.get("host")
     if host is not None:
-        out.append(host.strip().lower())
+        names.append(host)
     forwarded = headers.get("x-forwarded-host")
     if trust_proxy and forwarded is not None:
-        out.extend(h.strip().lower() for h in forwarded.split(","))
+        names.extend(forwarded.split(","))
+    out: list[str] = []
+    for name in names:
+        h = name.strip().lower()
+        out.append(h)
+        # A URL's host has no default port: `example.com:443` is also
+        # `example.com` (the scheme is the origin's, so both are accepted).
+        for port in _DEFAULT_PORTS.values():
+            if h.endswith(f":{port}"):
+                out.append(h[: -len(port) - 1])
     return out
 
 

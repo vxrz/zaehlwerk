@@ -132,9 +132,9 @@ suppression and the access log, and the HTTP handler: `meta`, `stats`,
 limits and the bundled dashboard, behind `authorize` and as a plain
 function with WSGI and ASGI wrappers (see
 [`python/README.md`](../../python/README.md)); it has no framework
-adapters yet. `make check` builds the generated
-files and runs ruff, mypy and pytest for `python/` and gofmt, `go vet` and
-`go test` for `go/` when `uv` and `go` are installed; CI installs both. The
+adapters yet. `make check` builds the generated files and runs ruff,
+mypy and pytest for `python/` and gofmt, `go vet` and `go test` for `go/`
+when `uv` and `go` are installed; CI installs both. The
 minimum versions are declared (`requires-python`, the `go` line in `go.mod`) but
 CI tests the newer releases that `uv` and the Go toolchain line pick.
 

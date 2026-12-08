@@ -194,5 +194,7 @@ class Dashboard:
         if file == "theme":
             assert self._theme is not None  # only in `paths` with a theme
             return _serve_asset(headers, self._theme)
+        # A URL drops tab and line breaks, so a query cannot inject headers.
+        query = re.sub(r"[\t\r\n]", "", query)
         search = f"?{query}" if query else ""
         return HttpResponse(308, [("location", f"{self._prefix}/{search}")])
