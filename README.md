@@ -41,6 +41,7 @@ released as `0.x`.
 | Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, module grouping, access log) | Done | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Done: an in-process runner with a timer, leases and overdue catch-up; or `jobs: 'manual'`, or Laufzettel workflows | `ts/packages/zaehlwerk/src/jobs/` |
+| Weekly digest (`digest: { weekly, locale }`: the overview's figures once per ISO week as text and HTML, for the host's own mail) | Done | `src/digest/`, `src/jobs/digest.ts` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Done | `ts/packages/zaehlwerk/src/core/` |
 | HTTP API, collector and page-view beacon | Done | `src/core/`, `src/browser/` |
 | Framework adapters | Fastify, Express, Hono, Next.js, React Router, plain Node.js and web-standard handlers | `src/fastify/`, `src/express/`, `src/hono/`, `src/next/`, `src/react-router/`, `src/node/`, `src/web/` |

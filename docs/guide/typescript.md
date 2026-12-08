@@ -7,6 +7,7 @@
 | Part | Status |
 |---|---|
 | `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available |
+| `digest: { weekly, locale }`: a weekly summary for the host's own mail system, see [Weekly digest](#weekly-digest) | Available |
 | `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7), the collector (#30) and the dashboard page (#54) | Available |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
@@ -135,7 +136,8 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
 - **Questions and jobs.** `zw.ask(actor, question)` is the query layer
   with the configured `k`, `props`, access log and `onAccess`.
   `zw.runJobs()` runs the jobs now. `record`, `track` and `ask` start an
-  overdue day close in the background.
+  overdue day close in the background. With `digest` the job runner also
+  hands a weekly summary to your code, see [Weekly digest](#weekly-digest).
 - **Clock.** `now: () => number` replaces the system clock for a demo or
   test instance; see [Demo data](#demo-data). `record` answers
   `day_closed` for an event dated on a day that day close has already
@@ -573,8 +575,9 @@ const d = await retention(store, {
 
 ### Job runner
 
-`createJobRunner` runs the three jobs in order, each under its own lease
-in `zw_meta` (`lease/rollup`, `lease/day_close`, `lease/retention`, 10
+`createJobRunner` runs the three jobs in order, and the weekly digest
+after them when you pass `digest`, each under its own lease in `zw_meta`
+(`lease/rollup`, `lease/day_close`, `lease/retention`, `lease/digest`, 10
 minutes, taken over when expired), so several processes never run the
 same job at once and a long rollup does not hold up day close.
 `createZaehlwerk` creates it from the `jobs` option; build it yourself
@@ -643,15 +646,17 @@ await lz.worker().start(); // your existing worker runs the jobs too
 ```
 
 - `laufzettel(lz)` registers the workflows `zw.rollup`, `zw.day-close` and
-  `zw.retention` (version 1, policy `retry`) on `lz`, so call it before the
+  `zw.retention`, and `zw.digest` when `digest` is set (version 1, policy
+  `retry`) on `lz`, so call it before the
   worker starts, and once per Laufzettel instance (Laufzettel has no
   get-or-register, so a second call throws). Each is one step that
   runs the job and, if it throws, is retried up to 5 attempts from 10
   seconds, backing off exponentially.
 - Zählwerk keeps its timer and the day-close catch-up (`nudge`), but a
   round only starts runs, with the idempotency keys `hour/2026-12-02T10`,
-  `day/2026-12-01` and `day/2026-12-02`. Any number of processes may start
-  the same round; it runs once. After starting runs Zählwerk calls
+  `day/2026-12-01` and `day/2026-12-02`, and `week/2026-12-06` (the Sunday
+  that ends the week) for the digest once a Sunday is closed. Any number of
+  processes may start the same round; it runs once. After starting runs Zählwerk calls
   `lz.wake()`, so a started worker picks them up at once. No `zw_meta`
   leases are taken.
 - A run that failed for good (its retries are used up, for example during a
@@ -664,6 +669,12 @@ await lz.worker().start(); // your existing worker runs the jobs too
 - Job errors are retried, except `TypeError`, `RangeError` and
   `ZaehlwerkConfigError`, which fail at once. The error Laufzettel sees is
   a copy with the original as `cause`.
+- The digest runs in Laufzettel like the other jobs: the workflow
+  `zw.digest` calls your `weekly` inside its step, so `weekly` runs in the
+  process that runs the Laufzettel worker. It sets the same marker as
+  without a driver, so the week is handed out once even if the run is
+  repeated; a `weekly` that throws is warned about and not retried, as
+  described under [Weekly digest](#weekly-digest).
 - `zw.runJobs()` returns `{ ran: false, reason: 'queued', runId }` for each
   job. It does not wait for the worker; use `lz.awaitResult(runId)` or
   `lz.inspect(runId)`.
@@ -672,6 +683,57 @@ await lz.worker().start(); // your existing worker runs the jobs too
 - `laufzettel` is an optional peer dependency of this entry point only; the
   entry never imports it, it takes your instance. Its tests run in the
   `laufzettel` CI job, which needs the repository secret `LAUFZETTEL_TOKEN`.
+
+### Weekly digest
+
+`digest: { weekly, locale }` hands a weekly summary of the overview to
+your code, which sends it by its own mail system. Zählwerk has no mail
+transport.
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'product',
+  database: db,
+  digest: {
+    locale: 'de', // 'en' (default) or 'de'
+    weekly: async (d) => {
+      await mailer.send({ to: 'admins@host.example', subject: d.subject, text: d.text, html: d.html });
+    },
+  },
+});
+```
+
+- **When.** The job runner calls `weekly` once per ISO week, after the day
+  close of its Sunday (UTC): the week of Monday 2026-11-30 to Sunday
+  2026-12-06 (`2026-W49`) is handed out once day close has closed
+  2026-12-06, not before. It runs with the jobs, so with `jobs: 'manual'`
+  your own `runJobs()` call delivers it. A host that was down gets only the
+  latest closed week, and the first run after you set `digest` hands out
+  the latest closed week, which may predate the installation.
+- **Once.** The job runs under the lease `lease/digest` and sets the marker
+  `job/digest/last` (the Sunday of the last week handed out) in `zw_meta`
+  before it calls `weekly`, so a week is handed out at most once across
+  restarts and any number of processes.
+- **When `weekly` throws or rejects**, the week is not retried: the runner
+  calls `onWarning` with `code: 'digest_failed'` and the error, and goes
+  on. Retry your mail transport inside `weekly`; a process that dies while
+  `weekly` runs loses that week. `runJobs()` does not reject for it.
+- **What you get.** `{ week, from, to, locale, k, subject, text, html,
+  figures }`. `text` is plain text and `html` an HTML fragment with every
+  value escaped; wrap it in your own mail template. `figures` has `views`,
+  `events` and `visitor_days` for the week and the top five `pages` and
+  `event_names`, each a `{ state: 'value', value }`, `{ state:
+  'suppressed', reason }`, `{ state: 'hidden' }` (profiles with
+  `suppressed_rows: hide`, where a missing row means none or fewer than k)
+  or `{ state: 'refused' }`. A suppressed or hidden number is shown as
+  `< k` or "hidden", never as 0.
+- **Privacy.** Every number is the answer to a question asked through
+  `ask` with the actor `digest`, so k and the profile apply as for the
+  dashboard and each question is in the access log (`zw_access_log`) and
+  handed to `onAccess`. Zählwerk reads no table for the digest. Who
+  receives the mail is your decision: the digest holds what an
+  administrator with `view` rights sees.
+- Languages are `en` and `de`, those of the dashboard.
 
 ## HTTP API and collector
 

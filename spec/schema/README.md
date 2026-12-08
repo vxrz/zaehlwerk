@@ -32,7 +32,7 @@ Names below omit the prefix.
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
-| `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
+| `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last`, `job/day_close/last` and `job/digest/last` the jobs' progress |
 
 Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
 `device`) are `NOT NULL DEFAULT ''`: an empty string means "none", so
