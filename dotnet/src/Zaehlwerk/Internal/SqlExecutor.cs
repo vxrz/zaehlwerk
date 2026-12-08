@@ -158,6 +158,9 @@ internal static class SqlText
     /// Rewrites each <c>?</c> placeholder to the dialect's form. A <c>?</c> inside
     /// a quoted literal or identifier, a comment or a PostgreSQL dollar-quoted
     /// string is not a placeholder and stays.
+    /// Not handled: SQLite <c>[ident]</c> and backtick quoting, PostgreSQL
+    /// <c>E''</c> strings (a backslash escape of a quote) and nested block
+    /// comments. The SDK's own SQL uses none of them.
     /// </summary>
     public static string Rewrite(string sql, SqlDialect dialect)
     {
