@@ -14,6 +14,7 @@ import type {
   RefusalCode,
   SuppressionReason,
   QueryConfig,
+  ValueSuppressionReason,
 } from './types.js';
 
 const DAY_MS = 86_400_000;
@@ -366,11 +367,32 @@ async function dayCells(
 
 /** A day-cell's value of one numeric prop (decision 0017). */
 interface NumValue {
-  total: number;
+  total: number | null;
   events: number;
   visitors: number | null;
-  reason?: SuppressionReason;
+  top: number | null;
+  absTotal: number | null;
+  reason?: ValueSuppressionReason;
 }
+
+/**
+ * The (1, p) dominance rule (decision 0017): one visitor makes up more
+ * than `pct` percent of the absolute per-visitor sums. Exact in BigInt.
+ */
+function dominated(v: NumValue, pct: number): boolean {
+  if (v.top === null || v.absTotal === null) return false;
+  return BigInt(v.top) * 100n > BigInt(pct) * BigInt(v.absTotal);
+}
+
+/** Which reason a value hidden on several days shows; the first wins. */
+const VALUE_REASONS: readonly ValueSuppressionReason[] = [
+  'below_k',
+  'dominated',
+  'too_large',
+  'complementary',
+];
+
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 /**
  * The values of each asked numeric prop per day-cell, with their own
@@ -414,12 +436,15 @@ async function numericValues(
       total: r.total,
       events: r.events,
       visitors: r.visitors,
+      top: r.top,
+      absTotal: r.absTotal,
     });
     const days = perDay.get(r.key) ?? new Map<string, DayCell[]>();
     days.set(r.day, [...(days.get(r.day) ?? []), cell]);
     perDay.set(r.key, days);
   }
   const depth = moduleDepthOf(config);
+  const share = config.profile.numeric_props.max_share_pct;
   for (const [key, days] of perDay) {
     const vals = out.get(key) ?? new Map<DayCell, NumValue>();
     for (const held of days.values()) {
@@ -427,19 +452,28 @@ async function numericValues(
         const v = vals.get(c) as NumValue;
         return { values: c.values, visitors: v.visitors, events: v.events };
       });
-      const initial = new Map<number, SuppressionReason>();
+      // First reason per value: the cell's own, too few senders, a sum
+      // too large to be exact, one visitor over the profile's share.
+      const own = new Map<number, ValueSuppressionReason>();
       const free = new Set<number>();
       held.forEach((c, i) => {
+        const v = vals.get(c) as NumValue;
         const reason = day.hidden.get(c);
         if (day.exempt.has(c)) free.add(i);
-        if (reason !== undefined) initial.set(i, reason);
-        else if (k > 1 && !free.has(i) && (cells[i]?.visitors ?? 0) < k)
-          initial.set(i, 'below_k');
+        if (reason !== undefined) own.set(i, reason);
+        else if (k > 1 && !free.has(i) && (v.visitors ?? 0) < k)
+          own.set(i, 'below_k');
+        else if (v.total === null) own.set(i, 'too_large');
+        else if (!free.has(i) && dominated(v, share)) own.set(i, 'dominated');
       });
+      // Every first reason starts complementary hiding like below_k.
+      const initial = new Map<number, SuppressionReason>(
+        [...own.keys()].map((i) => [i, 'below_k']),
+      );
       const lines = moduleLines(cells, p, depth);
       for (const [i, reason] of suppress(cells, k, initial, lines, free)) {
         const v = vals.get(held[i] as DayCell);
-        if (v !== undefined) v.reason = reason;
+        if (v !== undefined) v.reason = own.get(i) ?? reason;
       }
     }
   }
@@ -462,17 +496,21 @@ function numericRow(
     const vals = nums.get(key);
     const held = kept.flatMap((c) => vals?.get(c) ?? []);
     const shown = held.filter((v) => v.reason === undefined);
-    const total = shown.reduce((s, v) => s + v.total, 0);
+    // Exact over the days; a sum above 2^53 - 1 is hidden, not rounded.
+    const exact = shown.reduce((s, v) => s + BigInt(v.total ?? 0), 0n);
+    const total = Number(exact);
     const events = shown.reduce((s, v) => s + v.events, 0);
-    if (shown.length === 0) {
+    const large = exact > SAFE || exact < -SAFE;
+    if (shown.length === 0 || large) {
       row[m] = held.length === 0 && !hide && m.startsWith('sum:') ? 0 : null;
       if (held.length > 0 && !hide)
         body.values_suppressed?.push({
           cell,
           metric: m,
-          reason: held.some((v) => v.reason === 'below_k')
-            ? 'below_k'
-            : 'complementary',
+          reason: large
+            ? 'too_large'
+            : (VALUE_REASONS.find((r) => held.some((v) => v.reason === r)) ??
+              'complementary'),
         });
       continue;
     }

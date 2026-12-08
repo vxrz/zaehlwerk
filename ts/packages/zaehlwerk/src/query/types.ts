@@ -46,13 +46,22 @@ export interface Answer {
   values_suppressed?: {
     cell: Record<string, string>;
     metric: Metric;
-    reason: SuppressionReason;
+    reason: ValueSuppressionReason;
   }[];
   /** Numeric values that leave out days the row's counts include. */
   values_partial?: { cell: Record<string, string>; metric: Metric }[];
 }
 
 export type SuppressionReason = 'below_k' | 'complementary';
+
+/**
+ * Why a numeric value is hidden (decision 0017): its cell's reason, fewer
+ * than k senders (`below_k`), one visitor over the profile's
+ * `max_share_pct` (`dominated`), a sum above 2^53 - 1 (`too_large`), or
+ * to protect another value (`complementary`).
+ */
+export type ValueSuppressionReason =
+  SuppressionReason | 'dominated' | 'too_large';
 
 export type RefusalCode = 'not_allowed_by_profile' | 'invalid_question';
 
