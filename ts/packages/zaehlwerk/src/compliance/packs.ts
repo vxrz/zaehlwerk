@@ -61,7 +61,8 @@ export function renderCompliance(
   const { locale, pack, document } = options;
   if (pack === undefined && document === undefined) {
     if (!BOTH.includes(locale)) {
-      throw new RangeError(
+      // The 0.2 call threw a TypeError for an unknown locale; it still does.
+      throw new TypeError(
         `renderCompliance: locale must be one of ${BOTH.join(', ')}`,
       );
     }

@@ -159,7 +159,7 @@ const EN: EuWords = {
       ],
       [
         'How visitors are counted',
-        `To count distinct visitors without recognising you, we compute a code from ${d.visitor.identity.map((s) => (s === 'user_id' ? 'your user id' : 'your IP address and browser details')).join(', or else from ')}, combined with a random value that is replaced every day. The code cannot link your visits across days${d.visitor.hash_kept === 'until_day_close' ? ' and is deleted after the day ends' : ''}.`,
+        `To count distinct visitors, we compute a pseudonymous code, a hash of ${d.visitor.identity.map((s) => (s === 'user_id' ? 'your user id, where our application passes one' : 'your IP address and browser details')).join(', or else of ')}, combined with a random value that is replaced every day. Within one day the same code stands for the same visitor; it cannot link your visits across days${d.visitor.hash_kept === 'until_day_close' ? ' and is deleted after the day ends' : ''}. Your IP address is not stored.`,
       ],
       [
         'What we never record',
@@ -306,7 +306,7 @@ const DE: EuWords = {
       ],
       [
         'Wie Besucher gezählt werden',
-        `Um verschiedene Besucher zu zählen, ohne Sie wiederzuerkennen, berechnen wir einen Code aus ${d.visitor.identity.map((s) => (s === 'user_id' ? 'Ihrer Benutzerkennung' : 'Ihrer IP-Adresse und den Angaben Ihres Browsers')).join(', sonst aus ')}, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird. Der Code kann Ihre Besuche nicht über Tage hinweg verknüpfen${d.visitor.hash_kept === 'until_day_close' ? ' und wird gelöscht, wenn der Tag vorbei ist' : ''}.`,
+        `Um verschiedene Besucher zu zählen, berechnen wir einen pseudonymen Code, einen Hashwert aus ${d.visitor.identity.map((s) => (s === 'user_id' ? 'Ihrer Benutzerkennung, wenn unsere Anwendung eine übergibt' : 'Ihrer IP-Adresse und den Angaben Ihres Browsers')).join(', sonst aus ')}, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird. Innerhalb eines Tages steht derselbe Code für denselben Besucher; über Tage hinweg kann er Ihre Besuche nicht verknüpfen${d.visitor.hash_kept === 'until_day_close' ? ' und wird gelöscht, wenn der Tag vorbei ist' : ''}. Ihre IP-Adresse wird nicht gespeichert.`,
       ],
       [
         'Was wir nie erfassen',

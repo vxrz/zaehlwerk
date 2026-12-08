@@ -8,7 +8,7 @@ _This is a section for the privacy policy of the application `default`. It is ge
 
 **What we record.** When you open a page or use a function we count as an event, we record the time, truncated to the hour; the page as a template without its details (for example `/items/:id`) or the name of the event; the website you came from (its host name only); and the class of your device (desktop, mobile or tablet).
 
-**How visitors are counted.** To count distinct visitors without recognising you, we compute a code from your IP address and browser details, combined with a random value that is replaced every day. The code cannot link your visits across days.
+**How visitors are counted.** To count distinct visitors, we compute a pseudonymous code, a hash of your IP address and browser details, combined with a random value that is replaced every day. Within one day the same code stands for the same visitor; it cannot link your visits across days. Your IP address is not stored.
 
 **What we never record.** We never store full addresses (URLs) of pages; query strings; IP addresses; user agents (browser and system details); user ids or names of visitors (a user id is only used for the daily hash); cookies or anything else stored on the device; campaign parameters (UTM); country. Your IP address and browser details are used only in memory, for the steps above.
 

@@ -8,7 +8,7 @@ _Dies ist ein Abschnitt für die Datenschutzerklärung der Anwendung `steward`. 
 
 **Was wir erfassen.** Wenn Sie eine Seite öffnen oder eine Funktion nutzen, die wir als Ereignis zählen, erfassen wir den Zeitpunkt, gekürzt auf den Tag; die Seite als Vorlage ohne ihre Einzelheiten (zum Beispiel `/items/:id`) oder den Namen des Ereignisses mit wenigen festgelegten Angaben; und die Klasse Ihres Geräts (Desktop, Mobilgerät oder Tablet).
 
-**Wie Besucher gezählt werden.** Um verschiedene Besucher zu zählen, ohne Sie wiederzuerkennen, berechnen wir einen Code aus Ihrer IP-Adresse und den Angaben Ihres Browsers, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird. Der Code kann Ihre Besuche nicht über Tage hinweg verknüpfen und wird gelöscht, wenn der Tag vorbei ist.
+**Wie Besucher gezählt werden.** Um verschiedene Besucher zu zählen, berechnen wir einen pseudonymen Code, einen Hashwert aus Ihrer IP-Adresse und den Angaben Ihres Browsers, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird. Innerhalb eines Tages steht derselbe Code für denselben Besucher; über Tage hinweg kann er Ihre Besuche nicht verknüpfen und wird gelöscht, wenn der Tag vorbei ist. Ihre IP-Adresse wird nicht gespeichert.
 
 **Was wir nie erfassen.** Wir speichern nie: vollständige Adressen (URLs) von Seiten; Abfrageparameter (Query-Strings); IP-Adressen; User-Agents (Angaben zu Browser und System); Benutzerkennungen oder Namen von Besuchern (eine Benutzerkennung dient nur dem täglichen Hashwert); Cookies oder andere auf dem Gerät gespeicherte Daten; die verweisende Seite; Kampagnenparameter (UTM); Land. Ihre IP-Adresse und die Angaben Ihres Browsers werden nur im Arbeitsspeicher verwendet, für die genannten Schritte.
 

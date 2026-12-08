@@ -295,4 +295,33 @@ describe('legal packs', () => {
       }),
     ).toThrow(message);
   });
+
+  it('throws a TypeError for an unknown locale without a pack, as 0.2 did', () => {
+    expect(() =>
+      renderCompliance(steward(), { locale: 'fr' as ComplianceLocale }),
+    ).toThrow(TypeError);
+    expect(() =>
+      renderCompliance(steward(), {
+        locale: 'fr' as ComplianceLocale,
+        pack: 'eu',
+        document: 'privacy-policy',
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it('says the code is pseudonymous, stable within a day, and from the user id where passed', () => {
+    const md = renderCompliance(pinned({ profile: 'product', identify: fn }), {
+      locale: 'en',
+      pack: 'eu',
+      document: 'privacy-policy',
+    });
+    expect(md).toContain(
+      'a pseudonymous code, a hash of your user id, where our application passes one, or else of your IP address and browser details',
+    );
+    expect(md).toContain(
+      'Within one day the same code stands for the same visitor; it cannot link your visits across days.',
+    );
+    expect(md).toContain('Your IP address is not stored.');
+    expect(md).not.toContain('without recognising you');
+  });
 });
