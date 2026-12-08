@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildDigest } from '../digest/index.js';
 import type { Digest } from '../digest/index.js';
+import type { Answer, Question, Refusal } from '../query/types.js';
 import type { ZwWarning } from '../jobs/index.js';
 import type { RecordInput, ZaehlwerkConfig } from './config.js';
 import { createZaehlwerk } from './zaehlwerk.js';
@@ -306,5 +308,83 @@ describe('weekly digest', () => {
     clock.t = T('2026-12-23T03:00:00Z');
     await zw.runJobs();
     expect(delivered.map((d) => d.week)).toEqual(['2026-W51']);
+  });
+
+  it('retries the week at the next run when a question fails while building', async () => {
+    let failures = 1;
+    const { zw, clock, delivered, warnings, rows } = make({
+      onAccess: () => {
+        if (failures-- > 0) throw new Error('audit chain is down');
+      },
+    });
+    await activity(zw, clock);
+    clock.t = T('2026-12-07T03:00:00Z');
+    const first = await zw.runJobs();
+    expect(first.digest).toEqual({
+      ran: true,
+      report: { sunday: '2026-12-06', outcome: 'build_failed' },
+    });
+    expect(delivered).toEqual([]);
+    expect(warnings.map((w) => w.code)).toEqual(['digest_failed']);
+    expect(
+      rows("SELECT value FROM zw_meta WHERE name = 'job/digest/last'"),
+    ).toEqual([]);
+    clock.t = T('2026-12-07T04:00:00Z');
+    await zw.runJobs();
+    expect(delivered.map((d) => d.week)).toEqual(['2026-W49']);
+    await zw.runJobs();
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('shows values for a workforce tool once five people stand behind them', async () => {
+    const { zw, clock, delivered } = make({
+      profile: 'internal-betrvg',
+      k: 5,
+    });
+    clock.t = T('2026-12-02T10:00:00Z');
+    for (let u = 1; u <= 5; u++) {
+      await zw.record(view(u));
+      await zw.record(view(u, '/other'));
+    }
+    // Two routes below k: one alone would hide a second one with it.
+    await zw.record(view(6, '/rare/page'));
+    await zw.record(view(7, '/rare/other'));
+    clock.t = T('2026-12-07T03:00:00Z');
+    await zw.runJobs();
+    const d = delivered.find((x) => x.week === '2026-W49') as Digest;
+    expect(d.k).toBe(5);
+    expect(d.figures.pages).toEqual([
+      { name: '/other', figure: { state: 'value', value: 5 } },
+      { name: '/processes/:id', figure: { state: 'value', value: 5 } },
+    ]);
+    // The route with one person is left out, not shown as 0.
+    expect(d.text).not.toContain('/rare/page');
+    expect(d.text).toContain('fewer than 5 people');
+  });
+
+  it('renders a refused list as not available', async () => {
+    const answer: Answer = {
+      profile: 'product',
+      suppressed_rows: 'show',
+      k: 5,
+      rows: [{ events: 7 }],
+      suppressed: [],
+      partial: [],
+    };
+    const ask = (_actor: string, q: Question): Promise<Answer | Refusal> =>
+      Promise.resolve(
+        q.dimensions?.includes('route')
+          ? { error: 'not_allowed_by_profile', detail: 'no routes' }
+          : answer,
+      );
+    const d = await buildDigest(
+      ask,
+      { week: '2026-W49', from: '2026-11-30', to: '2026-12-06' },
+      'en',
+    );
+    expect(d.figures.pages).toBe('refused');
+    expect(d.figures.views).toEqual({ state: 'value', value: 7 });
+    expect(d.text).toContain('Top pages:\n  not available');
+    expect(d.html).toContain('<h2>Top pages</h2>\n<p>not available</p>');
   });
 });

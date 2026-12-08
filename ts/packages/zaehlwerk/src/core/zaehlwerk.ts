@@ -142,9 +142,12 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
               typeof cfg.digest
             >;
             // Every number is an answer of the query layer, as the actor `digest`.
-            await weekly(
-              await buildDigest((a, q) => query.ask(a, q), week, locale),
+            const built = await buildDigest(
+              (a, q) => query.ask(a, q),
+              week,
+              locale,
             );
+            return () => Promise.resolve(weekly(built));
           },
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,

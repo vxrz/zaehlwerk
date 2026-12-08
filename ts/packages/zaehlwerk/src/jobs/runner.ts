@@ -97,7 +97,7 @@ export interface JobRunnerOptions {
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /** Builds and hands out one week's digest; set with the `digest` setting. */
-  digest?: (week: DigestWeek) => Promise<void>;
+  digest?: (week: DigestWeek) => Promise<() => Promise<void>>;
   /**
    * `'auto'` (default) runs a timer; `'manual'` leaves `runJobs()` to the
    * host; a `JobsDriver` hands the jobs to a workflow engine, on a timer.
@@ -148,18 +148,18 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
   const { store, profile } = opts;
   const driver = typeof opts.jobs === 'object' ? opts.jobs : undefined;
   const mode = typeof opts.jobs === 'string' ? opts.jobs : 'auto';
-  const deliver = opts.digest;
+  const prepare = opts.digest;
   const digestJob =
-    deliver === undefined
+    prepare === undefined
       ? undefined
       : (now: number) =>
           digest(store, {
             now,
-            deliver,
-            failed: (error, week) => {
+            prepare,
+            failed: (error, week, stage) => {
               warn({
                 code: 'digest_failed',
-                message: `Zählwerk: the weekly digest for ${week.week} failed and is not retried: ${error instanceof Error ? error.message : String(error)}`,
+                message: `Zählwerk: the weekly digest for ${week.week} failed ${stage === 'build' ? 'while it was built and is tried again at the next run' : 'in weekly and is not retried'}: ${error instanceof Error ? error.message : String(error)}`,
                 error,
               });
             },

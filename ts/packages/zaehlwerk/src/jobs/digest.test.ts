@@ -26,10 +26,11 @@ function make(
     profile: product,
     jobs: 'manual',
     onWarning: () => undefined,
-    digest: async (week) => {
-      await hold;
-      delivered.push(week);
-    },
+    digest: (week) =>
+      Promise.resolve(async () => {
+        await hold;
+        delivered.push(week);
+      }),
   });
   runners.push(runner);
   return runner;
@@ -64,7 +65,7 @@ describe.each(backends)('weekly digest job on %s', (_label, open, skip) => {
       const db = await open();
       const delivered: DigestWeek[] = [];
       const unused = {
-        deliver: () => Promise.reject(new Error('not due')),
+        prepare: () => Promise.reject(new Error('not due')),
         failed: () => undefined,
       };
       expect(
@@ -154,10 +155,11 @@ describe.each(backends)('weekly digest job on %s', (_label, open, skip) => {
       let marker: unknown;
       const report = await digest(db.store, {
         now: T('2026-12-07T10:00:00Z'),
-        deliver: async () => {
-          marker = await meta(db, 'job/digest/last');
-          throw new Error('mail is down');
-        },
+        prepare: () =>
+          Promise.resolve(async () => {
+            marker = await meta(db, 'job/digest/last');
+            throw new Error('mail is down');
+          }),
         failed: (e) => seen.push(e),
       });
       expect(marker).toBe('2026-12-06');
@@ -165,10 +167,36 @@ describe.each(backends)('weekly digest job on %s', (_label, open, skip) => {
       expect(seen).toHaveLength(1);
       const again = await digest(db.store, {
         now: T('2026-12-07T11:00:00Z'),
-        deliver: () => Promise.reject(new Error('must not run')),
+        prepare: () => Promise.reject(new Error('must not run')),
         failed: (e) => seen.push(e),
       });
       expect(again.outcome).toBe('already_delivered');
+    });
+
+    it('leaves the week unmarked when building fails and retries it', async () => {
+      const db = await open();
+      await setMeta(db, 'job/day_close/last', '2026-12-06');
+      const stages: string[] = [];
+      const sent: string[] = [];
+      const options = (fail: boolean) => ({
+        now: T('2026-12-07T10:00:00Z'),
+        prepare: (week: DigestWeek) =>
+          fail
+            ? Promise.reject(new Error('database is locked'))
+            : Promise.resolve(() => {
+                sent.push(week.week);
+                return Promise.resolve();
+              }),
+        failed: (_e: unknown, _w: DigestWeek, stage: string) =>
+          stages.push(stage),
+      });
+      const first = await digest(db.store, options(true));
+      expect(first).toEqual({ sunday: '2026-12-06', outcome: 'build_failed' });
+      expect(stages).toEqual(['build']);
+      expect(await meta(db, 'job/digest/last')).toBeUndefined();
+      const second = await digest(db.store, options(false));
+      expect(second.outcome).toBe('delivered');
+      expect(sent).toEqual(['2026-W49']);
     });
   });
 });
