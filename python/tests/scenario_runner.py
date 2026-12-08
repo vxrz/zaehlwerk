@@ -1,14 +1,12 @@
 """Runs the conformance scenarios of `spec/scenarios` (format: its README
 and `scenario.schema.json`) through the Python core.
 
-Port of `ts/packages/zaehlwerk/src/scenarios/harness.fixture.ts` for the
-steps that need ingestion, storage, the jobs and the query layer: `view`
-(through `record`), `track`, `run` (through `run_jobs`), `query` (through
-`ask`), `configure`, `scan` and `expect` of tables and warnings. Work the
-jobs start in the background (the overdue check) is awaited after every
-step, as the TypeScript harness does. A step the SDK cannot run yet
-(`collect`, `expect.meta`) raises `Unsupported` naming the issue that adds
-it; `test_scenarios.py` keeps a pending list of the scenarios that hit one.
+Port of `ts/packages/zaehlwerk/src/scenarios/harness.fixture.ts`. It runs every
+step: `view` (through `record`), `track`, `collect` (a beacon through
+`handle`), `run` (through `run_jobs`), `query` (through `ask`), `configure`,
+`scan` and `expect` of tables, warnings and `meta` (the `/api/v1/meta`
+answer). Work the jobs start in the background (the overdue check) is
+awaited after every step, as the TypeScript harness does.
 """
 
 from __future__ import annotations
@@ -37,9 +35,6 @@ from zaehlwerk import (
 from zaehlwerk.profiles import custom_profile
 
 SCENARIOS = Path(__file__).resolve().parents[2] / "spec" / "scenarios"
-
-#: The issue that adds the step, by action.
-STEP_ISSUES = {"collect": "#138", "meta": "#138"}
 
 Row = dict[str, Any]
 
@@ -84,15 +79,6 @@ class ScenarioFailure(Exception):
         self.step = 0
 
 
-class Unsupported(ScenarioFailure):
-    """The step needs a part of the SDK that a later task adds."""
-
-    def __init__(self, action: str) -> None:
-        super().__init__("unsupported", f"{action} is not available yet")
-        self.action = action
-        self.issue = STEP_ISSUES[action]
-
-
 class _Loader(yaml.SafeLoader):  # type: ignore[misc]
     """YAML with JSON's booleans only: `no`, `on` and `y` stay strings."""
 
@@ -109,18 +95,6 @@ _Loader.add_implicit_resolver(
 def iso_ms(text: str) -> int:
     d = datetime.fromisoformat(text.replace("Z", "+00:00"))
     return round(d.astimezone(UTC).timestamp() * 1000)
-
-
-def unsupported_actions(s: dict[str, Any]) -> set[str]:
-    """The actions of a scenario that the runner cannot run yet."""
-    found: set[str] = set()
-    for st in s["steps"]:
-        for a in STEP_ISSUES:
-            if a in st:
-                found.add(a)
-        if "meta" in (st.get("expect") or {}):
-            found.add("meta")
-    return found
 
 
 def _answer_keys() -> list[str]:
@@ -576,6 +550,60 @@ def _view(st: dict[str, Any], env: _Env) -> None:
         )
 
 
+ORIGIN = "https://scenario.example"
+
+
+def _collect(st: dict[str, Any], env: _Env) -> None:
+    c = st["collect"]
+    for w in _whoes(st, env.s):
+        headers = [
+            ("content-type", "text/plain;charset=UTF-8"),
+            ("origin", c.get("origin", ORIGIN)),
+            ("sec-fetch-site", "same-origin" if "origin" not in c else "cross-site"),
+        ]
+        if w.ua is not None:
+            headers.append(("user-agent", w.ua))
+        body = {k: c[k] for k in ("route", "referrer", "at") if k in c}
+        res = env.zw.handle(
+            "POST",
+            f"{env.zw.base_path}/collect",
+            "",
+            headers,
+            json.dumps(body).encode("utf-8"),
+            remote_address=w.ip,
+            request={_USER_KEY: w.user_id},
+        )
+        rejected = (st.get("expect") or {}).get("rejected")
+        env.checks += 1
+        if rejected is None:
+            if res.status != 204:
+                raise ScenarioFailure("collect", f"beacon refused with {res.status}")
+        else:
+            got = json.loads(res.body) if res.body else {}
+            if (
+                res.status == 204
+                or got.get("error") != "invalid_beacon"
+                or got.get("reason") != rejected
+            ):
+                raise ScenarioFailure(
+                    "collect",
+                    f"expected rejected {rejected}, got {res.status} {canon(got)}",
+                )
+
+
+def _check_meta(want: dict[str, Any], env: _Env) -> None:
+    res = env.zw.handle("GET", f"{env.zw.base_path}/api/v1/meta")
+    body = json.loads(res.body)
+    for key, value in want.items():
+        env.checks += 1
+        if key not in body:
+            raise ScenarioFailure("meta", f"meta has no key {key}")
+        if canon(body[key]) != canon(value):
+            raise ScenarioFailure(
+                "meta", f"meta.{key}: expected {canon(value)}, got {canon(body[key])}"
+            )
+
+
 def _multiset(xs: list[Any]) -> list[str]:
     """Multiset equality is comparing these sorted canonical forms."""
     return sorted(canon(x) for x in xs)
@@ -618,8 +646,8 @@ def _check_query(st: dict[str, Any], env: _Env) -> None:
 
 def _run_step(st: dict[str, Any], env: _Env) -> None:
     if "collect" in st:
-        raise Unsupported("collect")
-    if "query" in st:
+        _collect(st, env)
+    elif "query" in st:
         _check_query(st, env)
     elif "run" in st:
         # The core has no per-job entry point: `run_jobs` runs rollup, day
@@ -648,9 +676,8 @@ def _run_step(st: dict[str, Any], env: _Env) -> None:
                     "warnings",
                     f"warnings: expected {canon(exp['warnings'])}, got {canon(got)}",
                 )
-        # The meta endpoint is the HTTP handler's (#138).
         if "meta" in exp:
-            raise Unsupported("meta")
+            _check_meta(exp["meta"], env)
 
 
 def first_at(s: dict[str, Any]) -> str:
@@ -659,8 +686,8 @@ def first_at(s: dict[str, Any]) -> str:
 
 def run_scenario(s: dict[str, Any], profile: Any, backend: str) -> int:
     """Runs one scenario for one profile on one backend and returns how many
-    checks it made. Raises `ScenarioFailure` naming the step, `Unsupported`
-    when a step needs a later task, and a failure when nothing was asserted."""
+    checks it made. Raises `ScenarioFailure` naming the step, and a failure
+    when nothing was asserted."""
     where = f"{s['id']} {profile_name(profile)} {backend}"
     with BACKENDS[backend]() as db:
         warnings: list[str] = []
