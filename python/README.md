@@ -2,9 +2,9 @@
 
 The Python SDK of Zählwerk. It is being ported from the TypeScript SDK.
 Today it validates configuration, writes the compliance description and
-records views and events into SQLite or PostgreSQL with the same rows as
-TypeScript. It has no jobs (rollup, day close, retention), queries, HTTP
-handler or framework adapters yet. The ground rules are in
+records views and events into SQLite or PostgreSQL and runs the jobs
+(rollup, day close, retention), with the same rows as TypeScript. It has no
+queries, HTTP handler or framework adapters yet. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -103,8 +103,56 @@ with zw.with_request(
   tests compare against values computed by it (`tests/fixtures/`).
 - `onWarning` receives `ZwWarning` objects (`forwarded_for_ignored` so far);
   without it they go to the `zaehlwerk` logger.
-- `jobs` is validated, but nothing runs yet: day close, rollup and retention
-  come with #136, queries with #137 and the HTTP handler with #138.
+- Queries come with #137 and the HTTP handler with #138.
+
+## Jobs
+
+Three idempotent jobs turn raw events into aggregates (spec "Storage,
+rollups and retention"): `rollup` writes `<prefix>rollup_hour` for every
+closed hour, `day_close` writes `<prefix>rollup_day` for every closed day
+(every grouping of up to four dimensions, module cells, events without a
+person) and deletes the day's salt and, where the profile says so, its raw
+events or visitor hashes, and `retention` deletes what is older than its
+lifetime. Each catches up on everything that is due. They write the same
+rows as the TypeScript jobs; `tests/test_jobs_parity.py` compares them with
+rows the TypeScript SDK computed.
+
+```python
+zw = Zaehlwerk({..., "jobs": "manual"})  # or "auto", the default
+report = zw.run_jobs()                    # rollup, day close, retention
+report.day_close.ran                      # False when another process held the lease
+```
+
+- `jobs: "auto"` (default) starts a daemon thread when `Zaehlwerk(...)`
+  returns. It runs the jobs once, then at five minutes past every hour (a
+  `threading.Timer`; no dependency), and `close()` stops it and waits for a
+  run in flight. `jobs: "manual"` starts nothing: call `run_jobs()` from
+  your cron or scheduled function, at least once a day.
+- `run_jobs(at=None)` runs the three jobs in this order, each under its own
+  lease (the row `lease/rollup`, `lease/day_close` or `lease/retention` in
+  `<prefix>meta`, ten minutes long), so two processes never run the same job
+  at once. It returns `RunReport(rollup, day_close, retention)`; each is a
+  `JobResult` with `ran`, and `report` or `reason == "leased"`. A job that
+  raises releases its lease, the others still run, and the first error is
+  raised afterwards.
+- **Day close must run.** `record` and `track` check, at most once a minute
+  per `Zaehlwerk`, whether a day ended more than two hours ago and is not
+  closed; if so they call `onWarning` with `day_close_overdue` (once per
+  overdue day) and start the jobs in a background thread, whatever `jobs`
+  says. `status()` returns `JobStatus(last_day_close, day_close_overdue)`.
+  A failed background run is reported as `job_failed`. `ask` will do the
+  same check when queries arrive (#137).
+- `idle(timeout=None)` waits until no background run is in flight; the
+  scenario runner and the tests use it.
+- The scheduler and the overdue check use your database connection from a
+  thread. A psycopg 3 connection allows that. For `sqlite3`, open it with
+  `check_same_thread=False` (the executor's lock serialises its users);
+  otherwise the background run fails with a `job_failed` warning that says so
+  (`jobs: "manual"` is not affected when you call `run_jobs()` from the
+  thread that opened the connection).
+- A `jobs` value that is an object with `bind(context)` (a jobs driver, as `laufzettel(lz)`
+  is for TypeScript; none exists for Python yet) takes the jobs over: its returned function is
+  called with the time for every round, and no leases are used.
 
 `aliases` in `profiles.json` follows the spec change in #156 (J1), which
 adds `aliases: { internal-betrvg: workforce }` to `spec/profiles.yaml`. The
@@ -120,6 +168,8 @@ merges.
   `ZaehlwerkConfigError`.
 - A route to exclude may be a compiled `re.Pattern`, written as
   `/pattern/` (plus `i`), as JavaScript writes a `RegExp`.
+- The jobs run on threads, not as a promise: `run_jobs()` blocks until done,
+  and the scheduler and the overdue check use a thread each (see Jobs).
 - `identify(request)`, `country(ip)` and `views(record)` are plain callables
   that return a value; they are not awaited.
 
@@ -145,9 +195,14 @@ the TypeScript snapshots, and run `spec/scenarios/` (below).
 
 `tests/scenario_runner.py` runs every file in `spec/scenarios/` once per
 listed profile, on SQLite and, with `ZW_TEST_PG_URL`, on PostgreSQL. It runs
-`view` (through `record`), `track`, `configure`, `scan` and `expect` of
-tables and warnings. The scenarios that also need jobs, queries or the HTTP
+`view` (through `record`), `track`, `run` (through `run_jobs`), `configure`,
+`scan` and `expect` of
+tables and warnings. The scenarios that also need queries or the HTTP
 handler are on `PENDING` in `tests/test_scenarios.py`, each with the issue
-that adds what it needs (#136 jobs, #137 queries, #138 HTTP). A pending
-scenario must still fail, so one that starts passing fails the run until it
-is taken off the list. Passing today: Z02, Z09, Z11 (`views`) and Z12.
+that adds what it needs (#137 queries, #138 HTTP). A pending scenario must
+still fail, and every step before the pinned one must pass, so one that gets
+further moves its pin, and one that starts passing fails the run until it is
+taken off the list. Passing today: Z02, Z03, Z08, Z09, Z11 (`views`) and
+Z12. Z06, Z07 and Z13 run all their jobs and table steps and stop at their
+first `query` (or, for Z13, `expect.meta`) step. The runner calls `run_jobs()`
+for a `run` step and `idle()` after every step.
