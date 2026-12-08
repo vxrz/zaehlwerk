@@ -16,7 +16,7 @@ internal sealed record HttpDeps(
     Collector? Collect,
     Func<CancellationToken, Task<double>> Rejected,
     Func<long> Now,
-    Func<object?, ZaehlwerkAction, bool>? Authorize,
+    Func<object?, ZaehlwerkAction, ValueTask<bool>>? Authorize,
     Func<object?, string?>? Identify);
 
 /// <summary>
@@ -259,7 +259,8 @@ internal sealed partial class HttpApi
 
     // ---- the endpoints ------------------------------------------------------------
 
-    private bool Can(object req, ZaehlwerkAction action) => _deps.Authorize?.Invoke(req, action) == true;
+    private async ValueTask<bool> CanAsync(object req, ZaehlwerkAction action) =>
+        _deps.Authorize is { } authorize && await authorize(req, action).ConfigureAwait(false);
 
     private string Actor(object req, HandlerContext ctx)
     {
@@ -277,8 +278,8 @@ internal sealed partial class HttpApi
         var rights = new JObject
         {
             ["view"] = true,
-            ["admin"] = Can(req, ZaehlwerkAction.Admin),
-            ["audit"] = Can(req, ZaehlwerkAction.Audit),
+            ["admin"] = await CanAsync(req, ZaehlwerkAction.Admin).ConfigureAwait(false),
+            ["audit"] = await CanAsync(req, ZaehlwerkAction.Audit).ConfigureAwait(false),
         };
         var status = await _deps.Status(ct).ConfigureAwait(false);
         var hour = profile.TimeResolution == TimeResolution.Hour && profile.RollupHour.Enabled;
@@ -485,8 +486,8 @@ internal sealed partial class HttpApi
         }
         var req = ctx.Request ?? request;
         var allowed = endpoint == "access-log"
-            ? Can(req, ZaehlwerkAction.Audit) || Can(req, ZaehlwerkAction.Admin)
-            : Can(req, ZaehlwerkAction.View);
+            ? await CanAsync(req, ZaehlwerkAction.Audit).ConfigureAwait(false) || await CanAsync(req, ZaehlwerkAction.Admin).ConfigureAwait(false)
+            : await CanAsync(req, ZaehlwerkAction.View).ConfigureAwait(false);
         if (!allowed)
         {
             return Forbidden();

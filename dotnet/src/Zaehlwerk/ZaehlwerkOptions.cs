@@ -138,7 +138,7 @@ public sealed class CollectorOptions
     /// empty or null key, one over 256 characters, or an exception means no key: the address
     /// alone limits. With a key the address only bounds one abusive client, at <see cref="RateLimitPerAddress"/>.
     /// </summary>
-    public Func<object?, string?>? RateLimitKey { get; set; }
+    public Func<object?, ValueTask<string?>>? RateLimitKey { get; set; }
 }
 
 /// <summary>How the dashboard looks (<c>dashboard</c>).</summary>
@@ -232,9 +232,10 @@ public sealed class ZaehlwerkOptions
     /// before <c>meta</c> and <c>stats</c> are answered, and for <see cref="ZaehlwerkAction.Audit"/>
     /// or <see cref="ZaehlwerkAction.Admin"/> before the access log is. Only <c>true</c> allows;
     /// without it every request is refused (<c>authorize</c>). The collector and the dashboard's files
-    /// are public. It gets the framework's request or the <see cref="HttpRequest"/>; an exception is a 500.
+    /// are public. It gets the framework's request or the <see cref="HttpRequest"/> and may be asynchronous;
+    /// an exception or a faulted task is a 500 with no data.
     /// </summary>
-    public Func<object?, ZaehlwerkAction, bool>? Authorize { get; set; }
+    public Func<object?, ZaehlwerkAction, ValueTask<bool>>? Authorize { get; set; }
 
     /// <summary>Returns the user id behind a request (<c>identify</c>).</summary>
     public Func<object?, string?>? Identify { get; set; }

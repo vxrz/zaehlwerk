@@ -110,7 +110,7 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             Database = db.Options,
             Now = () => _now,
             // The meta endpoint is read as the scenario's own host would allow.
-            Authorize = (_, _) => true,
+            Authorize = (_, _) => ValueTask.FromResult(true),
             OnWarning = w =>
             {
                 if (extra is null)

@@ -415,7 +415,7 @@ internal sealed partial class Collector
         {
             try
             {
-                hostKey = keyOf(ctx.Request ?? request);
+                hostKey = await keyOf(ctx.Request ?? request).ConfigureAwait(false);
             }
             catch (Exception)
             {

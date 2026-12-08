@@ -54,7 +54,7 @@ public class HttpParityTests
             Jobs = JobsMode.Manual,
             Props = new Dictionary<string, IReadOnlyList<string>> { ["report.exported"] = ["format"] },
             EventsWithoutPerson = [],
-            Authorize = (r, action) => ((r as HttpRequest)?.Header("x-rights") ?? string.Empty).Split(',').Contains(action.ToString().ToLowerInvariant()),
+            Authorize = (r, action) => ValueTask.FromResult(((r as HttpRequest)?.Header("x-rights") ?? string.Empty).Split(',').Contains(action.ToString().ToLowerInvariant())),
             Now = () => clock.Ms,
             OnWarning = _ => { },
         };
@@ -109,7 +109,7 @@ public class HttpParityTests
                     options.RateLimitKey = r =>
                     {
                         var value = (r as HttpRequest)?.Header("x-session");
-                        return value == "boom" ? throw new InvalidOperationException("invented") : value;
+                        return value == "boom" ? throw new InvalidOperationException("invented") : ValueTask.FromResult(value);
                     };
                     break;
                 default: throw new InvalidDataException($"the test does not know collector.{key}");
