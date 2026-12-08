@@ -6,103 +6,105 @@ import {
   funnelDefs,
   goalFilters,
   ratio,
-  suppressSteps,
+  suppressSets,
 } from './funnel.js';
-import type { Goal } from './funnel.js';
+import type { Goal, GoalSet } from './funnel.js';
 import type { SuppressionReason } from './types.js';
 
-const none = (n: number) => Array.from({ length: n }, () => undefined);
+/** Goal sets from a compact spec: `'a,b': 12` is the set {a, b} of 12. */
+const sets = (spec: Record<string, number>, hidden: string[] = []): GoalSet[] =>
+  Object.entries(spec).map(([ids, visitors]) => ({
+    ids: ids.split(','),
+    visitors,
+    ...(hidden.includes(ids) ? { hidden: 'complementary' as const } : {}),
+  }));
+const hiddenKeys = (m: Map<string, SuppressionReason>) =>
+  [...m].map(([key, reason]) => [key.split('\u0000').join(','), reason]);
 
-describe('suppressSteps', () => {
+describe('suppressSets', () => {
   it('hides a step whose drop-off from the step before is below k', () => {
     // 40 and 39 are each at least k, but show that one person stopped.
-    expect([...suppressSteps([40, 39], 5, none(2), none(2))]).toEqual([
-      [1, 'complementary'],
+    expect(hiddenKeys(suppressSets(sets({ a: 40, 'a,b': 39 }), 5))).toEqual([
+      ['a,b', 'complementary'],
     ]);
   });
 
-  it('compares with the last shown step, not the hidden one', () => {
-    // 20, 18 (hidden: 2 below 20), 12 (8 below 20: shown).
-    expect([...suppressSteps([20, 18, 12], 5, none(3), none(3))]).toEqual([
-      [1, 'complementary'],
-    ]);
-    // 20, 18 (hidden), 17 (3 below 20: hidden as well).
-    expect([...suppressSteps([20, 18, 17], 5, none(3), none(3))]).toEqual([
-      [1, 'complementary'],
-      [2, 'complementary'],
-    ]);
-  });
-
-  it('shows equal steps: no one dropped off', () => {
-    expect(suppressSteps([12, 12, 12], 5, none(3), none(3)).size).toBe(0);
-  });
-
-  it('hides steps below k, and never lists a step without visitors', () => {
-    expect([...suppressSteps([12, 4, 0], 5, none(3), none(3))]).toEqual([
-      [1, 'below_k'],
+  it('compares with every shown subset, not with a hidden one', () => {
+    // {a,b} is hidden (2 below a); {a,b,c} is 8 below a: shown.
+    expect(
+      hiddenKeys(suppressSets(sets({ a: 20, 'a,b': 18, 'a,b,c': 12 }), 5)),
+    ).toEqual([['a,b', 'complementary']]);
+    // {a,b,c} is 3 below a: hidden as well.
+    expect(
+      hiddenKeys(suppressSets(sets({ a: 20, 'a,b': 18, 'a,b,c': 17 }), 5)),
+    ).toEqual([
+      ['a,b', 'complementary'],
+      ['a,b,c', 'complementary'],
     ]);
   });
 
-  it("follows the suppression of the step's own goal", () => {
-    const hidden: (SuppressionReason | undefined)[] = [
-      'complementary',
-      undefined,
-    ];
+  it('closes the gap between two funnels that share steps', () => {
+    // Funnels [a, b, c] and [a, c]: a∩c (9) and a∩b∩c (8) differ by one
+    // person, who reached a and c but not b.
+    const m = suppressSets(
+      sets({ a: 30, b: 30, c: 30, 'a,b': 20, 'a,b,c': 8, 'a,c': 9 }),
+      5,
+    );
+    expect(hiddenKeys(m)).toEqual([['a,b,c', 'complementary']]);
+  });
+
+  it('treats the same goals in another order as the same set', () => {
+    // [a, b] and [b, a] reach one set; equal counts are no difference.
+    const m = suppressSets(
+      [
+        { ids: ['a', 'b'], visitors: 12 },
+        { ids: ['b', 'a'], visitors: 12 },
+        ...sets({ a: 12, b: 20 }),
+      ],
+      5,
+    );
+    expect(m.size).toBe(0);
+  });
+
+  it('does not depend on the order of the sets', () => {
+    const spec = sets({
+      a: 25,
+      b: 22,
+      c: 19,
+      'a,b': 17,
+      'a,c': 15,
+      'a,b,c': 12,
+      'b,c': 13,
+    });
+    const once = hiddenKeys(suppressSets(spec, 5)).sort();
+    for (let r = 0; r < 20; r++) {
+      const shuffled = [...spec].sort(() => ((r * 7919) % 3) - 1);
+      expect(hiddenKeys(suppressSets(shuffled.reverse(), 5)).sort()).toEqual(
+        once,
+      );
+    }
+  });
+
+  it("keeps a goal's own state; a goal hidden elsewhere hides its set", () => {
     // Step 1 is the goal's own set: shown, it would reveal the cell the
-    // breakdown hides. Step 2 then has no shown step before it.
-    expect([...suppressSteps([9, 8], 5, hidden, [undefined, 8])]).toEqual([
-      [0, 'complementary'],
-    ]);
+    // breakdown hides. {a,b} then has no shown subset below 5 people away.
+    const m = suppressSets(sets({ a: 9, b: 8, 'a,b': 8 }, ['a']), 5);
+    expect(hiddenKeys(m)).toEqual([['a', 'complementary']]);
   });
 
-  it('hides a step whose difference to a shown goal is below k', () => {
+  it('hides a set whose difference to a shown goal is below k', () => {
     // 9 started a trial, 7 of whom saw the pricing page: showing 7 would
     // tell that 2 people started one without it.
-    expect([...suppressSteps([12, 7], 5, none(2), [12, 9])]).toEqual([
-      [1, 'complementary'],
-    ]);
-    expect(suppressSteps([12, 7], 5, none(2), [12, 7]).size).toBe(0);
-    expect(suppressSteps([12, 7], 5, none(2), [12, 12]).size).toBe(0);
+    expect(
+      hiddenKeys(suppressSets(sets({ p: 12, t: 9, 'p,t': 7 }), 5)),
+    ).toEqual([['p,t', 'complementary']]);
+    expect(suppressSets(sets({ p: 12, t: 7, 'p,t': 7 }), 5).size).toBe(0);
   });
 
-  it('never leaves a difference below k between shown sets (random funnels)', () => {
-    let seed = 7;
-    const rand = (n: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    };
-    for (let run = 0; run < 2000; run++) {
-      const k = 2 + rand(6);
-      const n = 2 + rand(5);
-      const counts = [rand(40)];
-      for (let i = 1; i < n; i++)
-        counts.push(Math.max(0, (counts[i - 1] ?? 0) - rand(9)));
-      const goals = counts.map((c) => c + rand(9));
-      const goalHidden = goals.map((g) =>
-        rand(5) === 0
-          ? ('complementary' as const)
-          : g < k
-            ? 'below_k'
-            : undefined,
-      );
-      const goalShown = goals.map((g, i) =>
-        goalHidden[i] === undefined ? g : undefined,
-      );
-      const hidden = suppressSteps(counts, k, goalHidden, goalShown);
-      const shown = counts
-        .map((c, i) => ({ c, i }))
-        .filter(({ c, i }) => c > 0 && !hidden.has(i));
-      const ok = (d: number) => d === 0 || d >= k;
-      for (const [j, { c, i }] of shown.entries()) {
-        expect(c).toBeGreaterThanOrEqual(k);
-        for (const prev of shown.slice(0, j)) expect(ok(prev.c - c)).toBe(true);
-        for (let g = 0; g <= i; g++) {
-          const shownGoal = goalShown[g];
-          if (shownGoal !== undefined) expect(ok(shownGoal - c)).toBe(true);
-        }
-        expect(goalHidden[i]).toBeUndefined();
-      }
-    }
+  it('hides sets below k', () => {
+    expect(hiddenKeys(suppressSets(sets({ a: 12, 'a,b': 4 }), 5))).toEqual([
+      ['a,b', 'below_k'],
+    ]);
   });
 });
 

@@ -4,9 +4,10 @@ import {
   funnelDefs,
   goalFilters,
   ratio,
-  suppressSteps,
+  setKey,
+  suppressSets,
 } from './funnel.js';
-import type { FunnelDef } from './funnel.js';
+import type { FunnelDef, GoalSet } from './funnel.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan, PlanRules } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
@@ -579,12 +580,14 @@ async function answerGoals(
 
 interface FunnelPlan {
   funnel: FunnelDef;
+  /** Every configured funnel: steps are suppressed across all of them. */
+  funnels: readonly FunnelDef[];
   metrics: Plan['metrics'];
   /** One bucket per day with granularity `day`, else one for the period. */
   perDay: boolean;
   days: string[];
-  /** Per step, the plan of its goal's filter question. */
-  goals: Plan[];
+  /** Every goal of any funnel, with the plan of its filter question. */
+  goals: Map<string, Plan>;
 }
 
 const FUNNEL_METRICS: readonly string[] = [
@@ -631,15 +634,14 @@ function planFunnel(
     },
     rules,
   );
-  return {
-    funnel,
-    metrics,
-    perDay: granularity === 'day',
-    days: base.days,
-    goals: funnel.steps.map((id) => {
-      const goal = goals[id];
-      if (goal === undefined) throw invalid(`unknown goal ${id}`);
-      return plan(
+  const goalPlans = new Map<string, Plan>();
+  for (const id of funnels.flatMap((f) => f.steps)) {
+    if (goalPlans.has(id)) continue;
+    const goal = goals[id];
+    if (goal === undefined) throw invalid(`unknown goal ${id}`);
+    goalPlans.set(
+      id,
+      plan(
         {
           metrics: ['visitors'],
           filters: goalFilters(goal),
@@ -647,8 +649,16 @@ function planFunnel(
           granularity: 'day',
         },
         rules,
-      );
-    }),
+      ),
+    );
+  }
+  return {
+    funnel,
+    funnels,
+    metrics,
+    perDay: granularity === 'day',
+    days: base.days,
+    goals: goalPlans,
   };
 }
 
@@ -678,13 +688,15 @@ async function goalStates(
   return out;
 }
 
-/** The stored step counts of one funnel, per day (current definition only). */
+/**
+ * The stored step counts of every funnel (current definitions only):
+ * funnel id to day to the visitors of each step.
+ */
 async function stepCounts(
   f: FunnelPlan,
   app: string,
   config: QueryConfig,
-): Promise<Map<string, number[]>> {
-  const n = f.funnel.steps.length;
+): Promise<Map<string, Map<string, number[]>>> {
   const first = f.days[0] ?? '';
   const last = f.days[f.days.length - 1] ?? first;
   const rows = await config.store.readRollupDay(
@@ -693,29 +705,81 @@ async function stepCounts(
     last,
     FUNNEL_GROUPING,
   );
-  const counts = new Map<string, number[]>();
+  const out = new Map<string, Map<string, number[]>>();
   for (const r of rows) {
-    if (r.name !== f.funnel.id) continue;
+    const funnel = f.funnels.find((d) => d.id === r.name);
+    if (funnel === undefined) continue;
     let key: unknown;
     try {
       key = JSON.parse(r.props);
     } catch {
       continue;
     }
-    if (!isRecord(key) || key.def !== f.funnel.def) continue;
+    if (!isRecord(key) || key.def !== funnel.def) continue;
+    const n = funnel.steps.length;
     const step = Number(key.step);
     if (!Number.isInteger(step) || step < 1 || step > n) continue;
-    const row = counts.get(r.day) ?? Array.from({ length: n }, () => 0);
+    const perDay = out.get(funnel.id) ?? new Map<string, number[]>();
+    out.set(funnel.id, perDay);
+    const row = perDay.get(r.day) ?? Array.from({ length: n }, () => 0);
     row[step - 1] = r.visitors ?? 0;
-    counts.set(r.day, row);
+    perDay.set(r.day, row);
   }
-  return counts;
+  return out;
 }
 
 /**
- * Answers a funnel question (spec "Goals and funnels"): steps are
- * suppressed per day against their goals' day-cells, below k and by the
- * gap rule; buckets add up only the days on which a step is shown.
+ * Suppression of every goal set on each day (spec "Goals and funnels"):
+ * the goals' own day-cells and the steps of every funnel, each step being
+ * the set of its goal ids and those of the steps before it.
+ */
+async function hiddenSets(
+  f: FunnelPlan,
+  counts: Map<string, Map<string, number[]>>,
+  k: number,
+  app: string,
+  config: QueryConfig,
+): Promise<Map<string, Map<string, SuppressionReason>>> {
+  const ids = [...f.goals.keys()];
+  const states = await Promise.all(
+    ids.map((id) => {
+      const p = f.goals.get(id);
+      return p === undefined
+        ? new Map<string, GoalState>()
+        : goalStates(p, k, app, config);
+    }),
+  );
+  const days = new Set<string>();
+  for (const perDay of counts.values())
+    for (const day of perDay.keys()) days.add(day);
+  const out = new Map<string, Map<string, SuppressionReason>>();
+  for (const day of days) {
+    const sets: GoalSet[] = [];
+    ids.forEach((id, i) => {
+      const g = states[i]?.get(day);
+      if (g !== undefined)
+        sets.push({
+          ids: [id],
+          visitors: g.visitors,
+          ...(g.hidden === undefined ? {} : { hidden: g.hidden }),
+        });
+    });
+    for (const funnel of f.funnels) {
+      const c = counts.get(funnel.id)?.get(day) ?? [];
+      c.forEach((visitors, i) => {
+        if (visitors > 0)
+          sets.push({ ids: funnel.steps.slice(0, i + 1), visitors });
+      });
+    }
+    out.set(day, suppressSets(sets, k));
+  }
+  return out;
+}
+
+/**
+ * Answers a funnel question: steps are suppressed per day across all
+ * funnels and goals; buckets add up only the days on which a step is
+ * shown, so a hidden day never enters a sum.
  */
 async function answerFunnel(
   f: FunnelPlan,
@@ -723,29 +787,16 @@ async function answerFunnel(
   app: string,
   config: QueryConfig,
 ): Promise<Body> {
-  const counts = await stepCounts(f, app, config);
-  const states = await Promise.all(
-    f.goals.map((p) => goalStates(p, k, app, config)),
+  const all = await stepCounts(f, app, config);
+  const sets = await hiddenSets(f, all, k, app, config);
+  const counts = all.get(f.funnel.id) ?? new Map<string, number[]>();
+  const keys = f.funnel.steps.map((_, i) =>
+    setKey(f.funnel.steps.slice(0, i + 1)),
   );
   const days = [...counts.keys()].sort();
-  const hidden = new Map<string, Map<number, SuppressionReason>>();
-  for (const day of days)
-    hidden.set(
-      day,
-      suppressSteps(
-        counts.get(day) ?? [],
-        k,
-        states.map((s) => s.get(day)?.hidden),
-        states.map((s) => {
-          const g = s.get(day);
-          return g === undefined || g.hidden !== undefined
-            ? undefined
-            : g.visitors;
-        }),
-      ),
-    );
   const count = (d: string, i: number) => counts.get(d)?.[i] ?? 0;
-  const isHidden = (d: string, i: number) => hidden.get(d)?.has(i) === true;
+  const reasonOf = (d: string, i: number) => sets.get(d)?.get(keys[i] ?? '');
+  const isHidden = (d: string, i: number) => reasonOf(d, i) !== undefined;
 
   const body: Body = { k, rows: [], suppressed: [], partial: [] };
   const buckets = f.perDay ? days.map((d) => [d]) : [days];
@@ -761,7 +812,7 @@ async function answerFunnel(
       const row: CellValues = { ...cell };
       const shown = cells.filter((d) => !isHidden(d, i));
       if (shown.length === 0) {
-        const reason = cells.some((d) => hidden.get(d)?.get(i) === 'below_k')
+        const reason = cells.some((d) => reasonOf(d, i) === 'below_k')
           ? 'below_k'
           : 'complementary';
         body.suppressed.push({ cell, reason });

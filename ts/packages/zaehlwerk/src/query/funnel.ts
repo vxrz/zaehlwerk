@@ -160,33 +160,86 @@ export function buildFunnelRows(
   return out;
 }
 
+/** One set of people on one day, named by the goal ids they all reached. */
+export interface GoalSet {
+  ids: readonly string[];
+  /** Distinct visitors in the set. */
+  visitors: number;
+  /**
+   * For a one-goal set: the reason its goal day-cell is suppressed in the
+   * goal's own question, which hides it here too.
+   */
+  hidden?: SuppressionReason;
+}
+
+const compareIds = (a: string, b: string) =>
+  Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The key of a goal set: its distinct ids in byte order, joined. */
+export const setKey = (ids: readonly string[]): string =>
+  [...new Set(ids)].sort(compareIds).join('\u0000');
+
+/** Canonical order of sets: fewer ids first, then id by id in byte order. */
+function canonical(a: readonly string[], b: readonly string[]): number {
+  if (a.length !== b.length) return a.length - b.length;
+  for (let i = 0; i < a.length; i++) {
+    const c = compareIds(a[i] ?? '', b[i] ?? '');
+    if (c !== 0) return c;
+  }
+  return 0;
+}
+
+const isStrictSubset = (a: readonly string[], b: readonly string[]) =>
+  a.length < b.length && a.every((id) => b.includes(id));
+
 /**
- * Suppression of one funnel on one day (spec "Goals and funnels"):
- * `counts[i]` are the step's visitors (0 for no row), `goalHidden[i]` the
- * reason its goal's day-cell is suppressed, if it is, and `goalShown[i]`
- * the goal's visitors where its day-cell is shown. Returns the reason per
- * suppressed step; steps without visitors are never listed.
+ * Suppression of every goal set of one day, across all funnels and goals
+ * (spec "Goals and funnels"). A one-goal set is a goal's own day-cell and
+ * keeps its state. A set of two or more goals is suppressed below k
+ * (`below_k`), and as `complementary` when a shown strict subset differs
+ * from it by 1 to k − 1 people. Sets are decided in canonical order
+ * (fewer ids first, then by ids) and each depends only on smaller sets, so
+ * the result does not depend on the order of funnels or steps; the loop
+ * runs until nothing changes. Returns the reason per suppressed set key.
  */
-export function suppressSteps(
-  counts: readonly number[],
+export function suppressSets(
+  sets: readonly GoalSet[],
   k: number,
-  goalHidden: readonly (SuppressionReason | undefined)[],
-  goalShown: readonly (number | undefined)[],
-): Map<number, SuppressionReason> {
-  const out = new Map<number, SuppressionReason>();
+): Map<string, SuppressionReason> {
+  const byKey = new Map<string, GoalSet>();
+  for (const s of sets) {
+    const key = setKey(s.ids);
+    const seen = byKey.get(key);
+    const ids = key.split('\u0000');
+    // One set has one count; if two ever differed, neither is shown.
+    if (seen === undefined) byKey.set(key, { ...s, ids });
+    else if (seen.visitors !== s.visitors || s.hidden !== undefined)
+      byKey.set(key, { ...seen, hidden: s.hidden ?? 'complementary' });
+  }
+  const all = [...byKey.entries()].sort(([, a], [, b]) =>
+    canonical(a.ids, b.ids),
+  );
+  const out = new Map<string, SuppressionReason>();
+  for (const [key, s] of all) {
+    if (s.hidden !== undefined) out.set(key, s.hidden);
+    else if (s.ids.length > 1 && s.visitors < k) out.set(key, 'below_k');
+  }
   const small = (d: number) => d > 0 && d < k;
-  let last: number | undefined;
-  for (const [i, c] of counts.entries()) {
-    if (c === 0) continue;
-    const tied = goalHidden[i];
-    if (tied !== undefined) out.set(i, tied);
-    else if (c < k) out.set(i, 'below_k');
-    else if (
-      (last !== undefined && small(last - c)) ||
-      goalShown.slice(0, i + 1).some((g) => g !== undefined && small(g - c))
-    )
-      out.set(i, 'complementary');
-    else last = c;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [key, s] of all) {
+      if (s.ids.length < 2 || out.has(key)) continue;
+      const exposed = all.some(
+        ([sub, a]) =>
+          !out.has(sub) &&
+          isStrictSubset(a.ids, s.ids) &&
+          small(a.visitors - s.visitors),
+      );
+      if (exposed) {
+        out.set(key, 'complementary');
+        changed = true;
+      }
+    }
   }
   return out;
 }
