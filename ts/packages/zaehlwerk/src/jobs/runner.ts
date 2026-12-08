@@ -59,6 +59,8 @@ export interface JobsContext {
   profile: Profile;
   props?: Record<string, readonly string[]>;
   retention?: RetentionOverrides;
+  /** The module depth, passed to day close. */
+  modules?: { depth: number };
   /** Whether the host records the UTM source (decision 0014). */
   utmSource?: boolean;
   /** The runner's `onWarning`; never throws. */
@@ -141,6 +143,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     profile,
     props: opts.props,
     retention: opts.retention,
+    modules: opts.modules,
     ...(opts.utmSource === true ? { utmSource: true } : {}),
     warn: (w) => {
       warn(w);

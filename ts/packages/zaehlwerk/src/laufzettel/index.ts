@@ -145,7 +145,13 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
         rollup(store, { now, profile, utmSource }),
       );
       register(WORKFLOW_DAY_CLOSE, (now) =>
-        dayClose(store, { now, profile, props: ctx.props, utmSource }),
+        dayClose(store, {
+          now,
+          profile,
+          props: ctx.props,
+          modules: ctx.modules,
+          utmSource,
+        }),
       );
       register(WORKFLOW_RETENTION, (now) =>
         retention(store, { now, profile, retention: ctx.retention }),
