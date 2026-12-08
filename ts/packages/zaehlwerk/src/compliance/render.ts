@@ -179,7 +179,7 @@ const EN: Words = {
       : []),
     ...(numericKeys(d).length > 0
       ? [
-          `Numeric values (${list(numericKeys(d))}) are shown only as sums and averages, and only where at least k distinct visitors sent the value; otherwise the value is hidden on its own, and where it could be worked out from the others, a further value is hidden as well. k counts people, not their share: one person can still make up most of a sum, within the bounds.`,
+          `Numeric values (${list(numericKeys(d))}) are shown only as sums and averages, per day only where at least k distinct visitors sent the value and no single visitor makes up more than ${String(d.answers.numeric_values?.max_share_pct ?? 50)} % of it; otherwise the value is hidden on its own, and where it could be worked out from the others, a further value is hidden as well. Comparing different evaluations (for example a total and a breakdown) can show a hidden value exactly, also one that a single visitor sent; the share rule narrows this, but does not rule it out.`,
         ]
       : []),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
@@ -343,7 +343,7 @@ const DE: Words = {
       : []),
     ...(numericKeys(d).length > 0
       ? [
-          `Zahlenwerte (${list(numericKeys(d))}) werden nur als Summen und Durchschnitte angezeigt, und nur, wo mindestens k verschiedene Besucher den Wert gesendet haben; sonst wird der Wert für sich verborgen, und ließe er sich aus den übrigen errechnen, wird ein weiterer Wert ebenfalls verborgen. k zählt Personen, nicht ihren Anteil: Eine Person kann innerhalb der Grenzen noch den größten Teil einer Summe ausmachen.`,
+          `Zahlenwerte (${list(numericKeys(d))}) werden nur als Summen und Durchschnitte angezeigt, je Tag nur, wo mindestens k verschiedene Besucher den Wert gesendet haben und kein einzelner Besucher mehr als ${String(d.answers.numeric_values?.max_share_pct ?? 50)} % davon ausmacht; sonst wird der Wert für sich verborgen, und ließe er sich aus den übrigen errechnen, wird ein weiterer Wert ebenfalls verborgen. Ein Vergleich verschiedener Auswertungen (zum Beispiel einer Summe und einer Aufschlüsselung) kann einen verborgenen Wert genau zeigen, auch einen, den ein einzelner Besucher gesendet hat; die Anteilsregel verringert das, schließt es aber nicht aus.`,
         ]
       : []),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',

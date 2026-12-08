@@ -85,6 +85,11 @@ export interface ComplianceDescription {
     per_person_views: boolean;
     max_period_days: number;
     visitors_across_days: 'visitor_days';
+    /**
+     * Numeric values (decision 0017), only when declared: at least k
+     * senders, and no visitor over `max_share_pct` percent of a value.
+     */
+    numeric_values?: { min_senders: 'k'; max_share_pct: number };
   };
   access: {
     authorize: 'host_callback';
@@ -250,6 +255,14 @@ export function describeConfiguration(
       per_person_views: p.per_person_views,
       max_period_days: c.maxPeriodDays,
       visitors_across_days: 'visitor_days',
+      ...(Object.keys(numeric).length > 0
+        ? {
+            numeric_values: {
+              min_senders: 'k' as const,
+              max_share_pct: p.numeric_props.max_share_pct,
+            },
+          }
+        : {}),
     },
     access: {
       authorize: 'host_callback',
