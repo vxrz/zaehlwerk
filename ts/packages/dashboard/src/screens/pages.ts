@@ -59,6 +59,7 @@ export class ZwPages extends ScreenElement {
 
   readonly list = this.resource<List>(() => this.#listPlan());
   readonly trend = this.resource<Detail>(() => this.#trendPlan());
+  readonly marks = this.notes();
   readonly devices = this.resource<Devices>(() => this.#devicesPlan());
 
   get #c(): ScreenContext {
@@ -298,6 +299,7 @@ export class ZwPages extends ScreenElement {
               unit=${this.tr('unit_views')}
               .series=${d.current}
               .comparison=${d.previous}
+              .annotations=${this.marks.list}
             ></zw-line-chart>`,
           (d) => d.shape,
         )}

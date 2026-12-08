@@ -10,6 +10,12 @@ import type { Answer, Question, Refusal } from '../query/types.js';
 import { asyncStore, syncStore } from '../store/index.js';
 import type { Dialect, Store } from '../store/index.js';
 import { ZaehlwerkConfigError, resolveConfig } from './config.js';
+import {
+  ANNOTATION_MAX_LIST,
+  checkAnnotation,
+  checkPeriod,
+} from './annotations.js';
+import type { Annotation, AnnotationInput } from './annotations.js';
 import { createCollector } from './collect.js';
 import { createHandler } from './http.js';
 import type { HandlerContext } from './http.js';
@@ -65,6 +71,17 @@ export interface Zaehlwerk {
   withRequest<T>(request: RequestContext, fn: () => T): T;
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
   runJobs(now?: number): Promise<RunReport>;
+  /**
+   * Marks a day with a short note the dashboard shows on its charts. Throws
+   * `AnnotationError` for a day that is not a date or a text that is empty,
+   * over 200 characters or not one line. Operators must not put personal
+   * data in the text. A call of the host's own, not behind `authorize`.
+   */
+  annotate(input: AnnotationInput): Promise<Annotation>;
+  /** The annotations with `from <= day <= to` (inclusive), oldest day first. */
+  annotations(period: { from: string; to: string }): Promise<Annotation[]>;
+  /** Deletes an annotation; false if there is none with that id. */
+  deleteAnnotation(id: number): Promise<boolean>;
   /**
    * The web-standard handler for the HTTP API (collector and dashboard
    * follow in #30 and #8). Adapters pass the framework's own request and,
@@ -304,6 +321,34 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
           now,
         });
 
+  async function annotate(input: AnnotationInput): Promise<Annotation> {
+    const { day, text } = checkAnnotation(input);
+    await begin();
+    const created_at = now();
+    const id = await store.insertAnnotation({ app, day, text, created_at });
+    return { id, day, text, created_at };
+  }
+
+  async function annotations(period: {
+    from: string;
+    to: string;
+  }): Promise<Annotation[]> {
+    const { from, to } = checkPeriod(period.from, period.to);
+    await begin();
+    const rows = await store.readAnnotations(
+      app,
+      from,
+      to,
+      ANNOTATION_MAX_LIST,
+    );
+    return rows.map(({ id, day, text, created_at }) => ({
+      id,
+      day,
+      text,
+      created_at,
+    }));
+  }
+
   const handler = createHandler({
     cfg,
     query,
@@ -313,6 +358,8 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     isClosed: () => closed,
     collect,
     now,
+    annotate,
+    annotations,
     rejected: async () =>
       Number((await store.jobs.getMeta(rejectedKey)) ?? '0') || 0,
   });
@@ -368,6 +415,12 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       if (closed) throw new Error('zaehlwerk: closed');
       await ready;
       return runner.runJobs(at ?? now());
+    },
+    annotate,
+    annotations,
+    async deleteAnnotation(id) {
+      await begin();
+      return store.deleteAnnotation(app, id);
     },
     handler,
     async close() {

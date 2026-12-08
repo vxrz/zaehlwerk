@@ -44,7 +44,7 @@ released as `0.x`.
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Done | `ts/packages/zaehlwerk/src/core/` |
 | HTTP API, collector and page-view beacon | Done | `src/core/`, `src/browser/` |
 | Framework adapters | Fastify, Express, Hono, Next.js, React Router, plain Node.js and web-standard handlers | `src/fastify/`, `src/express/`, `src/hono/`, `src/next/`, `src/react-router/`, `src/node/`, `src/web/` |
-| Dashboard web component | Done: overview, pages, events, sources, devices, countries, unused and access log, served at `<basePath>/` | `ts/packages/dashboard/` |
+| Dashboard web component | Done: overview, pages, events, sources, devices, countries, unused and access log, served at `<basePath>/`; operator notes on days (annotations) marked on the trend charts | `ts/packages/dashboard/` |
 | Compliance description and works-agreement annex (English, German) | Done | `ts/packages/zaehlwerk/src/compliance/` |
 | MCP server, other compliance documents | Planned, after M1 | `spec/SPEC.md` |
 

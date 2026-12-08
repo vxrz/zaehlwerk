@@ -8,6 +8,7 @@
 |---|---|
 | `createZaehlwerk(config)`: validated configuration, `record`, `track`, `withRequest`, `ask`, `runJobs`, `close` (#29) | Available |
 | `handler(request, ctx?)`: `GET <basePath>/api/v1/meta`, `/stats`, `/access-log` (#7), the collector (#30) and the dashboard page (#54) | Available |
+| `annotate`, `annotations`, `deleteAnnotation` and `GET`/`POST <basePath>/api/v1/annotations` | Available; see [Annotations](#annotations) |
 | `ingest`, `memorySaltSource` | Available |
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
@@ -793,7 +794,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -809,6 +810,61 @@ values cannot contain `;`, `{`, `}`, `<`, `>`, `\`, `/*`, quotes or
 control characters; startup stops with `invalid_config` otherwise. To embed the
 dashboard in a page of your own instead, load the same script and set
 `api` to `<basePath>/api/v1`.
+
+## Annotations
+
+Annotations mark a day, such as a release or an outage, and the dashboard
+draws a marker on its trend charts at that day. They are stored in
+`zw_annotations` (migration `0004_zw_annotations`, added to existing
+databases on start) and kept until you delete them.
+
+```ts
+const note = await zw.annotate({ day: '2026-12-01', text: 'Release 2.4' });
+// { id: 1, day: '2026-12-01', text: 'Release 2.4', created_at: 1796... }
+
+await zw.annotations({ from: '2026-11-01', to: '2026-12-31' }); // oldest day first
+await zw.deleteAnnotation(note.id); // true; false if there is no such id
+```
+
+- `day` is a real UTC date, `YYYY-MM-DD`. `text` is 1 to 200 characters
+  after trimming, on one line (no control characters). Anything else
+  throws `AnnotationError` (`code: 'invalid_annotation'`) and stores
+  nothing. A listing returns at most 1,000 annotations.
+- **Operators must not put personal data in the text** (no names, user
+  ids, e-mail addresses or ticket texts that name a person). Everyone who
+  may `view` the dashboard reads it. Zählwerk never fills a text from
+  events, requests or visitors and cannot check what you type.
+- `annotate`, `annotations` and `deleteAnnotation` are your own calls, like
+  `track()`: they do not go through `authorize`. Call them from your
+  deployment script or an admin route you protect yourself.
+
+Over HTTP there is a read and a write, both on `<basePath>/api/v1/annotations`:
+
+| Request | Right | Answer |
+|---|---|---|
+| `GET ...?period=30d` (or `period=<from>..<to>`, or `from` and `to`; at most `maxPeriodDays`) | `view` | `{ annotations: [{ id, day, text, created_at }] }`, oldest day first |
+| `POST` with `content-type: application/json` and `{ "day": "2026-12-01", "text": "Release 2.4" }` (at most 4,096 bytes) | `admin` | `201` and the annotation; `400 invalid_annotation`, `403 forbidden_origin`, `413` or `415` |
+
+There is no delete or edit over HTTP, and the dashboard only shows
+annotations; it has no form to write them. The listing is its own endpoint
+and not part of `/meta` because meta is the same for every period and is
+read on each load, while annotations grow and depend on the period shown.
+Reads and writes are deliberately not written to the access log (they hold
+no statistics). Everyone with `view` reads every annotation, so never put
+personal data in one. `POST` applies the collector's origin rules without
+an allow-list, so a page of another site cannot write with a visitor's
+cookies: `Sec-Fetch-Site: cross-site`, an `Origin` that is `null` or not
+your own host, and any other cross-origin request get `403
+forbidden_origin`. A script that sends neither header (curl, a deploy
+step) passes, still needing `admin`.
+
+On the dashboard each noted day of a trend chart (overview, and the route
+and event detail) has a diamond and a dashed line, with the note as its
+`title`. The notes are also listed as text under the chart, announced when
+the arrow keys reach the day, and shown in the details when the pointer is
+on it. On an hourly chart the marker sits on the first hour of the day. If
+the notes cannot be read (an older server, no right), the chart is drawn
+without markers.
 
 ## Fastify
 
@@ -830,7 +886,8 @@ own (decision 0005):
 
 - **`app.zw`** is the core (typed).
 - **Mount.** The core's handler answers under `basePath` (default
-  `/zw`): `GET <basePath>/api/v1/meta`, `/stats`, `/access-log`, and
+  `/zw`): `GET <basePath>/api/v1/meta`, `/stats`, `/access-log`,
+  `/annotations` (`GET`, and `POST` for `admin`), and
   `POST <basePath>/collect` when the collector is on. `authorize` and
   `identify` receive the Fastify request. The mounted routes read their
   body as raw bytes up to 64 KiB (the largest `collector.bodyLimit`; the
@@ -1304,14 +1361,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at

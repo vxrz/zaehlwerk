@@ -1,5 +1,5 @@
 import type { FetchLike } from '../api/client.js';
-import type { Meta, StatsAnswer } from '../api/types.js';
+import type { Annotation, Meta, StatsAnswer } from '../api/types.js';
 import { META, fakeFetch, jsonResponse } from './fakes.js';
 
 /** A question as the fake API received it. */
@@ -139,10 +139,16 @@ export function fakeApi(
   options: {
     meta?: Partial<Meta>;
     stats?: (a: Asked) => StatsAnswer | Response;
+    /** The notes `GET /annotations` answers; none by default. */
+    annotations?: Annotation[] | Response;
   } = {},
 ): FakeApi {
   const asked: Asked[] = [];
   const f = fakeFetch((url) => {
+    if (url.pathname.endsWith('/annotations')) {
+      const r = options.annotations ?? [];
+      return r instanceof Response ? r : jsonResponse({ annotations: r });
+    }
     if (url.pathname.endsWith('/stats')) {
       const a = parseAsked(url);
       asked.push(a);

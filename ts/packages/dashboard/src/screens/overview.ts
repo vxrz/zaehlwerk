@@ -81,6 +81,7 @@ export class ZwOverview extends ScreenElement {
     events: this.line('events'),
     visitors: this.line('visitors'),
   };
+  readonly marks = this.notes();
   readonly pages = this.list('pages');
   readonly events = this.list('events');
 
@@ -278,6 +279,7 @@ export class ZwOverview extends ScreenElement {
           unit=${this.tr(`unit_${t}`)}
           .series=${s.current}
           .comparison=${s.previous}
+          .annotations=${this.marks.list}
         ></zw-line-chart>`,
       (s) => s.shape,
       picker,

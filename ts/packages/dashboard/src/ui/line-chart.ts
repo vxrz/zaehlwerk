@@ -24,6 +24,13 @@ export interface ChartPoint {
   value: Num;
 }
 
+/** An operator's note on a UTC day, drawn as a marker on the chart. */
+export interface ChartNote {
+  /** `YYYY-MM-DD`. */
+  day: string;
+  text: string;
+}
+
 const MARGIN = { top: 12, right: 12, bottom: 28 };
 let nextId = 0;
 
@@ -70,6 +77,7 @@ export class ZwLineChart extends UiElement {
     unit: { type: String },
     series: { attribute: false },
     comparison: { attribute: false },
+    annotations: { attribute: false },
     _width: { state: true },
     _cursor: { state: true },
     _shown: { state: true },
@@ -83,6 +91,11 @@ export class ZwLineChart extends UiElement {
   declare series: ChartPoint[];
   /** The previous period, aligned with `series` by index. */
   declare comparison: ChartPoint[] | undefined;
+  /**
+   * Notes on days. Each is marked at its day's point (at the first hour of
+   * the day on an hourly series); notes outside the series are left out.
+   */
+  declare annotations: ChartNote[] | undefined;
   declare _width: number;
   declare _cursor: number | undefined;
   declare _shown: boolean;
@@ -165,6 +178,26 @@ export class ZwLineChart extends UiElement {
       .cross {
         stroke: var(--zw-text-muted);
         stroke-width: 1;
+      }
+      .note-line {
+        stroke: var(--zw-text-muted);
+        stroke-width: 1;
+        stroke-dasharray: 2 3;
+      }
+      .note-mark {
+        fill: var(--zw-text);
+        stroke: var(--zw-surface);
+        stroke-width: 1;
+      }
+      ul.notes {
+        margin: 4px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.875rem;
+      }
+      ul.notes li {
+        display: flex;
+        gap: 6px;
       }
       .tip {
         position: absolute;
@@ -251,8 +284,13 @@ export class ZwLineChart extends UiElement {
           fill: CanvasText;
         }
         .hatch-line,
-        .cross {
+        .cross,
+        .note-line {
           stroke: CanvasText;
+        }
+        .note-mark {
+          fill: CanvasText;
+          stroke: Canvas;
         }
         .grid {
           stroke: GrayText;
@@ -308,6 +346,48 @@ export class ZwLineChart extends UiElement {
       typeof previous !== 'number' ||
       Math.floor(previous / 86_400_000) !== Math.floor(at / 86_400_000);
     return newDay ? `${formatShortDate(this.locale, at)}, ${time}` : time;
+  }
+
+  /**
+   * The notes of each point, by index: a note belongs to the point of its
+   * UTC day, on an hourly series to the first hour of that day.
+   */
+  #notes(): Map<number, ChartNote[]> {
+    const memo = this.#noteMemo;
+    if (memo?.series === this.series && memo.notes === this.annotations)
+      return memo.index;
+    const byDay = new Map<string, number>();
+    this.series.forEach((p, i) => {
+      const day =
+        typeof p.at === 'number'
+          ? new Date(p.at).toISOString().slice(0, 10)
+          : p.at.slice(0, 10);
+      if (!byDay.has(day)) byDay.set(day, i);
+    });
+    const index = new Map<number, ChartNote[]>();
+    for (const note of this.annotations ?? []) {
+      const i = byDay.get(note.day);
+      if (i === undefined) continue;
+      index.set(i, [...(index.get(i) ?? []), note]);
+    }
+    this.#noteMemo = { series: this.series, notes: this.annotations, index };
+    return index;
+  }
+
+  #noteMemo:
+    | {
+        series: ChartPoint[];
+        notes: ChartNote[] | undefined;
+        index: Map<number, ChartNote[]>;
+      }
+    | undefined;
+
+  /** "Note (14 Nov): Release 2.4": the label of a marker. */
+  #noteText(n: ChartNote) {
+    return this.tr('note_marker', {
+      date: formatShortDate(this.locale, n.day),
+      text: n.text,
+    });
   }
 
   #longReason(n: Num & { hidden: true }) {
@@ -382,7 +462,15 @@ export class ZwLineChart extends UiElement {
       from: this.#dateText(first.at),
       to: this.#dateText(last.at),
     });
-    return [base, this.#hiddenNote(), this.#missingNote(), this.#previousNote()]
+    const count = [...this.#notes().values()].reduce((a, n) => a + n.length, 0);
+    const notes = count === 0 ? '' : `${this.tr('notes')}: ${String(count)}`;
+    return [
+      base,
+      this.#hiddenNote(),
+      this.#missingNote(),
+      this.#previousNote(),
+      notes,
+    ]
       .filter(Boolean)
       .reduce((a, b, i) => (i === 0 ? b : `${a} ${b}.`), '');
   }
@@ -397,6 +485,8 @@ export class ZwLineChart extends UiElement {
         date: this.#dateText(c.at),
         text: this.#spoken(c.value, false),
       })}`;
+    for (const n of this.#notes().get(i) ?? [])
+      text += ` ${this.tr('note')}: ${n.text}.`;
     return text;
   }
 
@@ -680,6 +770,19 @@ export class ZwLineChart extends UiElement {
       ${own.lone.map((i) => this.#dot(this.series, i, g, 'dot', 4))}`;
   }
 
+  /** A dashed line and a diamond at each noted point; shape, not colour, marks it. */
+  #markers(g: Geometry) {
+    const top = MARGIN.top / 2;
+    return [...this.#notes()].map(([i, notes]) => {
+      const x = round(g.x(i));
+      return svg`<g class="note-group">
+        <title>${notes.map((n) => this.#noteText(n)).join(' ')}</title>
+        <line class="note-line" x1=${x} x2=${x} y1=${MARGIN.top} y2=${MARGIN.top + g.plotH}></line>
+        <path class="note-mark" d=${`M${x} ${round(top - 5)}L${round(g.x(i) + 5)} ${round(top)}L${x} ${round(top + 5)}L${round(g.x(i) - 5)} ${round(top)}Z`}></path>
+      </g>`;
+    });
+  }
+
   #chart(L: Layout): TemplateResult {
     const { g, own } = L;
     const lastIdx = this.series.length - 1;
@@ -690,7 +793,7 @@ export class ZwLineChart extends UiElement {
       viewBox="0 0 ${g.width} ${g.height}"
       aria-hidden="true"
     >
-      ${guard([L, this.#id], () => this.#plot(L))}
+      ${guard([L, this.#id], () => this.#plot(L))} ${this.#markers(g)}
       ${
         cur === undefined
           ? // The end point, unless a lone last point has been drawn already.
@@ -727,6 +830,12 @@ export class ZwLineChart extends UiElement {
         <span>${this.unit || this.label}</span
         ><span>${this.renderNum(p.value)}</span>
       </div>
+      ${(this.#notes().get(i) ?? []).map(
+        (n) =>
+          html`<div class="row">
+            <span>${this.tr('note')}</span><span>${n.text}</span>
+          </div>`,
+      )}
       ${
         c
           ? html`<div class="row muted">
@@ -796,6 +905,18 @@ export class ZwLineChart extends UiElement {
     </div>`;
   }
 
+  /** The notes as text: reachable for a screen reader and on touch, where there is no hover. */
+  #noteList(): TemplateResult | typeof nothing {
+    const all = [...this.#notes().values()].flat();
+    if (all.length === 0) return nothing;
+    return html`<ul class="notes" aria-label=${this.tr('notes')}>
+      ${all.map(
+        (n) =>
+          html`<li><span aria-hidden="true">◆</span>${this.#noteText(n)}</li>`,
+      )}
+    </ul>`;
+  }
+
   protected override render() {
     const L = this.#layout();
     const note = this.#hiddenNote();
@@ -832,6 +953,7 @@ export class ZwLineChart extends UiElement {
       ${note ? html`<p class="note muted">${note}</p>` : nothing}
       ${missing ? html`<p class="note muted">${missing}</p>` : nothing}
       ${prev ? html`<p class="note muted">${prev}</p>` : nothing}
+      ${this.#noteList()}
       <div class="controls">
         <button
           type="button"

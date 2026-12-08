@@ -853,6 +853,120 @@ describe('sparkline', () => {
   });
 });
 
+describe('annotations', () => {
+  const NOTES = [
+    { day: '2026-11-03', text: 'Release 2.4' },
+    { day: '2026-11-03', text: 'Cache cleared' },
+    { day: '2026-11-08', text: 'Outage' },
+    { day: '2026-10-01', text: 'Before the series' },
+  ];
+
+  it('draws a marker with an accessible label for each noted day, and none outside the series', async () => {
+    const el = await chart({ annotations: NOTES });
+    const marks = [...root(el).querySelectorAll('g.note-group')];
+    expect(marks).toHaveLength(2);
+    expect(marks.map((m) => m.querySelector('title')?.textContent)).toEqual([
+      'Note (Nov 3): Release 2.4 Note (Nov 3): Cache cleared',
+      'Note (Nov 8): Outage',
+    ]);
+    // A shape (diamond) and a line, not colour alone.
+    for (const m of marks) {
+      expect(m.querySelector('path.note-mark')).not.toBeNull();
+      expect(m.querySelector('line.note-line')).not.toBeNull();
+    }
+    const xs = marks.map((m) =>
+      Number(m.querySelector('line')?.getAttribute('x1')),
+    );
+    expect((xs[1] as number) - (xs[0] as number)).toBeGreaterThan(10);
+  });
+
+  it('lists the notes as text and says how many in the chart label', async () => {
+    const el = await chart({ annotations: NOTES });
+    const items = [...root(el).querySelectorAll('ul.notes li')];
+    expect(items.map((li) => li.textContent.replace('◆', ''))).toEqual([
+      'Note (Nov 3): Release 2.4',
+      'Note (Nov 3): Cache cleared',
+      'Note (Nov 8): Outage',
+    ]);
+    expect(q(el, 'ul.notes')?.getAttribute('aria-label')).toBe('Notes');
+    expect(q(el, '.group')?.getAttribute('aria-label')).toContain('Notes: 3');
+  });
+
+  it('is unchanged without notes', async () => {
+    for (const annotations of [undefined, [], [NOTES[3] as never]]) {
+      const el = await chart({ annotations });
+      expect(root(el).querySelectorAll('g.note-group')).toHaveLength(0);
+      expect(q(el, 'ul.notes')).toBeNull();
+      expect(q(el, '.group')?.getAttribute('aria-label')).not.toContain(
+        'Notes',
+      );
+    }
+  });
+
+  it('reaches a noted day with the arrow keys: it is announced and shown in the details', async () => {
+    const el = await chart({ annotations: NOTES });
+    const live = () => text(el, '[role=status]');
+    await press(el, 'Home');
+    await press(el, 'ArrowRight');
+    await press(el, 'ArrowRight');
+    expect(live()).toBe(
+      'Nov 3: 15 views. Note: Release 2.4. Note: Cache cleared.',
+    );
+    expect(
+      [...root(el).querySelectorAll('.tip .row')].map((r) =>
+        r.textContent.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['views15', 'NoteRelease 2.4', 'NoteCache cleared']);
+    await press(el, 'ArrowRight');
+    expect(live()).toBe('Nov 4: hidden, fewer than 5 people.');
+  });
+
+  it('shows the note when the pointer is on the day', async () => {
+    const el = await chart({ annotations: NOTES });
+    await hover(el, 7 / 9);
+    expect(text(el, '.tip')).toContain('Outage');
+  });
+
+  it('marks the first hour of the day on an hourly series', async () => {
+    const t0 = Date.UTC(2026, 10, 3, 22);
+    const series: ChartPoint[] = [0, 1, 2, 3].map((h) => ({
+      at: t0 + h * 3_600_000,
+      value: v(h + 1),
+    }));
+    const el = await chart({
+      series,
+      annotations: [{ day: '2026-11-04', text: 'Deploy' }],
+    });
+    const marks = root(el).querySelectorAll('g.note-group');
+    expect(marks).toHaveLength(1);
+    const x = Number(marks[0]?.querySelector('line')?.getAttribute('x1'));
+    const dotX = Number(
+      root(el).querySelector('circle.dot')?.getAttribute('cx'),
+    );
+    // Hour 2 of 4 (00:00 on Nov 4) is the third point; the dot is the last.
+    expect(x).toBeLessThan(dotX);
+  });
+
+  it('speaks and labels the notes in another language', async () => {
+    const el = await chart({ annotations: NOTES, locale: 'de' });
+    expect(q(el, 'ul.notes')?.getAttribute('aria-label')).toBe('Anmerkungen');
+    expect(text(el, 'ul.notes li')).toContain('Anmerkung (');
+  });
+
+  it('finds no axe violations with notes, in either view', async () => {
+    const el = await chart({
+      annotations: NOTES,
+      comparison: points(PREVIOUS, -30),
+    });
+    await expectNoAxeViolations(el);
+    await press(el, 'End');
+    await expectNoAxeViolations(el);
+    q<HTMLButtonElement>(el, 'button.toggle')?.click();
+    await el.updateComplete;
+    await expectNoAxeViolations(el);
+  });
+});
+
 describe('axe', () => {
   it('finds no violations in the line chart, in either view, with a tooltip and a comparison', async () => {
     const el = await chart({ comparison: points(PREVIOUS, -30) });

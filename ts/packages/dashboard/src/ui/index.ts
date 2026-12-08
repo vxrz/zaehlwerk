@@ -28,7 +28,7 @@ export {
   ZwSparkline,
   ZwStatTile,
 };
-export type { ChartPoint } from './line-chart.js';
+export type { ChartNote, ChartPoint } from './line-chart.js';
 export type { BarColumn, BarRow, BarText } from './bar-table.js';
 export type { CardState } from './card.js';
 export type { Segment } from './segmented-bar.js';

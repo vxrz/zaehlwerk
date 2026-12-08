@@ -89,3 +89,12 @@ export interface AccessLogPage {
   /** The id to pass as `before` for the next page, or `null`. */
   next: string | null;
 }
+
+/** An operator's note on a day (`GET /annotations`). */
+export interface Annotation {
+  id: number;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  text: string;
+  created_at: string;
+}

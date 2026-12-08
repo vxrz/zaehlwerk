@@ -90,6 +90,14 @@ describe('dashboard page', () => {
     expect(html).not.toContain('<script>alert');
   });
 
+  it('sets lang and the noscript text for every dashboard language', async () => {
+    const zw = make({ dashboard: { locale: 'nl' } });
+    const html = await (await zw.handler(get('/zw/'))).text();
+    expect(html).toContain('<html lang="nl">');
+    expect(html).toContain('locale="nl"');
+    expect(html).toContain('Dit dashboard heeft JavaScript nodig.');
+  });
+
   it('escapes all five HTML characters', () => {
     expect(escapeHtml(`&<>"'x`)).toBe('&amp;&lt;&gt;&quot;&#39;x');
   });
