@@ -1,10 +1,5 @@
 import type { RollupDims } from '../store/store.js';
-import {
-  QueryRefusal,
-  allowedDimensions,
-  numericKeyOf,
-  plan,
-} from './plan.js';
+import { QueryRefusal, allowedDimensions, numericKeyOf, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
@@ -295,7 +290,8 @@ function sortBody(body: Body, p: Plan): void {
   for (const list of [body.values_suppressed, body.values_partial])
     list?.sort(
       (a, b) =>
-        byBucketThenValues(a.cell, b.cell, p) || order(a.metric) - order(b.metric),
+        byBucketThenValues(a.cell, b.cell, p) ||
+        order(a.metric) - order(b.metric),
     );
 }
 
@@ -386,7 +382,11 @@ async function numericValues(
   k: number,
   app: string,
   config: QueryConfig,
-  day: { cells: DayCell[]; hidden: Map<DayCell, SuppressionReason>; exempt: Set<DayCell> },
+  day: {
+    cells: DayCell[];
+    hidden: Map<DayCell, SuppressionReason>;
+    exempt: Set<DayCell>;
+  },
 ): Promise<Map<string, Map<DayCell, NumValue>>> {
   const keys = [
     ...new Set(p.metrics.map(numericKeyOf).filter((x) => x !== undefined)),

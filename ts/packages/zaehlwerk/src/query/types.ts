@@ -4,11 +4,7 @@ import type { Store } from '../store/store.js';
 
 /** Counts, or the sum or average of a numeric prop (decision 0017). */
 export type Metric =
-  | 'events'
-  | 'visitors'
-  | 'visitor_days'
-  | `sum:${string}`
-  | `avg:${string}`;
+  'events' | 'visitors' | 'visitor_days' | `sum:${string}` | `avg:${string}`;
 export type Granularity = 'hour' | 'day';
 
 /**
