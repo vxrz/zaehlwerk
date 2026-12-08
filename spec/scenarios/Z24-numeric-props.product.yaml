@@ -1,5 +1,5 @@
 id: Z24
-title: Sums and averages of a declared numeric prop are shown only with k senders, and hidden with their cell or a complementary one
+title: Sums and averages of a declared numeric prop are shown only with k senders and no one over the profile's share, and hidden with their cell or a complementary one
 profiles: [product]
 config:
   app: steward
@@ -63,17 +63,58 @@ steps:
           - { events: 19, "sum:rows": 21138, "avg:rows": 1409.2 }
         values_suppressed: []
         values_partial: []
-  # Day 2: csv 7 people with 100 rows, xlsx 6 people with 50 rows.
+  # Day 2: csv 7 people with 100 rows; xlsx 6 people, each twice with
+  # 25 rows; json 6 people with 20 rows; pdf 5 people with 10 rows and
+  # one person (z24-b) three times at the bound, 100000.
   - at: "2026-12-02T09:00:00Z"
     track: { name: export.created, props: { format: csv, rows: 100 } }
     as_users: { prefix: z24-c, count: 7 }
-  - track: { name: export.created, props: { format: xlsx, rows: 50 } }
+  - track: { name: export.created, props: { format: xlsx, rows: 25 } }
     as_users: { prefix: z24-x, count: 6 }
+  - track: { name: export.created, props: { format: xlsx, rows: 25 } }
+    as_users: { prefix: z24-x, count: 6 }
+  - track: { name: export.created, props: { format: json, rows: 20 } }
+    as_users: { prefix: z24-j, count: 4 }
+  - track: { name: export.created, props: { format: json, rows: 20 } }
+    as_users: { prefix: z24-k, count: 2 }
+  - track: { name: export.created, props: { format: pdf, rows: 10 } }
+    as_users: { prefix: z24-p, count: 5 }
+  - track: { name: export.created, props: { format: pdf, rows: 100000 } }
+    user_id: z24-b
+  - track: { name: export.created, props: { format: pdf, rows: 100000 } }
+    user_id: z24-b
+  - track: { name: export.created, props: { format: pdf, rows: 100000 } }
+    user_id: z24-b
   - at: "2026-12-03T00:05:00Z"
     run: rollup
   - run: day-close
+  # pdf has 6 senders, but z24-b makes up 300000 of 300050, more than the
+  # profile's 50 %: the value is hidden as dominated, and the smallest
+  # other value (json: 6 senders like xlsx, but fewer events) with it.
+  - query:
+      actor: z24-admin
+      question:
+        metrics: [events, visitors, "sum:rows", "avg:rows"]
+        dimensions: [prop.format]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { prop.format: csv, events: 7, visitors: 7, "sum:rows": 700, "avg:rows": 100 }
+          - { prop.format: xlsx, events: 12, visitors: 6, "sum:rows": 300, "avg:rows": 25 }
+          - { prop.format: json, events: 6, visitors: 6, "sum:rows": null, "avg:rows": null }
+          - { prop.format: pdf, events: 8, visitors: 6, "sum:rows": null, "avg:rows": null }
+        suppressed: []
+        partial: []
+        values_suppressed:
+          - { cell: { prop.format: pdf }, metric: "sum:rows", reason: dominated }
+          - { cell: { prop.format: pdf }, metric: "avg:rows", reason: dominated }
+          - { cell: { prop.format: json }, metric: "sum:rows", reason: complementary }
+          - { cell: { prop.format: json }, metric: "avg:rows", reason: complementary }
+        values_partial: []
   # Over both days a value adds up only its shown day-values: xlsx has
-  # day 2 only and is marked partial; json has no shown day at all.
+  # day 2 only and is marked partial; json and pdf have no shown day, and
+  # name the first reason of their days.
   - query:
       actor: z24-admin
       question:
@@ -84,13 +125,16 @@ steps:
       answer:
         rows:
           - { prop.format: csv, events: 14, "sum:rows": 1540, "avg:rows": 110 }
-          - { prop.format: xlsx, events: 12, "sum:rows": 300, "avg:rows": 50 }
-          - { prop.format: json, events: 6, "sum:rows": null, "avg:rows": null }
+          - { prop.format: xlsx, events: 18, "sum:rows": 300, "avg:rows": 25 }
+          - { prop.format: json, events: 12, "sum:rows": null, "avg:rows": null }
+          - { prop.format: pdf, events: 8, "sum:rows": null, "avg:rows": null }
         suppressed: []
         partial: []
         values_suppressed:
           - { cell: { prop.format: json }, metric: "sum:rows", reason: below_k }
           - { cell: { prop.format: json }, metric: "avg:rows", reason: below_k }
+          - { cell: { prop.format: pdf }, metric: "sum:rows", reason: dominated }
+          - { cell: { prop.format: pdf }, metric: "avg:rows", reason: dominated }
         values_partial:
           - { cell: { prop.format: xlsx }, metric: "sum:rows" }
           - { cell: { prop.format: xlsx }, metric: "avg:rows" }
