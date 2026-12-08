@@ -1,0 +1,57 @@
+# Checks a Go release when a tag `go/v<version>` is pushed. Set-up and
+# steps: docs/RELEASING.md#go-module.
+#
+# This workflow publishes nothing and holds no secret or token. The Go
+# module proxy serves the module from the tag itself, so pushing the tag
+# is the release; this run says whether the tag is a good one (and, if
+# it is not, the tag is deleted and made again before anyone depends
+# on it).
+name: release-go
+
+on:
+  push:
+    tags:
+      - 'go/v[0-9]+.[0-9]+.[0-9]+'
+      # Pre-releases: go/v0.2.0-rc.1
+      - 'go/v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions: {}
+
+concurrency:
+  group: release-go
+  cancel-in-progress: false
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  verify:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to check that the parent of the tagged commit is on main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Install the TypeScript tooling that builds the generated files
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix ts
+      - name: Check the tag
+        # The tag matches Version, the commit is main plus the generated
+        # files and nothing else, those files equal a fresh build, and a
+        # program built from the tag's module directory alone works.
+        run: ./scripts/go-release.sh verify "$GITHUB_REF_NAME"
+      - name: Test with the race detector
+        working-directory: go
+        run: go test -race ./...

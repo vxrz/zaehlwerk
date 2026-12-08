@@ -194,7 +194,7 @@ describe('zaehlwerk/web', () => {
 
   it('never fails the response when recording or its helpers fail', async () => {
     const failing = setup({
-      profile: 'internal-betrvg',
+      profile: 'workforce',
       identify: () => {
         throw new Error('session store down');
       },

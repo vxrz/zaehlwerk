@@ -5,7 +5,7 @@ import { ApiError } from './errors.js';
 import type { StatsAnswer, StatsQuestion } from './types.js';
 
 const ANSWER: StatsAnswer = {
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   k: 5,
   rows: [{ visitors: 7 }],
   suppressed: [],

@@ -202,7 +202,7 @@ const DE: Words = {
   ],
   purpose: '_Zweck: vom Betreiber zu ergänzen._',
   limits: (d) => [
-    `Profil ${code(d.profile.id)} (${d.profile.custom === true ? d.profile.for : ({ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id] ?? d.profile.for)}).${d.profile.custom === true ? ` Der Betreiber hat dieses Profil festgelegt${d.profile.extends === undefined ? '' : `, auf Grundlage von ${code(d.profile.extends)}`}; seine Regeln stehen in diesem Dokument.` : ''} Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
+    `Profil ${code(d.profile.id)} (${d.profile.custom === true ? d.profile.for : ({ 'public-site': 'öffentliche Websites', product: 'Anwendungen für Kunden', workforce: 'von Beschäftigten genutzte Werkzeuge', 'internal-betrvg': 'von Beschäftigten genutzte Werkzeuge' }[d.profile.id] ?? d.profile.for)}).${d.profile.custom === true ? ` Der Betreiber hat dieses Profil festgelegt${d.profile.extends === undefined ? '' : `, auf Grundlage von ${code(d.profile.extends)}`}; seine Regeln stehen in diesem Dokument.` : ''} Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.`,
     d.answers.per_person_views
       ? 'Einige Ansichten zeigen Daten zu einer einzelnen Person.'
       : 'Keine Ansicht zeigt Daten zu einer einzelnen Person.',

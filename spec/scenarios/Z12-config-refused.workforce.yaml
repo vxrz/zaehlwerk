@@ -1,6 +1,6 @@
 id: Z12
-title: Under internal-betrvg, configuration that weakens the profile stops startup naming the setting
-profiles: [internal-betrvg]
+title: Under workforce, configuration that weakens the profile stops startup naming the setting
+profiles: [workforce]
 config: { app: steward }
 steps:
   - configure: { k: 3 }

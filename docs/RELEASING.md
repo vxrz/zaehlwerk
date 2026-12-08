@@ -1,5 +1,8 @@
 # Releasing
 
+This page covers the npm package (below) and, after it, the
+[Go module](#go-module).
+
 The npm package `zaehlwerk` (`ts/packages/zaehlwerk`) is published by
 `.github/workflows/release.yml` when a version tag `v<version>` is
 pushed. The workflow runs the full check, then builds and publishes the
@@ -161,6 +164,118 @@ published by the workflow with provenance.
   one with `npm deprecate zaehlwerk@<version> "<reason>"`.
 - **Never reuse a version number.** npm refuses it, even after an
   unpublish.
+
+## Go module
+
+The Go module `github.com/vxrz/zaehlwerk/go` (`go/`) is released by
+pushing a tag `go/v<version>`, for example `go/v0.1.0`. Nobody uploads
+anything: the Go module proxy (proxy.golang.org) fetches the module from
+the tag the first time someone asks for that version, and the checksum
+database records it. The workflow `.github/workflows/release-go.yml`
+runs on the tag, runs the full check and verifies the tag; it **publishes
+nothing**, holds no token and uses no environment.
+
+### Tags and the module path
+
+`go/go.mod` declares `module github.com/vxrz/zaehlwerk/go`. A module in
+a subdirectory of its repository is versioned with tags that begin with
+that directory, so the tag is `go/vX.Y.Z`, and a plain `vX.Y.Z` (which
+is the npm package's) is not a version of this module. The path ends in
+`/go`, not in `/v2`, which is right for every `0.x` and `1.x` version; a
+`2.0.0` would need the module path `.../go/v2` and the tag `go/v2.0.0`.
+A pre-release is `go/v0.2.0-rc.1`: `go get` does not pick it unless it is
+named.
+
+### Versions
+
+- Semantic versioning. Before 1.0, a breaking change raises the minor
+  version, anything else the patch version.
+- Go has its own version, independent of npm (decision 0010). It lives
+  in `Version` in `go/zaehlwerk.go`, which the compliance description
+  reports as `software`; a test checks that it is a semantic version,
+  and the script and the workflow refuse a tag that differs from it. On
+  `main` it ends in `-dev` between releases.
+
+### The tag carries the generated files
+
+The proxy serves the module straight from the tag, and `main` has no
+build output: the profiles, the migrations and the dashboard bundle in
+`go/internal/assets/files/` are generated (`scripts/sdk-assets.sh`) and
+gitignored. So a release tag points to a commit that is `main` plus
+those files, on no branch (decision 0010). `scripts/go-release.sh
+prepare` makes it without moving any branch, and the workflow's
+`verify` step checks that the tag is exactly that:
+
+- the tag is `go/v<Version>`, `go.mod` declares the module path and has
+  no `replace`;
+- the commit has one parent, which is on `main`, and it changes nothing
+  but files under `go/internal/assets/files/`;
+- those files are the ones a fresh build makes;
+- a program that imports the module, built from `git archive` of the tag
+  with nothing else generated, runs and reports the version;
+- `go test -race ./...` passes, after the full check (with PostgreSQL).
+
+### One-time set-up
+
+Done once by a maintainer, after the GitHub steps under _One-time
+set-up_ above (public repository, protected `main`).
+
+1. **Protect the Go tags.** Add `go/v*` to the tag ruleset, so only a
+   maintainer can create one, and restrict updates and deletion: once
+   the proxy has fetched a tag, it keeps that content for good.
+2. Nothing else: there is no registry account, token or environment.
+
+### Each release
+
+1. On a branch, set `Version` in `go/zaehlwerk.go` to the new version
+   (`0.2.0`), update the docs that name it, run `make check`, open a pull
+   request and merge it once `check` is green.
+2. On a clean checkout of that `main`, with `npm ci` done in `ts/`, make
+   the tag:
+
+   ```sh
+   git checkout main && git pull
+   scripts/go-release.sh prepare 0.2.0
+   git show --stat go/v0.2.0    # the commit adds only the generated files
+   ```
+
+   The script refuses unless the tree is clean, `HEAD` is on
+   `origin/main`, `Version` equals the argument and the tag is free. It
+   builds the generated files, runs `go vet` and `go test`, and creates
+   the commit and the annotated tag locally. It pushes nothing. If you
+   do not want the tag after all: `git tag -d go/v0.2.0`.
+3. Push the tag, and only the tag:
+
+   ```sh
+   git push origin go/v0.2.0
+   ```
+
+4. Watch the workflow `release-go`. It is green when the check passed
+   and the tag verified. Until then, do not ask the proxy for the
+   version: that is what makes it permanent.
+5. Make the proxy fetch the version, and check the result:
+
+   ```sh
+   GOPROXY=https://proxy.golang.org go list -m github.com/vxrz/zaehlwerk/go@v0.2.0
+   ```
+
+   In an empty directory, `go mod init example.test/try`, `go get
+   github.com/vxrz/zaehlwerk/go@v0.2.0`, and build a program that calls
+   `zaehlwerk.LoadProfiles()`. pkg.go.dev may take a while to list it.
+6. Write the release notes on GitHub (Releases → Draft a new release,
+   pick the tag).
+
+### When something goes wrong
+
+- **The workflow failed and nobody has asked the proxy for the tag:**
+  delete the tag locally and on the remote (the tag ruleset needs your
+  bypass), fix the cause on `main` and make the tag again with the same
+  version.
+- **A bad version was fetched:** never move or reuse the tag; the proxy
+  keeps the first content, and `go` refuses a version whose checksum
+  changed. Release the next version with `retract v0.2.0 // reason` in
+  `go/go.mod`.
+- **Never reuse a version number.**
 
 ## Downstream
 
