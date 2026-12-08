@@ -81,8 +81,8 @@ It does three things, and nothing else
 1. **Mounts** the HTTP API, the collector and the dashboard under
    `BasePath` (default `/zw`) by passing those requests to
    `ZaehlwerkService.HandleAsync` and writing its answer.
-2. **Records views.** After the host's pipeline has answered any other
-   request, it calls `RecordAsync` with the method, status, content type,
+2. **Records views.** Once the response to any other request has completed,
+   so recording never delays it, it calls `RecordAsync` with the method, status, content type,
    headers, the connection's address and **the route template from endpoint
    routing**, for example `/orders/:id`. The raw path is never passed on. What
    counts as a view (a `GET`, a 2xx page, HTML by default) is the core's
@@ -103,8 +103,13 @@ routing would see `/x/../zw/api/v1/meta` as `/zw/api/v1/meta`. Zählwerk does
 not: under the base path, `//`, a trailing slash, `..`, `.` and `%2F` are a
 404 from the handler, and a target that is not the base path as sent is an
 ordinary request for your app. If your server or proxy normalises paths before
-Kestrel, set `BasePath` to the path the app receives. With `UsePathBase`,
-`BasePath` includes it (`/app/zw`). Details are in the
+Kestrel, set `BasePath` to the path the app receives. A target that is not in
+origin form (`GET http://host/...`) falls back to the path the server parsed
+and normalised. With `UsePathBase`, `BasePath` includes it (`/app/zw`) and
+`UseZaehlwerk` comes after `UsePathBase` (and after the `UseRouting()` that
+follows it), or the recorded templates lack the path base. A proxy that strips
+a prefix in front of the base path is not supported: the dashboard hands
+`BasePath` to the browser. Details are in the
 [README](../../dotnet/README.md#aspnet-core).
 
 ## Behind a proxy
@@ -121,7 +126,7 @@ read twice.
 - The adapter is middleware, not a plugin. There is no `<Pageview />`
   component: a separate single-page frontend sends the beacon of the spec's
   "Collector" section itself (or uses the TypeScript package's
-  `zaehlwerk/browser`), and the backend sets `Views = None`.
+  `zaehlwerk/browser`), and the backend sets `Views = ViewsMode.None`.
 - `Authorize` may be asynchronous and gets a `ZaehlwerkAction`; the path
   rules differ as described above and in the README.
 

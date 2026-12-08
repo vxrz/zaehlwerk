@@ -189,7 +189,8 @@ is the only trigger, and the environment `nuget` can add an approval step, as
 - One number for both packages, in `dotnet/Directory.Build.props` and in
   `SdkInfo.Version` (`dotnet/src/Zaehlwerk/SdkInfo.cs`); a test compares the
   two, and the workflow refuses a tag that does not match the props. The
-  adapter depends on exactly that version of the core.
+  adapter declares that version as the lowest core it accepts (a NuGet
+  dependency version means "this or newer"), and both are released together.
 - The version appears in the compliance description's `software` field; the
   tests replace it before they compare.
 
@@ -201,7 +202,7 @@ both packages and fails unless:
 - `Zaehlwerk` has no dependency and no framework reference, and its assembly
   carries the embedded generated files (profiles, migrations for both
   databases, the dashboard bundle);
-- `Zaehlwerk.AspNetCore` depends on `Zaehlwerk` at the same version and on
+- `Zaehlwerk.AspNetCore` requires `Zaehlwerk` at least at the same version and depends on
   nothing else, has the framework reference `Microsoft.AspNetCore.App`, and
   holds its assembly.
 
@@ -231,7 +232,9 @@ above (public repository, protected `main`).
    not be pinned to a commit SHA when the workflow was written (no network
    access to look it up). Before the first release, replace `@v1` with the
    SHA of the release you reviewed, as the other actions are, and delete the
-   `TODO(release)` comment.
+   `TODO(release)` comment. Until then the first step of the
+   publish job (`Refuse unpinned actions`) fails the run before anything is
+   published, because it rejects every `uses:` that is not a 40-hex SHA.
 
 **Not verified when this was written.** That nuget.org accepts a trusted
 publishing policy for a package id that does not exist yet, and the exact

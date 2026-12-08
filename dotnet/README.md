@@ -290,7 +290,7 @@ HttpResponse res = await zw.HandleAsync(
 ## ASP.NET Core
 
 `Zaehlwerk.AspNetCore` is a second NuGet package for .NET 10. It depends on
-`Zaehlwerk` (the same version) and on the shared framework
+`Zaehlwerk` (at least the same version) and on the shared framework
 `Microsoft.AspNetCore.App`, which the host already has; it adds no package.
 
 ```csharp
@@ -328,12 +328,17 @@ app.Run();
   request at or below `BasePath` goes to `HandleAsync`, and its answer is
   written back. Any other request runs the rest of the pipeline inside
   `WithRequest`, so `TrackAsync` reads the visitor from it with no
-  argument, also in a background task started from the request; then
-  `RecordAsync` gets the method, status, content type, header lines, the
-  connection's address and the route template.
+  argument, also in a background task started from the request. Once the
+  response has completed (`HttpContext.Response.OnCompleted`), `RecordAsync`
+  gets the method, status, content type, header lines, the connection's
+  address and the route template, so recording never delays the response; the
+  service's dispose waits for a record that is running. The template and the
+  status are read when the pipeline returns, before `UsePathBase` restores the
+  path base.
 - **The route template** comes from endpoint routing: the matched
   `RouteEndpoint`'s `RoutePattern`, with `PathBase` in front. A parameter
-  is `:name`, a catch-all (`{*path}`, `{**path}`) is `*`, and constraints,
+  is `:name`, a literal colon is `::` (as in the Fastify adapter; a literal `*`
+  stays), a catch-all (`{*path}`, `{**path}`) is `*`, and constraints,
   defaults and `?` are dropped: `/orders/{id:int}` is `/orders/:id`,
   `/files/{**path}` is `/files/*`. It is built from the parsed pattern
   rather than from `RawText`, so `{{`, and regular expressions with braces
@@ -353,13 +358,25 @@ app.Run();
   never sees that: a target that is not `BasePath` or below it, as sent, is
   an ordinary request for the app (`/ZW/...`, `//zw/...`, `/zw%2Fapi/...`
   and `/x/../zw/...` serve nothing of Zählwerk), and one below it that has
-  `//`, a trailing slash, `..`, `.` or `%2F` is the handler's 404. Another
-  server may pre-normalise the target; behind IIS or a proxy that rewrites
-  paths, `BasePath` must be the path the app receives. A target that is not
-  in origin form (`GET http://host/...`) falls back to `PathBase` and `Path`.
-- `BasePath` is the path as the client sees it, so with `UsePathBase("/app")`
-  set `BasePath = "/app/zw"`; recorded routes then start with `/app`. With
-  `UsePathBase`, call `UseRouting()` after it, as ASP.NET requires.
+  `//`, a trailing slash, `..`, `.` or `%2F` is the handler's 404. A target
+  that is not in origin form (`GET http://host/...`) falls back to `PathBase`
+  and `Path`, which the server has parsed and normalised. Another server may
+  pre-normalise the target too.
+- **`BasePath` is matched against the target the app receives, and the
+  dashboard hands the same path to the browser** (its page, bundle, API calls
+  and the 308 `Location`). So it must be the path the client uses: a
+  `UsePathBase("/app")` prefix is part of it (`BasePath = "/app/zw"`), and a
+  reverse proxy must not strip a prefix in front of it. A proxy that strips
+  one (the client asks `/public/zw/`, the app receives `/zw/`) is not
+  supported: with `BasePath = "/zw"` the dashboard would ask for `/zw/...`
+  and miss the prefix, and with `BasePath = "/public/zw"` the app would never
+  match it. Keep the prefix on the way in and use `UsePathBase`.
+- **Order.** `UseZaehlwerk` comes after `UsePathBase`, and after an explicit
+  `UseRouting()` that follows it (ASP.NET needs routing after `UsePathBase`;
+  `WebApplication` otherwise puts routing first, where a path base cannot
+  apply). In the wrong order, before `UsePathBase`, serving still works, as it
+  matches the raw target, but recorded templates lack the path base
+  (`/orders/:id`, not `/app/orders/:id`); a test pins this.
 - The answer's headers are appended one per line, the body is written with
   its `Content-Length`; a request aborted by the client ends quietly.
   Header lines and the address are copied when the request starts, and
@@ -462,7 +479,7 @@ closed service.
 
 `scripts/dotnet-pack.sh` (also run by `make check`) builds both packages and
 fails unless the core has no dependency and carries the embedded files, and
-the adapter depends only on `Zaehlwerk` at the same version and on the
+the adapter depends only on `Zaehlwerk` at least at the same version and on the
 framework reference. Releases are described in
 [RELEASING.md](../docs/RELEASING.md#nuget-packages).
 

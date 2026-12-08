@@ -202,7 +202,7 @@ the Python port's), and compares status, headers and body of every answer on
 both backends.
 
 Since CS6 `Zaehlwerk.AspNetCore` is the ASP.NET Core adapter, a second
-package that depends on `Zaehlwerk` at the same version and on the shared
+package that depends on `Zaehlwerk` at least at the same version and on the shared
 framework `Microsoft.AspNetCore.App` (a framework reference, no NuGet
 package). `app.UseZaehlwerk(zw)` serves the base path through
 `HandleAsync` and records every other request with the route template of
