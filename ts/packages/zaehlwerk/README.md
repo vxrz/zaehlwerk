@@ -20,6 +20,19 @@ Needs Node.js 24 or newer. There are no runtime dependencies. Frameworks
 `pg` are optional peer dependencies: install the ones you use. Running
 the jobs as Laufzettel workflows also needs `laufzettel`.
 
+## Quick start
+
+```sh
+npx zaehlwerk init
+```
+
+`init` detects your framework (Fastify, Express, Hono, Next.js, React
+Router or plain Node.js) and database driver from `package.json`, asks
+for the profile, writes one new `zaehlwerk.config.ts` (or `.js`, `.mjs`)
+and prints the lines to add to your server setup. It never overwrites a
+file. For scripts: `npx zaehlwerk init --profile product --yes`. Then
+check the result with `npx zaehlwerk doctor ./zaehlwerk.config.ts`.
+
 ## Use
 
 ```ts

@@ -16,3 +16,4 @@ export * from './store/index.js';
 export * from './compliance/index.js';
 export { PROFILE_IDS, loadProfiles, parseProfiles } from './profiles.js';
 export type { Profile, ProfileId } from './profiles.js';
+export * from './doctor/index.js';

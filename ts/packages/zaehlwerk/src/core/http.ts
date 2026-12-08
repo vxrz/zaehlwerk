@@ -25,6 +25,8 @@ export interface HttpDeps {
   isClosed(): boolean;
   /** `POST <basePath>/collect`, when the collector is on. */
   collect?: (request: Request, ctx: HandlerContext) => Promise<Response>;
+  /** Called when a beacon is posted to `.../collect` outside the base path. */
+  misdirected?: () => void;
   /** Beacons dropped by the collector so far (`collector_rejected`). */
   rejected(): Promise<number>;
   /** Clock, ms UTC. */
@@ -341,7 +343,15 @@ export function createHandler(deps: HttpDeps) {
         return dashboard.serve(file, request);
       }
       const endpoint = paths.get(path);
-      if (endpoint === undefined) return json({ error: 'not_found' }, 404);
+      if (endpoint === undefined) {
+        if (
+          request.method === 'POST' &&
+          path.endsWith('/collect') &&
+          path !== `${prefix}/collect`
+        )
+          deps.misdirected?.();
+        return json({ error: 'not_found' }, 404);
+      }
       if (request.method !== 'GET')
         return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
       if (deps.isClosed()) return json({ error: 'unavailable' }, 503);

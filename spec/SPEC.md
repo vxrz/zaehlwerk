@@ -290,7 +290,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `track(name, props?, { request? })`: a custom event. Without `request` it uses the request of the surrounding `withRequest`, and without either the event has no visitor. A name in `eventsWithoutPerson` never reads a request and never has a visitor.
 - `basePath` and `warn(warning)`: the validated base path, and a way for an adapter to pass a warning to the configured `onWarning` (it never throws).
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
-- `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
+- `doctor({ annex? })` (see "Doctor"), `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
 `record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, and `{ async }` or a `pg` driver is PostgreSQL; a custom executor states its own dialect with `dialect`.
 
@@ -362,6 +362,31 @@ A synchronous executor blocks the host's thread for every statement, including t
 | Python | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI `ui.echart` and a Streamlit component | 2 |
 | Go | `net/http` middleware; chi, echo and gin adapters | Web component | 3 |
 | Rust | `tower` layer for Axum and Loco | Web component | 4 |
+
+### Init
+
+The command `zaehlwerk init [--profile <id>] [--framework <name>] [--database <driver>] [--yes]` sets up a new host. It reads the host's `package.json` in the current directory, detects the framework (Fastify, Express, Hono, Next.js, React Router, else plain Node.js) and the database driver (`pg`, `better-sqlite3`, else `node:sqlite`), and takes the profile from the flag or asks for it. The profile has no default: without `--profile` and without a terminal, or with `--yes` and no `--profile`, the command fails and writes nothing; `--yes` accepts the detected framework and driver without asking. It writes one new configuration file, `zaehlwerk.config.ts` for a TypeScript host, else `zaehlwerk.config.js` for an ES module package, else `zaehlwerk.config.mjs`, whose default and `zw` exports are the instance, with `authorize` denying everyone until the host replaces it. It prints the lines to add to the host's server setup. It never overwrites and edits no other file: if a `zaehlwerk.config.*` exists, in any of these extensions, it refuses with exit code 1 and writes nothing. The command exits 0 after writing and 1 on any refusal or bad argument. It makes no network request.
+
+### Doctor
+
+`zw.doctor({ annex? })` checks an installation for common mistakes and resolves to a list of findings `{ code, severity, message, link }`. A finding is data, never an exception. `code` is a stable kebab-case string, `severity` is `error`, `warning` or `info`, and `link` is the guide section named like the code (`docs/guide/typescript.md#<code>`). `doctor` changes nothing, starts no job and fixes nothing. It stores no header value, path or address: what it knows of past requests is two in-memory flags since the process started, and no flag survives a restart.
+
+The command `zaehlwerk doctor <config module> [--annex <file>]` imports the module and checks its default export, which is either a Zählwerk instance (all findings below) or a configuration object (the configuration findings only; no database is opened, no job started). It prints one block per finding and exits with 1 when any finding has severity `error`, or when the module cannot be imported or has no default export; otherwise 0. The package's `zaehlwerk` bin runs it (`zaehlwerk init` is described above and `zaehlwerk next-manifest` is the Next.js manifest command; with another or no command it prints its usage and exits 2).
+
+| Code | Fires when | Severity |
+| --- | --- | --- |
+| `day-close-overdue` | the job status reports day close overdue (see "Day close must run"); instance only | error |
+| `proxy-headers-without-trust-proxy` | since the process started a request arrived with an `X-Forwarded-For` header while `trustProxy` is off, on a request that is recorded as a view, a beacon that reaches the recorder, or a `track()` call with a request; instance only | warning |
+| `identify-missing` | the profile's `visitor.identity` includes `user_id` and no `identify` function is set | warning |
+| `collector-without-routes` | the collector is on, the profile has `collector.routes_required` and `collector.routes` is not set | error |
+| `beacon-outside-base-path` | since the process started the handler received a `POST` to a path ending in `/collect` other than `<basePath>/collect`; instance only | warning |
+| `access-log-off` | the access log is off | warning; error where the profile requires it |
+| `annex-fingerprint-mismatch` | an annex file is given and the fingerprint it names (`Fingerprint: sha256:...`) differs from the configuration's | error |
+| `annex-unreadable` | an annex file is given and cannot be read or names no fingerprint | error |
+| `config-invalid` | `createZaehlwerk` would refuse the configuration (and no finding above already says why); the message is the refusal | error |
+| `database-unavailable` | the database could not be read to check day close; instance only | error |
+
+What it cannot detect. Proxy headers and a misdirected beacon are seen only if a request of that kind reached this process, so no finding is no proof; only `X-Forwarded-For` is looked at. The browser's beacon endpoint lives in the page, not on the server, so `doctor` cannot compare it with `basePath`; it can only report a beacon that arrived at the wrong path of this handler (a beacon to a path that is not routed to the handler at all never arrives). A configuration object checked by the command cannot show runtime findings.
 
 ## Consumers
 
