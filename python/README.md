@@ -48,23 +48,33 @@ print(render_compliance(description, locale="de"))  # or "en"
 import sqlite3
 from zaehlwerk import RecordInput, RequestContext, Zaehlwerk
 
-zw = Zaehlwerk({
-    "profile": "product",
-    "database": sqlite3.connect("app.db"),   # or a psycopg 3 Connection
-    "app": "shop",
-    "props": {"report.exported": ["format"]},
-    "identify": lambda request: request.get("user"),
-})  # validates, then runs the migrations
+zw = Zaehlwerk(
+    {
+        "profile": "product",
+        "database": sqlite3.connect("app.db"),  # or a psycopg 3 Connection
+        "app": "shop",
+        "props": {"report.exported": ["format"]},
+        "identify": lambda request: request.get("user"),
+    }
+)  # validates, then runs the migrations
 
 # A framework adapter calls this once per finished request:
-zw.record(RecordInput(
-    method="GET", route="/orders/:id", status=200,
-    content_type="text/html", headers={"user-agent": "..."},
-    remote_address="203.0.113.7", request={"user": "u-1"},
-))
+zw.record(
+    RecordInput(
+        method="GET",
+        route="/orders/:id",
+        status=200,
+        content_type="text/html",
+        headers={"user-agent": "..."},
+        remote_address="203.0.113.7",
+        request={"user": "u-1"},
+    )
+)
 
 # In your own code, with the request the event belongs to:
-with zw.with_request(RequestContext(headers={"user-agent": "..."}, request={"user": "u-1"})):
+with zw.with_request(
+    RequestContext(headers={"user-agent": "..."}, request={"user": "u-1"})
+):
     zw.track("report.exported", {"format": "pdf", "ignored": "dropped"})
 ```
 
