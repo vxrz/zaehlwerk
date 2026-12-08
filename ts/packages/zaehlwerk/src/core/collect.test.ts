@@ -385,7 +385,7 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
       expect((await meta(zw)).collector_rejected).toBe(0);
     });
 
-    it('records a Web Vitals sample as histogram counts, never as a view', async () => {
+    it('records a Web Vitals sample as histogram counts, once per visitor, never as a view', async () => {
       const { zw, all } = make({
         collector: { vitals: true },
         routes: { exclude: ['/health'] },
@@ -396,6 +396,7 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
           ctx(),
         );
       expect((await sample('/processes/:id')).status).toBe(204);
+      // A reload by the same visitor: answered 204, not counted again.
       expect((await sample('/processes/:id')).status).toBe(204);
       // Excluded routes, catch-alls and bots: answered 204, not recorded.
       expect((await sample('/health')).status).toBe(204);
@@ -414,8 +415,8 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
           samples: Number(r.samples),
         })),
       ).toEqual([
-        { route: '/processes/:id', metric: 'cls', bucket: 50, samples: 2 },
-        { route: '/processes/:id', metric: 'lcp', bucket: 1500, samples: 2 },
+        { route: '/processes/:id', metric: 'cls', bucket: 50, samples: 1 },
+        { route: '/processes/:id', metric: 'lcp', bucket: 1500, samples: 1 },
       ]);
       const seen = await all('SELECT visitor FROM zw_vitals_seen');
       expect(seen).toHaveLength(2);
@@ -754,7 +755,9 @@ describe('zaehlwerk/vitals', () => {
       .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
       .replace(/\s+/g, ' ');
     expect(statSync(file).size).toBeGreaterThan(0);
-    expect(text).not.toMatch(/\bimport\b|localStorage|cookie/);
+    expect(text).not.toMatch(
+      /\bimport\b|localStorage|sessionStorage|indexedDB|cookie/,
+    );
     expect(Buffer.byteLength(text)).toBeLessThan(1536);
   });
 });

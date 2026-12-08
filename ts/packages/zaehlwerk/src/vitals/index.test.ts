@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { vitals } from './index.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.resetModules();
 });
+
+/** A fresh module: it remembers whether it was started in this document. */
+const load = async () => (await import('./index.js')).vitals;
 
 type Fed = Record<string, unknown>;
 
@@ -59,8 +62,9 @@ function browser(env: { types?: string[]; gpc?: boolean } = {}) {
 }
 
 describe('vitals', () => {
-  it('sends LCP, INP and CLS as integers once, when the page is hidden', () => {
+  it('sends LCP, INP and CLS as integers once, when the page is hidden', async () => {
     const b = browser();
+    const vitals = await load();
     vitals('/processes/:id');
     expect(b.observers.get('event')?.init).toMatchObject({
       durationThreshold: 40,
@@ -94,32 +98,55 @@ describe('vitals', () => {
     expect(b.observers.size).toBe(0);
   });
 
-  it('reads the route when it sends and can be sent early', () => {
+  it('can be sent early, once', async () => {
     const b = browser({ types: ['layout-shift'] });
-    let route = '/a';
-    const send = vitals(() => route, { endpoint: '/admin/zw/collect' });
-    route = '/b';
+    const vitals = await load();
+    const send = vitals('/a', { endpoint: '/admin/zw/collect' });
     send();
     send();
+    b.hide();
     expect(b.sent).toEqual([
-      { url: '/admin/zw/collect', data: '{"route":"/b","vitals":{"cls":0}}' },
+      { url: '/admin/zw/collect', data: '{"route":"/a","vitals":{"cls":0}}' },
     ]);
   });
 
-  it('sends nothing without a value or under Global Privacy Control', () => {
+  it('takes one sample per document: a second call does nothing', async () => {
+    const b = browser();
+    const vitals = await load();
+    vitals('/a');
+    b.feed('largest-contentful-paint', { startTime: 900 });
+    // A soft navigation: buffered entries would replay the first page's.
+    const second = vitals('/b');
+    expect(b.observers.size).toBe(3);
+    second();
+    expect(b.sent).toEqual([]);
+    b.hide();
+    expect(b.sent).toEqual([
+      {
+        url: '/zw/collect',
+        data: '{"route":"/a","vitals":{"cls":0,"lcp":900}}',
+      },
+    ]);
+  });
+
+  it('sends nothing without a value', async () => {
     const none = browser({ types: [] });
-    vitals('/a')();
+    (await load())('/a')();
     expect(none.sent).toEqual([]);
+  });
+
+  it('sends nothing under Global Privacy Control', async () => {
     const gpc = browser({ gpc: true });
-    const send = vitals('/a', { respectGpc: true });
+    const send = (await load())('/a', { respectGpc: true });
     gpc.feed('largest-contentful-paint', { startTime: 800 });
     send();
     expect(gpc.sent).toEqual([]);
   });
 
-  it('never throws where PerformanceObserver is missing', () => {
+  it('never throws where PerformanceObserver is missing', async () => {
     vi.stubGlobal('PerformanceObserver', undefined);
     vi.stubGlobal('addEventListener', () => undefined);
+    const vitals = await load();
     expect(() => {
       vitals('/a')();
     }).not.toThrow();

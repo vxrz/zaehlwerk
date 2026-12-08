@@ -1,5 +1,5 @@
-// zaehlwerk/vitals: one Web Vitals sample per page view (spec "Collector",
-// decision 0018). It stores nothing on the device and sends only the route
+// zaehlwerk/vitals: one Web Vitals sample per hard page load (spec
+// "Collector", decision 0018). It stores nothing on the device and sends only the route
 // template and three integers. Keep it small: no imports, under 1.5 kB.
 
 export interface VitalsOptions {
@@ -15,17 +15,22 @@ type Entry = PerformanceEntry & {
   interactionId?: number;
 };
 
+// Set by the first call: the browser's entries belong to the document, so
+// a second call (a soft navigation) would replay the first page's values.
+let started = false;
+
 /**
  * Observes LCP, INP and CLS and sends `{ route, vitals }` once, when the
- * page is first hidden. `route` is a route template such as
- * `/processes/:id` (never the raw path) or a function returning the
- * current one. Returns a function that sends now and stops observing,
- * for a client-side navigation. Never throws.
+ * page is first hidden. `route` is the route template of the page that
+ * was loaded, such as `/processes/:id` (never the raw path). Only the
+ * first call in a document does anything; later calls return a function
+ * that does nothing. Returns a function that sends now and stops
+ * observing; a single-page app may call it when it leaves the first
+ * route. Never throws.
  */
-export function vitals(
-  route: string | (() => string),
-  options: VitalsOptions = {},
-): () => void {
+export function vitals(route: string, options: VitalsOptions = {}): () => void {
+  if (started) return () => 0;
+  started = true;
   const v: Record<string, number> = {};
   const obs: [PerformanceObserver, (e: Entry) => void][] = [];
   let win = 0;
@@ -58,12 +63,11 @@ export function vitals(
       if (options.respectGpc && nav.globalPrivacyControl) return;
       // Integers: ms for LCP and INP, thousandths for CLS.
       for (const k in v) v[k] = Math.round(v[k] ?? 0);
-      const url = options.endpoint ?? '/zw/collect';
-      const body = JSON.stringify({
-        route: typeof route == 'function' ? route() : route,
-        vitals: v,
-      });
-      if (Object.keys(v).length) nav.sendBeacon(url, body);
+      if (Object.keys(v).length)
+        nav.sendBeacon(
+          options.endpoint ?? '/zw/collect',
+          JSON.stringify({ route, vitals: v }),
+        );
     } catch {
       // Nothing is sent.
     }
