@@ -21,7 +21,6 @@ steps:
         zw_events: []
         zw_vitals: []
         zw_vitals_seen: []
-        zw_vitals_visitors: []
   - query:
       actor: admin-1
       question:

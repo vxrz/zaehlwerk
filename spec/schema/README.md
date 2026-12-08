@@ -32,8 +32,7 @@ Names below omit the prefix.
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
-| `vitals` | Web Vitals histograms from migration `0006_zw_vitals` (decision 0018): `samples` per `app`, `day`, `route` (template), `metric` (`lcp`, `inp`, `cls`) and `bucket` (the bucket's upper bound) |
-| `vitals_visitors` | Distinct `visitors` who sent a sample per `app`, `day`, `route` and `metric` |
+| `vitals` | Web Vitals histograms from migration `0006_zw_vitals` (decision 0018): `samples` per `app`, `day`, `route` (template), `metric` (`lcp`, `inp`, `cls`) and `bucket` (the bucket's upper bound). One sample per visitor, route, metric and day, so a cell's samples are its distinct visitors |
 | `vitals_seen` | Visitor hashes that already sent a sample per `day`, `app`, `route` and `metric`; deleted with the day's salt at day close |
 | `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 

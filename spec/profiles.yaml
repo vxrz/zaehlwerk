@@ -41,10 +41,12 @@
 #                     access-log export is offered (works council review).
 #   collector         routes_required: the page-view collector can be
 #                     turned on only with its allow-list of routes.
-#                     web_vitals: may the host turn on Web Vitals samples
-#                     (collector.vitals; daily histograms per route, the
-#                     p75 answered with k on samples and on visitors;
-#                     decision 0018).
+#                     web_vitals: allowed: may the host turn on Web Vitals
+#                     samples (collector.vitals; daily histograms per
+#                     route, one sample per visitor, route and day;
+#                     decision 0018); min_k: the floor for k in vitals
+#                     answers, which use max(k, min_k), at least 2. A
+#                     custom profile may raise it, not lower it.
 #   events_without_person
 #                     allowed: may the host declare event names that have
 #                     no person behind them (scheduled runs, webhooks).
@@ -76,7 +78,11 @@ profiles:
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
     events_without_person: { allowed: true }
-    collector: { routes_required: false, web_vitals: true }
+    # Performance values hint at device and connection: vitals answers
+    # use k 5 at least, also where the profile's k is 1.
+    collector:
+      routes_required: false
+      web_vitals: { allowed: true, min_k: 5 }
     query: { suppressed_rows: show }
 
   product:
@@ -99,7 +105,9 @@ profiles:
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
     events_without_person: { allowed: true }
-    collector: { routes_required: false, web_vitals: true }
+    collector:
+      routes_required: false
+      web_vitals: { allowed: true, min_k: 5 }
     query: { suppressed_rows: show }
 
   internal-betrvg:
@@ -130,7 +138,9 @@ profiles:
     # A Web Vitals sample comes from an employee's browser on a route,
     # with the daily hash until day close: whether that is acceptable is
     # for the works agreement, so a custom profile may allow it.
-    collector: { routes_required: true, web_vitals: false }
+    collector:
+      routes_required: true
+      web_vitals: { allowed: false, min_k: 5 }
     # A row's existence would tell that someone used the page or event
     # that day; under a works agreement that is itself a disclosure.
     query: { suppressed_rows: hide }
