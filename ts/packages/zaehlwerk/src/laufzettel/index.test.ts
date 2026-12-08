@@ -196,6 +196,11 @@ describe('laufzettel(lz)', () => {
     await f.exec(WORKFLOW_DIGEST, input);
     await f.exec(WORKFLOW_DIGEST, input);
     expect(delivered).toEqual(['2026-W49']);
+    // A second start of the same key and another run of the workflow, as
+    // Laufzettel would do on a retry, still deliver once.
+    await zw.runJobs(T('2026-12-07T03:45:00Z'));
+    await f.exec(WORKFLOW_DIGEST, { now: T('2026-12-07T03:45:00Z') });
+    expect(delivered).toEqual(['2026-W49']);
   });
 
   it('marks a failing job retryable so Laufzettel runs it again', async () => {
