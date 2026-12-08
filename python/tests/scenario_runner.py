@@ -2,9 +2,11 @@
 and `scenario.schema.json`) through the Python core.
 
 Port of `ts/packages/zaehlwerk/src/scenarios/harness.fixture.ts` for the
-steps that need only ingestion and storage: `view` (through `record`),
-`track`, `configure`, `scan` and `expect` of tables and warnings. A step
-the SDK cannot run yet (`run`, `query`, `collect`, `expect.meta`) raises
+steps that need only ingestion, storage and the jobs: `view` (through
+`record`), `track`, `run` (through `run_jobs`), `configure`, `scan` and
+`expect` of tables and warnings. Work the jobs start in the background (the
+overdue check) is awaited after every step, as the TypeScript harness does.
+A step the SDK cannot run yet (`query`, `collect`, `expect.meta`) raises
 `Unsupported` naming the issue that adds it; `test_scenarios.py` keeps a
 pending list of the scenarios that hit one.
 """
@@ -37,7 +39,7 @@ from zaehlwerk.profiles import custom_profile
 SCENARIOS = Path(__file__).resolve().parents[2] / "spec" / "scenarios"
 
 #: The issue that adds the step, by action.
-STEP_ISSUES = {"run": "#136", "query": "#137", "collect": "#138", "meta": "#138"}
+STEP_ISSUES = {"query": "#137", "collect": "#138", "meta": "#138"}
 
 Row = dict[str, Any]
 
@@ -305,7 +307,8 @@ def _dict_rows(cur: Any) -> list[Row]:
 
 @contextmanager
 def open_sqlite() -> Iterator[ScenarioDb]:
-    conn = sqlite3.connect(":memory:")
+    # The scheduler and the overdue check use the connection from threads.
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
 
     def all_(sql: str) -> list[Row]:
         return _dict_rows(conn.execute(sql))
@@ -574,10 +577,14 @@ def _view(st: dict[str, Any], env: _Env) -> None:
 
 
 def _run_step(st: dict[str, Any], env: _Env) -> None:
-    for action in ("run", "query", "collect"):
+    for action in ("query", "collect"):
         if action in st:
             raise Unsupported(action)
-    if "configure" in st:
+    if "run" in st:
+        # The core has no per-job entry point: `run_jobs` runs rollup, day
+        # close and retention in that order, each under its lease.
+        env.zw.run_jobs()
+    elif "configure" in st:
         _configure(st, env)
     elif "view" in st:
         _view(st, env)
@@ -590,8 +597,6 @@ def _run_step(st: dict[str, Any], env: _Env) -> None:
         env.checks += scan_tables(env.db, st["scan"]["forbid"])
     else:
         exp = st["expect"]
-        if "meta" in exp:
-            raise Unsupported("meta")
         if "tables" in exp:
             _check_tables(exp["tables"], env)
         got, env.warnings[:] = list(env.warnings), []
@@ -602,6 +607,9 @@ def _run_step(st: dict[str, Any], env: _Env) -> None:
                     "warnings",
                     f"warnings: expected {canon(exp['warnings'])}, got {canon(got)}",
                 )
+        # The meta endpoint is the HTTP handler's (#138).
+        if "meta" in exp:
+            raise Unsupported("meta")
 
 
 def first_at(s: dict[str, Any]) -> str:
@@ -619,11 +627,13 @@ def run_scenario(s: dict[str, Any], profile: Any, backend: str) -> int:
         base = _base_config(s, profile, db, clock, warnings)
         with Zaehlwerk(base) as zw:
             env = _Env(s, db, base, zw, warnings)
+            zw.idle()  # the scheduler's first catch-up run
             for i, st in enumerate(s["steps"]):
                 try:
                     if "at" in st:
                         clock.ms = iso_ms(st["at"])
                     _run_step(st, env)
+                    zw.idle()
                 except ScenarioFailure as f:
                     f.step = i + 1
                     f.args = (f"{where}, step {i + 1}: {f}",)

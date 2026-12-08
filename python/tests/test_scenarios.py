@@ -37,32 +37,31 @@ class Pending(NamedTuple):
 
 
 #: Scenario file to the pinned step and the issues that add what it still needs:
-#: #136 jobs (`run`), #137 queries (`query`), #138 HTTP (`collect`, meta).
+#: #137 queries (`query`), #138 HTTP (`collect`, meta). The jobs (`run`, the
+#: overdue check) are in: a scenario that still needs them would fail earlier.
 PENDING: dict[str, Pending] = {
-    "Z01-same-events.product.yaml": Pending(3, frozenset({"#136", "#137"})),
-    "Z01-same-events.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
-    "Z03-workforce-scan.yaml": Pending(5, frozenset({"#136"})),
-    "Z04-hourly-question.product.yaml": Pending(3, frozenset({"#136", "#137"})),
-    "Z04-hourly-question.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
-    "Z05-k-anonymity.product.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-k-anonymity.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-kind.product.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-kind.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-module.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-tie-break.product.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z05-tie-break.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
-    "Z06-visitor-days.workforce.yaml": Pending(4, frozenset({"#136", "#137"})),
-    "Z06-visitor-days.yaml": Pending(4, frozenset({"#136", "#137"})),
-    "Z07-day-close.product.yaml": Pending(2, frozenset({"#136", "#137"})),
-    "Z07-day-close.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
-    "Z08-rollup-repeat.yaml": Pending(4, frozenset({"#136"})),
+    "Z01-same-events.product.yaml": Pending(11, frozenset({"#137"})),
+    "Z01-same-events.workforce.yaml": Pending(11, frozenset({"#137"})),
+    "Z04-hourly-question.product.yaml": Pending(5, frozenset({"#137"})),
+    "Z04-hourly-question.workforce.yaml": Pending(5, frozenset({"#137"})),
+    "Z05-k-anonymity.product.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-k-anonymity.workforce.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-kind.product.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-kind.workforce.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-module.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-tie-break.product.yaml": Pending(7, frozenset({"#137"})),
+    "Z05-tie-break.workforce.yaml": Pending(7, frozenset({"#137"})),
+    "Z06-visitor-days.workforce.yaml": Pending(7, frozenset({"#137"})),
+    "Z06-visitor-days.yaml": Pending(6, frozenset({"#137"})),
+    "Z07-day-close.product.yaml": Pending(5, frozenset({"#137"})),
+    "Z07-day-close.workforce.yaml": Pending(8, frozenset({"#137"})),
     "Z10-collector.workforce.yaml": Pending(1, frozenset({"#138"})),
     "Z11-views-none.yaml": Pending(4, frozenset({"#138"})),
     "Z13-day-close-overdue.yaml": Pending(4, frozenset({"#137", "#138"})),
     "Z14-no-browser-time.yaml": Pending(1, frozenset({"#138"})),
-    "Z15-no-person.product.yaml": Pending(6, frozenset({"#136", "#137"})),
-    "Z15-no-person.yaml": Pending(6, frozenset({"#136", "#137"})),
-    "Z16-custom-profile.yaml": Pending(4, frozenset({"#136", "#137"})),
+    "Z15-no-person.product.yaml": Pending(8, frozenset({"#137"})),
+    "Z15-no-person.yaml": Pending(8, frozenset({"#137"})),
+    "Z16-custom-profile.yaml": Pending(6, frozenset({"#137"})),
 }
 
 FILES = sorted(p.name for p in SCENARIOS.glob("*.yaml"))
@@ -115,11 +114,6 @@ def test_scenario(file: str, profile: Any, backend: str) -> None:
         assert info.value.kind.startswith("tables:")
 
 
-#: Where a pending scenario needs a job without a step of its own: Z06's
-#: request starts the day close of the day before.
-IMPLICIT_JOB_STEP = {"Z06-visitor-days.workforce.yaml": 4}
-
-
 @pytest.mark.parametrize("file", FILES)
 def test_pending_list_is_exact(file: str) -> None:
     s = _load(file)
@@ -132,7 +126,7 @@ def test_pending_list_is_exact(file: str) -> None:
             for i, st in enumerate(s["steps"])
             if any(a in st for a in STEP_ISSUES) or "meta" in (st.get("expect") or {})
         )
-        assert pending.step == IMPLICIT_JOB_STEP.get(file, first)
+        assert pending.step == first
 
 
 def test_pending_lists_only_files_that_exist() -> None:
