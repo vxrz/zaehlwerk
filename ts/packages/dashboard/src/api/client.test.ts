@@ -189,6 +189,28 @@ describe('error mapping', () => {
     expect(f.inits[0]).toMatchObject({ headers: { accept: 'text/csv' } });
   });
 
+  it('asks for one stats answer as CSV and returns the server text', async () => {
+    const f = fakeFetch(() => new Response('profile,k\r\nx,5\r\n'));
+    const c = client(f);
+    const q = {
+      metrics: ['events' as const],
+      dimensions: ['device'],
+      period: { from: '2026-12-01', to: '2026-12-02' },
+    };
+    expect(await c.statsCsv(q)).toBe('profile,k\r\nx,5\r\n');
+    expect(await c.statsCsv(q)).toBe('profile,k\r\nx,5\r\n');
+    expect(f.calls).toEqual([
+      '/zw/api/v1/stats?metrics=events&dimension=device&from=2026-12-01&to=2026-12-02&format=csv',
+      '/zw/api/v1/stats?metrics=events&dimension=device&from=2026-12-01&to=2026-12-02&format=csv',
+    ]);
+    expect(f.inits[0]).toMatchObject({ headers: { accept: 'text/csv' } });
+    await expect(
+      client(
+        fakeFetch(() => new Response('{"error":"forbidden"}', { status: 403 })),
+      ).statsCsv(q),
+    ).rejects.toBeInstanceOf(ApiError);
+  });
+
   it('has no next id on the last CSV page, and maps a refusal', async () => {
     const last = await client(
       fakeFetch(() => new Response('x\n')),

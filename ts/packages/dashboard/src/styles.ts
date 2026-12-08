@@ -101,6 +101,21 @@ export const styles = css`
   .muted {
     color: var(--zw-text-muted);
   }
+  .export-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+  }
+  .export-row p {
+    margin: 0;
+  }
+  .export[aria-disabled='true'] {
+    cursor: default;
+    color: var(--zw-text-muted);
+  }
   header,
   .filters {
     display: flex;

@@ -22,6 +22,12 @@ export class ZwCountriesScreen extends Screen53<Breakdown> {
     return this.tr('countries');
   }
 
+  override exportQuestions() {
+    return this.meta?.dimensions.includes('country') === true
+      ? this.breakdownExport('country', ['events'])
+      : [];
+  }
+
   protected fetchData(client: ApiClient, meta: Meta, range: DayRange) {
     if (!meta.dimensions.includes('country'))
       return Promise.resolve({ rows: [], total: undefined });

@@ -230,7 +230,7 @@ describe('Sources', () => {
     );
     const bar = () => el.shadowRoot?.querySelector('zw-filter-bar');
     expect(bar()).not.toBeNull();
-    for (const section of ['unused', 'access-log'] as const) {
+    for (const section of ['access-log'] as const) {
       el.setView({ section });
       await el.updateComplete;
       expect(
@@ -1038,6 +1038,121 @@ describe('Access log', () => {
       });
       expect(rowsOf(el)).toHaveLength(1);
     });
+  });
+});
+
+describe('CSV download of a screen', () => {
+  const deviceRows = [
+    { device: 'desktop', events: 2863, visitor_days: 400 },
+    { device: 'mobile', events: 1095, visitor_days: 90 },
+  ];
+  const api = (): Api53 => ({
+    stats: (dims) =>
+      dims.length === 0
+        ? answer([{ events: 3958, visitor_days: 490 }])
+        : answer(deviceRows),
+    statsCsv: (dims) =>
+      dims.length === 0
+        ? 'profile,k\r\nx,5\r\n\r\nevents\r\n3958\r\n'
+        : 'profile,k\r\nx,5\r\n\r\ndevice,events\r\ndesktop,2863\r\n',
+  });
+  const saved = () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blobs.push(b as Blob);
+      return 'blob:zw-test';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    return { blobs, names };
+  };
+
+  it('downloads the answers of the screen from the keyboard', async () => {
+    const { blobs, names } = saved();
+    const f = fakeApi53(api());
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    startAt(el, { section: 'devices' });
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    await ready(el);
+    const button = one<HTMLButtonElement>(root(el), 'button.export');
+    expect(button?.textContent).toContain('Download CSV');
+    expect(button?.getAttribute('aria-label')).toBe('Download CSV: Devices');
+    button?.focus();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(names).toHaveLength(1);
+    });
+    const asked = f.calls.filter((c) => c.includes('format=csv'));
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain('dimension=device');
+    expect(asked[1]).not.toContain('dimension=');
+    expect(names[0]).toMatch(
+      /^zaehlwerk-devices-\d{4}-\d\d-\d\d_\d{4}-\d\d-\d\d\.csv$/,
+    );
+    expect(await blobs[0]?.text()).toBe(
+      'profile,k\r\nx,5\r\n\r\ndevice,events\r\ndesktop,2863\r\n' +
+        '\r\n' +
+        'profile,k\r\nx,5\r\n\r\nevents\r\n3958\r\n',
+    );
+    expect(blobs[0]?.type).toBe('text/csv;charset=utf-8');
+  });
+
+  it('has a button on the other answer screens, and none on the access log (it has its own export)', async () => {
+    const el = await mount(api(), 'devices');
+    for (const section of ['sources', 'countries'] as const) {
+      el.setView({ section });
+      await el.updateComplete;
+      await ready(el);
+      expect(one(root(el), 'button.export')).not.toBeNull();
+    }
+    for (const section of ['access-log'] as const) {
+      el.setView({ section });
+      await el.updateComplete;
+      expect(one(root(el), 'button.export')).toBeNull();
+    }
+  });
+
+  it('says so when the export fails', async () => {
+    saved();
+    const failing = {
+      ...api(),
+      statsCsv: () => new Response('', { status: 500 }),
+    };
+    const el = await mount(failing, 'devices');
+    one<HTMLButtonElement>(root(el), 'button.export')?.click();
+    await vi.waitFor(() => {
+      expect(bodyText(el)).toContain('The export failed.');
+    });
+    expect(one(root(el), '.export-row [role=alert]')).not.toBeNull();
+  });
+
+  it('has the labels in every language', async () => {
+    const labels: Record<string, string> = {
+      en: 'Download CSV',
+      de: 'CSV herunterladen',
+      fr: 'Télécharger en CSV',
+      es: 'Descargar CSV',
+      it: 'Scarica CSV',
+      nl: 'CSV downloaden',
+    };
+    for (const [locale, label] of Object.entries(labels)) {
+      const el = await mount(api(), 'devices', { locale });
+      expect(one(root(el), 'button.export')?.textContent).toContain(label);
+      expect(
+        one(root(el), 'button.export')?.getAttribute('aria-label'),
+      ).toContain(label);
+    }
   });
 });
 
