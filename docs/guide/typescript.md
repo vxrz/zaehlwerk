@@ -414,6 +414,7 @@ Name what counts as a conversion in `goals`, and same-day paths in
 const zw = createZaehlwerk({
   profile: 'product',
   database,
+  events: ['trial.started'], // a goal's event must be declared
   props: { 'plan.paid': ['plan'] },
   goals: {
     pricing: { route: '/pricing' },
@@ -435,10 +436,16 @@ const zw = createZaehlwerk({
   day's events before it deletes the hashes, so this works under
   `internal-betrvg` too. Steps are never linked across days, and the
   order of the events within a day is not checked.
+- A goal's event must be declared in `events`, `props` or
+  `eventsWithoutPerson`, so a misspelled name stops startup. At most 50
+  goals and 20 funnels.
 - Funnels need the profile's `funnels.allowed` and k of at least its
-  `funnels.min_k` (5 in the built-in profiles), so under `public-site`
-  set `k: 5` first. A step whose goal is in `eventsWithoutPerson` is
-  refused, because nothing links such events.
+  `funnels.min_k` (5 in `product` and `public-site`), so under
+  `public-site` set `k: 5` first. They also need a visitor hash: a
+  custom profile whose identity is only `user_id` needs `identify`. A
+  step whose goal is in `eventsWithoutPerson` is refused, because
+  nothing links such events. Each of these stops startup with a
+  `ZaehlwerkConfigError`.
 
 ```ts
 const answer = await zw.ask('admin-1', {

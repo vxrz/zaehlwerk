@@ -3,6 +3,7 @@ title: A same-day funnel counts its steps at day close and hides a step whose dr
 profiles: [product]
 config:
   app: shop
+  events: [trial.started]
   props: { plan.paid: [plan] }
   goals:
     pricing: { route: "/pricing" }

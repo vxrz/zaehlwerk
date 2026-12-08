@@ -28,6 +28,7 @@ _Purpose: to be filled in by the operator._
 **Events**
 
 - Event `plan.paid`: properties `plan`.
+- Event `trial.started`: no properties.
 - An event name the application sends that is not declared is recorded without properties.
 
 ## 3. Data never recorded
@@ -72,4 +73,4 @@ Property values are passed by the application. The operator makes sure they cont
 ## 7. Configuration
 
 - Zählwerk 0.0.0-test, profile `product`, application `shop`.
-- Fingerprint: `sha256:37499ee9d98452c097205275696c7a31e47b7eea5c6c10d4616ca3c2c444e302`. If the running configuration has a different fingerprint, this description no longer applies.
+- Fingerprint: `sha256:57fa439cb52d7ad4f8b572ab76f521215381eb4bb14cc38971e9f17b5a09f202`. If the running configuration has a different fingerprint, this description no longer applies.

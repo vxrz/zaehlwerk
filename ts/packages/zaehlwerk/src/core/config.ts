@@ -274,15 +274,24 @@ const nonEmpty = (v: unknown): v is string =>
 
 /** Goal and funnel ids: shown in answers and the compliance documents. */
 const GOAL_ID = /^[a-z][a-z0-9_-]{0,31}$/;
+/** Each goal and funnel step is checked against every other each day. */
+const MAX_GOALS = 50;
+const MAX_FUNNELS = 20;
 
 function goalsOf(
   v: unknown,
   props: Record<string, string[]>,
+  events: readonly string[],
 ): Record<string, Goal> {
   const out: Record<string, Goal> = {};
   if (v === undefined) return out;
   if (!isObject(v))
     throw new ZaehlwerkConfigError('goals', 'must map goal ids to goals');
+  if (Object.keys(v).length > MAX_GOALS)
+    throw new ZaehlwerkConfigError(
+      'goals',
+      `at most ${String(MAX_GOALS)} goals`,
+    );
   for (const [id, g] of Object.entries(v)) {
     const at = `goals.${id}`;
     if (!GOAL_ID.test(id))
@@ -313,6 +322,11 @@ function goalsOf(
         `${at}.event`,
         'must be an event name; a route is { route }',
       );
+    if (!events.includes(event) && !Object.hasOwn(props, event))
+      throw new ZaehlwerkConfigError(
+        `${at}.event`,
+        `${event} is not a known event: list it in events, props or eventsWithoutPerson`,
+      );
     if (g.prop === undefined) {
       out[id] = { event };
       continue;
@@ -339,7 +353,13 @@ function goalsOf(
 function funnelsOf(
   v: unknown,
   goals: Record<string, Goal>,
-  ctx: { id: string; profile: Profile; k: number; withoutPerson: string[] },
+  ctx: {
+    id: string;
+    profile: Profile;
+    k: number;
+    withoutPerson: string[];
+    identified: boolean;
+  },
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   if (v === undefined) return out;
@@ -359,6 +379,16 @@ function funnelsOf(
     throw new ZaehlwerkConfigError(
       'funnels',
       `need k of at least ${String(min_k)} under ${ctx.id}`,
+    );
+  if (!ctx.identified)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `${ctx.id} hashes only user ids, so without identify no visitor hash links the steps`,
+    );
+  if (Object.keys(v).length > MAX_FUNNELS)
+    throw new ZaehlwerkConfigError(
+      'funnels',
+      `at most ${String(MAX_FUNNELS)} funnels`,
     );
   for (const [id, steps] of Object.entries(v)) {
     const at = `funnels.${id}`;
@@ -653,12 +683,16 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     modules = { depth: d };
   }
 
-  const goals = goalsOf(input.goals, props);
+  const goals = goalsOf(input.goals, props, events);
   const funnels = funnelsOf(input.funnels, goals, {
     id,
     profile,
     k,
     withoutPerson,
+    // As in the compliance description: user_id counts only with identify.
+    identified: profile.visitor.identity.some(
+      (s) => s !== 'user_id' || input.identify !== undefined,
+    ),
   });
 
   let exclude: (string | RegExp)[] = [];

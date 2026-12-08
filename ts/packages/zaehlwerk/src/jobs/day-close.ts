@@ -222,7 +222,8 @@ export async function dayClose(
   const base = baseMembers(profile, depth);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
-  const funnels = hashed ? (opts.funnels ?? []) : [];
+  // Configuration refuses funnels where no visitor hash is kept.
+  const funnels = opts.funnels ?? [];
   const build = (groups: DayGroup[]) => {
     const rows = buildDayRows(groups, base, propKeys, hashed, depth);
     if (funnels.length === 0) return rows;

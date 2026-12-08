@@ -24,6 +24,7 @@ const GOALS = {
   exported: { event: 'report.exported' },
   shared: { event: 'report.shared' },
 };
+const EVENTS = ['e', 'report.opened', 'report.exported', 'report.shared'];
 
 function make(
   extra: Partial<ZaehlwerkConfig> = {},
@@ -36,6 +37,7 @@ function make(
     jobs: 'manual',
     identify: (req) => (req as { user: string }).user,
     authorize: () => true,
+    events: EVENTS,
     goals: GOALS,
     funnels: { reports: ['opened', 'exported'] },
     now: () => T('2026-12-01T09:00:00Z'),
@@ -53,7 +55,7 @@ async function each(zw: Zaehlwerk, name: string, n: number) {
 
 function refused(config: Partial<ZaehlwerkConfig>): string {
   try {
-    describeConfiguration({ profile: 'product', ...config });
+    describeConfiguration({ profile: 'product', events: EVENTS, ...config });
   } catch (e) {
     if (e instanceof ZaehlwerkConfigError) return e.setting;
     throw e;
@@ -96,6 +98,69 @@ describe('goals and funnels: configuration', () => {
     ).toBe('funnels.f');
   });
 
+  it('refuses a goal on an event it does not know', () => {
+    const goals = { g: { event: 'report.typo' } };
+    expect(refused({ goals })).toBe('goals.g.event');
+    expect(refused({ goals, events: ['report.typo'] })).toBe('started');
+    expect(refused({ goals, events: [], props: { 'report.typo': [] } })).toBe(
+      'started',
+    );
+    expect(
+      refused({ goals, events: [], eventsWithoutPerson: ['report.typo'] }),
+    ).toBe('started');
+    try {
+      describeConfiguration({ profile: 'product', goals });
+    } catch (e) {
+      expect(String(e)).toContain('report.typo is not a known event');
+    }
+  });
+
+  it('caps goals at 50 and funnels at 20', () => {
+    const ids = (n: number) =>
+      Array.from({ length: n }, (_, i) => `g${String(i)}`);
+    const goalsOf = (n: number) =>
+      Object.fromEntries(ids(n).map((id) => [id, { route: `/${id}` }]));
+    expect(refused({ goals: goalsOf(50) })).toBe('started');
+    expect(refused({ goals: goalsOf(51) })).toBe('goals');
+    const funnelsOf = (n: number) =>
+      Object.fromEntries(
+        ids(n).map((id) => [`f${id}`, ['g0', id === 'g0' ? 'g1' : id]]),
+      );
+    expect(refused({ goals: goalsOf(20), funnels: funnelsOf(20) })).toBe(
+      'started',
+    );
+    expect(refused({ goals: goalsOf(21), funnels: funnelsOf(21) })).toBe(
+      'funnels',
+    );
+  });
+
+  it('refuses funnels where no visitor hash links the steps', () => {
+    const goals = GOALS;
+    const funnels = { f: ['opened', 'exported'] };
+    const profile = (identity: string[]) => ({
+      id: 'hashless',
+      for: 'Apps without a visitor hash',
+      extends: 'product' as const,
+      visitor: { identity },
+    });
+    // A user id counts only when the host passes identify.
+    expect(
+      refused({ profile: profile(['user_id']) as never, goals, funnels }),
+    ).toBe('funnels');
+    expect(
+      refused({
+        profile: profile(['user_id']) as never,
+        identify: () => 'u',
+        goals,
+        funnels,
+      }),
+    ).toBe('started');
+    // Goals alone need no hash.
+    expect(refused({ profile: profile(['user_id']) as never, goals })).toBe(
+      'started',
+    );
+  });
+
   it('needs the profile to allow funnels and k of at least its min_k', () => {
     const funnels = { f: ['opened', 'exported'] };
     expect(refused({ goals: GOALS, funnels, k: 4 })).toBe('funnels');
@@ -135,6 +200,7 @@ describe('goals and funnels: configuration', () => {
     expect(plain).not.toHaveProperty('funnels');
     const d = describeConfiguration({
       profile: 'product',
+      events: EVENTS,
       goals: GOALS,
       funnels: { reports: ['opened', 'exported'] },
     });

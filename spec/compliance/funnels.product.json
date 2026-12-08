@@ -1,6 +1,6 @@
 {
   "title": "product with goals and a same-day funnel",
-  "config": {"profile":"product","app":"shop","props":{"plan.paid":["plan"]},"goals":{"pricing":{"route":"/pricing"},"trial":{"event":"trial.started"},"paid":{"event":"plan.paid","prop":{"plan":"pro"}}},"funnels":{"checkout":["pricing","trial","paid"]}},
+  "config": {"profile":"product","app":"shop","events":["trial.started"],"props":{"plan.paid":["plan"]},"goals":{"pricing":{"route":"/pricing"},"trial":{"event":"trial.started"},"paid":{"event":"plan.paid","prop":{"plan":"pro"}}},"funnels":{"checkout":["pricing","trial","paid"]}},
   "description": {
     "format": 1,
     "app": "shop",
@@ -8,13 +8,13 @@
     "page_views": {"name":"route_template","server":"html","excluded_routes":[],"bots":"excluded","collector":{"enabled":false,"routes":null,"routes_required":false,"origins":[]}},
     "fields": {"time":"hour","kind_and_name":true,"props":"allow_listed","visitor_hash":true,"referrer_host":true,"utm_source":false,"country":false,"device_class":true},
     "visitor": {"identity":["ip_ua"],"hash":"sha256_daily_salt","hash_kept":"with_raw_events","salt_kept":"until_day_close","linkable_across_days":false,"device_storage":"none"},
-    "events": {"declared":["plan.paid"],"props":{"plan.paid":["plan"]},"other_names":"recorded_without_props","other_props":"dropped"},
+    "events": {"declared":["plan.paid","trial.started"],"props":{"plan.paid":["plan"]},"other_names":"recorded_without_props","other_props":"dropped"},
     "goals": {"paid":{"event":"plan.paid","prop":{"plan":"pro"}},"pricing":{"route":"/pricing"},"trial":{"event":"trial.started"}},
     "funnels": {"steps":{"checkout":["pricing","trial","paid"]},"linked":"same_utc_day","time_order":"not_checked","min_k":5},
     "retention": {"raw_events":{"days":30},"rollup_hour_months":13,"rollup_day_months":25,"access_log":"host","jobs":"auto"},
     "answers": {"time_resolution":"hour","k":{"value":5,"default":5,"min":1},"rows_below_k":"shown_without_numbers","per_person_views":false,"max_period_days":366,"visitors_across_days":"visitor_days"},
     "access": {"authorize":"host_callback","actor":"host_id_or_anonymous","access_log":{"enabled":true,"required":true,"exportable":false},"access_log_entry":["at","app","actor","action","question","outcome"]},
     "never_recorded": ["full_urls","query_strings","ip_addresses","user_agents","visitor_user_ids","cookies_or_device_storage","utm_source","country"],
-    "fingerprint": "sha256:37499ee9d98452c097205275696c7a31e47b7eea5c6c10d4616ca3c2c444e302"
+    "fingerprint": "sha256:57fa439cb52d7ad4f8b572ab76f521215381eb4bb14cc38971e9f17b5a09f202"
   }
 }

@@ -4,6 +4,7 @@ profiles: [public-site]
 config:
   app: site
   k: 5
+  events: [signup.completed]
   goals:
     pricing: { route: "/pricing" }
     signup: { event: signup.completed }

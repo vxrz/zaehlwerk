@@ -28,6 +28,7 @@ _Zweck: vom Betreiber zu ergänzen._
 **Ereignisse**
 
 - Ereignis `plan.paid`: Eigenschaften `plan`.
+- Ereignis `trial.started`: keine Eigenschaften.
 - Ein Ereignisname, den die Anwendung sendet, der aber nicht festgelegt ist, wird ohne Eigenschaften erfasst.
 
 ## 3. Nie erfasste Daten
@@ -72,4 +73,4 @@ Werte von Eigenschaften übergibt die Anwendung. Der Betreiber stellt sicher, da
 ## 7. Konfiguration
 
 - Zählwerk 0.0.0-test, Profil `product`, Anwendung `shop`.
-- Fingerprint: `sha256:37499ee9d98452c097205275696c7a31e47b7eea5c6c10d4616ca3c2c444e302`. Hat die laufende Konfiguration einen anderen Fingerprint, gilt diese Beschreibung nicht mehr.
+- Fingerprint: `sha256:57fa439cb52d7ad4f8b572ab76f521215381eb4bb14cc38971e9f17b5a09f202`. Hat die laufende Konfiguration einen anderen Fingerprint, gilt diese Beschreibung nicht mehr.

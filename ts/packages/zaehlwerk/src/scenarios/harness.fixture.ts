@@ -60,6 +60,7 @@ const CONFIG_KEYS = [
   'collector',
   'props',
   'modules',
+  'events',
   'events_without_person',
   'goals',
   'funnels',
@@ -77,6 +78,7 @@ export interface Scenario {
     collector?: { routes?: string[]; origins?: string[] };
     props?: Record<string, string[]>;
     modules?: { depth: number };
+    events?: string[];
     events_without_person?: string[];
     goals?: Record<string, Goal>;
     funnels?: Record<string, string[]>;
@@ -908,6 +910,7 @@ function baseConfig(
   if (c.k !== undefined) base.k = c.k;
   if (c.props !== undefined) base.props = c.props;
   if (c.modules !== undefined) base.modules = c.modules;
+  if (c.events !== undefined) base.events = c.events;
   if (c.events_without_person !== undefined)
     base.eventsWithoutPerson = c.events_without_person;
   if (c.goals !== undefined) base.goals = c.goals;

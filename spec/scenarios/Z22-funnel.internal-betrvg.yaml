@@ -3,6 +3,7 @@ title: Under internal-betrvg, funnel steps are counted at day close before the h
 profiles: [internal-betrvg]
 config:
   app: steward
+  events: [process.run_started, report.exported]
   goals:
     opened: { route: "/processes" }
     started: { event: process.run_started }
