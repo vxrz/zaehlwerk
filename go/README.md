@@ -4,8 +4,8 @@ The Go SDK of Zählwerk, module `github.com/vxrz/zaehlwerk/go`. It is
 being ported from the TypeScript SDK. Today it validates configuration,
 produces the compliance description, records views and events into
 SQLite or PostgreSQL, runs the jobs (rollup, day close, retention) and
-answers questions through the query layer; it does not yet serve HTTP
-(the API, the collector and the dashboard). The ground rules are in
+answers questions through the query layer, and serves the HTTP API, the
+collector and the dashboard as one `http.Handler`. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -70,7 +70,8 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
   and `Config.Dialect`. Request context is a `Request` carried by
   `WithRequest(ctx, ...)` instead of AsyncLocalStorage.
 - `OnAccess` takes the request's `context.Context` and returns an error
-  instead of throwing. `authorize` arrives with the HTTP handler.
+  instead of throwing. `Config.Authorize(r *http.Request, action Action)`
+  is `authorize` (`ActionView`, `ActionAdmin`, `ActionAudit`).
 - `Ask` returns the refusal as its error, a `*Refusal` (`Code`,
   `Detail`), instead of a `{ error, detail }` value, and a nil `*Answer`.
 - A `Question` decoded with `encoding/json` reads its JSON as
@@ -125,12 +126,10 @@ err = z.Track(ctx, "report.exported", map[string]any{"format": "pdf"})
   `?` to `$1…$n`. The drivers are the host's choice: the module imports none,
   and its tests use `modernc.org/sqlite` and pgx's `stdlib`.
 - `Migrate` and `Store` work with a table prefix (`[a-z0-9_]{1,16}`).
-- The scenario runner (`scenarios_test.go`) runs `spec/scenarios` on
-  SQLite, and on PostgreSQL when `ZW_TEST_PG_URL` is set, with the custom
-  profiles of Z16 and the `run` steps. Scenarios that need queries (#143)
-  or HTTP (#144) are on its pending list, pinned at their first such step:
-  every step before it runs and is checked, tables included. A listed
-  scenario that passes fails the run.
+- The scenario runner (`scenarios_test.go`) runs all of `spec/scenarios`
+  on SQLite, and on PostgreSQL when `ZW_TEST_PG_URL` is set, with the
+  custom profiles of Z16 and the `run` steps; its pending list is empty.
+  Collector and meta steps go through `Handler`.
 
 ## Jobs
 
@@ -227,6 +226,40 @@ for _, row := range a.Rows {
   `ErrNoActor`; after `Close` it returns `ErrClosed`.
 - `MaxPeriodDays` bounds the period only in the HTTP API, as in
   TypeScript today; `Ask` itself takes any period.
+
+## HTTP
+
+```go
+z, _ := zaehlwerk.New(ctx, zaehlwerk.Config{
+    /* ... */
+    BasePath:  "/zw", // default
+    Authorize: func(r *http.Request, a zaehlwerk.Action) bool { return isAdmin(r) },
+    Identify:  func(request any) string { return userOf(request.(*http.Request)) },
+})
+mux.Handle("/zw/", z.Handler())
+```
+
+`Handler()` serves, under `BasePath`, `GET /api/v1/{meta,stats,access}`
+(CSV for `format=csv`, with the formula prefix), `POST /api/v1/collect`
+and the dashboard (page, assets, ETag, CSP). Status codes, error
+bodies and headers are those of the TypeScript handler; a test replays
+the requests of `testdata/http_parity.json`, which the TypeScript SDK
+answered (`testdata/regen-http-parity.sh` rewrites it), on both
+backends. Routing is exact: a trailing slash, `//`, `..` and `%2F` give
+404. `WithActor(ctx, actor)` names the actor of a request for the
+access log when `Identify` is not set.
+
+Differences from TypeScript:
+
+- Dot segments in the path (`/zw/./api/v1/meta`) answer 404; the URL
+  standard cleans them in TypeScript.
+- The dashboard theme is written with its keys sorted.
+- The collector's same-origin check compares the Origin with the
+  request's `Host` (lower-case, default port dropped) and the scheme
+  (TLS, or the trusted forwarded protocol), not with a URL built by the
+  framework.
+- `AccessEntry.Read` (`AccessRead`) carries what `OnAccess` learns of a
+  read of the access log: format, limit, before, actor and outcome.
 
 ## Develop
 
