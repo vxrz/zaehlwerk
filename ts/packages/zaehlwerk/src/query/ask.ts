@@ -742,12 +742,7 @@ async function hiddenSets(
 ): Promise<Map<string, Map<string, SuppressionReason>>> {
   const ids = [...f.goals.keys()];
   const states = await Promise.all(
-    ids.map((id) => {
-      const p = f.goals.get(id);
-      return p === undefined
-        ? new Map<string, GoalState>()
-        : goalStates(p, k, app, config);
-    }),
+    [...f.goals.values()].map((p) => goalStates(p, k, app, config)),
   );
   const days = new Set<string>();
   for (const perDay of counts.values())
