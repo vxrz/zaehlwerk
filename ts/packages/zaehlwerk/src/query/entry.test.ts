@@ -216,6 +216,13 @@ describe('suppression of entry cells and single-page visitors', () => {
     });
   });
 
+  it('hides a single-page count of 0 as complementary when the view cell is hidden', () => {
+    expect(hidden({ views: undefined, single: 0 }).single).toBe(
+      'complementary',
+    );
+    expect(hidden({ views: undefined, single: 3 }).single).toBe('below_k');
+  });
+
   it('hides single-page visitors below k, or 1 to k - 1 apart from the views', () => {
     expect(hidden({ single: 3 }).single).toBe('below_k');
     expect(hidden({ single: 37 }).single).toBe('complementary');

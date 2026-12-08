@@ -111,7 +111,13 @@ export function suppressEntries(day: EntryDay, k: number): EntrySuppression {
     for (const [r, n] of day.entries) hidden.set(r, reason(n));
     return day.single === undefined
       ? { entries: hidden }
-      : { entries: hidden, single: reason(day.single) };
+      : {
+          entries: hidden,
+          // A count of 0 is shown when V is shown: hidden with V, it is
+          // `complementary`, not `below_k`.
+          single:
+            day.single >= 1 && day.single < k ? 'below_k' : 'complementary',
+        };
   }
   for (const [r, n] of day.entries) {
     if (n < k) hidden.set(r, 'below_k');
