@@ -50,7 +50,7 @@ internal static class JobKeys
 /// <summary>Writes <c>rollup_hour</c> for every closed hour not rolled up yet (port of <c>jobs/rollup.ts</c>).</summary>
 internal static class RollupJob
 {
-    public static async Task<RollupReport> RunAsync(JobStore jobs, Profile profile, long now, string? app = null, CancellationToken ct = default)
+    public static async Task<RollupReport> RunAsync(JobStore jobs, Profile profile, long now, string? app = null, CancellationToken ct = default, CancellationToken stop = default)
     {
         if (!profile.RollupHour.Enabled)
         {
@@ -75,6 +75,8 @@ internal static class RollupJob
 
         while (true)
         {
+            // Stops between hours, never inside a transaction.
+            stop.ThrowIfCancellationRequested();
             var ts = await jobs.FirstEventAtOrAfterAsync(cursor, app, ct).ConfigureAwait(false);
             long? bucket = ts is null ? null : JobKeys.FloorDiv(ts.Value, JobKeys.HourMs) * JobKeys.HourMs;
             if (bucket is null || bucket > lastClosed)
@@ -275,8 +277,8 @@ internal static partial class DayCloseJob
                         }
                     }
                 }
-                // Members are sorted, so prop keys are already in canonical order.
-                var propsText = propOut.Keys.Count > 0 ? Js.Stringify(propOut) : string.Empty;
+                // Members are in UTF-8 byte order; prop keys are written in UTF-16 order.
+                var propsText = propOut.Keys.Count > 0 ? Js.Stringify(Sorted(propOut)) : string.Empty;
                 var key = Js.Stringify(new List<object?> { g.App, grouping, kind, name, propsText, referrerHost, country, device });
                 if (!cells.TryGetValue(key, out var cell))
                 {
@@ -294,6 +296,17 @@ internal static partial class DayCloseJob
         var ordered = cells.Keys.ToList();
         ordered.Sort(CompareBytes);
         return [.. ordered.Select(k => cells[k].ToRow(hashed))];
+    }
+
+    /// <summary>The object with its keys inserted in UTF-16 code-unit order (JavaScript writes integer-like keys first anyway).</summary>
+    private static JObject Sorted(JObject o)
+    {
+        var sorted = new JObject();
+        foreach (var key in o.Keys.Order(StringComparer.Ordinal))
+        {
+            sorted[key] = o[key];
+        }
+        return sorted;
     }
 
     /// <summary>The base members the profile allows, before prop keys.</summary>
@@ -321,7 +334,7 @@ internal static partial class DayCloseJob
     /// also deletes salts and purges raw data that arrived late for days already
     /// closed; such events are not counted.
     /// </summary>
-    public static async Task<DayCloseReport> RunAsync(JobStore jobs, Profile profile, long now, IEnumerable<string> propKeys, int moduleDepth, CancellationToken ct = default)
+    public static async Task<DayCloseReport> RunAsync(JobStore jobs, Profile profile, long now, IEnumerable<string> propKeys, int moduleDepth, CancellationToken ct = default, CancellationToken stop = default)
     {
         var purge = PurgeOf(profile);
         var baseMembers = BaseMembers(profile, moduleDepth);
@@ -339,6 +352,8 @@ internal static partial class DayCloseJob
 
         while (true)
         {
+            // Stops between days, never inside a transaction.
+            stop.ThrowIfCancellationRequested();
             var ts = await jobs.FirstEventAtOrAfterAsync(cursor, null, ct).ConfigureAwait(false);
             if (ts is null)
             {
