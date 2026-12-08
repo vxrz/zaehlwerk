@@ -64,8 +64,7 @@ Steward's four acceptance questions map to screens:
   below). Until then, by route.
 - **How runs start:** Events, `process.run_started` broken down by its
   `trigger` prop.
-- **How far set-up gets:** Events, the getting-started names as a funnel
-  (planned, see Events; configured funnels are on Goals).
+- **How far set-up gets:** Events, the getting-started names as a funnel.
 - **Never used:** Unused.
 
 ## Structure
@@ -83,7 +82,7 @@ flowchart TD
     N --> U["Unused***"]
     N --> A["Access log**"]
     P --> PD["Route detail: trend, devices"]
-    E --> ED["Event detail: trend, props, funnel (planned)"]
+    E --> ED["Event detail: trend, props, funnel"]
 ```
 
 \* Only where the profile allows the dimension. \*\* Only where the
@@ -243,9 +242,8 @@ are formatted for the locale; the examples use English. Symbols:
   - It is labelled "events per step", not conversion, because people are
     not linked across days, and no step-to-step ratio is shown.
   - A hidden step shows `< 5` or "hidden" like any other cell.
-  - Planned: the attribute is declared, but no screen reads it yet. The
-    funnels of decision 0015 are on the Goals screen (see
-    [Goals](#goals)) and use `funnels`.
+  - Planned: `funnel` is declared, but no screen reads it yet. Configured
+    funnels (decision 0015) use `funnels` on [Goals](#goals).
 
 **Decisions for Overview, Pages and Events**
 - **One question per number.** Each tile, each series, each table and each
@@ -311,10 +309,10 @@ and follows the period.
 │ trial           ░                 hidden ⓘ                                 │
 │                                                                            │
 │ Funnel checkout                                                            │
-│ Step     Visitor-days                          Share of the first step     │
-│ pricing  ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮  400               100 %                           │
-│ trial    ░                 < 5 ⓘ                –                          │
-│ paid     ▮▮                 40                  10 %                       │
+│ Step     Visitor-days   Share of the first step                          │
+│ pricing  400            ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮  100 %                            │
+│ trial    ░ < 5 ⓘ        –                                                  │
+│ paid     40             ▮▮  10 %                                           │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -323,30 +321,32 @@ and follows the period.
   none.
 - **A funnel** is its own question (`funnel`, metrics `visitors` or
   `visitor_days`, and `conversion`), drawn as a real table in the API's
-  step order: step id, people with a bar, and the share of the first step
-  that the API calls `conversion`. The screen never divides or adds.
+  step order: step id, people, and the share of the first step that the
+  API calls `conversion`, with a bar for that share. The screen never
+  divides or adds, and no bar is drawn from the people counts.
   The steps are people who did all steps so far on the same day, which a
   help text says, with the fact that the order inside a day is not checked.
 - **The `funnels` attribute** holds space-separated ids of configured
   funnels. The API does not list them, so the host names them. With no
   `funnels` the screen shows goals only.
 - **Hidden steps** show `< k` or "hidden" and the shared explaining
-  button, with a hatched stub in place of a bar. Their share is a dash
-  with a hidden text for screen readers, never a number. A shown step the
-  API gives no share for reads "No share shown". Bars are a share of the
-  first step and are drawn only when that step is shown; under
-  `suppressed_rows: hide` they are not drawn, because the first step may
-  be the one that is left out.
+  button, with a hatched stub. Their share is a dash with a hidden text
+  for screen readers, never a number. A shown step the API gives no share
+  for reads "No share shown" and has no bar: a bar is drawn only from a
+  `conversion` the API gave.
 - **Under `suppressed_rows: hide`** a step the API leaves out has no row
   and nothing says why, so the card's "left out" note applies and the
   screen never lists or counts missing steps.
-- **A refused funnel** gets no chart. The screen says where the chart
-  would be that the funnel is not available under the profile, why
-  (funnels link one person's steps within a day; profiles for tools that
-  employees use, such as `internal-betrvg`, do not allow that, and a host
-  can allow it only through its own profile, as a matter for the works
-  agreement; the funnel may also not be configured) and quotes the
-  server's answer. Goals under the same profile are still shown.
+- **A refused funnel** gets no chart. The screen tells the two refusals
+  apart by the API's error code. `not_allowed_by_profile` says the funnel
+  is not available under the named profile and why (funnels link one
+  person's steps within a day; some profiles, for example those for tools
+  employees use, do not allow that, and a host can allow it only through
+  its own profile, as a matter for the works agreement).
+  `invalid_question`, for example an id that is not configured, says only
+  that the funnel cannot be shown and that funnels need a profile that
+  allows them and a configured funnel. Both quote the server's answer.
+  Goals under the same profile are still shown.
 - **Never computed here:** the residual risk of the gap rule (spec "Goals
   and funnels", "Known limit") belongs to the query layer. The screen does
   not compare goal numbers with step numbers and shows only answers.
@@ -847,7 +847,7 @@ host and are never translated.
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
 | `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `goals`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
-| `funnel` | none | Ordered event names for the funnel view (planned; not read yet) |
+| `funnel` | none | Ordered event names for the funnel view (planned, not read yet) |
 | `funnels` | none | Space-separated ids of configured funnels (`funnels` in the host's configuration) to chart on the Goals screen |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 

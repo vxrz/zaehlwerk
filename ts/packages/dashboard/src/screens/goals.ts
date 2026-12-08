@@ -25,7 +25,7 @@ interface Step {
 
 type FunnelResult =
   | { id: string; refused: false; steps: Step[]; hide: boolean }
-  | { id: string; refused: true; detail: string };
+  | { id: string; refused: true; code: string; detail: string };
 
 export interface GoalsData {
   /** The measure the columns hold: `visitors` for one day, else `visitor_days`. */
@@ -176,7 +176,7 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
       } catch (e) {
         // A refusal is an answer to show; any other failure is the card's.
         if (e instanceof ApiError && e.state === 'refused')
-          return { id, refused: true, detail: e.message };
+          return { id, refused: true, code: e.code, detail: e.message };
         throw e;
       }
     };
@@ -205,13 +205,14 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
     };
   }
 
-  /** The bar of a step: a share of the first step's number, drawn only when that is shown. */
-  #bar(n: Num, scale: number | undefined) {
-    if (n.hidden) return html`<span class="stub hatch"></span>`;
-    if (scale === undefined) return nothing;
+  /**
+   * The bar of a share: drawn only from the API's `conversion`, never from
+   * the people counts, and not at all where the API gives no share.
+   */
+  #bar(share: number) {
     return html`<svg class="bar" height="12" aria-hidden="true">
       <svg
-        width="${String(Math.min(100, (n.value / scale) * 100))}%"
+        width="${String(Math.min(100, Math.max(0, share * 100)))}%"
         height="12"
       >
         <rect width="100%" height="12" rx="4" />
@@ -224,8 +225,13 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
   #share(step: Step) {
     const s = step.share;
     if (s !== undefined && visible(s))
-      return html`<span class="num">${formatPercent(this.locale, s.value)}</span
-        >${this.partialMark(s)}`;
+      return html`<div class="cell">
+        <span class="track">${this.#bar(s.value)}</span>
+        <span
+          ><span class="num">${formatPercent(this.locale, s.value)}</span
+          >${this.partialMark(s)}</span
+        >
+      </div>`;
     // Hidden with its step, left out, or the API gave none: never a number.
     const why =
       s?.hidden === true
@@ -242,13 +248,18 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
     if (f.refused)
       return html`<h4>${title}</h4>
         <div class="refused">
-          <p>
-            ${this.tr('funnel_refused', {
-              id: f.id,
-              profile: this.meta?.profile ?? '',
-            })}
-          </p>
-          <p>${this.tr('funnel_refused_why')}</p>
+          ${
+            f.code === 'not_allowed_by_profile'
+              ? html`<p>
+                    ${this.tr('funnel_refused', {
+                      id: f.id,
+                      profile: this.meta?.profile ?? '',
+                    })}
+                  </p>
+                  <p>${this.tr('funnel_refused_why')}</p>`
+              : html`<p>${this.tr('funnel_unavailable', { id: f.id })}</p>
+                  <p>${this.tr('funnel_unavailable_why')}</p>`
+          }
           <p class="muted">${this.tr('funnel_answer', { detail: f.detail })}</p>
         </div>`;
     if (f.steps.length === 0)
@@ -256,13 +267,6 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
         <p>
           ${this.tr(f.hide ? 'funnel_none_hide' : 'funnel_none', { k: this.k })}
         </p>`;
-    // The first step is the largest by construction. Under `hide` it may be
-    // the one that is left out, so then no bar is drawn at all.
-    const first = f.steps[0]?.people;
-    const scale =
-      !f.hide && first !== undefined && visible(first) && first.value > 0
-        ? first.value
-        : undefined;
     return html`<h4>${title}</h4>
       <table>
         <caption class="vh">
@@ -284,9 +288,14 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
                 <th scope="row">${s.step}</th>
                 <td class="n">
                   <div class="cell">
-                    <span class="track" aria-hidden="true"
-                      >${this.#bar(s.people, scale)}</span
-                    >
+                    ${
+                      s.people.hidden
+                        ? html`<span
+                            class="stub hatch"
+                            aria-hidden="true"
+                          ></span>`
+                        : nothing
+                    }
                     <span>${this.renderNum(s.people)}</span>
                   </div>
                 </td>

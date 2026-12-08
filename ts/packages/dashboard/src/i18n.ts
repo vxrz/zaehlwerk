@@ -286,8 +286,11 @@ const en = {
   funnel_no_share: 'No share shown',
   funnel_refused: 'Funnel {id} is not available under the profile {profile}.',
   funnel_refused_why:
-    'A funnel links one person’s steps within a day. Profiles for tools that employees use, such as internal-betrvg, do not allow that. A host can allow it only through its own profile, as a matter for the works agreement. The funnel may also not be configured.',
+    'A funnel links one person’s steps within a day. Some profiles, for example those for tools that employees use, do not allow that. A host can allow it only through its own profile, as a matter for the works agreement.',
   funnel_answer: 'The answer was: {detail}',
+  funnel_unavailable: 'Funnel {id} cannot be shown.',
+  funnel_unavailable_why:
+    'Funnels are available only where the profile allows them and the host has configured the funnel. A funnel links one person’s steps within a day, which some profiles do not allow.',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -581,8 +584,11 @@ const de: Record<keyof typeof en, Message> = {
   funnel_refused:
     'Der Trichter {id} ist unter dem Profil {profile} nicht verfügbar.',
   funnel_refused_why:
-    'Ein Trichter verknüpft die Schritte einer Person innerhalb eines Tages. Profile für Werkzeuge, die Beschäftigte nutzen, etwa internal-betrvg, erlauben das nicht. Ein Betreiber kann es nur über ein eigenes Profil erlauben, als Sache der Betriebsvereinbarung. Der Trichter kann auch nicht eingerichtet sein.',
+    'Ein Trichter verknüpft die Schritte einer Person innerhalb eines Tages. Manche Profile, etwa für Werkzeuge, die Beschäftigte nutzen, erlauben das nicht. Ein Betreiber kann es nur über ein eigenes Profil erlauben, als Sache der Betriebsvereinbarung.',
   funnel_answer: 'Die Antwort lautete: {detail}',
+  funnel_unavailable: 'Der Trichter {id} kann nicht angezeigt werden.',
+  funnel_unavailable_why:
+    'Trichter gibt es nur, wo das Profil sie erlaubt und der Betreiber den Trichter eingerichtet hat. Ein Trichter verknüpft die Schritte einer Person innerhalb eines Tages, was manche Profile nicht erlauben.',
 };
 
 const fr: Record<keyof typeof en, Message> = {
@@ -877,8 +883,11 @@ const fr: Record<keyof typeof en, Message> = {
   funnel_refused:
     'L’entonnoir {id} n’est pas disponible avec le profil {profile}.',
   funnel_refused_why:
-    'Un entonnoir relie les étapes d’une même personne au cours d’une journée. Les profils destinés aux outils utilisés par les salariés, tels que internal-betrvg, ne l’autorisent pas. L’exploitant ne peut l’autoriser que par un profil propre, ce qui relève de l’accord d’entreprise. L’entonnoir peut aussi ne pas être configuré.',
+    'Un entonnoir relie les étapes d’une même personne au cours d’une journée. Certains profils, par exemple ceux des outils utilisés par les salariés, ne l’autorisent pas. L’exploitant ne peut l’autoriser que par un profil propre, ce qui relève de l’accord d’entreprise.',
   funnel_answer: 'La réponse était : {detail}',
+  funnel_unavailable: 'L’entonnoir {id} ne peut pas être affiché.',
+  funnel_unavailable_why:
+    'Les entonnoirs n’existent que si le profil les autorise et si l’exploitant a configuré l’entonnoir. Un entonnoir relie les étapes d’une même personne au cours d’une journée, ce que certains profils n’autorisent pas.',
 };
 
 const es: Record<keyof typeof en, Message> = {
@@ -1167,8 +1176,11 @@ const es: Record<keyof typeof en, Message> = {
   funnel_no_share: 'Sin proporción',
   funnel_refused: 'El embudo {id} no está disponible con el perfil {profile}.',
   funnel_refused_why:
-    'Un embudo vincula los pasos de una misma persona dentro de un día. Los perfiles para herramientas que usan los empleados, como internal-betrvg, no lo permiten. El operador solo puede permitirlo mediante un perfil propio, como asunto del convenio con la representación de los trabajadores. Además, es posible que el embudo no esté configurado.',
+    'Un embudo vincula los pasos de una misma persona dentro de un día. Algunos perfiles, por ejemplo los de herramientas que usan los empleados, no lo permiten. El operador solo puede permitirlo mediante un perfil propio, como asunto del convenio con la representación de los trabajadores.',
   funnel_answer: 'La respuesta fue: {detail}',
+  funnel_unavailable: 'No se puede mostrar el embudo {id}.',
+  funnel_unavailable_why:
+    'Los embudos solo existen si el perfil los permite y el operador ha configurado el embudo. Un embudo vincula los pasos de una misma persona dentro de un día, algo que algunos perfiles no permiten.',
 };
 
 const it: Record<keyof typeof en, Message> = {
@@ -1463,8 +1475,11 @@ const it: Record<keyof typeof en, Message> = {
   funnel_no_share: 'Nessuna quota mostrata',
   funnel_refused: 'Il funnel {id} non è disponibile con il profilo {profile}.',
   funnel_refused_why:
-    'Un funnel collega i passaggi di una stessa persona nell’arco di un giorno. I profili per gli strumenti usati dai dipendenti, come internal-betrvg, non lo consentono. Il gestore può consentirlo solo con un profilo proprio, come questione dell’accordo aziendale. Il funnel potrebbe anche non essere configurato.',
+    'Un funnel collega i passaggi di una stessa persona nell’arco di un giorno. Alcuni profili, per esempio quelli per gli strumenti usati dai dipendenti, non lo consentono. Il gestore può consentirlo solo con un profilo proprio, come questione dell’accordo aziendale.',
   funnel_answer: 'La risposta era: {detail}',
+  funnel_unavailable: 'Il funnel {id} non può essere mostrato.',
+  funnel_unavailable_why:
+    'I funnel sono disponibili solo se il profilo li consente e il gestore ha configurato il funnel. Un funnel collega i passaggi di una stessa persona nell’arco di un giorno, cosa che alcuni profili non consentono.',
 };
 
 const nl: Record<keyof typeof en, Message> = {
@@ -1756,8 +1771,11 @@ const nl: Record<keyof typeof en, Message> = {
   funnel_refused:
     'Trechter {id} is niet beschikbaar onder het profiel {profile}.',
   funnel_refused_why:
-    'Een trechter koppelt de stappen van één persoon binnen een dag. Profielen voor hulpmiddelen die werknemers gebruiken, zoals internal-betrvg, staan dat niet toe. Een beheerder kan het alleen toestaan via een eigen profiel, als zaak van de ondernemingsovereenkomst. Het is ook mogelijk dat de trechter niet is ingesteld.',
+    'Een trechter koppelt de stappen van één persoon binnen een dag. Sommige profielen, bijvoorbeeld die voor hulpmiddelen die werknemers gebruiken, staan dat niet toe. Een beheerder kan het alleen toestaan via een eigen profiel, als zaak van de ondernemingsovereenkomst.',
   funnel_answer: 'Het antwoord was: {detail}',
+  funnel_unavailable: 'Trechter {id} kan niet worden getoond.',
+  funnel_unavailable_why:
+    'Trechters zijn er alleen als het profiel ze toestaat en de beheerder de trechter heeft ingesteld. Een trechter koppelt de stappen van één persoon binnen een dag, wat sommige profielen niet toestaan.',
 };
 
 export type Key = keyof typeof en;

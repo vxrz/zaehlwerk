@@ -169,6 +169,11 @@ describe('Goals', () => {
     expect(cells[1]).toMatch(/^trial/);
     expect(cells[1]?.replace('trial', '').replace('< 5', '')).not.toMatch(/\d/);
     expect(cells[1]).toContain('< 5');
+    // Bars come only from the API's shares: two steps have one, the hidden none.
+    const bars = [...(rows ?? [])].map(
+      (r) => r.querySelector('svg.bar') !== null,
+    );
+    expect(bars).toEqual([true, false, true]);
     // Its explaining button is the shared one.
     const info = rows?.[1]?.querySelector('button.info');
     expect(info).not.toBeNull();
@@ -191,7 +196,7 @@ describe('Goals', () => {
     expect(text(screen as Node)).toContain('A step counts');
   });
 
-  it('shows the refusal of a profile that does not allow funnels, and says why', async () => {
+  it('names the profile when the API refuses funnels under it, and says why', async () => {
     const { el } = await mount(
       {
         meta: { ...META_GOALS, profile: 'internal-betrvg' },
@@ -199,10 +204,10 @@ describe('Goals', () => {
           if (url.searchParams.has('funnel'))
             return jsonResponse(
               {
-                error: 'invalid_question',
-                message: 'unknown funnel "checkout"',
+                error: 'not_allowed_by_profile',
+                message: 'funnels are not allowed by internal-betrvg',
               },
-              400,
+              403,
             );
           return dims[0] === 'goal'
             ? answer([{ goal: 'opened', visitor_days: 70 }])
@@ -217,13 +222,39 @@ describe('Goals', () => {
     );
     expect(body).toContain('do not allow that');
     expect(body).toContain('works agreement');
-    expect(body).toContain('unknown funnel "checkout"');
+    expect(body).toContain('funnels are not allowed by internal-betrvg');
     // The goals still answer under this profile.
     expect(body).toContain('opened');
     expect(body).toContain('70');
     // No chart is drawn for the refused funnel.
     const screen = deep(el.shadowRoot as ShadowRoot, 'zw-goals-screen')[0];
     expect(screen?.shadowRoot?.querySelector('table')).toBeNull();
+  });
+
+  it('does not blame the profile for an unknown funnel id', async () => {
+    const { el } = await mount(
+      {
+        stats: (dims, url) =>
+          url.searchParams.has('funnel')
+            ? jsonResponse(
+                {
+                  error: 'invalid_question',
+                  message: 'unknown funnel "nope"',
+                },
+                400,
+              )
+            : dims[0] === 'goal'
+              ? answer([{ goal: 'opened', visitor_days: 70 }])
+              : answer([]),
+      },
+      { funnels: 'nope' },
+    );
+    const body = text(el.shadowRoot as ShadowRoot);
+    expect(body).toContain('Funnel nope cannot be shown.');
+    expect(body).toContain('unknown funnel "nope"');
+    expect(body).not.toContain('not available under the profile');
+    expect(body).not.toContain('internal-betrvg');
+    expect(body).toContain('opened');
   });
 
   it('leaves a step out under suppressed_rows: hide and says so', async () => {
@@ -245,8 +276,6 @@ describe('Goals', () => {
     const screen = deep(el.shadowRoot as ShadowRoot, 'zw-goals-screen')[0];
     const rows = screen?.shadowRoot?.querySelectorAll('table tbody tr');
     expect(rows).toHaveLength(1);
-    // No bar is drawn: the first step may be the one that is left out.
-    expect(screen?.shadowRoot?.querySelector('svg.bar')).toBeNull();
   });
 
   it('shows no share when the API gives none for a shown step', async () => {
@@ -260,6 +289,9 @@ describe('Goals', () => {
       { funnels: 'checkout' },
     );
     expect(text(el.shadowRoot as ShadowRoot)).toContain('No share shown');
+    // A bar comes only from a share the API gave.
+    const screen = deep(el.shadowRoot as ShadowRoot, 'zw-goals-screen')[0];
+    expect(screen?.shadowRoot?.querySelector('table svg.bar')).toBeNull();
   });
 
   it('says there are no goals, and in German', async () => {
