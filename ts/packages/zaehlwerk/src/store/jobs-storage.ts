@@ -103,8 +103,12 @@ export interface JobStorage {
   ): Promise<{ salts: number; events: number }>;
   /**
    * Takes the lease `name` for `owner` until `expiresAt` when it is free,
-   * released or expired at `now`; one statement, so one of several
-   * concurrent callers wins. Returns whether this caller holds it.
+   * released or expired at `now`, and returns whether this caller holds
+   * it. One statement on SQLite and PostgreSQL; two on MySQL (create the
+   * row, then a conditional update). Either way the deciding write holds
+   * a lock (the row's; SQLite's on the whole database), and a caller that
+   * waited for it re-reads the row, so of several concurrent callers
+   * exactly one wins.
    */
   acquireLease(
     name: string,
