@@ -215,6 +215,9 @@ func TestScenarios(t *testing.T) {
 							if ep.step != entry.step {
 								t.Fatalf("%s: the first step it cannot run is %d (%s), pinned %d", name, ep.step, ep, entry.step)
 							}
+							if !contains(entry.issues, ep.issue) {
+								t.Fatalf("%s stops on %s, which is not among its pinned issues %v", name, ep, entry.issues)
+							}
 						}
 					})
 				})
