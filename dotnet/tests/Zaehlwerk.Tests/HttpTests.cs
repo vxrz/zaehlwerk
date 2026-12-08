@@ -26,7 +26,7 @@ public class HttpTests
             Database = db.Options,
             Jobs = JobsMode.Manual,
             Collector = new CollectorOptions { Routes = ["/monitors", "/"] },
-            Authorize = (_, _) => true,
+            Authorize = (_, _) => ValueTask.FromResult(true),
             OnWarning = _ => { },
         };
         configure?.Invoke(options);
@@ -375,7 +375,7 @@ public class HttpTests
         await using var zw = ZaehlwerkService.Create(Options(db, o => o.Authorize = (r, action) =>
         {
             asked.Add(((r as HttpRequest)!.Path, action));
-            return action == ZaehlwerkAction.Audit;
+            return ValueTask.FromResult(action == ZaehlwerkAction.Audit);
         }));
         Assert.Equal(403, (await zw.HandleAsync(Get("/zw/api/v1/stats", "metrics=events&period=3d"), null, Ct)).Status);
         Assert.Equal(403, (await zw.HandleAsync(Get("/zw/api/v1/meta"), null, Ct)).Status);
@@ -409,12 +409,48 @@ public class HttpTests
     {
         await using var db = await TestDb.OpenAsync("sqlite");
         var fail = true;
-        await using var zw = ZaehlwerkService.Create(Options(db, o => o.Authorize = (_, _) => fail ? throw new InvalidOperationException("invented") : false));
+        await using var zw = ZaehlwerkService.Create(Options(db, o => o.Authorize = (_, _) => fail ? throw new InvalidOperationException("invented") : ValueTask.FromResult(false)));
         var res = await zw.HandleAsync(Get("/zw/api/v1/meta"), null, Ct);
         Assert.Equal(500, res.Status);
         Assert.Equal("{\"error\":\"internal\"}", res.Text);
         fail = false;
         Assert.Equal(403, (await zw.HandleAsync(Get("/zw/api/v1/meta"), null, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task AFaultedOrAsynchronousAuthorizeIsAwaitedAndAFailureIsA500WithNoData()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        var fault = false;
+        await using var zw = ZaehlwerkService.Create(Options(db, o => o.Authorize = async (_, _) =>
+        {
+            await Task.Yield();
+            return fault ? throw new InvalidOperationException("invented secret") : true;
+        }));
+        Assert.Equal(200, (await zw.HandleAsync(Get("/zw/api/v1/meta"), null, Ct)).Status);
+        fault = true;
+        foreach (var path in new[] { "/zw/api/v1/meta", "/zw/api/v1/stats", "/zw/api/v1/access-log" })
+        {
+            var res = await zw.HandleAsync(Get(path, "metrics=events&period=3d"), null, Ct);
+            Assert.Equal(500, res.Status);
+            Assert.Equal("{\"error\":\"internal\"}", res.Text);
+        }
+    }
+
+    [Fact]
+    public async Task AFaultedRateLimitKeyFallsBackToTheAddress()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        await using var zw = ZaehlwerkService.Create(Options(db, o => o.Collector = new CollectorOptions
+        {
+            Routes = ["/monitors"],
+            RateLimitKey = async _ =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("invented");
+            },
+        }));
+        Assert.Equal(204, await PostAsync(zw));
     }
 
     [Fact]
@@ -428,7 +464,7 @@ public class HttpTests
             o.Authorize = (r, _) =>
             {
                 seen.Add(r);
-                return true;
+                return ValueTask.FromResult(true);
             };
             o.Identify = r =>
             {
@@ -441,7 +477,7 @@ public class HttpTests
                 RateLimitKey = r =>
                 {
                     seen.Add(r);
-                    return "k";
+                    return ValueTask.FromResult<string?>("k");
                 },
             };
         }));
@@ -634,9 +670,29 @@ public class HttpTests
     [InlineData("https://", null)]
     [InlineData("zw.example", null)]
     [InlineData("not a url", null)]
+    [InlineData("https://b\u00fccher.example:8443", "xn--bcher-kva.example:8443")]
+    [InlineData("https://B\u00dcCHER.example", "xn--bcher-kva.example")]
+    [InlineData("https://zw.example.:8443", "zw.example.:8443")]
+    [InlineData("https://zw.example.:443", "zw.example.")]
+    [InlineData("http://0x7f.1:80", "127.0.0.1")]
+    [InlineData("http://0x7f.1:8080", "127.0.0.1:8080")]
+    [InlineData("http://2130706433:81", "127.0.0.1:81")]
+    [InlineData("http://user:pw@zw.example:8443", "zw.example:8443")]
+    [InlineData("http://user@zw.example:80", "zw.example")]
+    [InlineData("http://[::1.02.3.4]:80", null)]
+    [InlineData("http://[::1.2.3.4]:80", "[::102:304]")]
     public void AUrlHostKeepsItsPortUnlessItIsTheDefault(string url, string? host)
     {
         Assert.Equal(host, UrlHost.HostWithPort(url));
+    }
+
+    [Fact]
+    public void ALongNonAsciiLabelIsRefusedWhereTheUrlStandardWouldAcceptIt()
+    {
+        // .NET's IdnMapping enforces the 63-character DNS limit on the encoded label; WHATWG
+        // does not. The difference fails closed: such an origin matches no host (README).
+        Assert.Null(UrlHost.HostWithPort($"https://{new string('\u00fc', 70)}.example:8443"));
+        Assert.NotNull(UrlHost.HostWithPort($"https://{new string('\u00fc', 20)}.example:8443"));
     }
 
     [Theory]
