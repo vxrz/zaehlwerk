@@ -428,13 +428,11 @@ await query.ask('admin-1', {
 | `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
 | `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period or one longer than `maxPeriodDays` (the message names it), `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
-**Changed: `ask()` now caps the period.** Before, `ask()` called from host
-code had no cap, and only `GET /stats` refused a period longer than
-`maxPeriodDays`. Now `ask()` enforces the same setting (default 366) and
-returns `invalid_question` for a longer period, before any day is
-expanded. A host that calls `ask()` with periods over 366 days must raise
-`maxPeriodDays` in its configuration; that also raises the HTTP cap. There
-is no per-call override.
+**Period cap.** `ask()` refuses periods longer than `maxPeriodDays` (366 by
+default) as `invalid_question`, before any day is expanded. A host that
+asks longer periods raises `maxPeriodDays` in its configuration, which
+also raises the HTTP cap. There is no per-call override. Hosts that
+called `ask()` with longer periods before this limit existed must raise it.
 
 ### Access log and onAccess
 
@@ -703,8 +701,8 @@ app.all('/zw/*', (c) => zw.handler(c.req.raw, { request: c }));
 request. Rights are the actions `view`, `admin` and `audit`. The actor
 in the access log is `ctx.actor`, else `identify(...)`,
 else `anonymous`. `maxPeriodDays` (default 366) caps the period of
-`/stats` and of `ask()`. See the spec, "Query layer and API", for parameters and status
-codes.
+`/stats` and of `ask()`. See the spec, "Query layer and API", for
+parameters and status codes.
 
 ### Page views from the browser
 
