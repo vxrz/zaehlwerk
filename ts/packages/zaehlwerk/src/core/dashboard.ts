@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { ResolvedConfig } from './config.js';
+import type { DashboardLocale, ResolvedConfig } from './config.js';
 
 /**
  * The dashboard's own paths under `basePath` (spec "Dashboard"): the page,
@@ -72,14 +72,18 @@ const CSP = [
   "frame-ancestors 'self'",
 ].join('; ');
 
-const NOSCRIPT = {
+const NOSCRIPT: Record<DashboardLocale, string> = {
   de: 'Dieses Dashboard braucht JavaScript.',
   en: 'This dashboard needs JavaScript.',
+  fr: 'Ce tableau de bord a besoin de JavaScript.',
+  es: 'Este panel necesita JavaScript.',
+  it: 'Questo pannello richiede JavaScript.',
+  nl: 'Dit dashboard heeft JavaScript nodig.',
 };
 
 /** The HTML page: no inline script or style, relative URLs only. */
 export function pageHtml(dashboard: ResolvedConfig['dashboard']): string {
-  const locale = dashboard.locale ?? 'en';
+  const locale: DashboardLocale = dashboard.locale ?? 'en';
   const title = escapeHtml(dashboard.title ?? 'Analytics');
   const theme =
     dashboard.theme !== undefined && Object.keys(dashboard.theme).length > 0;

@@ -203,6 +203,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.addEventListener('zw-explain', this.#onExplain);
     this.addEventListener('zw-room', this.#onRoom);
     this.addEventListener('zw-rows', this.#onRows);
+    this.addEventListener('zw-apply-view', this.#onApplyView);
   }
 
   override disconnectedCallback(): void {
@@ -214,6 +215,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.removeEventListener('zw-explain', this.#onExplain);
     this.removeEventListener('zw-room', this.#onRoom);
     this.removeEventListener('zw-rows', this.#onRows);
+    this.removeEventListener('zw-apply-view', this.#onApplyView);
     super.disconnectedCallback();
   }
 
@@ -226,6 +228,16 @@ export class ZaehlwerkDashboard extends LitElement {
   readonly #onSetView = (e: Event) => {
     const change = (e as CustomEvent<ViewChange>).detail;
     this.setView({ ...change });
+  };
+
+  /**
+   * A saved view the person opened: it replaces the whole view. Only a
+   * fragment string is accepted, and it is parsed like a URL fragment.
+   */
+  readonly #onApplyView = (e: Event) => {
+    const fragment = (e as CustomEvent<unknown>).detail;
+    if (typeof fragment !== 'string') return;
+    this.setView(parseFragment(fragment, defaultView()));
   };
 
   readonly #onExplain = (e: Event) => {
@@ -610,6 +622,11 @@ export class ZaehlwerkDashboard extends LitElement {
               .room=${this.#filterRoom(meta)}
             ></zw-filter-bar>`
       }
+      <zw-saved-views
+        .view=${this.view}
+        .locale=${loc}
+        .namespace=${this.api}
+      ></zw-saved-views>
       ${
         isEmpty(range)
           ? nothing

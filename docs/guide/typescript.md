@@ -793,7 +793,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -1304,14 +1304,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
@@ -1321,6 +1321,15 @@ Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
+
+A reader can save the current view (section, period, comparison and
+filters) under a name with the "Saved views" button, then open, rename or
+delete it. Views are kept in that browser's `localStorage`, under a key that
+includes the `api` value, so embeds with different `api` values do not
+share them; two dashboards on one origin with the same `api` do. They are stored
+per browser: they are not shared with other readers or browsers, and
+nothing is sent to a server. A browser without usable storage (for example
+private mode) shows a message and saves nothing. At most 20 views are kept.
 
 A host page with its own title sets `no-heading`: the component then draws
 no heading, and its landmark takes its accessible name from the host's

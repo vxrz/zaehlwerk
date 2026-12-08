@@ -16,7 +16,7 @@ Contents:
 7. [Accessibility](#accessibility)
 8. [Responsive layout](#responsive-layout)
 9. [Theming, light and dark](#theming-light-and-dark)
-10. [Wording, German and English](#wording-german-and-english)
+10. [Wording and languages](#wording-and-languages)
 11. [Component interface](#component-interface)
 12. [Data the dashboard needs](#data-the-dashboard-needs)
 13. [Budget](#budget)
@@ -520,8 +520,9 @@ hand with NVDA in Firefox and VoiceOver in Safari before release.
 - **Focus order** follows reading order: header, filter row, sections,
   then cards from left to right and top to bottom.
 - **Controls:** every control is a native element or follows the ARIA
-  pattern for its role. The period is a menu button, the explanation and
-  the custom range are dialogs, and filter values use a combobox.
+  pattern for its role. The period is a menu button, the explanation, the
+  custom range and the saved views are dialogs, and filter values use a
+  combobox.
 - **Focus** is always visible: a 2 px ring with a 2 px offset in
   `--zw-focus`, at least 3:1 against the surface. It is never hidden under
   a sticky element (2.4.11).
@@ -687,11 +688,18 @@ WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
 the Steward integration checks it and falls back to the default accent if
 it does not.
 
-## Wording, German and English
+## Wording and languages
 
-The wording is short and plain, and the same everywhere. German uses
-neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
-so "1 day" and "2 days" are both correct.
+The wording is short and plain, and the same everywhere. The dashboard has
+six languages: English, German, French, Spanish, Italian and Dutch. Each has
+its own catalog in `ts/packages/dashboard/src/i18n.ts`, with the same keys in
+the same order; a test fails when a language misses a key, has an extra one,
+or a placeholder differs from English. German uses neutral forms
+("Personen", not "Nutzer"). The other languages address the reader formally
+(vous, usted, Lei, u). The texts are machine-assisted drafts that need a
+native speaker's review before release. Messages use ICU plural rules, so
+"1 day" and "2 days" are both correct. Numbers and dates are formatted with
+`Intl` for the active locale, never by hand.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -770,7 +778,7 @@ host and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `locale` | the page's `lang`, else `en` | `de`, `en`, `fr`, `es`, `it` or `nl` (a region tag such as `fr-BE` gives its language) |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
@@ -796,8 +804,48 @@ footer says "Days in UTC".
 **Events.** It fires `zw-error` (with the error) and `zw-view` (with the
 section and filters) as DOM events, so a host can log them or react.
 
-**Storage.** It never stores anything in the browser beyond the URL
-fragment.
+**Storage.** Beyond the URL fragment, the only thing it stores in the
+browser is the reader's saved views, described next. It sets no cookie
+and nothing is sent to a server.
+
+### Saved views
+
+A reader can keep named views of the dashboard. The "Saved views" button
+at the end of the filter row opens a dialog.
+
+- **What a view is.** A name and the URL fragment state: section, period,
+  comparison and filters, written exactly as `sync-url` writes them.
+  Nothing else is stored, and nothing about visitors.
+- **Where.** Only in the reader's own `localStorage`, under the key
+  `zaehlwerk:views:v1:<api>`. The `api` attribute (so the `basePath` or
+  app) is part of the key, so two embeds with different backends do not
+  see each other's views. Two dashboards on one origin with the same
+  `api` do share their views, since they use the same key. Views belong to one browser: they are not
+  shared between readers, not synced between browsers and not stored on
+  any server. The dialog says so.
+- **Limits and validation.** At most 20 views; a name is 1 to 60
+  characters, without control characters, and unique ignoring case. On
+  load, anything that is not exactly what the dashboard writes is
+  ignored: a value over 64 kB, a bad name, a fragment over 2,000
+  characters, or one that does not parse to the same fragment. Stored
+  text is never evaluated or used as markup; names are drawn as plain
+  text.
+- **Opening** a view replaces the whole view (section, period, comparison
+  and filters) and closes the dialog. A saved custom range outside the
+  retention shows the usual refusal.
+- **When storage fails.** If `localStorage` is missing or throws (private
+  mode, a blocked setting), the dialog says that saved views are not
+  available here and offers nothing to save. If a write is refused (quota),
+  it says "Could not save" and the list is unchanged.
+- **Keyboard and screen reader.** The dialog is a modal `dialog` with a
+  labelled name field. Each row has "Open", "Rename" and "Delete" buttons
+  named by the row's view name. Rename opens an inline field; `Enter`
+  confirms, `Esc` cancels it without closing the dialog. Focus goes to
+  the name field after saving, to the row's "Rename" button after a
+  rename, to the next row (else the previous, else the name field) after
+  a delete, and back to the "Saved views" button when the dialog closes.
+  A live region announces each result and each error; opening a view is
+  announced after the dialog closes.
 
 ## Data the dashboard needs
 
@@ -826,8 +874,10 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  both locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales and the styles. Each added language costs about 3 kB
+  gzipped; once 70 kB no longer holds, the catalogs move to separately
+  loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.

@@ -1,5 +1,6 @@
 import { ZaehlwerkDashboard } from './dashboard.js';
 import './filter-bar.js';
+import './saved-views.js';
 import './screens/events.js';
 import './screens/overview.js';
 import './screens/pages.js';
