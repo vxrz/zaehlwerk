@@ -127,6 +127,12 @@ class JobStorage:
             "props, referrer_host, country, device) DO UPDATE SET "
             "events = excluded.events"
         )
+        self._bump = (
+            f"INSERT INTO {p}meta (name, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (name) DO UPDATE SET value = CAST(CAST("
+            f"{p}meta.value AS BIGINT) + CAST(excluded.value AS BIGINT) AS TEXT), "
+            "updated_at = excluded.updated_at"
+        )
         self._advance = (
             f"INSERT INTO {p}meta (name, value, updated_at) VALUES (?, ?, ?) "
             "ON CONFLICT (name) DO UPDATE SET value = CASE WHEN "
@@ -241,6 +247,10 @@ class JobStorage:
                 )
             db.run(self._advance, [watermark, str(bucket), now])
             return len(rows)
+
+    def bump_meta(self, name: str, by: int, now: int) -> None:
+        """Adds `by` to a numeric meta value, creating it."""
+        self._db.run(self._bump, [name, str(by), now])
 
     def advance_meta(self, name: str, value: int, now: int) -> None:
         """Moves a numeric meta value forward only (`max`)."""

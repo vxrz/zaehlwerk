@@ -105,6 +105,9 @@ class ResolvedConfig:
     on_warning: Callable[..., Any] | None
     now: Callable[..., Any] | None
     dashboard: Mapping[str, Any] = field(default_factory=dict)
+    #: `authorize(request, action)` for `"view"`, `"audit"` and `"admin"`;
+    #: only the value `True` allows. The default allows nothing.
+    authorize: Callable[[Any, str], Any] = lambda _request, _action: False
     #: Called with every access-log entry before the question is answered.
     on_access: Callable[..., Any] | None = None
     #: Route segments that form a module (`modules.depth`).
@@ -115,6 +118,14 @@ class ResolvedConfig:
 class CollectorConfig:
     routes: list[str] | Callable[..., Any] | None
     origins: list[str]
+    #: Largest beacon body in bytes; None for the default (1024).
+    body_limit: int | None = None
+    #: Beacons per client address (or key) and minute; None for the default (60).
+    rate_limit: int | None = None
+    #: `rateLimitKey(request, ctx)`: a key for the rate limit, or None.
+    rate_limit_key: Callable[..., Any] | None = None
+    #: Beacons per address and minute when a key is used; None for 10 x the rate.
+    rate_limit_per_address: int | None = None
 
 
 _THEME_KEY = re.compile(r"--zw-[a-z0-9-]+")
@@ -264,7 +275,14 @@ def _collector(v: object, profile: Profile) -> CollectorConfig | None:
     body = c.get("bodyLimit")
     if body is not None and body > COLLECT_MAX_BODY_LIMIT:
         _err("collector.bodyLimit", f"must be at most {COLLECT_MAX_BODY_LIMIT}")
-    return CollectorConfig(routes, origins)
+    return CollectorConfig(
+        routes,
+        origins,
+        body_limit=body,
+        rate_limit=c.get("rateLimit"),
+        rate_limit_key=c.get("rateLimitKey"),
+        rate_limit_per_address=c.get("rateLimitPerAddress"),
+    )
 
 
 def _resolve_profile(
@@ -447,6 +465,7 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
         on_access=cfg.get("onAccess"),
         now=cfg.get("now"),
         dashboard=dashboard,
+        authorize=cfg.get("authorize") or (lambda _request, _action: False),
         modules_depth=modules_depth,
     )
 

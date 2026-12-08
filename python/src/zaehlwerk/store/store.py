@@ -20,6 +20,7 @@ from .jobs import JobStorage
 
 __all__ = [
     "META_DAY_CLOSE_LAST",
+    "AccessEntryRow",
     "AccessRow",
     "Store",
     "StoreSalts",
@@ -71,6 +72,19 @@ def _dims(r: dict[str, Any]) -> dict[str, Any]:
 
 def _now_ms() -> int:
     return time.time_ns() // 1_000_000
+
+
+@dataclass(frozen=True)
+class AccessEntryRow:
+    """An access-log row as read back."""
+
+    id: int
+    at: int
+    app: str
+    actor: str
+    action: str
+    question: str | None
+    outcome: str | None
 
 
 @dataclass(frozen=True)
@@ -224,3 +238,44 @@ class Store:
             self._sql.insert_access,
             [row.at, row.app, row.actor, row.action, row.question, row.outcome],
         )
+
+    def read_access(
+        self,
+        app: str,
+        limit: int,
+        before: int | None = None,
+        actor: str | None = None,
+        outcome: str | None = None,
+    ) -> list[AccessEntryRow]:
+        """Access-log rows of `app`, newest first: `id < before`, optionally
+        of one actor and one outcome."""
+        where = ["app = ?"]
+        params: list[Any] = [app]
+        if before is not None:
+            where.append("id < ?")
+            params.append(before)
+        if actor is not None:
+            where.append("actor = ?")
+            params.append(actor)
+        if outcome is not None:
+            where.append("outcome = ?")
+            params.append(outcome)
+        params.append(limit)
+        rows = self._db.all(
+            "SELECT id, at, app, actor, action, question, outcome FROM "
+            f"{self.prefix}access_log WHERE {' AND '.join(where)} "
+            "ORDER BY id DESC LIMIT ?",
+            params,
+        )
+        return [
+            AccessEntryRow(
+                id=int(r["id"]),
+                at=int(r["at"]),
+                app=str(r["app"]),
+                actor=str(r["actor"]),
+                action=str(r["action"]),
+                question=None if r["question"] is None else str(r["question"]),
+                outcome=None if r["outcome"] is None else str(r["outcome"]),
+            )
+            for r in rows
+        ]
