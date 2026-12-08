@@ -454,11 +454,15 @@ const answer = await zw.ask('admin-1', {
 
 - Rows come in the funnel's order, per `bucket` with `granularity:
   'day'`. A step that no one reached has no row.
-- On each day a step is hidden when its goal's own cell is hidden, when
-  it has fewer than k visitors, or when its difference to the last shown
-  step, or to a shown goal of a step up to it, is between 1 and k − 1.
-  Above, 14 and 12 differ by 2, so `paid` is hidden: showing it would
-  tell that two people started a trial and did not pay.
+- On each day, all goals and all steps of all funnels are checked
+  together. A step stands for the set of its goal and the goals before
+  it. Step 1 is hidden when its goal's own cell is hidden; a later step
+  when it has fewer than k visitors, or when its difference to any shown
+  smaller set it is part of (a goal, or a step of any funnel) is between
+  1 and k − 1. Above, 14 and 12 differ by 2, so `paid` is hidden:
+  showing it would tell that two people started a trial and did not
+  pay. A funnel can therefore hide a step that a funnel on its own
+  would show.
 - `conversion` is the step divided by the first step, over the days on
   which both are shown, rounded to four decimal places.
 - Over HTTP: `GET /zw/api/v1/stats?funnel=checkout&metrics=visitors,conversion&period=30d`.

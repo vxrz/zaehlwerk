@@ -52,28 +52,33 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
   goal definitions. A changed definition reads as a different funnel,
   and older days answer as empty. Only steps with at least one visitor
   are stored. No migration is needed.
-- **Each funnel answer is checked on its own, step by step, each day:**
-  1. A step whose goal day-cell is suppressed in its own breakdown is
-     suppressed too, with the same reason. Step 1 is the goal's own
-     set, so this step is required. For later steps, which are subsets
-     of their goal's set, it is conservative.
-  2. A step with fewer than k visitors is suppressed (`below_k`).
-  3. **Gap rule.** Walking the steps in order, a step is suppressed
-     (`complementary`) when its difference to the last shown step, or
-     to the shown goal day-cell of any step up to it, is between 1 and
-     k − 1.
+- **All goals and funnels of a day are checked together, as sets.**
+  Each goal day-cell and each funnel step stands for a set of goal ids:
+  a goal for itself, step *i* for the goals of steps 1 to *i*. `[a, b]`
+  and `[b, a]` are the same set with the same count.
+  1. A set of one goal keeps the state of the goal's day-cell in its
+     own breakdown. Step 1 is that very set, so this is required.
+  2. A set of two or more goals with fewer than k visitors is
+     suppressed (`below_k`).
+  3. **Gap rule.** A set of two or more goals is suppressed
+     (`complementary`) when its difference to any shown strict subset,
+     from any funnel or goal, is between 1 and k − 1.
 
-  A step is a subset of each of these sets, so every difference between
-  a shown step and a shown set that contains it is 0 or at least k.
-  - The shown steps split the first shown step's people into groups,
-    one between each pair of shown steps plus the last. Every group is
-    empty or has at least k people. Hiding a step merges two adjacent
-    groups, so the hidden value cannot be worked out from the shown
-    ones.
+  The sets are checked fewer goals first, then by their sorted ids, so
+  each set is checked after all of its subsets. The result is the same
+  whatever order the host lists funnels and goals in. Every difference
+  between two shown sets of which one contains the other is 0 or at
+  least k, within one funnel and across funnels.
+  - Along one funnel, the shown steps split the first shown step's
+    people into groups that are each empty or at least k. Hiding a step
+    merges two adjacent groups, so its value cannot be worked out from
+    the shown ones.
   - The people who reached a goal but not every step before it are
-    none, or at least k. Without this check, a funnel of 5 next to a
-    goal of 7 would show that 2 people started a trial without seeing
-    the pricing page.
+    none, or at least k. Without this, a funnel of 5 next to a goal of
+    7 would show that 2 people started a trial without seeing the
+    pricing page.
+  - Funnels `[a, b, c]` and `[a, c]` never show a difference of 1:
+    `a∩b∩c` is checked against `a∩c` as well as against `a∩b`.
 - **Several days** follow the existing day-cell rule: only unsuppressed
   day values are added, which mark the bucket `partial`. So a multi-day
   answer adds nothing that one-day answers do not already show.
@@ -115,13 +120,19 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
   key already separates the rows (decision 0008).
 
 ## Consequences
-- **Residual risk across funnels.** Each funnel answer is safe on its
-  own, and the gap rule holds within it. Two funnels whose steps
-  overlap, such as `[a, b, c]` and `[a, c]`, can still be compared. The
-  difference of `a∩c` and `a∩b∩c` can be below k. This is the spec's
-  known limit across groupings. Funnels are fixed by the host's
-  configuration, which the annex lists, not chosen by the reader. A host
-  that needs more raises k.
+- **Residual risk: three or more numbers.** The gap rule compares two
+  sets at a time. Inclusion–exclusion over three or more shown numbers
+  is not checked. The day's visitors minus `a`, minus `b`, plus `a∩b`
+  gives the people who reached neither goal. `a − a∩b − a∩c + a∩b∩c`
+  gives those who reached `a` but neither `b` nor `c`. Either can be
+  between 1 and k − 1. This is the class of the spec's known limit
+  across groupings, and of the day's visitors minus one shown cell,
+  which existing answers already allow; one funnel next to its goals is
+  enough to reach it. Checking every such combination grows
+  exponentially with the number of goals and would hide most steps. The
+  host fixes goals and funnels, the annex lists them, and a host that
+  needs more raises k. Multi-day sums add nothing: they add only
+  numbers that are shown on their own days.
 - **The gap rule hides more than k alone.** The hidden steps then have
   to be read as "hidden", not as a drop-off.
 - **Changing a funnel or its goals** empties its answers for days closed

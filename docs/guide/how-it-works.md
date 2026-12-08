@@ -322,12 +322,16 @@ the hour, or the day under `internal-betrvg`.
 
 Steps are nested, so two steps can each have at least k people while
 they differ by one: steps of 40 and 39 would show that one person
-stopped. On each day, in the funnel's order, a step is therefore hidden
-when its goal's own cell is hidden (step 1 is that very set), when it
-has fewer than k visitors, or when its difference to the last shown
-step, or to the shown goal of any step up to it, is between 1 and
-k − 1. The shown steps then split people into groups that are empty or
-at least k. Funnels need k of at least the profile's `funnels.min_k`
+stopped. So, on each day, every goal and every step of every funnel is
+treated as a set of goals, a step being its goal and the goals before
+it. A set of one goal is hidden when the goal's own cell is hidden
+(step 1 is that very set). A larger set is hidden when it has fewer
+than k visitors, or when its difference to any shown smaller set it
+contains, from any funnel or goal, is between 1 and k − 1. Sets are
+checked smaller first, so the result does not depend on the order of
+the configuration. No two shown numbers of which one contains the other
+then differ by 1 to k − 1, also across funnels such as `[a, b, c]` and
+`[a, c]`. Funnels need k of at least the profile's `funnels.min_k`
 (5 in the built-in profiles), because at k = 1 a step can be one
 person's path through a day (decision 0015).
 
@@ -368,11 +372,14 @@ answer. Refused questions are recorded too.
   combines a total, a breakdown and its margins, or a breakdown and the
   same breakdown with a filter, they can still learn the sum of the
   hidden cells and in some cases a hidden cell exactly. k is the main
-  protection; a host that needs more raises it. The same holds for two
-  funnels whose steps overlap, such as `[a, b, c]` and `[a, c]`: each
-  answer is safe on its own, but the difference between their steps can
-  be below k. The host fixes the funnels, and the compliance documents
-  list them.
+  protection; a host that needs more raises it.
+- **Goals and funnels are checked two numbers at a time.** Sums and
+  differences of three or more shown numbers can still be below k: the
+  day's visitors minus goals `a` and `b` plus the step `[a, b]` gives
+  the people who reached neither, and `a` minus `[a, b]` minus `[a, c]`
+  plus `[a, b, c]` gives those who reached `a` only. This is the same
+  kind of limit as above. The host fixes goals and funnels, and the
+  compliance documents list them.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
