@@ -15,7 +15,9 @@ from Laufzettel's) and record themselves in `{{prefix}}meta` as
 Migrations are additive and each is applied once, in name order, in one
 transaction, so a statement such as `ALTER TABLE ... ADD COLUMN` needs no
 guard: `0002_zw_access_log_outcome` adds the nullable `access_log.outcome`
-column and leaves existing rows at `NULL`.
+column and leaves existing rows at `NULL`;
+`0005_zw_numeric_props` adds the nullable `events.nums` column and the
+table `rollup_day_num` (decision 0017).
 
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
 `BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
@@ -27,10 +29,11 @@ Names below omit the prefix.
 
 | Table | Holds |
 |---|---|
-| `events` | One row per raw event: `ts`, `app`, `kind`, `name`, `props` (JSON or `NULL`), `visitor`, `referrer_host`, `country` (all nullable), `device`. Index on `(app, ts)` |
+| `events` | One row per raw event: `ts`, `app`, `kind`, `name`, `props` (JSON or `NULL`), `visitor`, `referrer_host`, `country` (all nullable), `device` and, from migration `0005_zw_numeric_props`, `nums` (JSON of integer numeric props, or `NULL`). Index on `(app, ts)` |
 | `salt` | One 32-byte salt per UTC day (`day` is `YYYY-MM-DD`) |
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
+| `rollup_day_num` | Per `rollup_day` cell (the same `day`, `app`, `grouping` and dimension columns) and numeric prop `num_key`: the integer `total`, the `events` that carried the key, their distinct `visitors` (nullable), the largest absolute per-visitor sum `top` and the sum of absolute per-visitor sums `abs_total`, all per the day's visitor hashes. `total`, `top` and `abs_total` are NULL where `abs_total` is above 2^53 - 1. Day close deletes a day's rows before writing them. Only cells with at least one such event have a row |
 | `access_log` | Who asked which question: `at`, `app`, `actor`, `action`, `question` (JSON) and, from migration `0002_zw_access_log_outcome`, `outcome` (`answered` or the refusal code; `NULL` for rows written before it). Index on `(app, at)` |
 | `meta` | Small named values; `migration/<file>` rows record applied migrations, `job/rollup_hour/last` and `job/day_close/last` the jobs' progress |
 

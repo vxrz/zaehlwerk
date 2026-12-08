@@ -144,6 +144,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     store,
     k: cfg.k,
     props: cfg.props,
+    numericProps: cfg.numericProps,
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
     modules: cfg.modules,
@@ -157,6 +158,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     profile,
     app,
     props: cfg.props,
+    numeric: cfg.numericProps,
     salts: store.salts,
     country:
       lookup === undefined

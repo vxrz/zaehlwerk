@@ -27,6 +27,11 @@ export interface Profile {
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
   /** May the host declare event names with no person behind them. */
   events_without_person: { allowed: boolean };
+  /**
+   * May the host declare numeric props (decision 0017); default false.
+   * `max_share_pct`: a value one visitor makes up more of is hidden.
+   */
+  numeric_props: { allowed: boolean; max_share_pct: number };
   collector: { routes_required: boolean };
   query: { suppressed_rows: SuppressedRows };
 }
@@ -50,6 +55,9 @@ export class ProfileError extends Error {
     this.expected = expected;
   }
 }
+
+/** The default largest share of one visitor in a shown value (0017). */
+export const MAX_SHARE_PCT = 50;
 
 function fail(path: string, expected: string): never {
   throw new ProfileError(path, expected);
@@ -76,6 +84,7 @@ export const PROFILE_FIELDS = [
   'per_person_views',
   'access_log',
   'events_without_person',
+  'numeric_props',
   'collector',
   'query',
 ] as const;
@@ -134,6 +143,11 @@ function profile(v: unknown, p: string): Profile {
     o.events_without_person,
     `${p}.events_without_person`,
   );
+  // Optional, so a profile written before it existed fails closed.
+  const numeric =
+    o.numeric_props === undefined
+      ? { allowed: false, max_share_pct: MAX_SHARE_PCT }
+      : obj(o.numeric_props, `${p}.numeric_props`);
   const collector = obj(o.collector, `${p}.collector`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
@@ -186,6 +200,13 @@ function profile(v: unknown, p: string): Profile {
         `${p}.events_without_person.allowed`,
       ),
     },
+    numeric_props: {
+      allowed: bool(numeric.allowed, `${p}.numeric_props.allowed`),
+      max_share_pct: int(
+        numeric.max_share_pct,
+        `${p}.numeric_props.max_share_pct`,
+      ),
+    },
     collector: {
       routes_required: bool(
         collector.routes_required,
@@ -211,6 +232,7 @@ const NESTED: Record<string, readonly string[]> = {
   k: ['default', 'min'],
   access_log: ['enabled', 'required', 'exportable'],
   events_without_person: ['allowed'],
+  numeric_props: ['allowed', 'max_share_pct'],
   collector: ['routes_required'],
   query: ['suppressed_rows'],
 };
@@ -221,7 +243,7 @@ const NESTED: Record<string, readonly string[]> = {
  */
 function consistent(out: Profile, o: Obj, p: string): void {
   for (const [field, keys] of Object.entries(NESTED))
-    only(o[field] as Obj, keys, `${p}.${field}`);
+    if (o[field] !== undefined) only(o[field] as Obj, keys, `${p}.${field}`);
   for (const r of ['hour', 'day'] as const)
     only(
       (o.rollups as Obj)[r] as Obj,
@@ -234,6 +256,9 @@ function consistent(out: Profile, o: Obj, p: string): void {
   if (ids.length === 0 || new Set(ids).size !== ids.length)
     fail(`${p}.visitor.identity`, 'a non-empty list without repeats');
   if (out.k.min < 1) fail(`${p}.k.min`, 'at least 1');
+  const share = out.numeric_props.max_share_pct;
+  if (share < 1 || share > 99)
+    fail(`${p}.numeric_props.max_share_pct`, 'from 1 to 99');
   if (out.k.default < out.k.min)
     fail(`${p}.k.default`, `at least k.min (${String(out.k.min)})`);
   if (out.raw_retention !== 'day_close' && out.raw_retention < 1)
@@ -280,6 +305,7 @@ export interface CustomProfile {
   per_person_views?: false;
   access_log?: Partial<Profile['access_log']>;
   events_without_person?: Partial<Profile['events_without_person']>;
+  numeric_props?: Partial<Profile['numeric_props']>;
   collector?: Partial<Profile['collector']>;
   query?: Partial<Profile['query']>;
 }
@@ -346,10 +372,21 @@ export function customProfile(
     rest,
     path,
   );
+  const out = profile(merged, path);
+  // A custom profile may only make the dominance rule stricter.
+  const cap =
+    ext === undefined
+      ? MAX_SHARE_PCT
+      : builtIn[ext].numeric_props.max_share_pct;
+  if (out.numeric_props.max_share_pct > cap)
+    fail(
+      `${path}.numeric_props.max_share_pct`,
+      `at most ${String(cap)}: a custom profile may only lower it`,
+    );
   return {
     id,
     ...(ext === undefined ? {} : { extends: ext }),
-    profile: profile(merged, path),
+    profile: out,
   };
 }
 

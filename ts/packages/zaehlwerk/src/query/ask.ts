@@ -1,5 +1,5 @@
 import type { RollupDims } from '../store/store.js';
-import { QueryRefusal, allowedDimensions, plan } from './plan.js';
+import { QueryRefusal, allowedDimensions, numericKeyOf, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
@@ -8,11 +8,13 @@ import type {
   AccessEntry,
   Answer,
   CellValues,
+  Metric,
   Question,
   Refusal,
   RefusalCode,
   SuppressionReason,
   QueryConfig,
+  ValueSuppressionReason,
 } from './types.js';
 
 const DAY_MS = 86_400_000;
@@ -55,6 +57,9 @@ export function createQuery(config: QueryConfig): Query {
     moduleDepth: config.modules?.depth ?? 1,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
+    numericKeys: new Set(
+      Object.values(config.numericProps ?? {}).flatMap((p) => Object.keys(p)),
+    ),
     country:
       profile.country.allowed && (config.country ?? profile.country.default),
   };
@@ -149,6 +154,9 @@ function hideSuppressed(body: Body, p: Plan): Body {
     rows: body.rows.filter((r) => !gone.has(key(r))),
     suppressed: [],
     partial: [],
+    ...(body.values_suppressed === undefined
+      ? {}
+      : { values_suppressed: [], values_partial: [] }),
   };
 }
 
@@ -278,6 +286,14 @@ function sortBody(body: Body, p: Plan): void {
   body.rows.sort((a, b) => byBucketThenValues(a, b, p));
   body.suppressed.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
   body.partial.sort((a, b) => byBucketThenValues(a.cell, b.cell, p));
+  // Per cell, metrics stay in the order the question asked them.
+  const order = (m: Metric) => p.metrics.indexOf(m);
+  for (const list of [body.values_suppressed, body.values_partial])
+    list?.sort(
+      (a, b) =>
+        byBucketThenValues(a.cell, b.cell, p) ||
+        order(a.metric) - order(b.metric),
+    );
 }
 
 /**
@@ -349,13 +365,171 @@ async function dayCells(
   return { cells: [...perDay.values()].flat(), hidden, exempt };
 }
 
+/** A day-cell's value of one numeric prop (decision 0017). */
+interface NumValue {
+  total: number | null;
+  events: number;
+  visitors: number | null;
+  top: number | null;
+  absTotal: number | null;
+  reason?: ValueSuppressionReason;
+}
+
+/**
+ * The (1, p) dominance rule (decision 0017): one visitor makes up more
+ * than `pct` percent of the absolute per-visitor sums. Exact in BigInt.
+ */
+function dominated(v: NumValue, pct: number): boolean {
+  if (v.top === null || v.absTotal === null) return false;
+  return BigInt(v.top) * 100n > BigInt(pct) * BigInt(v.absTotal);
+}
+
+/** Which reason a value hidden on several days shows; the first wins. */
+const VALUE_REASONS: readonly ValueSuppressionReason[] = [
+  'below_k',
+  'dominated',
+  'too_large',
+  'complementary',
+];
+
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * The values of each asked numeric prop per day-cell, with their own
+ * suppression: hidden with the cell, below k by the visitors that carried
+ * the key, then complementary along the lines of the cells that hold it.
+ */
+async function numericValues(
+  p: Plan,
+  k: number,
+  app: string,
+  config: QueryConfig,
+  day: {
+    cells: DayCell[];
+    hidden: Map<DayCell, SuppressionReason>;
+    exempt: Set<DayCell>;
+  },
+): Promise<Map<string, Map<DayCell, NumValue>>> {
+  const keys = [
+    ...new Set(p.metrics.map(numericKeyOf).filter((x) => x !== undefined)),
+  ];
+  const out = new Map<string, Map<DayCell, NumValue>>();
+  if (keys.length === 0) return out;
+  const byKey = new Map(day.cells.map((c) => [`${c.day}${SEP}${c.key}`, c]));
+  const rows = await config.store.readRollupDayNum(
+    app,
+    p.days[0] ?? '',
+    p.days[p.days.length - 1] ?? '',
+    p.members.join(','),
+    keys,
+  );
+  for (const key of keys) out.set(key, new Map());
+  const perDay = new Map<string, Map<string, DayCell[]>>();
+  for (const r of rows) {
+    const values = scoped(r, p);
+    const cell =
+      values === undefined
+        ? undefined
+        : byKey.get(`${r.day}${SEP}${values.join(SEP)}`);
+    if (cell === undefined) continue;
+    out.get(r.key)?.set(cell, {
+      total: r.total,
+      events: r.events,
+      visitors: r.visitors,
+      top: r.top,
+      absTotal: r.absTotal,
+    });
+    const days = perDay.get(r.key) ?? new Map<string, DayCell[]>();
+    days.set(r.day, [...(days.get(r.day) ?? []), cell]);
+    perDay.set(r.key, days);
+  }
+  const depth = moduleDepthOf(config);
+  const share = config.profile.numeric_props.max_share_pct;
+  for (const [key, days] of perDay) {
+    const vals = out.get(key) ?? new Map<DayCell, NumValue>();
+    for (const held of days.values()) {
+      const cells = held.map((c) => {
+        const v = vals.get(c) as NumValue;
+        return { values: c.values, visitors: v.visitors, events: v.events };
+      });
+      // First reason per value: the cell's own, too few senders, a sum
+      // too large to be exact, one visitor over the profile's share.
+      const own = new Map<number, ValueSuppressionReason>();
+      const free = new Set<number>();
+      held.forEach((c, i) => {
+        const v = vals.get(c) as NumValue;
+        const reason = day.hidden.get(c);
+        if (day.exempt.has(c)) free.add(i);
+        if (reason !== undefined) own.set(i, reason);
+        else if (k > 1 && !free.has(i) && (v.visitors ?? 0) < k)
+          own.set(i, 'below_k');
+        else if (v.total === null) own.set(i, 'too_large');
+        else if (!free.has(i) && dominated(v, share)) own.set(i, 'dominated');
+      });
+      // Every first reason starts complementary hiding like below_k.
+      const initial = new Map<number, SuppressionReason>(
+        [...own.keys()].map((i) => [i, 'below_k']),
+      );
+      const lines = moduleLines(cells, p, depth);
+      for (const [i, reason] of suppress(cells, k, initial, lines, free)) {
+        const v = vals.get(held[i] as DayCell);
+        if (v !== undefined) v.reason = own.get(i) ?? reason;
+      }
+    }
+  }
+  return out;
+}
+
+/** Fills a shown row's numeric metrics from its shown day-cells. */
+function numericRow(
+  row: CellValues,
+  body: Body,
+  cell: Record<string, string>,
+  kept: readonly DayCell[],
+  metrics: readonly Metric[],
+  nums: Map<string, Map<DayCell, NumValue>>,
+  hide: boolean,
+): void {
+  for (const m of metrics) {
+    const key = numericKeyOf(m);
+    if (key === undefined) continue;
+    const vals = nums.get(key);
+    const held = kept.flatMap((c) => vals?.get(c) ?? []);
+    const shown = held.filter((v) => v.reason === undefined);
+    // Exact over the days; a sum above 2^53 - 1 is hidden, not rounded.
+    const exact = shown.reduce((s, v) => s + BigInt(v.total ?? 0), 0n);
+    const total = Number(exact);
+    const events = shown.reduce((s, v) => s + v.events, 0);
+    const large = exact > SAFE || exact < -SAFE;
+    if (shown.length === 0 || large) {
+      row[m] = held.length === 0 && !hide && m.startsWith('sum:') ? 0 : null;
+      if (held.length > 0 && !hide)
+        body.values_suppressed?.push({
+          cell,
+          metric: m,
+          reason: large
+            ? 'too_large'
+            : (VALUE_REASONS.find((r) => held.some((v) => v.reason === r)) ??
+              'complementary'),
+        });
+      continue;
+    }
+    row[m] = m.startsWith('sum:') ? total : total / events;
+    if (shown.length < held.length && !hide)
+      body.values_partial?.push({ cell, metric: m });
+  }
+}
+
 async function answerDays(
   p: Plan,
   k: number,
   app: string,
   config: QueryConfig,
 ): Promise<Body> {
-  const { cells, hidden } = await dayCells(p, k, app, config);
+  const day = await dayCells(p, k, app, config);
+  const { cells, hidden } = day;
+  const nums = await numericValues(p, k, app, config, day);
+  const hide = config.profile.query.suppressed_rows === 'hide';
   const select = selector(p);
   const perDayBucket = p.granularity === 'day';
   const groups = new Map<string, { values: string[]; cells: DayCell[] }>();
@@ -368,6 +542,10 @@ async function answerDays(
     groups.set(g, group);
   }
   const body: Body = { k, rows: [], suppressed: [], partial: [] };
+  if (p.metrics.some((m) => numericKeyOf(m) !== undefined)) {
+    body.values_suppressed = [];
+    body.values_partial = [];
+  }
   for (const { values, cells: group } of groups.values()) {
     const head = group[0];
     if (head === undefined) continue;
@@ -385,8 +563,10 @@ async function answerDays(
       if (kept.length < group.length) body.partial.push({ cell });
       const visitors = kept.reduce((s, c) => s + (c.visitors ?? 0), 0);
       for (const m of p.metrics)
-        row[m] =
-          m === 'events' ? kept.reduce((s, c) => s + c.events, 0) : visitors;
+        if (numericKeyOf(m) === undefined)
+          row[m] =
+            m === 'events' ? kept.reduce((s, c) => s + c.events, 0) : visitors;
+      numericRow(row, body, cell, kept, p.metrics, nums, hide);
     }
     body.rows.push(row);
   }

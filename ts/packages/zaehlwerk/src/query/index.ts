@@ -12,4 +12,5 @@ export type {
   Refusal,
   RefusalCode,
   SuppressionReason,
+  ValueSuppressionReason,
 } from './types.js';

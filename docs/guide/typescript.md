@@ -127,6 +127,19 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   meta and in the compliance description, so the annex names every
   event k does not cover. Declare only events no person can cause: a
   name with a person behind it would be shown without k's protection.
+- **Numeric props.** Declare a number to sum and average per event
+  and key, with a unit and integer bounds (decision 0017):
+  `numericProps: { 'report.exported': { rows: { unit: 'rows', min: 0, max: 100000 } } }`.
+  The unit is up to 16 characters of `a-z`, `0-9`, `_`, `%` or `/`; the
+  bounds are integers between -1e9 and 1e9, `min` below `max`. `track`
+  keeps a safe integer cut to the bounds and drops any other value. The
+  value is stored apart from `props` and kept after retention only as a
+  daily sum, count and number of senders, so a key cannot also be on the
+  `props` allow-list. A key declared on several events needs the same
+  unit and bounds on each. `internal-betrvg` refuses the setting (setting
+  `numericProps`); `public-site` and `product` allow it, and a custom
+  profile allows it with `numeric_props: { allowed: true }`. The
+  dashboard does not show sums and averages yet; ask for them as below.
 - **Identity** is the same on every path: the client address (through
   `trustProxy`), the `User-Agent` header and `identify(request)` where
   the profile uses user ids. With `trustProxy: false` an
@@ -387,6 +400,22 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
   read. Read a missing row or bucket there as "none, or fewer than k
   people", never as 0, and say once that groups and days with fewer than
   k people are left out.
+- With `sum:<key>` or `avg:<key>`, a day's value is shown only when at
+  least k people sent it that day, no one of them makes up more than the
+  profile's `numeric_props.max_share_pct` (50 % in the built-in
+  profiles) of it, and its cell is shown; otherwise it is `null`, and so
+  is another value in the same line, so that a total cannot give it
+  away. Reasons are `below_k`, `dominated`, `too_large` (a sum above
+  2^53 - 1, of one day or added up over several) and `complementary`. Over several days the shown days
+  add up. The counts in the row are not affected. `avg` is the
+  sum over the number of events that carry the value. Under `show`,
+  `values_suppressed` names each hidden value with its `cell`, `metric`
+  and `reason`, and `values_partial` names multi-day values that leave
+  out hidden days; a cell nobody sent a value in has `sum` 0 and `avg`
+  `null`. Under `hide` both lists are empty and such values are `null`.
+  Comparing a total with a breakdown can still show a hidden value
+  exactly, also one a single person sent; the share rule narrows this
+  but does not rule it out.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 
@@ -394,7 +423,7 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 
 | Field | Meaning |
 |---|---|
-| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
+| `metrics` | One or more of `events`, `visitors`, `visitor_days`, `sum:<key>` and `avg:<key>` for a declared numeric prop. `visitors` needs one-day buckets; `sum:` and `avg:` refuse hour buckets (`invalid_question`), and an undeclared key or a profile without numeric props gets `not_allowed_by_profile` |
 | `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
@@ -490,7 +519,11 @@ const zw = createZaehlwerk({
 - `extends` fills in every field you do not give from a built-in profile.
   Nested fields merge key by key, so `k: { default: 3 }` keeps the
   extended `min`. Without `extends`, give every field of
-  `spec/profiles.yaml` (`spec/profile.schema.json` describes them).
+  `spec/profiles.yaml` (`spec/profile.schema.json` describes them),
+  except `numeric_props`, which then defaults to
+  `{ allowed: false, max_share_pct: 50 }`. A custom profile may lower
+  `numeric_props.max_share_pct` (1 to 99), never raise it above the
+  profile it extends, or above 50.
 - `id` is lowercase letters, digits and `-`, and not a built-in id. It
   appears in meta, in every answer and in the compliance documents.
 - You may set each field either way, lower or higher than the built-in
@@ -1432,6 +1465,10 @@ description.fingerprint; // 'sha256:…'
   descriptions, one of them Steward's.
 - With `eventsWithoutPerson`, `events.without_person` lists those names;
   without it the key is absent and the fingerprint is unchanged.
+- With `numericProps`, `events.numeric` lists each event's numeric keys
+  with unit and bounds, and the annex names them; without it the key is
+  absent and the fingerprint is unchanged. Meta lists them under
+  `numeric` and adds the `sum:` and `avg:` metrics.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use

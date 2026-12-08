@@ -28,6 +28,14 @@ export interface Store {
     toDay: string,
     grouping: string,
   ): Promise<RollupDayRow[]>;
+  /** `rollup_day_num` rows of one grouping and keys, days inclusive. */
+  readRollupDayNum(
+    app: string,
+    fromDay: string,
+    toDay: string,
+    grouping: string,
+    keys: readonly string[],
+  ): Promise<RollupDayNumRow[]>;
   /** Hourly rollup rows with `fromMs <= bucket < toMs`. */
   readRollupHour(
     app: string,
@@ -67,6 +75,20 @@ export interface RollupDayRow extends RollupDims {
   day: string;
   events: number;
   visitors: number | null;
+}
+
+/** A numeric prop of one day-cell (decision 0017). */
+export interface RollupDayNumRow extends RollupDims {
+  day: string;
+  key: string;
+  /** Null, as `top` and `absTotal`, where the sum is above 2^53 - 1. */
+  total: number | null;
+  events: number;
+  visitors: number | null;
+  /** The largest absolute per-visitor sum of the day. */
+  top: number | null;
+  /** The sum of absolute per-visitor sums of the day. */
+  absTotal: number | null;
 }
 
 export interface RollupHourRow extends RollupDims {
@@ -125,6 +147,22 @@ function dayRow(r: Raw): RollupDayRow {
   };
 }
 
+const nullable = (v: unknown): number | null =>
+  v === null || v === undefined ? null : num(v);
+
+function dayNumRow(r: Raw): RollupDayNumRow {
+  return {
+    day: String(r.day),
+    ...dims(r),
+    key: String(r.num_key),
+    total: nullable(r.total),
+    events: num(r.events),
+    visitors: nullable(r.visitors),
+    top: nullable(r.top),
+    absTotal: nullable(r.abs_total),
+  };
+}
+
 function hourRow(r: Raw): RollupHourRow {
   return { bucket: num(r.bucket), ...dims(r), events: num(r.events) };
 }
@@ -149,6 +187,9 @@ function eventParams(row: EventRow) {
     row.kind,
     row.name,
     row.props === null ? null : JSON.stringify(row.props),
+    row.nums === undefined || row.nums === null
+      ? null
+      : JSON.stringify(row.nums),
     row.visitor,
     row.referrer_host,
     row.country,
@@ -182,8 +223,11 @@ function sqls(prefix: string) {
     ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
     lockMarker: `UPDATE ${prefix}meta SET value = value WHERE name = ?`,
     insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM ${prefix}meta WHERE name = ? AND value >= ?) ON CONFLICT (day) DO NOTHING`,
-    insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, nums, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
+    // Keys arrive as parameters; the list is never empty (see readDayNum).
+    readDayNum: (keys: number) =>
+      `SELECT day, ${DIMS}, num_key, total, events, visitors, top, abs_total FROM ${prefix}rollup_day_num WHERE app = ? AND grouping = ? AND day >= ? AND day <= ? AND num_key IN (${Array.from({ length: keys }, () => '?').join(', ')})`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
   };
@@ -256,6 +300,17 @@ export function syncStore(
       const rows = db.all<Raw>(q.readDay, [app, grouping, fromDay, toDay]);
       return Promise.resolve(rows.map(dayRow));
     },
+    readRollupDayNum(app, fromDay, toDay, grouping, keys) {
+      if (keys.length === 0) return Promise.resolve([]);
+      const rows = db.all<Raw>(q.readDayNum(keys.length), [
+        app,
+        grouping,
+        fromDay,
+        toDay,
+        ...keys,
+      ]);
+      return Promise.resolve(rows.map(dayNumRow));
+    },
     readRollupHour(app, fromMs, toMs) {
       const rows = db.all<Raw>(q.readHour, [app, fromMs, toMs]);
       return Promise.resolve(rows.map(hourRow));
@@ -309,6 +364,17 @@ export function asyncStore(
         toDay,
       ]);
       return rows.map(dayRow);
+    },
+    async readRollupDayNum(app, fromDay, toDay, grouping, keys) {
+      if (keys.length === 0) return [];
+      const rows = await db.all<Raw>(q.readDayNum(keys.length), [
+        app,
+        grouping,
+        fromDay,
+        toDay,
+        ...keys,
+      ]);
+      return rows.map(dayNumRow);
     },
     async readRollupHour(app, fromMs, toMs) {
       const rows = await db.all<Raw>(q.readHour, [app, fromMs, toMs]);

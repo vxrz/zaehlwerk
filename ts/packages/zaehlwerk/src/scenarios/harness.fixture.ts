@@ -60,6 +60,7 @@ const CONFIG_KEYS = [
   'props',
   'modules',
   'events_without_person',
+  'numeric_props',
 ];
 
 export interface Scenario {
@@ -75,6 +76,10 @@ export interface Scenario {
     props?: Record<string, string[]>;
     modules?: { depth: number };
     events_without_person?: string[];
+    numeric_props?: Record<
+      string,
+      Record<string, { unit: string; min: number; max: number }>
+    >;
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -116,6 +121,8 @@ export interface Expect {
     rows?: Row[];
     suppressed?: { cell: Row; reason: string }[];
     partial?: { cell: Row }[];
+    values_suppressed?: { cell: Row; metric: string; reason: string }[];
+    values_partial?: { cell: Row; metric: string }[];
   };
   error?: string;
   setting?: string;
@@ -644,13 +651,35 @@ async function checkQuery(st: Step, env: Env): Promise<void> {
   };
   // Scalars (profile, k, suppressed_rows, ...) compare exactly.
   const fields = a as unknown as Row;
+  // Lists compare as multisets: their order is not part of the contract.
+  const lists = [
+    'rows',
+    'suppressed',
+    'partial',
+    'values_suppressed',
+    'values_partial',
+  ];
   for (const [k, v] of Object.entries(e))
-    if (!['rows', 'suppressed', 'partial'].includes(k)) diff(k, fields[k], v);
+    if (!lists.includes(k)) diff(k, fields[k], v);
   if (e.rows !== undefined) diff('rows', multiset(a.rows), multiset(e.rows));
   if (e.suppressed !== undefined)
     diff('suppressed', multiset(a.suppressed), multiset(e.suppressed));
   if (e.partial !== undefined)
     diff('partial', multiset(a.partial), multiset(e.partial));
+  if (e.values_suppressed !== undefined)
+    diff(
+      'values_suppressed',
+      a.values_suppressed === undefined
+        ? undefined
+        : multiset(a.values_suppressed),
+      multiset(e.values_suppressed),
+    );
+  if (e.values_partial !== undefined)
+    diff(
+      'values_partial',
+      a.values_partial === undefined ? undefined : multiset(a.values_partial),
+      multiset(e.values_partial),
+    );
 }
 
 async function checkMeta(exp: Expect, env: Env): Promise<void> {
@@ -905,6 +934,7 @@ function baseConfig(
   if (c.modules !== undefined) base.modules = c.modules;
   if (c.events_without_person !== undefined)
     base.eventsWithoutPerson = c.events_without_person;
+  if (c.numeric_props !== undefined) base.numericProps = c.numeric_props;
   if (c.collector !== undefined)
     base.collector = {
       routes: c.collector.routes,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolveConfig } from '../core/config.js';
 import type { DatabaseInput, ZaehlwerkConfig } from '../core/config.js';
+import type { NumericProp } from '../ingest/types.js';
 import type {
   HashKept,
   IdentitySource,
@@ -64,6 +65,11 @@ export interface ComplianceDescription {
     other_props: 'dropped';
     /** Present only when the host declares such names. */
     without_person?: string[];
+    /** Numeric props per event (decision 0017); only when declared. */
+    numeric?: Record<
+      string,
+      Record<string, { unit: string; min: number; max: number }>
+    >;
   };
   retention: {
     raw_events: { days: number } | 'day_close';
@@ -79,6 +85,11 @@ export interface ComplianceDescription {
     per_person_views: boolean;
     max_period_days: number;
     visitors_across_days: 'visitor_days';
+    /**
+     * Numeric values (decision 0017), only when declared: at least k
+     * senders, and no visitor over `max_share_pct` percent of a value.
+     */
+    numeric_values?: { min_senders: 'k'; max_share_pct: number };
   };
   access: {
     authorize: 'host_callback';
@@ -151,6 +162,18 @@ export function describeConfiguration(
   const props: Record<string, string[]> = {};
   for (const name of Object.keys(c.props).sort())
     props[name] = sorted(c.props[name] ?? []);
+  const numeric: NonNullable<ComplianceDescription['events']['numeric']> = {};
+  for (const name of Object.keys(c.numericProps).sort()) {
+    const keys = c.numericProps[name] ?? {};
+    numeric[name] = Object.fromEntries(
+      Object.keys(keys)
+        .sort()
+        .map((k) => {
+          const { unit, min, max } = keys[k] as NumericProp;
+          return [k, { unit, min, max }];
+        }),
+    );
+  }
 
   const body: Omit<ComplianceDescription, 'software' | 'fingerprint'> = {
     format: 1,
@@ -206,6 +229,7 @@ export function describeConfiguration(
       ...(c.eventsWithoutPerson.length > 0
         ? { without_person: sorted(c.eventsWithoutPerson) }
         : {}),
+      ...(Object.keys(numeric).length > 0 ? { numeric } : {}),
     },
     retention: {
       raw_events:
@@ -231,6 +255,14 @@ export function describeConfiguration(
       per_person_views: p.per_person_views,
       max_period_days: c.maxPeriodDays,
       visitors_across_days: 'visitor_days',
+      ...(Object.keys(numeric).length > 0
+        ? {
+            numeric_values: {
+              min_senders: 'k' as const,
+              max_share_pct: p.numeric_props.max_share_pct,
+            },
+          }
+        : {}),
     },
     access: {
       authorize: 'host_callback',

@@ -6,6 +6,7 @@ export {
   syncStore,
   type AccessFilter,
   type AccessRow,
+  type RollupDayNumRow,
   type RollupDayRow,
   type RollupDims,
   type RollupHourRow,

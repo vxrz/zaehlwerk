@@ -26,6 +26,7 @@ const TABLES = [
   'salt',
   'rollup_hour',
   'rollup_day',
+  'rollup_day_num',
   'access_log',
   'meta',
 ];
@@ -222,6 +223,7 @@ describe('migration files', () => {
       expect(all.map((m) => m.name)).toEqual([
         '0001_zw_init',
         '0002_zw_access_log_outcome',
+        '0005_zw_numeric_props',
       ]);
       for (const m of all) {
         const stmts = splitStatements(m.sql);
@@ -247,6 +249,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(await h.open().migrate()).toEqual([
         '0001_zw_init',
         '0002_zw_access_log_outcome',
+        '0005_zw_numeric_props',
       ]);
       for (const t of TABLES) {
         await expect(
@@ -259,6 +262,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(meta).toEqual([
         { name: 'migration/0001_zw_init', value: 'applied' },
         { name: 'migration/0002_zw_access_log_outcome', value: 'applied' },
+        { name: 'migration/0005_zw_numeric_props', value: 'applied' },
       ]);
     });
 

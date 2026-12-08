@@ -32,6 +32,20 @@ const plural = (n: number, one: string, many: string) =>
   `${String(n)} ${n === 1 ? one : many}`;
 const list = (items: readonly string[]) => items.map(code).join(', ');
 const noPerson = (d: D) => d.events.without_person ?? [];
+/** An event's numeric props as `key` (unit, min to max), or ''. */
+const numericOf = (d: D, n: string, to: string): string =>
+  Object.entries(d.events.numeric?.[n] ?? {})
+    .map(
+      ([k, v]) =>
+        `${code(k)} (${v.unit}, ${String(v.min)} ${to} ${String(v.max)})`,
+    )
+    .join(', ');
+const numericKeys = (d: D): string[] =>
+  [
+    ...new Set(
+      Object.values(d.events.numeric ?? {}).flatMap((k) => Object.keys(k)),
+    ),
+  ].sort();
 
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
@@ -107,7 +121,7 @@ const EN: Words = {
       ? ['No events are declared.']
       : d.events.declared.map(
           (n) =>
-            `Event ${code(n)}: ${noPerson(d).includes(n) ? 'no person behind it, so recorded without a visitor; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `properties ${list(d.events.props[n] ?? [])}` : 'no properties'}.`,
+            `Event ${code(n)}: ${noPerson(d).includes(n) ? 'no person behind it, so recorded without a visitor; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `properties ${list(d.events.props[n] ?? [])}` : 'no properties'}${numericOf(d, n, 'to') === '' ? '' : `; numeric values ${numericOf(d, n, 'to')}, each cut to its bounds`}.`,
         )),
     'An event name the application sends that is not declared is recorded without properties.',
   ],
@@ -161,6 +175,11 @@ const EN: Words = {
     ...(noPerson(d).length > 0
       ? [
           `Events with no person behind them (${list(noPerson(d))}) are counted exactly, also below k. A row that also counts other events follows k.`,
+        ]
+      : []),
+    ...(numericKeys(d).length > 0
+      ? [
+          `Numeric values (${list(numericKeys(d))}) are shown only as sums and averages, per day only where at least k distinct visitors sent the value and no single visitor makes up more than ${String(d.answers.numeric_values?.max_share_pct ?? 50)} % of it; otherwise the value is hidden on its own, and where it could be worked out from the others, a further value is hidden as well. Comparing different evaluations (for example a total and a breakdown) can show a hidden value exactly, also one that a single visitor sent; the share rule narrows this, but does not rule it out.`,
         ]
       : []),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
@@ -265,7 +284,7 @@ const DE: Words = {
       ? ['Es sind keine Ereignisse festgelegt.']
       : d.events.declared.map(
           (n) =>
-            `Ereignis ${code(n)}: ${noPerson(d).includes(n) ? 'ohne Person dahinter, daher ohne Besucher erfasst; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `Eigenschaften ${list(d.events.props[n] ?? [])}` : 'keine Eigenschaften'}.`,
+            `Ereignis ${code(n)}: ${noPerson(d).includes(n) ? 'ohne Person dahinter, daher ohne Besucher erfasst; ' : ''}${(d.events.props[n] ?? []).length > 0 ? `Eigenschaften ${list(d.events.props[n] ?? [])}` : 'keine Eigenschaften'}${numericOf(d, n, 'bis') === '' ? '' : `; Zahlenwerte ${numericOf(d, n, 'bis')}, jeweils auf ihre Grenzen beschnitten`}.`,
         )),
     'Ein Ereignisname, den die Anwendung sendet, der aber nicht festgelegt ist, wird ohne Eigenschaften erfasst.',
   ],
@@ -320,6 +339,11 @@ const DE: Words = {
     ...(noPerson(d).length > 0
       ? [
           `Ereignisse ohne Person dahinter (${list(noPerson(d))}) werden genau gezählt, auch unter k. Eine Zeile, die auch andere Ereignisse zählt, folgt k.`,
+        ]
+      : []),
+    ...(numericKeys(d).length > 0
+      ? [
+          `Zahlenwerte (${list(numericKeys(d))}) werden nur als Summen und Durchschnitte angezeigt, je Tag nur, wo mindestens k verschiedene Besucher den Wert gesendet haben und kein einzelner Besucher mehr als ${String(d.answers.numeric_values?.max_share_pct ?? 50)} % davon ausmacht; sonst wird der Wert für sich verborgen, und ließe er sich aus den übrigen errechnen, wird ein weiterer Wert ebenfalls verborgen. Ein Vergleich verschiedener Auswertungen (zum Beispiel einer Summe und einer Aufschlüsselung) kann einen verborgenen Wert genau zeigen, auch einen, den ein einzelner Besucher gesendet hat; die Anteilsregel verringert das, schließt es aber nicht aus.`,
         ]
       : []),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',

@@ -54,6 +54,22 @@
             "items": { "type": "string" },
             "uniqueItems": true
           }
+        },
+        "numeric_props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["unit", "min", "max"],
+              "additionalProperties": false,
+              "properties": {
+                "unit": { "type": "string" },
+                "min": { "type": "integer" },
+                "max": { "type": "integer" }
+              }
+            }
+          }
         }
       }
     },
@@ -259,7 +275,12 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["events", "visitors", "visitor_days"] }
+          "items": {
+            "anyOf": [
+              { "enum": ["events", "visitors", "visitor_days"] },
+              { "type": "string", "pattern": "^(sum|avg):.+$" }
+            ]
+          }
         },
         "dimensions": {
           "type": "array",
@@ -308,6 +329,31 @@
             "required": ["cell"],
             "additionalProperties": false,
             "properties": { "cell": { "type": "object" } }
+          }
+        },
+        "values_suppressed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cell", "metric", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "cell": { "type": "object" },
+              "metric": { "type": "string", "pattern": "^(sum|avg):.+$" },
+              "reason": { "enum": ["below_k", "complementary"] }
+            }
+          }
+        },
+        "values_partial": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cell", "metric"],
+            "additionalProperties": false,
+            "properties": {
+              "cell": { "type": "object" },
+              "metric": { "type": "string", "pattern": "^(sum|avg):.+$" }
+            }
           }
         }
       }

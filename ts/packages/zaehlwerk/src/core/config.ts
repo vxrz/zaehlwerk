@@ -1,5 +1,6 @@
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import type { Dialect } from '../store/migrations.js';
+import type { NumericProp } from '../ingest/types.js';
 import type {
   JobsDriver,
   RetentionOverrides,
@@ -86,6 +87,11 @@ export interface ZaehlwerkConfig {
   props?: Record<string, readonly string[]>;
   events?: readonly string[];
   /**
+   * Numeric props per event name, each with a unit and integer bounds;
+   * answered as `sum:<key>` and `avg:<key>` (decision 0017).
+   */
+  numericProps?: Record<string, Record<string, NumericProp>>;
+  /**
    * Event names no person causes (scheduled runs, webhooks): recorded
    * without a visitor and counted without the minimum of k.
    */
@@ -129,6 +135,7 @@ export const CONFIG_SETTINGS = [
   'retention',
   'props',
   'events',
+  'numericProps',
   'eventsWithoutPerson',
   'modules',
   'routes',
@@ -229,8 +236,10 @@ export interface ResolvedConfig {
   k: number;
   retention: RetentionOverrides;
   props: Record<string, string[]>;
-  /** Known event names, including `eventsWithoutPerson`. */
+  /** Known event names, including `eventsWithoutPerson` and `numericProps`. */
   events: string[];
+  /** Numeric props per event name (decision 0017). */
+  numericProps: Record<string, Record<string, NumericProp>>;
   eventsWithoutPerson: string[];
   modules: { depth: number };
   exclude: (string | RegExp)[];
@@ -262,6 +271,72 @@ const isFn = (v: unknown): v is (...args: never[]) => unknown =>
   typeof v === 'function';
 const nonEmpty = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0;
+
+const UNIT = /^[a-z0-9_%/]{1,16}$/;
+const BOUND = 1_000_000_000;
+
+/**
+ * `numericProps` (decision 0017): integer bounds within ±10⁹, a short unit,
+ * no key that is also a prop dimension, and one unit and bounds per key.
+ */
+function numeric(
+  v: unknown,
+  props: Record<string, string[]>,
+  profile: Profile,
+  id: string,
+): Record<string, Record<string, NumericProp>> {
+  if (v === undefined) return {};
+  const setting = 'numericProps';
+  if (!isObject(v))
+    throw new ZaehlwerkConfigError(setting, 'must map event names to keys');
+  const dims = new Set(Object.values(props).flat());
+  const seen = new Map<string, string>();
+  const out: Record<string, Record<string, NumericProp>> = {};
+  for (const [name, keys] of Object.entries(v)) {
+    if (name === '' || name.startsWith('/'))
+      throw new ZaehlwerkConfigError(setting, 'names an event, not a route');
+    if (!isObject(keys) || Object.keys(keys).length === 0)
+      throw new ZaehlwerkConfigError(`${setting}.${name}`, 'must map keys');
+    const entry: Record<string, NumericProp> = {};
+    for (const [key, spec] of Object.entries(keys)) {
+      const at = `${setting}.${name}.${key}`;
+      const o = isObject(spec) ? spec : {};
+      const { unit, min, max } = o;
+      const int = (n: unknown): n is number =>
+        typeof n === 'number' && Number.isInteger(n) && Math.abs(n) <= BOUND;
+      if (
+        key === '' ||
+        Object.keys(o).some((k) => !['unit', 'min', 'max'].includes(k)) ||
+        typeof unit !== 'string' ||
+        !UNIT.test(unit) ||
+        !int(min) ||
+        !int(max) ||
+        min >= max
+      )
+        throw new ZaehlwerkConfigError(
+          at,
+          'must be { unit, min, max }: a unit of 1 to 16 of a-z 0-9 _ % /, and integers min < max within ±1e9',
+        );
+      if (dims.has(key))
+        throw new ZaehlwerkConfigError(at, 'is also a key in props');
+      const same = JSON.stringify([unit, min, max]);
+      if ((seen.get(key) ?? same) !== same)
+        throw new ZaehlwerkConfigError(
+          at,
+          'has another unit or bounds than the same key of another event',
+        );
+      seen.set(key, same);
+      entry[key] = { unit, min, max };
+    }
+    out[name] = entry;
+  }
+  if (Object.keys(out).length > 0 && !profile.numeric_props.allowed)
+    throw new ZaehlwerkConfigError(
+      setting,
+      `${id} does not allow numeric props`,
+    );
+  return out;
+}
 
 function stringList(v: unknown, setting: string): string[] {
   if (!Array.isArray(v) || !v.every(nonEmpty))
@@ -510,7 +585,10 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       'eventsWithoutPerson',
       'a name starting with / is a route, and a view always has a person',
     );
-  const events = [...new Set([...known, ...withoutPerson])];
+  const numericProps = numeric(input.numericProps, props, profile, id);
+  const events = [
+    ...new Set([...known, ...withoutPerson, ...Object.keys(numericProps)]),
+  ];
 
   let modules = { depth: 1 };
   if (input.modules !== undefined) {
@@ -643,6 +721,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     retention: retention(input.retention, profile),
     props,
     events,
+    numericProps,
     eventsWithoutPerson: [...new Set(withoutPerson)],
     modules,
     exclude,

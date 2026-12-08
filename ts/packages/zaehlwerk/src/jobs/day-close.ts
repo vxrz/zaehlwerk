@@ -6,6 +6,7 @@ import { compareBytes } from '../query/suppress.js';
 import type { Store } from '../store/index.js';
 import type {
   DayGroup,
+  DayNum,
   DayPurge,
   DayRollupRow,
 } from '../store/jobs-storage.js';
@@ -86,9 +87,55 @@ function valueOf(
   return g[m as 'country' | 'device' | 'kind' | 'name' | 'referrer_host'];
 }
 
+/**
+ * A numeric prop of one cell: the events that carried it and the exact
+ * sum per visitor; events without a visitor add up under `null`.
+ */
+interface CellNum {
+  events: number;
+  byVisitor: Map<string | null, bigint>;
+}
+
 interface Cell {
   row: DayRollupRow;
   visitors: Set<string>;
+  nums: Map<string, CellNum>;
+}
+
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const abs = (v: bigint) => (v < 0n ? -v : v);
+
+/**
+ * Sum, largest absolute per-visitor sum and sum of absolute per-visitor
+ * sums (decision 0017), exact; all three null above 2^53 - 1.
+ */
+function numOf(n: CellNum, hashed: boolean): DayNum {
+  let total = 0n;
+  let top = 0n;
+  let absTotal = 0n;
+  for (const v of n.byVisitor.values()) {
+    total += v;
+    absTotal += abs(v);
+    if (abs(v) > top) top = abs(v);
+  }
+  const visitors = [...n.byVisitor.keys()].filter((v) => v !== null).length;
+  const safe = absTotal <= SAFE;
+  return {
+    total: safe ? Number(total) : null,
+    events: n.events,
+    visitors: hashed ? visitors : null,
+    top: safe ? Number(top) : null,
+    absTotal: safe ? Number(absTotal) : null,
+  };
+}
+
+/** The integer numeric props of a group's events (decision 0017). */
+function parseNums(nums: string | undefined): [string, number][] {
+  if (nums === undefined || nums === '') return [];
+  return Object.entries(parseProps(nums)).filter(
+    (e): e is [string, number] =>
+      typeof e[1] === 'number' && Number.isSafeInteger(e[1]),
+  );
 }
 
 /**
@@ -120,6 +167,7 @@ export function buildDayRows(
   const cells = new Map<string, Cell>();
   groups.forEach((g, i) => {
     const props = parsed[i] ?? {};
+    const nums = parseNums(g.nums);
     for (const members of all) {
       if (members.some(isModuleMember) && g.kind !== 'view') continue;
       const grouping = members.join(',');
@@ -157,17 +205,39 @@ export function buildDayRows(
       ]);
       let cell = cells.get(key);
       if (cell === undefined) {
-        cell = { row, visitors: new Set() };
+        cell = { row, visitors: new Set(), nums: new Map() };
         cells.set(key, cell);
       }
       cell.row.events += g.events;
       if (g.visitor !== null) cell.visitors.add(g.visitor);
+      for (const [k, v] of nums) {
+        const n: CellNum = cell.nums.get(k) ?? {
+          events: 0,
+          byVisitor: new Map<string | null, bigint>(),
+        };
+        n.byVisitor.set(
+          g.visitor,
+          (n.byVisitor.get(g.visitor) ?? 0n) + BigInt(v) * BigInt(g.events),
+        );
+        n.events += g.events;
+        cell.nums.set(k, n);
+      }
     }
   });
   // Sorted, so concurrent writers take row locks in the same order.
   return [...cells.entries()]
     .sort(([a], [b]) => compareBytes(a, b))
-    .map(([, c]) => ({ ...c.row, visitors: hashed ? c.visitors.size : null }));
+    .map(([, c]) => {
+      const row: DayRollupRow = {
+        ...c.row,
+        visitors: hashed ? c.visitors.size : null,
+      };
+      if (c.nums.size > 0)
+        row.nums = Object.fromEntries(
+          [...c.nums].map(([k, n]) => [k, numOf(n, hashed)]),
+        );
+      return row;
+    });
 }
 
 /** The base members the profile allows, before prop keys. */

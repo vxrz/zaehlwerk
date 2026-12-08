@@ -42,6 +42,7 @@ carries none of them.
 | Route template (`/processes/:id`) | Stored as the event `name`. A request with no matched route (`null` or empty) is not recorded at all. The raw path is not an input to ingestion, so it cannot be stored. Views carry no props. |
 | Event name (`track`) | Stored as `name`, kind `event`. |
 | Props | Only keys on the host's allow-list for that event name are kept, and only string (up to 64 characters), finite number or boolean values. Everything else is dropped. An event name with no allow-list keeps no props. |
+| Numeric props | Only keys the host declared for that event name, with a unit and integer bounds (decision 0017), and only safe integers, cut to the bounds. Stored apart from props, summed per day at day close, and kept after retention only as the daily sum, number of events, number of senders and the largest and summed per-visitor sums (for the share rule). Not allowed under `internal-betrvg`. |
 | IP address, user agent, user id | Used once to compute the visitor hash. The user agent is also reduced to a device class (`desktop`, `mobile`, `tablet`). None of the three is stored. |
 | Referrer | Reduced to the lowercase host, no port, path or query. Kept only for `view` events and only if the profile keeps referrers. |
 | Country | Looked up from the IP address, only if the profile allows it **and** the host enabled it and supplied a lookup function. Off by default. |
@@ -96,6 +97,8 @@ file and never hard-codes them.
 | Hourly rollups | Yes, 13 months | Yes, 13 months | None |
 | Daily rollups | Yes, 25 months | Yes, 25 months | Yes, 25 months |
 | k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
+| Numeric props (sums, averages) | Yes | Yes | No |
+| Largest share of one visitor in a shown sum | 50 % | 50 % | 50 % |
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
 
@@ -128,10 +131,11 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 | Table | Holds | Written by |
 |---|---|---|
-| `zw_events` | One row per raw event: time, app, kind, name, props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` |
+| `zw_events` | One row per raw event: time, app, kind, name, props, numeric props, visitor hash, referrer host, country, device | `store.insertEvent`, with a row from `ingest` |
 | `zw_salt` | One salt per UTC day | The store, on first use of a day |
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
+| `zw_rollup_day_num` | Per day, grouping and numeric key: sum, number of events, distinct senders, largest and summed absolute per-visitor sums | `dayClose()` (decision 0017) |
 | `zw_access_log` | Who asked which question, and when | The query layer |
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 

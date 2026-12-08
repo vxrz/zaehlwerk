@@ -60,9 +60,18 @@ export interface PlanRules {
   profile: Profile;
   /** Prop keys allow-listed for any event. */
   propKeys: ReadonlySet<string>;
+  /** Declared numeric prop keys (`sum:` and `avg:` metrics). */
+  numericKeys?: ReadonlySet<string>;
   country: boolean;
   /** Route segments that form a module (`modules.depth`); default 1. */
   moduleDepth?: number;
+}
+
+/** The numeric prop a `sum:` or `avg:` metric reads, else undefined. */
+export function numericKeyOf(metric: unknown): string | undefined {
+  if (typeof metric !== 'string') return undefined;
+  const m = /^(?:sum|avg):(.+)$/s.exec(metric);
+  return m === null ? undefined : m[1];
 }
 
 /** The members a question dimension stands for. */
@@ -127,9 +136,16 @@ export function plan(q: Question, rules: PlanRules): Plan {
   if (!Array.isArray(q.metrics) || q.metrics.length === 0)
     throw invalid('metrics must be a non-empty list');
   const metrics = [...new Set(q.metrics)];
-  for (const m of metrics)
-    if (!METRICS.includes(m))
+  for (const m of metrics) {
+    const key = numericKeyOf(m);
+    if (key !== undefined) {
+      if (!rules.profile.numeric_props.allowed)
+        throw forbidden('the profile does not allow numeric props');
+      if (!(rules.numericKeys ?? new Set()).has(key))
+        throw forbidden(`${key} is not a declared numeric prop`);
+    } else if (!METRICS.includes(m))
       throw invalid(`unknown metric ${JSON.stringify(m)}`);
+  }
 
   const askedDimensions: unknown = q.dimensions ?? [];
   if (!Array.isArray(askedDimensions))
