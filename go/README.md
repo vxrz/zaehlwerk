@@ -72,11 +72,20 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
 - `OnAccess` takes the request's `context.Context` and returns an error
   instead of throwing. `authorize` arrives with the HTTP handler.
 - `Ask` returns the refusal as its error, a `*Refusal` (`Code`,
-  `Detail`), instead of a `{ error, detail }` value. `Question` is typed,
-  so the refusals TypeScript gives for values of the wrong type (a
-  dimension that is not a string) do not exist. `Filters` is a map, so
-  a question with several bad filters is refused for the first in byte
-  order of the dimension; TypeScript takes the order the caller wrote.
+  `Detail`), instead of a `{ error, detail }` value, and a nil `*Answer`.
+- A `Question` decoded with `encoding/json` reads its JSON as
+  `JSON.parse` does: keys match exactly, the last of a repeated key
+  wins, filters are checked in JavaScript object order (integer-like
+  keys first, ascending, then the others as written), values of the
+  wrong type get TypeScript's refusals, and the access log records the
+  question as asked. A `Question` built in Go has no key order: its
+  filters are checked in byte order of the dimension (integer-like keys
+  first), so with several bad filters it can be refused for another one
+  than the same object in TypeScript. It is logged with nil lists and
+  maps left out and empty ones written (`[]`, `{}`); an empty
+  `Granularity` means unset, so `granularity: ""`, which TypeScript
+  refuses, cannot be expressed. A decoded question changed before `Ask`
+  counts as built in Go.
 - A referrer's host is read with `net/url` plus punycode for non-ASCII
   names and follows the URL standard for IPv4 numbers, IPv6, percent
   escapes and ports; of UTS #46 only lower case, full-width ASCII and
@@ -158,12 +167,13 @@ defer z.Close()          // stops the scheduler, waits for background work
   cancelled; pass a context that lives as long as the instance, not a
   request's. It uses no dependency beyond the standard library. With
   `Jobs: "manual"` the host calls `RunJobs` at least once a day.
-- **Overdue check.** `Record`, `Track` and `Ask` check, at most once a minute per instance, whether a UTC day ended more
-  than two hours ago and is not closed. If so they call
-  `OnWarning` once per overdue day (`day_close_overdue`, with
-  `LastDayClose`) and start `RunJobs` in the background; the call itself
-  does not wait. A failing background run is reported as `job_failed`.
-  After `Close`, `Record`, `Track`, `Ask` and `RunJobs` return `ErrClosed`.
+- **Overdue check.** `Record`, `Track` and `Ask` check, at most once a
+  minute per instance, whether a UTC day ended more than two hours ago
+  and is not closed. If so they call `OnWarning` once per overdue day
+  (`day_close_overdue`, with `LastDayClose`) and start `RunJobs` in the
+  background; the call itself does not wait. A failing background run
+  is reported as `job_failed`. After `Close`, `Record`, `Track`, `Ask`
+  and `RunJobs` return `ErrClosed`.
 - **Job drivers.** Go has no hand-over to a `Config.JobsDriver` yet. With
   one set the instance runs no scheduler of its own, but `RunJobs` and the
   overdue check still run the jobs in-process, under the same leases.
@@ -188,8 +198,9 @@ for _, row := range a.Rows {
 ```
 
 - **Same answers as TypeScript.** `Ask` is a port of
-  `ts/packages/zaehlwerk/src/query`: the plan with the same checks in
-  the same order and the same refusal texts, day-cells of every grouped
+  `ts/packages/zaehlwerk/src/query`: the plan with the same checks and
+  refusal texts (in the same order for a question decoded from JSON;
+  see the differences above), day-cells of every grouped
   member read from `rollup_day`, suppression below k with complementary
   cells along every line and module line, cells with no person behind
   them, `suppressed_rows: hide`, hour buckets from `rollup_hour` checked
@@ -198,15 +209,19 @@ for _, row := range a.Rows {
   an ordered list of `Field`s). `query_test.go` replays one set of raw
   events through five configurations (`product` with k 5 and with k 3
   and module depth 2, `workforce`, `public-site` with k 1 and k 2) and
-  compares 47 answers and refusals each with the text the TypeScript SDK
-  wrote, and the access log with its SHA-256
+  compares 71 answers and refusals each (among them questions with
+  filters out of order, values of the wrong type, and non-ASCII names,
+  props and referrers) with the text the TypeScript SDK wrote, and the
+  access log with its SHA-256
   (`testdata/query_parity.json`; `testdata/regen-query-parity.sh`
   regenerates it from `testdata/gen-query-parity.test.ts`).
 - **Access log and `OnAccess`.** Every question, refused ones too, is
   written to `<prefix>access_log` when the access log is on (actor,
   time, outcome and the question as JSON, never the answer) and handed
   to `Config.OnAccess` before it is answered. An error from either stops
-  the question and `Ask` returns it.
+  the question and `Ask` returns it. `OnAccess` gets a copy of the
+  question; it runs on the caller's goroutine, so it must be safe for
+  concurrent use, and a panic in it is not recovered.
 - `Dimensions()` lists the dimensions a question may use and `K()` the
   k every answer applies. `Ask` with an empty actor returns
   `ErrNoActor`; after `Close` it returns `ErrClosed`.

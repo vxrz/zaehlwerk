@@ -143,10 +143,11 @@ by `Close` or by cancelling the context given to `New`), and `Record` and
 `Track` start the jobs in the background when day close is overdue. The
 rows are those of TypeScript; a test compares them with a fixture the
 TypeScript SDK produced. Go answers questions: `Ask` applies the same
-checks, suppression (k, complementary cells, module lines, cells with no
-person behind them, `hide`, hour buckets, multi-day cells) and access
-log as TypeScript, and a test compares its answers and refusals with the
-text the TypeScript SDK wrote for the same events. Go does not yet serve
+checks (in the same order for a question decoded from JSON),
+suppression (k, complementary cells, module lines, cells with no person
+behind them, `hide`, hour buckets, multi-day cells) and access log as
+TypeScript, and a test compares its answers and refusals with the text
+the TypeScript SDK wrote for the same events. Go does not yet serve
 HTTP, so its runner lists the scenarios that need the collector or the
 meta endpoint as pending, each pinned at its first such step; every step
 before it runs. `make
