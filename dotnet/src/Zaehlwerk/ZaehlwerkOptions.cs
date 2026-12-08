@@ -162,7 +162,6 @@ public sealed record ZaehlwerkWarning(string Code, string Message)
 /// What a host passes to configure Zählwerk, as far as it is ported: the
 /// settings that validation, the compliance description and ingestion need.
 /// A property left <c>null</c> is "not set" and takes the spec's default.
-/// The access callbacks arrive with the query task.
 /// </summary>
 public sealed class ZaehlwerkOptions
 {
@@ -243,6 +242,14 @@ public sealed class ZaehlwerkOptions
 
     /// <summary>Whether the access log is on; the profile's default if not set (<c>accessLog</c>).</summary>
     public bool? AccessLog { get; set; }
+
+    /// <summary>
+    /// Called for every question and every read of the access log, after it is
+    /// written to the log and before it is answered (<c>onAccess</c>). An exception
+    /// stops the question: <see cref="ZaehlwerkService.AskAsync"/> throws it and
+    /// answers nothing.
+    /// </summary>
+    public Func<AccessEntry, Task>? OnAccess { get; set; }
 
     /// <summary>The host's clock in integer ms UTC, for demo and test instances (<c>now</c>).</summary>
     public Func<long>? Now { get; set; }

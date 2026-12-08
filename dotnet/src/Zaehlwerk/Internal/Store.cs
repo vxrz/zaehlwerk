@@ -7,6 +7,22 @@ namespace Zaehlwerk.Internal;
 /// <summary>A migration: its file name without <c>.sql</c> and its SQL with <c>{{prefix}}</c> placeholders.</summary>
 internal sealed record Migration(string Name, string Sql);
 
+/// <summary>A rollup row as the query layer reads it; <c>''</c> means none. <c>Day</c> is set for daily rows, <c>Bucket</c> for hourly ones.</summary>
+internal sealed record RollupRead(
+    string Day,
+    long Bucket,
+    string Kind,
+    string Name,
+    string Props,
+    string ReferrerHost,
+    string Country,
+    string Device,
+    long Events,
+    long? Visitors);
+
+/// <summary>One access-log entry to write.</summary>
+internal sealed record AccessRow(long At, string App, string Actor, string Action, string Question, string Outcome);
+
 /// <summary>Migrations and the statements ingestion needs, over one connection.</summary>
 internal sealed partial class Store : ISaltSource
 {
@@ -145,4 +161,36 @@ internal sealed partial class Store : ISaltSource
             $"INSERT INTO {_prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [row.Ts, row.App, row.Kind, row.Name, row.Props, row.Visitor, row.ReferrerHost, row.Country, row.Device],
             ct);
+
+    private const string Dims = "kind, name, props, referrer_host, country, device";
+
+    /// <summary>Daily rollup rows of one grouping with <c>fromDay &lt;= day &lt;= toDay</c>, in the order the database returns them.</summary>
+    public async Task<List<RollupRead>> ReadRollupDayAsync(string app, string fromDay, string toDay, string grouping, CancellationToken ct = default) =>
+        [.. (await _db.AllAsync(
+            $"SELECT day, {Dims}, events, visitors FROM {_prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?",
+            [app, grouping, fromDay, toDay],
+            ct).ConfigureAwait(false)).Select(r => Read(r, Text(r, "day"), 0, r["visitors"] is null ? null : Num(r, "visitors")))];
+
+    /// <summary>Hourly rollup rows with <c>fromMs &lt;= bucket &lt; toMs</c>, in the order the database returns them.</summary>
+    public async Task<List<RollupRead>> ReadRollupHourAsync(string app, long fromMs, long toMs, CancellationToken ct = default) =>
+        [.. (await _db.AllAsync(
+            $"SELECT bucket, {Dims}, events FROM {_prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?",
+            [app, fromMs, toMs],
+            ct).ConfigureAwait(false)).Select(r => Read(r, string.Empty, Num(r, "bucket"), null))];
+
+    /// <summary>Writes one access-log entry.</summary>
+    public Task InsertAccessAsync(AccessRow row, CancellationToken ct = default) =>
+        _db.RunAsync(
+            $"INSERT INTO {_prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)",
+            [row.At, row.App, row.Actor, row.Action, row.Question, row.Outcome],
+            ct);
+
+    private static RollupRead Read(SqlRow r, string day, long bucket, long? visitors) =>
+        new(day, bucket, Text(r, "kind"), Text(r, "name"), Text(r, "props"), Text(r, "referrer_host"), Text(r, "country"), Text(r, "device"), Num(r, "events"), visitors);
+
+    private static string Text(SqlRow r, string column) =>
+        System.Convert.ToString(r[column], System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private static long Num(SqlRow r, string column) =>
+        System.Convert.ToInt64(r[column], System.Globalization.CultureInfo.InvariantCulture);
 }

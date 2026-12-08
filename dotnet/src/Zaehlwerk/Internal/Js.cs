@@ -137,7 +137,7 @@ internal static class Js
     /// The order JavaScript lists an object's keys in: array indices
     /// (<c>"0"</c> to <c>"4294967294"</c>) ascending, then the rest as inserted.
     /// </summary>
-    private static List<string> PropertyOrder(IReadOnlyList<string> keys)
+    public static List<string> PropertyOrder(IReadOnlyList<string> keys)
     {
         var indices = new List<(uint Index, string Key)>();
         var rest = new List<string>();

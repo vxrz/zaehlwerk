@@ -1,4 +1,5 @@
 using Zaehlwerk.Internal;
+using Zaehlwerk.Internal.Query;
 
 namespace Zaehlwerk;
 
@@ -75,7 +76,7 @@ public sealed record RecordRequest : RequestContext
 /// naming the setting), then runs the migrations in the background;
 /// <see cref="Ready"/> completes when they are done. With <c>Jobs</c> on auto it
 /// then runs the jobs on an hourly timer; <see cref="RunJobsAsync"/> runs them on
-/// demand. Queries arrive with a later task.
+/// demand. <see cref="AskAsync"/> answers questions through the query layer.
 /// </summary>
 public sealed class ZaehlwerkService : IAsyncDisposable
 {
@@ -89,6 +90,7 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     private readonly Store _store;
     private readonly IngestContext _ingest;
     private readonly JobRunner _runner;
+    private readonly QueryEngine _query;
     private readonly HashSet<string> _withoutPerson;
     private readonly AsyncLocal<RequestContext?> _current = new();
     private int _warnedForwarded;
@@ -125,6 +127,19 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             _cfg.Retention,
             _cfg.Jobs == "auto",
             Warn,
+            _now));
+        _query = new QueryEngine(new QueryConfig(
+            _cfg.ProfileId,
+            _cfg.Profile,
+            _cfg.App,
+            _store,
+            _cfg.K,
+            _cfg.Props.Values.SelectMany(keys => keys).ToHashSet(StringComparer.Ordinal),
+            _cfg.EventsWithoutPerson,
+            _cfg.Country,
+            _cfg.ModuleDepth,
+            _cfg.AccessLog,
+            options.OnAccess,
             _now));
         Ready = Task.Run(async () =>
         {
@@ -282,6 +297,58 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             Exit();
         }
     }
+
+    /// <summary>
+    /// Answers a question for <paramref name="actor"/> from the rollups, with
+    /// k-anonymity and complementary suppression as the profile says. Every
+    /// question, a refused one too, is written to the access log (its shape, never
+    /// its answer) and handed to <see cref="ZaehlwerkOptions.OnAccess"/> before it
+    /// is answered; if either fails, the error is thrown and nothing is answered.
+    /// A question the format or the profile does not allow returns a <see cref="Refusal"/>.
+    /// There is no cap on the period here yet; the HTTP API's <c>maxPeriodDays</c>
+    /// arrives with the HTTP handler.
+    /// </summary>
+    /// <param name="actor">Who asks, as the access log records it; not empty.</param>
+    /// <param name="question">The question.</param>
+    /// <param name="ct">Cancels the reads.</param>
+    public Task<AskResult> AskAsync(string actor, Question question, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        return AskTreeAsync(actor, question.ToTree(), ct);
+    }
+
+    /// <summary>A question as a JSON tree, as HTTP and the conformance scenarios pass it; checked as untyped JSON.</summary>
+    internal async Task<AskResult> AskTreeAsync(string actor, object? question, CancellationToken ct = default)
+    {
+        Enter();
+        try
+        {
+            await BeginAsync().ConfigureAwait(false);
+            return await _query.AskAsync(actor, question, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    /// <summary>Records a read of the access log itself, as a question is recorded.</summary>
+    internal async Task LogReadAsync(string actor, object? shape, string outcome = "answered", CancellationToken ct = default)
+    {
+        Enter();
+        try
+        {
+            await BeginAsync().ConfigureAwait(false);
+            await _query.LogReadAsync(actor, shape, outcome, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    /// <summary>The query layer, for the HTTP handler: its k and the dimensions a question may use.</summary>
+    internal QueryEngine Query => _query;
 
     /// <summary>Completes when no background job run or overdue check is in flight; for tests.</summary>
     internal Task IdleAsync() => _runner.IdleAsync();
