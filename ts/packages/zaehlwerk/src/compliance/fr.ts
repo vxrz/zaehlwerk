@@ -23,12 +23,16 @@ interface Words {
   linking: (d: D) => string[];
   inform: string[];
   configuration: (d: D) => string[];
+  /** A reservation on a result that is met. */
+  exact: string;
 }
 
 const kind = (d: D) =>
   d.page_views.server !== 'none' || d.page_views.collector.enabled;
 
 const FR: Words = {
+  exact:
+    'Les événements sans personne derrière eux sont comptés exactement, y compris sous le seuil k.',
   title: "Mesure d'audience : vérification des critères de la CNIL",
   intro:
     "Ce document confronte la configuration de Zählwerk, décrite sous « Configuration », aux critères que la CNIL retient pour une mesure d'audience exemptée de consentement. Il est généré à partir de cette configuration et dit, pour chaque critère, ce que la description permet d'affirmer. Il décrit le logiciel, pas la situation juridique : l'appréciation juridique reste à l'exploitant, y compris celle de savoir si l'exemption s'applique. Il ne remplace pas l'outil d'auto-évaluation de la CNIL.",
@@ -81,9 +85,10 @@ const FR: Words = {
     `Le code visiteur est pseudonyme : il est calculé à partir ${d.visitor.identity.map((s) => (s === 'user_id' ? "de l'identifiant d'utilisateur que l'application transmet" : "de l'adresse IP et du user-agent")).join(', ou à défaut ')}, avec une valeur aléatoire renouvelée chaque jour. Il reconnaît le même visiteur au cours d'une journée. Ce document ne qualifie pas les statistiques d'anonymes : cette appréciation reste à l'exploitant.`,
   ],
   linking: () => [
-    "Zählwerk enregistre les données uniquement dans la base de données de l'application elle-même et ne les transmet à personne, pas même à l'éditeur du logiciel.",
+    "Zählwerk lui-même enregistre les données uniquement dans la base de données de l'application et ne les transmet à personne, pas même à l'éditeur du logiciel.",
     "La valeur aléatoire du code visiteur est supprimée à la clôture de la journée : le code ne permet pas de suivre une personne d'un jour à l'autre.",
-    "Ce que l'exploitant fait des données en dehors de Zählwerk, par exemple les rapprocher d'autres données, n'est pas décrit ici.",
+    "Zählwerk ne sait pas si les données sont rapprochées d'autres données de l'application ou de l'exploitant : la description ne le dit pas.",
+    "_Absence de recoupement avec d'autres données : à confirmer par l'exploitant._",
   ],
   inform: [
     "La description ne contient ni information des visiteurs ni mécanisme d'opposition ; l'exploitant les met en place.",
@@ -97,6 +102,7 @@ const FR: Words = {
 };
 
 const EN: Words = {
+  exact: 'Events with no person behind them are counted exactly, also below k.',
   title: 'Audience measurement: check against the CNIL criteria',
   intro:
     'This document sets the configuration of Zählwerk, described under "Configuration", against the criteria the CNIL applies to audience measurement exempt from consent. It is generated from that configuration and says, for each criterion, what the description allows it to state. It describes the software, not the legal position: the legal assessment stays with the operator, including whether the exemption applies. It does not replace the CNIL\'s self-assessment tool.',
@@ -148,9 +154,10 @@ const EN: Words = {
     `The visitor code is pseudonymous: it is computed from ${d.visitor.identity.map((s) => (s === 'user_id' ? 'the user id the application passes' : 'the IP address and user agent')).join(', or else from ')}, with a random value that is replaced every day. It recognises the same visitor within a day. This document does not call the statistics anonymous: that assessment stays with the operator.`,
   ],
   linking: () => [
-    "Zählwerk stores the data only in the application's own database and sends it to no one, including the provider of the software.",
+    "Zählwerk itself stores the data only in the application's own database and sends it to no one, including the provider of the software.",
     'The random value of the visitor code is deleted at day close: the code cannot follow a person from one day to the next.',
-    'What the operator does with the data outside Zählwerk, for example combining it with other data, is not described here.',
+    'Zählwerk does not know whether the data is combined with other data of the application or of the operator: the description does not say.',
+    '_No cross-referencing with other data: to be confirmed by the operator._',
   ],
   inform: [
     'The description holds neither information for visitors nor a way to object; the operator provides them.',
@@ -170,7 +177,7 @@ export function criteriaVerdicts(d: D): [Verdict, Verdict, Verdict, Verdict] {
   return [
     'operator',
     !d.answers.per_person_views && d.answers.k.value > 1 ? 'met' : 'not_met',
-    'met',
+    'operator',
     'operator',
   ];
 }
@@ -181,21 +188,22 @@ export function renderAudienceMeasurementCheck(d: D, locale: Locale): string {
   const verdicts = criteriaVerdicts(d);
   const sections = [w.purpose(d), w.figures(d), w.linking(d), w.inform];
   const colon = locale === 'fr' ? ' :' : ':';
+  const result = (i: number) => {
+    const v = verdicts[i] ?? 'operator';
+    const reserve = i === 1 && v === 'met' && noPerson(d).length > 0;
+    return `${w.verdict[v]}.${reserve ? ` ${w.exact}` : ''}`;
+  };
   return (
     [
       `# ${w.title}`,
       w.intro,
       `## ${w.result}`,
-      bullets(
-        w.headings.map(
-          (h, i) => `${h}${colon} ${w.verdict[verdicts[i] ?? 'operator']}.`,
-        ),
-      ),
+      bullets(w.headings.map((h, i) => `${h}${colon} ${result(i)}`)),
       ...w.headings.flatMap((h, i) => [
         `## ${h}`,
         bullets([
           ...(sections[i] ?? []),
-          `**${locale === 'fr' ? 'Résultat' : 'Result'}${colon}** ${w.verdict[verdicts[i] ?? 'operator']}.`,
+          `**${locale === 'fr' ? 'Résultat' : 'Result'}${colon}** ${result(i)}`,
         ]),
       ]),
       `## ${w.config}`,

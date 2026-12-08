@@ -6,7 +6,7 @@ This document sets the configuration of Zählwerk, described under "Configuratio
 
 - 1. Purpose limited to audience measurement: to be confirmed by the operator.
 - 2. Aggregate statistics, no data on a single person: not met by the configuration.
-- 3. No cross-referencing and no transmission: met by the configuration.
+- 3. No cross-referencing and no transmission: to be confirmed by the operator.
 - 4. Information and objection of users: to be confirmed by the operator.
 
 ## 1. Purpose limited to audience measurement
@@ -28,10 +28,11 @@ This document sets the configuration of Zählwerk, described under "Configuratio
 
 ## 3. No cross-referencing and no transmission
 
-- Zählwerk stores the data only in the application's own database and sends it to no one, including the provider of the software.
+- Zählwerk itself stores the data only in the application's own database and sends it to no one, including the provider of the software.
 - The random value of the visitor code is deleted at day close: the code cannot follow a person from one day to the next.
-- What the operator does with the data outside Zählwerk, for example combining it with other data, is not described here.
-- **Result:** met by the configuration.
+- Zählwerk does not know whether the data is combined with other data of the application or of the operator: the description does not say.
+- _No cross-referencing with other data: to be confirmed by the operator._
+- **Result:** to be confirmed by the operator.
 
 ## 4. Information and objection of users
 

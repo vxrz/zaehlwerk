@@ -6,7 +6,7 @@ Ce document confronte la configuration de Zählwerk, décrite sous « Configurat
 
 - 1. Finalité limitée à la mesure d'audience : à confirmer par l'exploitant.
 - 2. Statistiques agrégées, sans donnée sur une personne seule : remplie par la configuration.
-- 3. Pas de recoupement ni de transmission : remplie par la configuration.
+- 3. Pas de recoupement ni de transmission : à confirmer par l'exploitant.
 - 4. Information et opposition des utilisateurs : à confirmer par l'exploitant.
 
 ## 1. Finalité limitée à la mesure d'audience
@@ -28,10 +28,11 @@ Ce document confronte la configuration de Zählwerk, décrite sous « Configurat
 
 ## 3. Pas de recoupement ni de transmission
 
-- Zählwerk enregistre les données uniquement dans la base de données de l'application elle-même et ne les transmet à personne, pas même à l'éditeur du logiciel.
+- Zählwerk lui-même enregistre les données uniquement dans la base de données de l'application et ne les transmet à personne, pas même à l'éditeur du logiciel.
 - La valeur aléatoire du code visiteur est supprimée à la clôture de la journée : le code ne permet pas de suivre une personne d'un jour à l'autre.
-- Ce que l'exploitant fait des données en dehors de Zählwerk, par exemple les rapprocher d'autres données, n'est pas décrit ici.
-- **Résultat :** remplie par la configuration.
+- Zählwerk ne sait pas si les données sont rapprochées d'autres données de l'application ou de l'exploitant : la description ne le dit pas.
+- _Absence de recoupement avec d'autres données : à confirmer par l'exploitant._
+- **Résultat :** à confirmer par l'exploitant.
 
 ## 4. Information et opposition des utilisateurs
 
