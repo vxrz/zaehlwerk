@@ -225,7 +225,7 @@ describe('zaehlwerk/hono', () => {
         app.get('/a', (c) => c.html('x'));
       },
       {
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         identify: () => {
           throw new Error('session store down');
         },
