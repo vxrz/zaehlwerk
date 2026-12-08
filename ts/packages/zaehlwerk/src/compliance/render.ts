@@ -132,9 +132,12 @@ const EN: Words = {
   withoutPerson:
     'The operator declares which events have no person behind them (marked under 2) and makes sure that no person causes them. Such an event is recorded without reading the request: no IP address, user agent or user id.',
   retention: (d) => [
-    d.retention.raw_events === 'day_close'
-      ? 'Single events with their visitor hash: until day close, shortly after midnight UTC. After that only daily figures remain.'
-      : `Single events with their visitor hash: ${plural(d.retention.raw_events.days, 'day', 'days')}.`,
+    d.retention.raw_events !== 'day_close' &&
+    d.visitor.hash_kept === 'until_day_close'
+      ? `Single events: ${plural(d.retention.raw_events.days, 'day', 'days')}. Their visitor hash is deleted at day close.`
+      : d.retention.raw_events === 'day_close'
+        ? 'Single events with their visitor hash: until day close, shortly after midnight UTC. After that only daily figures remain.'
+        : `Single events with their visitor hash: ${plural(d.retention.raw_events.days, 'day', 'days')}.`,
     'The daily salt: deleted at day close.',
     d.retention.rollup_hour_months === false
       ? 'Hourly figures: not kept.'
@@ -291,9 +294,12 @@ const DE: Words = {
   withoutPerson:
     'Welche Ereignisse keine Person dahinter haben, legt der Betreiber fest (unter 2. gekennzeichnet); er stellt sicher, dass keine Person sie auslöst. Ein solches Ereignis wird erfasst, ohne die Anfrage zu lesen: ohne IP-Adresse, User-Agent und Benutzerkennung.',
   retention: (d) => [
-    d.retention.raw_events === 'day_close'
-      ? 'Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.'
-      : `Einzelne Ereignisse mit ihrem Besucher-Hashwert: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}.`,
+    d.retention.raw_events !== 'day_close' &&
+    d.visitor.hash_kept === 'until_day_close'
+      ? `Einzelne Ereignisse: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}. Ihr Besucher-Hashwert wird beim Tagesabschluss gelöscht.`
+      : d.retention.raw_events === 'day_close'
+        ? 'Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.'
+        : `Einzelne Ereignisse mit ihrem Besucher-Hashwert: ${plural(d.retention.raw_events.days, 'Tag', 'Tage')}.`,
     'Das tägliche Salz: wird beim Tagesabschluss gelöscht.',
     d.retention.rollup_hour_months === false
       ? 'Stundenzahlen: werden nicht aufbewahrt.'

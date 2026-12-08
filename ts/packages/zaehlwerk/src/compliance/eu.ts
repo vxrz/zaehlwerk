@@ -68,11 +68,7 @@ const EN: EuWords = {
           : 'the IP address and user agent',
       )
       .join(', or else from '),
-  rawEvents: (d) =>
-    d.retention.raw_events !== 'day_close' &&
-    d.visitor.hash_kept === 'until_day_close'
-      ? `Single events: ${EN.days(d.retention.raw_events.days)}. Their visitor hash is deleted at day close.`
-      : (ANNEX_WORDS.en.retention(d)[0] ?? ''),
+  rawEvents: (d) => ANNEX_WORDS.en.retention(d)[0] ?? '',
   inSentence: (s) =>
     /^[A-Z][a-z]/.test(s) ? `${s.charAt(0).toLowerCase()}${s.slice(1)}` : s,
   record: {
@@ -216,11 +212,7 @@ const DE: EuWords = {
           : 'IP-Adresse und User-Agent',
       )
       .join(', sonst aus '),
-  rawEvents: (d) =>
-    d.retention.raw_events !== 'day_close' &&
-    d.visitor.hash_kept === 'until_day_close'
-      ? `Einzelne Ereignisse: ${DE.days(d.retention.raw_events.days)}. Ihr Besucher-Hashwert wird beim Tagesabschluss gelöscht.`
-      : (ANNEX_WORDS.de.retention(d)[0] ?? ''),
+  rawEvents: (d) => ANNEX_WORDS.de.retention(d)[0] ?? '',
   inSentence: (s) => s.replace(/^(Vollständige|Die) /, (m) => m.toLowerCase()),
   record: {
     title: 'Verzeichnis von Verarbeitungstätigkeiten: Nutzungsanalyse',

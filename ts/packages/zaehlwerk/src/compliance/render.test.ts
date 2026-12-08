@@ -74,6 +74,38 @@ describe('renderCompliance', () => {
   });
 
   it.each(LOCALES)(
+    'states raw events and visitor hashes separately when they differ (%s)',
+    async (locale) => {
+      const config = JSON.parse(
+        readFileSync(
+          new URL(
+            '../../../../../spec/compliance/custom.hash-daily.json',
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      ) as { config: DescribableConfig };
+      const md = renderCompliance(pinned(config.config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/custom.hash-daily.${locale}.md`,
+      );
+      expect(md).not.toMatch(
+        /mit ihrem Besucher-Hashwert: 30|with their visitor hash: 30/,
+      );
+      const at = renderCompliance(pinned(config.config), {
+        locale,
+        pack: 'at',
+        document: 'works-agreement-annex',
+      });
+      expect(at).toContain(
+        locale === 'en'
+          ? 'Single events: 30 days. Their visitor hash is deleted at day close.'
+          : 'Einzelne Ereignisse: 30 Tage. Ihr Besucher-Hashwert wird beim Tagesabschluss gelöscht.',
+      );
+    },
+  );
+
+  it.each(LOCALES)(
     'says nothing about such events when none are declared (%s)',
     (locale) => {
       const md = renderCompliance(pinned(stewardConfig()), { locale });
