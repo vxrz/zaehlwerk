@@ -342,6 +342,10 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             // The core has no per-job entry point: all three jobs run, in order.
             await zw.RunJobsAsync(ct: ct);
         }
+        else if (step["query"] is JObject query)
+        {
+            await QueryAsync(query, step["expect"] as JObject ?? throw new InvalidDataException($"{Id} step {number}: a query needs an expect"), zw, number, ct);
+        }
         else if (step.Has("scan"))
         {
             await ScanAsync((List<object?>)((JObject)step["scan"]!)["forbid"]!, number);
@@ -357,6 +361,60 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
     }
 
     private static object? Plain(object? v) => v is double d && d == Math.Floor(d) && Math.Abs(d) < 1e15 ? (long)d : v;
+
+    private static readonly string[] Listed = ["rows", "suppressed", "partial"];
+
+    /// <summary>
+    /// A query step: a refusal compares its error code only; an answer compares
+    /// each scalar it names exactly and rows, suppressed and partial as multisets.
+    /// </summary>
+    private async Task QueryAsync(JObject query, JObject expect, ZaehlwerkService zw, int number, CancellationToken ct)
+    {
+        if (expect.Keys.Count != 1 || !(expect.Has("answer") || expect.Has("error")))
+        {
+            throw new InvalidDataException($"{Id} step {number}: a query expects answer or error");
+        }
+        var got = JsonTree.Parse((await zw.AskTreeAsync((string)query["actor"]!, query["question"], ct)).ToJson()) as JObject
+            ?? throw new ScenarioFailure(number, "query", "the result is not an object");
+        _checks++;
+        if (got["error"] is string error)
+        {
+            if (error != expect["error"] as string)
+            {
+                throw new ScenarioFailure(number, "query", $"expected {Canon(expect)}, got refusal {error} ({got["detail"]})");
+            }
+            return;
+        }
+        if (expect["error"] is string refusal)
+        {
+            throw new ScenarioFailure(number, "query", $"expected refusal {refusal}, got an answer");
+        }
+        var want = (JObject)expect["answer"]!;
+        foreach (var key in want.Keys)
+        {
+            string have, wanted;
+            if (Listed.Contains(key))
+            {
+                have = Multiset(got[key]);
+                wanted = Multiset(want[key]);
+            }
+            else
+            {
+                have = Canon(got[key]);
+                wanted = Canon(want[key]);
+            }
+            _checks++;
+            if (have != wanted)
+            {
+                throw new ScenarioFailure(number, "answer", $"answer {key}: expected {wanted}, got {have}");
+            }
+        }
+    }
+
+    private static string Multiset(object? list) =>
+        list is List<object?> items
+            ? "[" + string.Join(",", items.Select(i => Canon(i)).Order(StringComparer.Ordinal)) + "]"
+            : Canon(list);
 
     private async Task ConfigureAsync(JObject step, JObject configure, int number, CancellationToken ct)
     {
