@@ -220,7 +220,9 @@ answer:
   from the total).
 - `partial` lists cells spanning several days whose numbers leave out
   suppressed days (spec, "Day-cells").
-- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`, `partial`)
+- `partial_day` is `{ day, through }` when the period includes the
+  current day (spec, "The day so far"); it compares exactly.
+- Keys the scenario does not list (`profile`, `k`, `rows`, `suppressed`, `partial`, `partial_day`)
   are not compared, and an SDK may add fields such as timings.
 - A refusal is `{ error: <code> }`; the runner compares only the code.
 

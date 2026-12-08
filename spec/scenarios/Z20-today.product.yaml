@@ -1,0 +1,115 @@
+id: Z20
+title: Under product, today is answered before day close from its raw events through the last whole hour, with k checked on the day so far
+profiles: [product]
+config: { app: steward, jobs: manual }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # Hour 9 of day 1: 6 people on /processes, 2 on /monitors, 7 on /reports.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z20-a, count: 6 }
+  - at: "2026-12-01T09:20:00Z"
+    view: { path: "/monitors", route: "/monitors" }
+    as_users: { prefix: z20-b, count: 2 }
+  - at: "2026-12-01T09:40:00Z"
+    view: { path: "/reports", route: "/reports" }
+    as_users: { prefix: z20-c, count: 7 }
+  # Three more people on /processes in hour 10.
+  - at: "2026-12-01T10:15:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z20-d, count: 3 }
+  # At 10:20 the day so far is read through 10:00: hour 10 is not in it.
+  # /monitors is below k, and /processes, the smallest other cell, is
+  # hidden with it.
+  - at: "2026-12-01T10:20:00Z"
+    query:
+      actor: z20-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        partial_day: { day: "2026-12-01", through: "2026-12-01T10:00:00Z" }
+        rows:
+          - { route: "/monitors", events: null, visitors: null }
+          - { route: "/processes", events: null, visitors: null }
+          - { route: "/reports", events: 7, visitors: 7 }
+        suppressed:
+          - { cell: { route: "/monitors" }, reason: below_k }
+          - { cell: { route: "/processes" }, reason: complementary }
+  # Asked again within the same hour, the answer is the same: two answers
+  # never differ by less than a whole hour.
+  - at: "2026-12-01T10:59:00Z"
+    query:
+      actor: z20-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        partial_day: { day: "2026-12-01", through: "2026-12-01T10:00:00Z" }
+        rows:
+          - { route: "/monitors", events: null, visitors: null }
+          - { route: "/processes", events: null, visitors: null }
+          - { route: "/reports", events: 7, visitors: 7 }
+  # At 11:20 hour 10 is in: /processes has 9 people and /reports is now
+  # the smallest other cell.
+  - at: "2026-12-01T11:20:00Z"
+    run: rollup
+  - query:
+      actor: z20-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        partial_day: { day: "2026-12-01", through: "2026-12-01T11:00:00Z" }
+        rows:
+          - { route: "/monitors", events: null, visitors: null }
+          - { route: "/processes", events: 9, visitors: 9 }
+          - { route: "/reports", events: null, visitors: null }
+        suppressed:
+          - { cell: { route: "/monitors" }, reason: below_k }
+          - { cell: { route: "/reports" }, reason: complementary }
+  # Hours of today follow their day-cell so far instead of failing closed:
+  # /monitors and /reports are hidden as on the day, so /processes, the
+  # one cell left in hour 9, can be shown.
+  - query:
+      actor: z20-admin
+      question:
+        metrics: [events]
+        dimensions: [route]
+        granularity: hour
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        partial_day: { day: "2026-12-01", through: "2026-12-01T11:00:00Z" }
+        rows:
+          - { bucket: "2026-12-01T09:00:00Z", route: "/monitors", events: null }
+          - { bucket: "2026-12-01T09:00:00Z", route: "/processes", events: 6 }
+          - { bucket: "2026-12-01T09:00:00Z", route: "/reports", events: null }
+          - { bucket: "2026-12-01T10:00:00Z", route: "/processes", events: 3 }
+        suppressed:
+          - { cell: { bucket: "2026-12-01T09:00:00Z", route: "/monitors" }, reason: below_k }
+          - { cell: { bucket: "2026-12-01T09:00:00Z", route: "/reports" }, reason: complementary }
+  # After day close the same question gives the same numbers, now from
+  # the daily rollup.
+  - at: "2026-12-02T00:10:00Z"
+    run: day-close
+  - query:
+      actor: z20-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { route: "/monitors", events: null, visitors: null }
+          - { route: "/processes", events: 9, visitors: 9 }
+          - { route: "/reports", events: null, visitors: null }

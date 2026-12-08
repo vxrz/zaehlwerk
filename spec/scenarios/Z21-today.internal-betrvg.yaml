@@ -1,0 +1,65 @@
+id: Z21
+title: Under internal-betrvg today is not answered before its day ends, and a day that has ended is answered from its raw events until day close runs
+profiles: [internal-betrvg]
+config: { app: steward, jobs: manual }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z21-a, count: 6 }
+  # time_resolution is day: the day so far is read through the day's
+  # start, so today has no numbers, however often it is asked.
+  - at: "2026-12-01T15:00:00Z"
+    query:
+      actor: z21-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        granularity: day
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        profile: internal-betrvg
+        partial_day: { day: "2026-12-01", through: "2026-12-01T00:00:00Z" }
+        rows: []
+  # Just after midnight day 1 has ended but is not closed yet (day close is
+  # not overdue for two hours). It is answered in full from its raw events
+  # and their hashes, with k on the whole day, and today again has nothing.
+  - at: "2026-12-02T00:30:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z21-b, count: 5 }
+  - query:
+      actor: z21-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        granularity: day
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        partial_day: { day: "2026-12-02", through: "2026-12-02T00:00:00Z" }
+        rows:
+          - { bucket: "2026-12-01T00:00:00Z", route: "/processes", events: 6, visitors: 6 }
+  # Day close writes the same numbers and deletes the raw events.
+  - at: "2026-12-02T01:00:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_events:
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b1" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b2" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b3" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b4" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b5" }
+  - query:
+      actor: z21-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        granularity: day
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { bucket: "2026-12-01T00:00:00Z", route: "/processes", events: 6, visitors: 6 }
