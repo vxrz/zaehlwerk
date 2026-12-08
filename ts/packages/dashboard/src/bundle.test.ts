@@ -28,6 +28,7 @@ describe('bundle', () => {
     console.info(`dashboard bundle: ${String(size)} bytes gzipped`);
     expect(file).not.toMatch(/from\s*["']lit/); // Lit is inlined
     expect(file).toContain('zaehlwerk-dashboard');
+    expect(file).toContain('zaehlwerk-chart'); // embeddable charts, same file
     expect(size).toBeLessThan(BUDGET);
   }, 60_000);
 });

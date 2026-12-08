@@ -264,6 +264,8 @@ const en = {
   al_actor_hint: 'Exact name',
   outcome_not_allowed: 'Not allowed by the profile',
   outcome_invalid: 'Invalid question',
+  chart_invalid:
+    'The chart is set up incorrectly: its type or question is not valid.',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -534,6 +536,8 @@ const de: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Genauer Name',
   outcome_not_allowed: 'Vom Profil nicht erlaubt',
   outcome_invalid: 'Ungültige Frage',
+  chart_invalid:
+    'Das Diagramm ist falsch eingerichtet: Typ oder Frage sind ungültig.',
 };
 
 const fr: Record<keyof typeof en, Message> = {
@@ -805,6 +809,8 @@ const fr: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nom exact',
   outcome_not_allowed: 'Non autorisée par le profil',
   outcome_invalid: 'Question non valide',
+  chart_invalid:
+    'Le graphique est mal configuré : son type ou sa question n’est pas valide.',
 };
 
 const es: Record<keyof typeof en, Message> = {
@@ -1071,6 +1077,8 @@ const es: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nombre exacto',
   outcome_not_allowed: 'No permitido por el perfil',
   outcome_invalid: 'Pregunta no válida',
+  chart_invalid:
+    'El gráfico está mal configurado: su tipo o su pregunta no es válido.',
 };
 
 const it: Record<keyof typeof en, Message> = {
@@ -1343,6 +1351,8 @@ const it: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nome esatto',
   outcome_not_allowed: 'Non consentito dal profilo',
   outcome_invalid: 'Domanda non valida',
+  chart_invalid:
+    'Il grafico non è configurato correttamente: il tipo o la domanda non è valido.',
 };
 
 const nl: Record<keyof typeof en, Message> = {
@@ -1611,6 +1621,8 @@ const nl: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Exacte naam',
   outcome_not_allowed: 'Niet toegestaan door het profiel',
   outcome_invalid: 'Ongeldige vraag',
+  chart_invalid:
+    'De grafiek is verkeerd ingesteld: het type of de vraag is ongeldig.',
 };
 
 export type Key = keyof typeof en;
