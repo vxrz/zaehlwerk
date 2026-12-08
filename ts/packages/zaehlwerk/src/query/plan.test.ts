@@ -51,7 +51,7 @@ describe('plan', () => {
         filters: { kind: ['event'] },
         period: week,
       },
-      rules('internal-betrvg'),
+      rules('workforce'),
     );
     expect(f.members).toEqual(['kind', 'name']);
     expect(f.scope).toEqual({});
@@ -75,7 +75,7 @@ describe('plan', () => {
   it('groups module as kind and module, fixed to view, also as a filter', () => {
     const d = plan(
       { metrics: ['events'], dimensions: ['module', 'device'], period: day },
-      rules('internal-betrvg'),
+      rules('workforce'),
     );
     expect(d.members).toEqual(['device', 'kind', 'module.1']);
     expect(d.columns).toEqual(['module.1', 'device']);
@@ -162,15 +162,15 @@ describe('plan', () => {
 
   it.each<[string, unknown, ProfileId, string]>([
     [
-      'hour buckets under betrvg',
+      'hour buckets under workforce',
       { metrics: ['events'], period: day, granularity: 'hour' },
-      'internal-betrvg',
+      'workforce',
       'not_allowed_by_profile',
     ],
     [
-      'referrer under betrvg',
+      'referrer under workforce',
       { metrics: ['events'], dimensions: ['referrer_host'], period: day },
-      'internal-betrvg',
+      'workforce',
       'not_allowed_by_profile',
     ],
     [
@@ -192,7 +192,7 @@ describe('plan', () => {
         filters: { referrer_host: ['x.org'] },
         period: day,
       },
-      'internal-betrvg',
+      'workforce',
       'not_allowed_by_profile',
     ],
     [
@@ -357,13 +357,13 @@ describe('plan', () => {
     [
       'visitors per day over a week',
       { metrics: ['visitors'], period: week, granularity: 'day' },
-      'internal-betrvg',
+      'workforce',
       {},
     ],
     [
       'visitors for one day',
       { metrics: ['visitors', 'events'], dimensions: ['route'], period: day },
-      'internal-betrvg',
+      'workforce',
       {},
     ],
     [
@@ -374,7 +374,7 @@ describe('plan', () => {
         filters: { 'prop.trigger': ['x'] },
         period: day,
       },
-      'internal-betrvg',
+      'workforce',
       {},
     ],
   ])('allows %s', (_label, q, id, extra) => {

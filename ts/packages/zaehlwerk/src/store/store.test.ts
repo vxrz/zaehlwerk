@@ -484,7 +484,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
         'token=abc123',
         '/processes/98765',
       ];
-      const ctx = (id: 'public-site' | 'internal-betrvg') => ({
+      const ctx = (id: 'public-site' | 'workforce') => ({
         profile: profiles[id],
         app: 'steward',
         props: {},
@@ -501,7 +501,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       };
       const r1 = await ingest(input, ctx('public-site'));
       const r2 = await ingest(input, ctx('public-site'));
-      const r3 = await ingest(input, ctx('internal-betrvg'));
+      const r3 = await ingest(input, ctx('workforce'));
       expect(r1).not.toBeNull();
       if (r1 === null || r2 === null || r3 === null) return;
       expect(r1.visitor).not.toBeNull();

@@ -10,12 +10,13 @@ agreements in Germany, and administrators get a built-in dashboard.
 - **Server-side.** Framework adapters record page views on the server
   by route template, not URL. Single-page apps can add a cookieless
   beacon. No cookies, nothing stored on the user's device.
-- **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
-  are data (`spec/profiles.yaml`), enforced in ingestion and in one query
-  layer that every consumer goes through.
+- **Privacy by profile.** `public-site`, `product` and `workforce`
+  (earlier name `internal-betrvg`, still accepted) are data
+  (`spec/profiles.yaml`), enforced in ingestion and in one query layer
+  that every consumer goes through.
 - **Same numbers everywhere.** One spec and shared conformance scenarios
   keep every SDK's behaviour alike. TypeScript comes first (Steward is
-  the acceptance case), then Python, Go and Rust.
+  the acceptance case), then Python, Go and C#/.NET.
 
 ## Install
 
@@ -53,7 +54,7 @@ released as `0.x`.
 | TypeScript | Available (`zaehlwerk` on npm) |
 | Python | Planned (M2) |
 | Go | Planned (M3) |
-| Rust | Planned (M3) |
+| C#/.NET | Planned (M3) |
 
 Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).
 
