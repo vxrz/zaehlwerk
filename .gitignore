@@ -20,3 +20,4 @@ target/
 !/python/src/zaehlwerk/_assets/.gitkeep
 /go/internal/assets/files/*
 !/go/internal/assets/files/.gitkeep
+/python/LICENSE

@@ -44,6 +44,8 @@ if [ -f python/pyproject.toml ]; then
       uv run --locked ruff format --check
       uv run --locked mypy
       uv run --locked pytest -q
+      # The sdist and the wheel build and carry the generated files.
+      ../scripts/python-dist.sh
     )
   fi
 fi
