@@ -401,17 +401,21 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
   people", never as 0, and say once that groups and days with fewer than
   k people are left out.
 - With `sum:<key>` or `avg:<key>`, a day's value is shown only when at
-  least k people sent it that day, and only if its cell is shown;
-  otherwise it is `null`, and so is another value in the same line, so
-  that a total cannot give it away. Over several days the shown days
+  least k people sent it that day, no one of them makes up more than the
+  profile's `numeric_props.max_share_pct` (50 % in the built-in
+  profiles) of it, and its cell is shown; otherwise it is `null`, and so
+  is another value in the same line, so that a total cannot give it
+  away. Reasons are `below_k`, `dominated`, `too_large` (a sum above
+  2^53 - 1, of one day or added up over several) and `complementary`. Over several days the shown days
   add up. The counts in the row are not affected. `avg` is the
   sum over the number of events that carry the value. Under `show`,
   `values_suppressed` names each hidden value with its `cell`, `metric`
   and `reason`, and `values_partial` names multi-day values that leave
   out hidden days; a cell nobody sent a value in has `sum` 0 and `avg`
   `null`. Under `hide` both lists are empty and such values are `null`.
-  The minimum counts people, not their share: one large value among k
-  can still dominate a sum within the declared bounds.
+  Comparing a total with a breakdown can still show a hidden value
+  exactly, also one a single person sent; the share rule narrows this
+  but does not rule it out.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 
@@ -517,7 +521,9 @@ const zw = createZaehlwerk({
   extended `min`. Without `extends`, give every field of
   `spec/profiles.yaml` (`spec/profile.schema.json` describes them),
   except `numeric_props`, which then defaults to
-  `{ allowed: false }`.
+  `{ allowed: false, max_share_pct: 50 }`. A custom profile may lower
+  `numeric_props.max_share_pct` (1 to 99), never raise it above the
+  profile it extends, or above 50.
 - `id` is lowercase letters, digits and `-`, and not a built-in id. It
   appears in meta, in every answer and in the compliance documents.
 - You may set each field either way, lower or higher than the built-in
