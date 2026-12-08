@@ -278,7 +278,11 @@ describe('spec/profile.schema.json', () => {
   };
 
   it('lists the fields the parser reads, and each built-in profile has them', () => {
-    expect([...schema.required].sort()).toEqual([...PROFILE_FIELDS].sort());
+    // numeric_props is optional (decision 0017); the built-in profiles set it.
+    expect([...schema.required].sort()).toEqual(
+      PROFILE_FIELDS.filter((f) => f !== 'numeric_props').sort(),
+    );
+    expect(Object.keys(schema.properties)).toContain('numeric_props');
     const doc = readRepoYaml() as {
       profiles: Record<string, Record<string, unknown>>;
     };

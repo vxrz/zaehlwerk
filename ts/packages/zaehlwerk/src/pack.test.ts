@@ -258,7 +258,11 @@ describe('packed package', () => {
     expect(shipped).toMatchObject({
       bin: { 'zaehlwerk-next-manifest': './dist/next/cli.js' },
     });
-    const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
+    const all = [
+      '0001_zw_init',
+      '0002_zw_access_log_outcome',
+      '0005_zw_numeric_props',
+    ];
     expect(result.migrated).toEqual(all);
     expect(result.migrations).toEqual(all);
     expect(result.dashboard).toEqual([200, 200, true]);

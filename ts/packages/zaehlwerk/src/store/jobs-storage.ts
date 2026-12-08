@@ -24,7 +24,16 @@ export interface DayGroup {
   country: string;
   device: string;
   visitor: string | null;
+  /** JSON of the events' numeric props, or `''` (decision 0017). */
+  nums?: string;
   events: number;
+}
+
+/** A numeric prop of one day-cell: integer sum, events, distinct visitors. */
+export interface DayNum {
+  total: number;
+  events: number;
+  visitors: number | null;
 }
 
 /** One `rollup_day` row to write: absolute values, never increments. */
@@ -39,6 +48,8 @@ export interface DayRollupRow {
   device: string;
   events: number;
   visitors: number | null;
+  /** Numeric props of this cell by key, written to `rollup_day_num`. */
+  nums?: Record<string, DayNum>;
 }
 
 /**
@@ -72,6 +83,7 @@ export interface JobStorage {
   /** Moves a numeric meta value forward only (`max`). */
   advanceMeta(name: string, value: number, now: number): Promise<void>;
   deleteRollupHourBefore(ms: number, app?: string): Promise<number>;
+  /** Deletes `rollup_day` and `rollup_day_num` rows; counts `rollup_day`'s. */
   deleteRollupDayBefore(day: string, app?: string): Promise<number>;
   deleteEventsBefore(ms: number, app?: string): Promise<number>;
   /**
@@ -195,9 +207,12 @@ function sqls(prefix: string) {
       `DELETE FROM ${prefix}rollup_hour WHERE bucket < ?${appClause(app)}`,
     deleteDay: (app?: string) =>
       `DELETE FROM ${prefix}rollup_day WHERE day < ?${appClause(app)}`,
+    deleteDayNum: (app?: string) =>
+      `DELETE FROM ${prefix}rollup_day_num WHERE day < ?${appClause(app)}`,
     deleteEvents: (app?: string) =>
       `DELETE FROM ${prefix}events WHERE ts < ?${appClause(app)}`,
-    dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor`,
+    dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COALESCE(nums, '') AS nums, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor, nums`,
+    upsertDayNum: `INSERT INTO ${prefix}rollup_day_num (day, app, grouping, ${DIMS}, num_key, total, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device, num_key) DO UPDATE SET total = excluded.total, events = excluded.events, visitors = excluded.visitors`,
     upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, grouping, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events, visitors = excluded.visitors`,
     // The marker row exists before the claim; '' sorts before every day.
     ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
@@ -228,8 +243,20 @@ function dayGroup(r: Raw): DayGroup {
     country: String(r.country),
     device: String(r.device),
     visitor: typeof r.visitor === 'string' ? r.visitor : null,
+    ...(typeof r.nums === 'string' && r.nums !== '' ? { nums: r.nums } : {}),
     events: num(r.events),
   };
+}
+
+/** The `rollup_day_num` rows of one day-cell row, sorted by key. */
+function dayNumParams(day: string, r: DayRollupRow): Param[][] {
+  const head = dayParams(day, r).slice(0, 9);
+  return Object.keys(r.nums ?? {})
+    .sort()
+    .map((key) => {
+      const n = (r.nums ?? {})[key] as DayNum;
+      return [...head, key, n.total, n.events, n.visitors];
+    });
 }
 
 function dayParams(day: string, r: DayRollupRow): Param[] {
@@ -314,10 +341,12 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
       Promise.resolve(
         db.run(q.deleteHour(app), [ms, ...appParam(app)]).changes,
       ),
-    deleteRollupDayBefore: (day, app) =>
-      Promise.resolve(
+    deleteRollupDayBefore(day, app) {
+      db.run(q.deleteDayNum(app), [day, ...appParam(app)]);
+      return Promise.resolve(
         db.run(q.deleteDay(app), [day, ...appParam(app)]).changes,
-      ),
+      );
+    },
     deleteEventsBefore: (ms, app) =>
       Promise.resolve(
         db.run(q.deleteEvents(app), [ms, ...appParam(app)]).changes,
@@ -331,7 +360,10 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
           const end = dayEnd(day);
           const groups = db.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
           const rows = build(groups.map(dayGroup));
-          for (const r of rows) db.run(q.upsertDay, dayParams(day, r));
+          for (const r of rows) {
+            db.run(q.upsertDay, dayParams(day, r));
+            for (const n of dayNumParams(day, r)) db.run(q.upsertDayNum, n);
+          }
           db.run(q.deleteSalts, [day]);
           const sql = purgeSql(q, purge);
           if (sql !== null) db.run(sql, [end]);
@@ -396,6 +428,7 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
       return (await db.run(q.deleteHour(app), [ms, ...appParam(app)])).changes;
     },
     async deleteRollupDayBefore(day, app) {
+      await db.run(q.deleteDayNum(app), [day, ...appParam(app)]);
       return (await db.run(q.deleteDay(app), [day, ...appParam(app)])).changes;
     },
     async deleteEventsBefore(ms, app) {
@@ -410,7 +443,10 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
         const end = dayEnd(day);
         const groups = await tx.all<Raw>(q.dayGroups, [end - DAY_MS, end]);
         const rows = build(groups.map(dayGroup));
-        for (const r of rows) await tx.run(q.upsertDay, dayParams(day, r));
+        for (const r of rows) {
+          await tx.run(q.upsertDay, dayParams(day, r));
+          for (const n of dayNumParams(day, r)) await tx.run(q.upsertDayNum, n);
+        }
         await tx.run(q.deleteSalts, [day]);
         const sql = purgeSql(q, purge);
         if (sql !== null) await tx.run(sql, [end]);

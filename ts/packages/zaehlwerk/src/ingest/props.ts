@@ -1,4 +1,4 @@
-import type { PropValue } from './types.js';
+import type { NumericProp, PropValue } from './types.js';
 
 const MAX_STRING = 64;
 
@@ -22,6 +22,26 @@ export function filterProps(
     ) {
       out[key] = value;
     }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Keeps the declared numeric props whose value is a safe integer, clamped
+ * to the bounds; any other value is dropped (decision 0017). Returns null
+ * when nothing is left.
+ */
+export function filterNumeric(
+  props: Record<string, unknown> | undefined,
+  declared: Record<string, NumericProp> | undefined,
+): Record<string, number> | null {
+  if (props === undefined || declared === undefined) return null;
+  const out: Record<string, number> = {};
+  for (const [key, { min, max }] of Object.entries(declared)) {
+    if (!Object.hasOwn(props, key)) continue;
+    const value = props[key];
+    if (typeof value === 'number' && Number.isSafeInteger(value))
+      out[key] = Math.min(max, Math.max(min, value));
   }
   return Object.keys(out).length > 0 ? out : null;
 }

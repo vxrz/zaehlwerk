@@ -1,6 +1,6 @@
 -- Numeric props (decision 0017): the raw values in events.nums, and per
 -- day-cell and key their sum, the events that carried the key and the
--- distinct visitors among them. Additive; existing rows are unchanged.
+-- distinct visitors among them. Additive: existing rows are unchanged.
 ALTER TABLE {{prefix}}events ADD COLUMN nums TEXT;
 
 CREATE TABLE IF NOT EXISTS {{prefix}}rollup_day_num (

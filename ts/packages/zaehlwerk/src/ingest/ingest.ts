@@ -1,6 +1,6 @@
 import { classifyDevice } from './device.js';
 import { visitorHash } from './hash.js';
-import { filterProps } from './props.js';
+import { filterNumeric, filterProps } from './props.js';
 import { referrerHost } from './referrer.js';
 import { truncateTs } from './time.js';
 import type {
@@ -29,6 +29,7 @@ export async function ingest(
 
   let name: string;
   let props: EventRow['props'] = null;
+  let nums: EventRow['nums'] = null;
   if (input.kind === 'view') {
     const route: unknown = input.route;
     if (route !== null && typeof route !== 'string') {
@@ -48,6 +49,11 @@ export async function ingest(
     props = filterProps(
       input.props,
       Array.isArray(allowed) ? (allowed as string[]) : undefined,
+    );
+    const numeric = ctx.numeric ?? {};
+    nums = filterNumeric(
+      input.props,
+      Object.hasOwn(numeric, name) ? numeric[name] : undefined,
     );
   }
 
@@ -71,6 +77,7 @@ export async function ingest(
     kind: input.kind,
     name,
     props,
+    ...(nums === null ? {} : { nums }),
     visitor,
     referrer_host:
       profile.referrer_host && input.kind === 'view'

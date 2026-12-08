@@ -27,6 +27,8 @@ export interface Profile {
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
   /** May the host declare event names with no person behind them. */
   events_without_person: { allowed: boolean };
+  /** May the host declare numeric props (decision 0017); default false. */
+  numeric_props: { allowed: boolean };
   collector: { routes_required: boolean };
   query: { suppressed_rows: SuppressedRows };
 }
@@ -76,6 +78,7 @@ export const PROFILE_FIELDS = [
   'per_person_views',
   'access_log',
   'events_without_person',
+  'numeric_props',
   'collector',
   'query',
 ] as const;
@@ -134,6 +137,11 @@ function profile(v: unknown, p: string): Profile {
     o.events_without_person,
     `${p}.events_without_person`,
   );
+  // Optional, so a profile written before it existed fails closed.
+  const numeric =
+    o.numeric_props === undefined
+      ? { allowed: false }
+      : obj(o.numeric_props, `${p}.numeric_props`);
   const collector = obj(o.collector, `${p}.collector`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
@@ -186,6 +194,9 @@ function profile(v: unknown, p: string): Profile {
         `${p}.events_without_person.allowed`,
       ),
     },
+    numeric_props: {
+      allowed: bool(numeric.allowed, `${p}.numeric_props.allowed`),
+    },
     collector: {
       routes_required: bool(
         collector.routes_required,
@@ -211,6 +222,7 @@ const NESTED: Record<string, readonly string[]> = {
   k: ['default', 'min'],
   access_log: ['enabled', 'required', 'exportable'],
   events_without_person: ['allowed'],
+  numeric_props: ['allowed'],
   collector: ['routes_required'],
   query: ['suppressed_rows'],
 };
@@ -221,7 +233,7 @@ const NESTED: Record<string, readonly string[]> = {
  */
 function consistent(out: Profile, o: Obj, p: string): void {
   for (const [field, keys] of Object.entries(NESTED))
-    only(o[field] as Obj, keys, `${p}.${field}`);
+    if (o[field] !== undefined) only(o[field] as Obj, keys, `${p}.${field}`);
   for (const r of ['hour', 'day'] as const)
     only(
       (o.rollups as Obj)[r] as Obj,
@@ -280,6 +292,7 @@ export interface CustomProfile {
   per_person_views?: false;
   access_log?: Partial<Profile['access_log']>;
   events_without_person?: Partial<Profile['events_without_person']>;
+  numeric_props?: Partial<Profile['numeric_props']>;
   collector?: Partial<Profile['collector']>;
   query?: Partial<Profile['query']>;
 }

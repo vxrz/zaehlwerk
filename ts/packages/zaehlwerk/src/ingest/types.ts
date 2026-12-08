@@ -32,11 +32,21 @@ export interface SaltSource {
   saltFor(day: string): Uint8Array | null | Promise<Uint8Array | null>;
 }
 
+/** A declared numeric prop (decision 0017): integer values within bounds. */
+export interface NumericProp {
+  /** Shown with sums and averages, for example `ms`. */
+  unit: string;
+  min: number;
+  max: number;
+}
+
 export interface IngestContext {
   profile: Profile;
   app: string;
   /** Allow-list of prop keys per event name. */
   props: Record<string, string[]>;
+  /** Numeric props per event name; their values go to `nums`. */
+  numeric?: Record<string, Record<string, NumericProp>>;
   salts: SaltSource;
   country?: { enabled: boolean; lookup: (ip: string) => string | null };
 }
@@ -50,6 +60,8 @@ export interface EventRow {
   kind: 'view' | 'event';
   name: string;
   props: Record<string, PropValue> | null;
+  /** Numeric props as integers, clamped to their bounds; null for none. */
+  nums?: Record<string, number> | null;
   visitor: string | null;
   referrer_host: string | null;
   country: string | null;

@@ -89,6 +89,16 @@ function valueOf(
 interface Cell {
   row: DayRollupRow;
   visitors: Set<string>;
+  nums: Map<string, { total: number; events: number; visitors: Set<string> }>;
+}
+
+/** The integer numeric props of a group's events (decision 0017). */
+function parseNums(nums: string | undefined): [string, number][] {
+  if (nums === undefined || nums === '') return [];
+  return Object.entries(parseProps(nums)).filter(
+    (e): e is [string, number] =>
+      typeof e[1] === 'number' && Number.isSafeInteger(e[1]),
+  );
 }
 
 /**
@@ -120,6 +130,7 @@ export function buildDayRows(
   const cells = new Map<string, Cell>();
   groups.forEach((g, i) => {
     const props = parsed[i] ?? {};
+    const nums = parseNums(g.nums);
     for (const members of all) {
       if (members.some(isModuleMember) && g.kind !== 'view') continue;
       const grouping = members.join(',');
@@ -157,17 +168,45 @@ export function buildDayRows(
       ]);
       let cell = cells.get(key);
       if (cell === undefined) {
-        cell = { row, visitors: new Set() };
+        cell = { row, visitors: new Set(), nums: new Map() };
         cells.set(key, cell);
       }
       cell.row.events += g.events;
       if (g.visitor !== null) cell.visitors.add(g.visitor);
+      for (const [k, v] of nums) {
+        const n = cell.nums.get(k) ?? {
+          total: 0,
+          events: 0,
+          visitors: new Set<string>(),
+        };
+        n.total += v * g.events;
+        n.events += g.events;
+        if (g.visitor !== null) n.visitors.add(g.visitor);
+        cell.nums.set(k, n);
+      }
     }
   });
   // Sorted, so concurrent writers take row locks in the same order.
   return [...cells.entries()]
     .sort(([a], [b]) => compareBytes(a, b))
-    .map(([, c]) => ({ ...c.row, visitors: hashed ? c.visitors.size : null }));
+    .map(([, c]) => {
+      const row: DayRollupRow = {
+        ...c.row,
+        visitors: hashed ? c.visitors.size : null,
+      };
+      if (c.nums.size > 0)
+        row.nums = Object.fromEntries(
+          [...c.nums].map(([k, n]) => [
+            k,
+            {
+              total: n.total,
+              events: n.events,
+              visitors: hashed ? n.visitors.size : null,
+            },
+          ]),
+        );
+      return row;
+    });
 }
 
 /** The base members the profile allows, before prop keys. */
