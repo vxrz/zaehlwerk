@@ -2,20 +2,22 @@
 and per backend: SQLite always, PostgreSQL when ZW_TEST_PG_URL is set.
 
 A scenario that needs a part of the SDK that a later task adds is on
-PENDING with the issues that add it. It runs anyway and must fail, at an
-`Unsupported` step or at a table check that needs the jobs. A listed
-scenario that passes fails the run, so the list stays true. The SDK is
-complete when PENDING is empty.
+PENDING with the step where support ends and the issues that add it.
+Every step before the pinned one must pass in full, and the run must fail
+at or after it: at an `Unsupported` step or at a table check that needs the
+jobs. A listed scenario that passes fails the run, so the list stays true.
+The SDK is complete when PENDING is empty.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from scenario_runner import (
     SCENARIOS,
+    STEP_ISSUES,
     ScenarioFailure,
     Unsupported,
     load_scenario,
@@ -24,33 +26,43 @@ from scenario_runner import (
     unsupported_actions,
 )
 
-#: Scenario file to the issues that add what it still needs:
+
+class Pending(NamedTuple):
+    """Where support ends in a pending scenario, and what adds it."""
+
+    #: The 1-based step that needs a later task: every step before it must
+    #: pass in full, so an ingestion, hashing or storage regression shows.
+    step: int
+    issues: frozenset[str]
+
+
+#: Scenario file to the pinned step and the issues that add what it still needs:
 #: #136 jobs (`run`), #137 queries (`query`), #138 HTTP (`collect`, meta).
-PENDING: dict[str, frozenset[str]] = {
-    "Z01-same-events.product.yaml": frozenset({"#136", "#137"}),
-    "Z01-same-events.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z03-workforce-scan.yaml": frozenset({"#136"}),
-    "Z04-hourly-question.product.yaml": frozenset({"#136", "#137"}),
-    "Z04-hourly-question.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z05-k-anonymity.product.yaml": frozenset({"#136", "#137"}),
-    "Z05-k-anonymity.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z05-kind.product.yaml": frozenset({"#136", "#137"}),
-    "Z05-kind.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z05-module.yaml": frozenset({"#136", "#137"}),
-    "Z05-tie-break.product.yaml": frozenset({"#136", "#137"}),
-    "Z05-tie-break.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z06-visitor-days.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z06-visitor-days.yaml": frozenset({"#136", "#137"}),
-    "Z07-day-close.product.yaml": frozenset({"#136", "#137"}),
-    "Z07-day-close.workforce.yaml": frozenset({"#136", "#137"}),
-    "Z08-rollup-repeat.yaml": frozenset({"#136"}),
-    "Z10-collector.workforce.yaml": frozenset({"#138"}),
-    "Z11-views-none.yaml": frozenset({"#138"}),
-    "Z13-day-close-overdue.yaml": frozenset({"#137", "#138"}),
-    "Z14-no-browser-time.yaml": frozenset({"#138"}),
-    "Z15-no-person.product.yaml": frozenset({"#136", "#137"}),
-    "Z15-no-person.yaml": frozenset({"#136", "#137"}),
-    "Z16-custom-profile.yaml": frozenset({"#136", "#137"}),
+PENDING: dict[str, Pending] = {
+    "Z01-same-events.product.yaml": Pending(3, frozenset({"#136", "#137"})),
+    "Z01-same-events.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
+    "Z03-workforce-scan.yaml": Pending(5, frozenset({"#136"})),
+    "Z04-hourly-question.product.yaml": Pending(3, frozenset({"#136", "#137"})),
+    "Z04-hourly-question.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
+    "Z05-k-anonymity.product.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-k-anonymity.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-kind.product.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-kind.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-module.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-tie-break.product.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z05-tie-break.workforce.yaml": Pending(5, frozenset({"#136", "#137"})),
+    "Z06-visitor-days.workforce.yaml": Pending(4, frozenset({"#136", "#137"})),
+    "Z06-visitor-days.yaml": Pending(4, frozenset({"#136", "#137"})),
+    "Z07-day-close.product.yaml": Pending(2, frozenset({"#136", "#137"})),
+    "Z07-day-close.workforce.yaml": Pending(3, frozenset({"#136", "#137"})),
+    "Z08-rollup-repeat.yaml": Pending(4, frozenset({"#136"})),
+    "Z10-collector.workforce.yaml": Pending(1, frozenset({"#138"})),
+    "Z11-views-none.yaml": Pending(4, frozenset({"#138"})),
+    "Z13-day-close-overdue.yaml": Pending(4, frozenset({"#137", "#138"})),
+    "Z14-no-browser-time.yaml": Pending(1, frozenset({"#138"})),
+    "Z15-no-person.product.yaml": Pending(6, frozenset({"#136", "#137"})),
+    "Z15-no-person.yaml": Pending(6, frozenset({"#136", "#137"})),
+    "Z16-custom-profile.yaml": Pending(4, frozenset({"#136", "#137"})),
 }
 
 FILES = sorted(p.name for p in SCENARIOS.glob("*.yaml"))
@@ -91,22 +103,36 @@ def test_scenario(file: str, profile: Any, backend: str) -> None:
     if pending is None:
         assert run_scenario(s, profile, backend) > 0
         return
-    # It fails at a step that needs a later task: an unsupported action, or
-    # a check of what the jobs write (the day close a request starts).
+    # The steps before the pinned one all pass, so the run fails at or
+    # after it; failing earlier is a regression, and passing means the
+    # file must come off the list.
     with pytest.raises(ScenarioFailure) as info:
         run_scenario(s, profile, backend)
+    assert info.value.step >= pending.step
     if isinstance(info.value, Unsupported):
-        assert info.value.issue in pending
+        assert info.value.issue in pending.issues
     else:
         assert info.value.kind.startswith("tables:")
 
 
+#: Where a pending scenario needs a job without a step of its own: Z06's
+#: request starts the day close of the day before.
+IMPLICIT_JOB_STEP = {"Z06-visitor-days.workforce.yaml": 4}
+
+
 @pytest.mark.parametrize("file", FILES)
 def test_pending_list_is_exact(file: str) -> None:
-    from scenario_runner import STEP_ISSUES
-
-    needed = frozenset(STEP_ISSUES[a] for a in unsupported_actions(_load(file)))
-    assert PENDING.get(file, frozenset()) == needed
+    s = _load(file)
+    needed = frozenset(STEP_ISSUES[a] for a in unsupported_actions(s))
+    pending = PENDING.get(file)
+    assert (pending.issues if pending else frozenset()) == needed
+    if pending is not None:
+        first = next(
+            i + 1
+            for i, st in enumerate(s["steps"])
+            if any(a in st for a in STEP_ISSUES) or "meta" in (st.get("expect") or {})
+        )
+        assert pending.step == IMPLICIT_JOB_STEP.get(file, first)
 
 
 def test_pending_lists_only_files_that_exist() -> None:
