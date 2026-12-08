@@ -1481,13 +1481,36 @@ const record = renderCompliance(description, {
 | --- | --- |
 | `eu` | `record-of-processing`, `privacy-policy` |
 | `de` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+| `at` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+| `fr` | `audience-measurement-check` |
+| `uk` | `record-of-processing`, `privacy-policy` |
+| `ch` | `record-of-processing`, `privacy-policy` |
+| `us-ca` | `privacy-policy` |
 
 - `record-of-processing` is an entry for the record of processing
   activities under the headings of Art. 30(1) GDPR, including a general
   description of the technical and organisational measures.
 - `privacy-policy` is the section on usage analytics for your privacy
   policy, addressed to the visitor.
-- Both are written in English and German. What only you know (the
+- `at`: the same annex as `de`, with a note that it can be attached to
+  a works agreement under § 96(1) No. 3 or § 96a ArbVG; whether and
+  which applies is for the parties to assess.
+- `fr`, `audience-measurement-check` (French and English): your
+  configuration against the CNIL's criteria for audience measurement
+  exempt from consent, with a result per criterion. Two results (the
+  purpose, and the information and objection of users) always stay with
+  you. The aggregate-statistics result is "not met" when a view shows
+  one person or k is 1. A "met" result says what the configuration does;
+  it does not say that the exemption applies, and the document does not
+  call the statistics anonymous. The French text has not had a
+  native-speaker check.
+- `uk` (English) and `ch` (German and English): the entry and the
+  section of `eu`, under the UK GDPR and the Swiss revFADP (disclosure
+  abroad and the controller as placeholders). `us-ca` (English): the
+  section for a privacy policy under the CCPA, with placeholders for the
+  date, the category names, sale or sharing, opt-out preference signals
+  and consumer rights.
+- Unless said otherwise above, documents are written in English and German. What only you know (the
   controller, the purpose, the legal basis, other recipients, transfers
   to third countries, your own measures and the visitors' rights) is a
   placeholder in italics. Neither names a legal basis for you.
@@ -1507,5 +1530,3 @@ const record = renderCompliance(description, {
 - A funnel section in the dashboard.
 - After M1: an MCP server and CSV export of answers. See the
   [spec](../../spec/SPEC.md), "Consumers".
-- Legal packs for Austria, France, the United Kingdom, Switzerland and
-  California.

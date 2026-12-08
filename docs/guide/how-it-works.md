@@ -365,7 +365,6 @@ answer. Refused questions are recorded too.
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
 - `utm_source` is not stored; the access log has no retention job. Of
-  the generated documents, the `eu` and `de` legal packs are built (a
-  record-of-processing entry, a privacy-policy section and the
-  works-agreement annex, `renderCompliance`); packs for other
-  jurisdictions are not.
+  the generated documents, the legal packs `eu`, `de`, `at`, `fr`, `uk`,
+  `ch` and `us-ca` are built (`renderCompliance`; see the TypeScript
+  guide for what each produces).

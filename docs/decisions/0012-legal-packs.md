@@ -145,6 +145,27 @@ links is in the pull request for #107.
 - CCPA as amended by the CPRA; its regulations 11 CCR § 7011 and
   § 7025.
 
+## Packs of J3 (#108)
+`at`, `fr`, `uk`, `ch` and `us-ca` are built as the research above
+describes. Locales were chosen where this decision named none: `at`
+reuses the `eu` documents (English, German) and offers the annex with a
+note naming ArbVG § 96(1) No. 3 and § 96a; `fr` has one document, the
+audience-measurement check, in French and English, and no French record
+or privacy policy; `uk` is English; `ch` is German and English (no
+French); `us-ca` is English. The `fr` check reads four criteria of the
+CNIL from the description and reports a result for each; two always stay
+with the operator. A result says what the configuration does, not that
+the exemption applies.
+
+Not verified against the primary text when the packs were written (the
+legislation and regulator sites were not reachable): the commencement of
+the Data (Use and Access) Act 2025 amendments to PECR and the ICO's
+final guidance, which secondary sources date to 5 February 2026 and
+29 April 2026; the CNIL's criteria beyond the four above; the contents
+of 11 CCR § 7011(e) and § 7025. The documents therefore state no PECR
+or CNIL rule beyond those four criteria, and no California rule beyond
+the placeholders. The French text needs a native-speaker check.
+
 ## Alternatives considered
 - **A function per document** (`renderRecordOfProcessing`, …): the
   number of exports grows with every pack; one function with a pack and

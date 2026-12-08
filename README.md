@@ -46,8 +46,8 @@ released as `0.x`.
 | HTTP API, collector and page-view beacon | Done | `src/core/`, `src/browser/` |
 | Framework adapters | Fastify, Express, Hono, Next.js, React Router, plain Node.js and web-standard handlers | `src/fastify/`, `src/express/`, `src/hono/`, `src/next/`, `src/react-router/`, `src/node/`, `src/web/` |
 | Dashboard web component | Done: overview, pages, events, sources, devices, countries, unused and access log, served at `<basePath>/` | `ts/packages/dashboard/` |
-| Compliance description and legal packs `eu` and `de`: record of processing, privacy-policy section, works-agreement annex (English, German) | Done | `ts/packages/zaehlwerk/src/compliance/` |
-| MCP server, legal packs for other jurisdictions | Planned | `spec/SPEC.md` |
+| Compliance description and legal packs `eu`, `de`, `at`, `fr`, `uk`, `ch` and `us-ca`: record of processing, privacy-policy section, works-agreement annex, CNIL audience-measurement check (English, German, French) | Done | `ts/packages/zaehlwerk/src/compliance/` |
+| MCP server | Planned | `spec/SPEC.md` |
 
 | SDK | Status |
 |---|---|
