@@ -2,7 +2,7 @@ import type { FetchLike } from '../api/client.js';
 import type { Meta } from '../api/types.js';
 
 export const META: Meta = {
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   app: 'steward',
   metrics: ['events', 'visitors', 'visitor_days'],
   dimensions: ['kind', 'route', 'name', 'device'],

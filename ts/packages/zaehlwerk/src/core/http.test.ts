@@ -89,9 +89,7 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
     }
     const json = async (res: Response) => (await res.json()) as never;
 
-    async function seeded(
-      profile: ZaehlwerkConfig['profile'] = 'internal-betrvg',
-    ) {
+    async function seeded(profile: ZaehlwerkConfig['profile'] = 'workforce') {
       const h = make(profile, undefined, {
         collector: { routes: ['/processes/:id'] },
         props: { 'process.run_started': ['trigger'] },
@@ -180,7 +178,7 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
       const { zw } = await seeded();
       const meta = await json(await zw.handler(get('/meta'), {}));
       expect(meta).toMatchObject({
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         k: 5,
         granularities: ['day'],
         dimensions: [
@@ -222,7 +220,7 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
       const res = await zw.handler(get(q), { actor: 'anna' });
       expect(res.status).toBe(200);
       expect(await json(res)).toMatchObject({
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         k: 5,
       });
       const plain = await zw.handler(

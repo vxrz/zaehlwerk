@@ -1,6 +1,6 @@
 id: Z09
 title: A prop not on the allow-list is dropped at ingestion, and its value is never stored
-profiles: [public-site, product, internal-betrvg]
+profiles: [public-site, product, workforce]
 config:
   app: steward
   props: { "report.exported": [format] }
