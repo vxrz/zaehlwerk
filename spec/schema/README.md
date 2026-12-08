@@ -80,7 +80,9 @@ Differences from the other two:
   EXISTS` with its indexes inline, and the marker row written with `ON
   DUPLICATE KEY UPDATE name = name`. An `ALTER TABLE ... ADD COLUMN` or
   `ADD INDEX` needs no guard: the migrator takes errors 1060 (duplicate
-  column) and 1061 (duplicate key name) as already applied.
+  column) and 1061 (duplicate key name) as already applied. So a column
+  or index the host already created with the same name is accepted as
+  it is, whatever its definition.
 - Keys are at most 3072 bytes, so no key may cover a `TEXT` column.
   `app` is `VARCHAR(64)`, `day` `VARCHAR(10)`, `meta.name`
   `VARCHAR(255)`. The rollup tables have an `id` primary key and are

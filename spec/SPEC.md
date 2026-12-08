@@ -142,7 +142,7 @@ How they run is configuration (`jobs`):
 
 **Distinct visitors** are exact within one day only. Across days the dashboard shows *visitor-days* (the sum of daily distinct visitors) and labels it that way, because the daily salt makes people unlinkable on purpose.
 
-SQLite is the default store and PostgreSQL the shared one; MySQL 8.0.17 or later (8.4 LTS included) and MariaDB 10.6 or later are a third dialect for hosts that already run them (see "MySQL and MariaDB"). All go through Zählwerk's own executor interface, which has the same shape as Laufzettel's so a host running both configures its database once; DuckDB is an option for large volumes later.
+SQLite is the default store and PostgreSQL the shared one; MySQL 8.0.17 or later and MariaDB 10.6 or later are a third dialect for hosts that already run them (see "MySQL and MariaDB"). All go through Zählwerk's own executor interface, which has the same shape as Laufzettel's so a host running both configures its database once; DuckDB is an option for large volumes later.
 
 ## Query layer and API
 
@@ -356,7 +356,7 @@ A synchronous PostgreSQL executor (for example a host's bridge over a blocking c
 
 A synchronous executor blocks the host's thread for every statement, including the jobs that `jobs: 'auto'` runs; that is the host's trade-off to make.
 
-**MySQL and MariaDB.** Supported are MySQL 8.0.17 or later (8.4 LTS included) and MariaDB 10.6 or later, with InnoDB, over an asynchronous executor only (decision 0019). The schema lives in `schema/mysql/` and uses `utf8mb4` with a binary collation that does not pad: `utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB, chosen at migration time. So `'a'` and `'a '` stay two values, as in SQLite and PostgreSQL, and comparisons are byte-exact. An executor for MySQL must:
+**MySQL and MariaDB.** Supported are MySQL 8.0.17 or later and MariaDB 10.6 or later, with InnoDB, over an asynchronous executor only (decision 0019); tested on MySQL 8.0 and MariaDB 10.11, and the CI also runs MySQL 8.4. The connection's character set must be `utf8mb4`. Because transactions run at `READ COMMITTED`, a server with binary logging needs `binlog_format` `ROW` or `MIXED` (the defaults); with `STATEMENT` every write fails with error 1665. The schema lives in `schema/mysql/` and uses `utf8mb4` with a binary collation that does not pad: `utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB, chosen at migration time. So `'a'` and `'a '` stay two values, as in SQLite and PostgreSQL, and comparisons are byte-exact. An executor for MySQL must:
 
 - accept `?` placeholders and bind parameters on the server (prepared statements), never by splicing values into SQL text; a `Uint8Array` goes in as binary, a bigint as its decimal string;
 - run `run` and return `{ changes }` counting the rows an UPDATE *matched*, also those it left unchanged, as SQLite and PostgreSQL do (MySQL reports changed rows unless asked otherwise); for INSERT and DELETE, the rows affected;

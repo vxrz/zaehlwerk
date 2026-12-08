@@ -14,9 +14,10 @@ compare equal and would merge in a key or a group, and it commits DDL
 at once.
 
 ## Decision
-- **Versions.** MySQL 8.0.17 or later (8.4 LTS included) and MariaDB
-  10.6 or later, InnoDB only. 8.0.17 is the first MySQL with
-  `utf8mb4_0900_bin`; 10.6 is the oldest MariaDB still maintained.
+- **Versions.** MySQL 8.0.17 or later and MariaDB 10.6 or later,
+  InnoDB only. 8.0.17 is the first MySQL with `utf8mb4_0900_bin`; 10.6
+  is the oldest MariaDB still maintained. Tested on MySQL 8.0 and
+  MariaDB 10.11; the CI also runs MySQL 8.4.
 - **Asynchronous only.** The `mysql` dialect runs over an asynchronous
   executor; `{ sync, dialect: 'mysql' }` is refused at startup.
 - **One portable path, small overrides.** The store and jobs keep one
@@ -44,7 +45,8 @@ at once.
   UTC_TIMESTAMP(3)) DIV 1000`, exact and independent of the session time
   zone.
 - **Transactions.** `tx` uses `READ COMMITTED`, as PostgreSQL does by
-  default: after waiting for a row lock, a statement sees what the other
+  default (with binary logging this needs `binlog_format` `ROW` or
+  `MIXED`, the defaults; `STATEMENT` fails writes with error 1665): after waiting for a row lock, a statement sees what the other
   transaction committed. This keeps the salt rule (lock the day-close
   marker, then insert only while the day is open) and the day-close
   claim correct without dialect-specific code.
@@ -91,6 +93,11 @@ at once.
   the same migrations.
 - A new upsert, cast or use of `grouping` needs its MySQL form next to
   the portable one.
+- A new rollup dimension changes the expression of the generated
+  `dims_key`. Changing a stored generated column rebuilds the table, so
+  that migration takes as long as copying the rollup table and locks it
+  meanwhile; the new column must also be part of the hash, or rows that
+  differ only in it would collide.
 - `VALUES()` in upserts logs a deprecation warning on MySQL 8.0.20 and
   later; it is replaced once MariaDB accepts the row-alias form or
   support for older servers ends.
