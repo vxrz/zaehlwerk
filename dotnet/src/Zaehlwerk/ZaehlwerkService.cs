@@ -89,8 +89,11 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     private readonly IngestContext _ingest;
     private readonly HashSet<string> _withoutPerson;
     private readonly AsyncLocal<RequestContext?> _current = new();
-    private bool _warnedForwarded;
-    private volatile bool _closed;
+    private int _warnedForwarded;
+    private readonly object _gate = new();
+    private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _inFlight;
+    private bool _closed;
 
     private ZaehlwerkService(ZaehlwerkOptions options)
     {
@@ -135,7 +138,20 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     public async Task<RecordResult> RecordAsync(RecordRequest input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        await BeginAsync().ConfigureAwait(false);
+        Enter();
+        try
+        {
+            return await RecordCoreAsync(input, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    private async Task<RecordResult> RecordCoreAsync(RecordRequest input, CancellationToken ct)
+    {
+        await Ready.ConfigureAwait(false);
         if (!RequestRules.IsView(input, _cfg.Views, _viewsRule))
         {
             return new RecordResult(false, RecordSkip.NotAView);
@@ -185,7 +201,20 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     /// </summary>
     public async Task TrackAsync(string name, IReadOnlyDictionary<string, object?>? props = null, RequestContext? request = null, CancellationToken ct = default)
     {
-        await BeginAsync().ConfigureAwait(false);
+        Enter();
+        try
+        {
+            await TrackCoreAsync(name, props, request, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Exit();
+        }
+    }
+
+    private async Task TrackCoreAsync(string name, IReadOnlyDictionary<string, object?>? props, RequestContext? request, CancellationToken ct)
+    {
+        await Ready.ConfigureAwait(false);
         var who = _withoutPerson.Contains(name) ? default : Identity(request ?? _current.Value);
         await TryIngestAsync(
             new IngestInput
@@ -213,10 +242,19 @@ public sealed class ZaehlwerkService : IAsyncDisposable
         return new Restore(() => _current.Value = previous);
     }
 
-    /// <summary>Stops accepting events; the host's connection stays open.</summary>
+    /// <summary>Stops accepting events, waits for the calls already running, and leaves the host's connection open.</summary>
     public async ValueTask DisposeAsync()
     {
-        _closed = true;
+        lock (_gate)
+        {
+            _closed = true;
+            if (_inFlight == 0)
+            {
+                _idle.TrySetResult();
+            }
+        }
+        // Calls already running finish first; new ones are refused.
+        await _idle.Task.ConfigureAwait(false);
         try
         {
             await Ready.ConfigureAwait(false);
@@ -237,10 +275,24 @@ public sealed class ZaehlwerkService : IAsyncDisposable
 
     private sealed record DayClosedMarker;
 
-    private async Task BeginAsync()
+    private void Enter()
     {
-        ObjectDisposedException.ThrowIf(_closed, this);
-        await Ready.ConfigureAwait(false);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            _inFlight++;
+        }
+    }
+
+    private void Exit()
+    {
+        lock (_gate)
+        {
+            if (--_inFlight == 0 && _closed)
+            {
+                _idle.TrySetResult();
+            }
+        }
     }
 
     /// <summary>Ingests and stores the row; reports a closed day instead of throwing.</summary>
@@ -270,9 +322,8 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             return default;
         }
         var forwarded = RequestRules.Header(ctx.Headers, "x-forwarded-for");
-        if (forwarded is not null && _trustProxy is null && !_warnedForwarded)
+        if (forwarded is not null && _trustProxy is null && Interlocked.Exchange(ref _warnedForwarded, 1) == 0)
         {
-            _warnedForwarded = true;
             Warn(new ZaehlwerkWarning(
                 "forwarded_for_ignored",
                 "Zählwerk: an X-Forwarded-For header arrived but trustProxy is off; every client behind the proxy counts as the proxy. Set trustProxy to the number of proxy hops or their addresses."));

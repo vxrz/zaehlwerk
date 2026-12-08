@@ -300,6 +300,30 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task DisposeWaitsForACallThatIsRunning()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var zw = ZaehlwerkService.Create(Options(db, tweak: o => o.Identify = r =>
+        {
+            started.Set();
+            release.Wait(TestContext.Current.CancellationToken);
+            return r as string;
+        }));
+        var call = Task.Run(() => zw.RecordAsync(Get("/a", "u"), Ct), Ct);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10), Ct));
+        var dispose = zw.DisposeAsync().AsTask();
+        await Task.Delay(50, Ct);
+        Assert.False(dispose.IsCompleted);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => zw.RecordAsync(Get("/b", "u"), Ct));
+        release.Set();
+        Assert.True((await call).Recorded);
+        await dispose;
+        Assert.Single(await db.AllAsync("SELECT id FROM zw_events"));
+    }
+
+    [Fact]
     public async Task AFailedMigrationSurfacesThroughReadyAndEveryCall()
     {
         await using var db = await TestDb.OpenAsync("sqlite");
