@@ -171,6 +171,42 @@ describe('buildDayRows', () => {
     expect(rows.some((r) => r.grouping.includes('referrer_host'))).toBe(false);
   });
 
+  it('keeps the UTM source under $utm_source in props, keys sorted', () => {
+    const rows = buildDayRows(
+      [
+        group({
+          kind: 'event',
+          name: 'run',
+          props: '{"t":"cron"}',
+          visitor: 'a',
+        }),
+        group({ utm_source: 'newsletter', visitor: 'a' }),
+        group({ utm_source: 'newsletter', visitor: 'b' }),
+        group({ utm_source: '', visitor: 'c' }),
+      ],
+      ['kind', 'name', 'utm_source'],
+      new Set(),
+      true,
+    );
+    const pick = (grouping: string) =>
+      rows
+        .filter((r) => r.grouping === grouping)
+        .map((r) => [r.props, r.events, r.visitors]);
+    expect(pick('utm_source')).toEqual([
+      ['', 2, 2],
+      ['{"$utm_source":"newsletter"}', 2, 2],
+    ]);
+    expect(pick('prop.t,utm_source')).toContainEqual([
+      '{"$utm_source":"newsletter"}',
+      2,
+      2,
+    ]);
+    expect(pick('prop.t,utm_source')).toContainEqual(['{"t":"cron"}', 1, 1]);
+    // A grouping without the member never carries it.
+    expect(pick('kind,name').every(([p]) => p === '')).toBe(true);
+    expect(rows.some((r) => r.grouping.includes('prop.$'))).toBe(false);
+  });
+
   it('stores null visitors for a profile without a visitor hash', () => {
     const rows = buildDayRows(
       [group({ visitor: null })],
@@ -519,6 +555,84 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       expect(await dayRows(db, 'kind,module.1')).toEqual([]);
       expect(await dayRows(db, 'kind,module.2,name')).toEqual([]);
       expect(await dayRows(db, 'module.2')).toEqual([]);
+    });
+
+    it('Z19: the UTM source from views through rollups to ask, k enforced', async () => {
+      const db = await fresh();
+      const ctx = {
+        profile: product,
+        app: APP,
+        props: {},
+        salts: db.store.salts,
+        utmSource: {},
+      };
+      const sourced = (n: number, prefix: string, utm?: string) =>
+        users(prefix, n, '2026-12-01T09:00:00Z', '/processes').map((v) =>
+          utm === undefined ? v : { ...v, utmSource: utm },
+        );
+      for (const input of [
+        ...sourced(7, 'z19-n', 'Newsletter'),
+        ...sourced(2, 'z19-p', 'partner'),
+        ...sourced(5, 'z19-x'),
+        ...sourced(1, 'z19-e', 'jane@mail.example'),
+      ]) {
+        const row = await ingest(input, ctx);
+        if (row !== null) await db.store.insertEvent(row);
+      }
+      const now = T('2026-12-02T00:05:00Z');
+      await rollup(db.store, { now, profile: product });
+      await dayClose(db.store, { now, profile: product, utmSource: true });
+      const ask = (on: boolean, granularity: 'hour' | 'day') =>
+        createQuery({
+          profileId: 'product',
+          profile: product,
+          app: APP,
+          store: db.store,
+          now: () => 1,
+          k: 5,
+          utmSource: on,
+        }).ask('z19-admin', {
+          // Hour buckets answer events only; one view per person here.
+          metrics: [granularity === 'hour' ? 'events' : 'visitors'],
+          dimensions: ['utm_source'],
+          period: { from: '2026-12-01', to: '2026-12-01' },
+          granularity,
+        });
+      // From rollup_day, and from rollup_hour aggregated in memory.
+      for (const granularity of ['day', 'hour'] as const) {
+        const a = await ask(true, granularity);
+        if ('error' in a) throw new Error(a.detail);
+        const rows = a.rows.map((r) => ({
+          utm_source: r.utm_source,
+          visitors: granularity === 'hour' ? r.events : r.visitors,
+        }));
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            { utm_source: 'newsletter', visitors: 7 },
+            { utm_source: '', visitors: null },
+            { utm_source: 'partner', visitors: null },
+          ]),
+        );
+        expect(rows).toHaveLength(3);
+        // partner (2) is below k; the next smallest, no source (5 + 1
+        // dropped), hides it from the total.
+        expect(
+          a.suppressed.map((x) => [x.cell.utm_source, x.reason]).sort(),
+        ).toEqual([
+          ['', 'complementary'],
+          ['partner', 'below_k'],
+        ]);
+      }
+      const off = await ask(false, 'day');
+      expect(off).toMatchObject({ error: 'not_allowed_by_profile' });
+      // No raw query string, no invalid value anywhere.
+      const kept = await db.all(
+        `SELECT DISTINCT utm_source FROM ${db.prefix}events ORDER BY utm_source`,
+      );
+      expect(kept.map((r) => r.utm_source)).toEqual(
+        expect.arrayContaining([null, 'newsletter', 'partner']),
+      );
+      expect(kept).toHaveLength(3);
     });
 
     describe.each(['product', 'internal-betrvg'] as const)(

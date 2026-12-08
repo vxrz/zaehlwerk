@@ -99,6 +99,16 @@ describe('resolveConfig', () => {
     ['product', { retention: { forever: true } }, 'retention.forever'],
     ['internal-betrvg', { country: fn }, 'country'],
     ['product', { country: 'DE' }, 'country'],
+    ['internal-betrvg', { utmSource: true }, 'utmSource'],
+    ['internal-betrvg', { utmSource: { allow: [] } }, 'utmSource'],
+    ['product', { utmSource: 'yes' }, 'utmSource'],
+    ['product', { utmSource: null }, 'utmSource'],
+    ['product', { utmSource: { allow: ['a'], deny: [] } }, 'utmSource.deny'],
+    ['product', { utmSource: { allow: 'news' } }, 'utmSource.allow'],
+    ['product', { utmSource: { allow: ['a@b.example'] } }, 'utmSource.allow'],
+    ['product', { utmSource: { allow: [3] } }, 'utmSource.allow'],
+    ['product', { props: { x: ['$utm_source'] } }, 'props.x'],
+    ['product', { props: { x: ['$own'] } }, 'props.x'],
     ['internal-betrvg', { accessLog: false }, 'accessLog'],
     ['product', { accessLog: false }, 'accessLog'],
     ['public-site', { identify: fn }, 'identify'],
@@ -208,6 +218,26 @@ describe('resolveConfig', () => {
   ];
   it.each(cases)('under %s refuses %j naming %s', (profile, extra, setting) => {
     expect(refused({ profile, database, ...extra })).toBe(setting);
+  });
+
+  it('resolves utmSource off by default, on, or with a normalised allow-list', () => {
+    const base = { profile: 'product', database } as const;
+    expect(resolveConfig(base).utmSource).toBe(false);
+    expect(resolveConfig({ ...base, utmSource: false }).utmSource).toBe(false);
+    expect(resolveConfig({ ...base, utmSource: true }).utmSource).toEqual({});
+    expect(
+      resolveConfig({
+        ...base,
+        utmSource: { allow: [' Newsletter', 'partner', 'newsletter'] },
+      }).utmSource,
+    ).toEqual({ allow: ['newsletter', 'partner'] });
+    expect(
+      resolveConfig({
+        profile: 'internal-betrvg',
+        database,
+        utmSource: false,
+      }).utmSource,
+    ).toBe(false);
   });
 
   it('refuses a missing or unknown profile and a missing database', () => {

@@ -137,6 +137,7 @@ async function plugin(
       void zw
         .record({
           method: req.method,
+          url: req.url,
           route: routeTemplate(req.routeOptions.url),
           status: reply.statusCode,
           contentType: typeof contentType === 'string' ? contentType : null,

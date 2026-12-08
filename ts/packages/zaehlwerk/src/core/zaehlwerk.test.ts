@@ -177,6 +177,28 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
         expect(text).not.toContain(s);
     });
 
+    it('keeps only the normalised utm_source of the URL, and only when turned on (Z19)', async () => {
+      const url = '/processes/4711?utm_source=News%20Letter&token=s3cr3t';
+      const on = make('product', { utmSource: true });
+      expect(await on.zw.record(view({ url }))).toEqual({ recorded: true });
+      await on.zw.track('report.exported');
+      expect(
+        await on.rows('SELECT kind, utm_source FROM zw_events ORDER BY kind'),
+      ).toEqual([
+        { kind: 'event', utm_source: null },
+        { kind: 'view', utm_source: 'news-letter' },
+      ]);
+      const text = JSON.stringify(await on.rows('SELECT * FROM zw_events'));
+      for (const s of ['4711', 'token', 's3cr3t', 'News'])
+        expect(text).not.toContain(s);
+
+      const off = make('product');
+      await off.zw.record(view({ url }));
+      expect(await off.rows('SELECT utm_source FROM zw_events')).toEqual([
+        { utm_source: null },
+      ]);
+    });
+
     it('says why a request was not recorded', async () => {
       const { zw, rows } = make('product', {
         routes: { exclude: ['/health*'] },

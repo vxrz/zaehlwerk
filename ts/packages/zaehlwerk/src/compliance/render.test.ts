@@ -169,6 +169,23 @@ describe('renderCompliance', () => {
     },
   );
 
+  it.each([
+    ['en', 'Campaign source'],
+    ['de', 'Kampagnenquelle'],
+  ] as const)(
+    'lists the campaign source only when recorded (%s)',
+    (locale, row) => {
+      const render = (utmSource: boolean) =>
+        renderCompliance(
+          describeConfiguration({ profile: 'product', utmSource }),
+          { locale },
+        );
+      expect(render(true)).toContain(`- **${row}:**`);
+      expect(render(true)).toContain('`utm_source`');
+      expect(render(false)).not.toContain(row);
+    },
+  );
+
   it('leaves the purpose to the operator and claims no legal assessment', () => {
     const d = describeConfiguration({ profile: 'internal-betrvg' });
     const en = renderCompliance(d, { locale: 'en' });

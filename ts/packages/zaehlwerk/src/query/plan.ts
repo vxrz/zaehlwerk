@@ -10,6 +10,7 @@ const BASE_DIMENSIONS = [
   'route',
   'module',
   'referrer_host',
+  'utm_source',
   'country',
   'device',
 ] as const;
@@ -24,6 +25,7 @@ export type Member =
   | `module.${number}`
   | 'name'
   | 'referrer_host'
+  | 'utm_source'
   | `prop.${string}`;
 
 export interface Plan {
@@ -63,7 +65,13 @@ export interface PlanRules {
   country: boolean;
   /** Route segments that form a module (`modules.depth`); default 1. */
   moduleDepth?: number;
+  /** Whether the host records the UTM source (`utmSource`). */
+  utmSource?: boolean;
 }
+
+/** The UTM source is a dimension where the profile allows it and the host records it. */
+const utmOn = (rules: PlanRules) =>
+  rules.profile.utm_source && rules.utmSource === true;
 
 /** The members a question dimension stands for. */
 export function membersOf(dim: string, moduleDepth = 1): Member[] {
@@ -83,6 +91,7 @@ function columnOf(dim: string, moduleDepth: number): Member {
 export function allowedDimensions(rules: PlanRules): string[] {
   const out = (BASE_DIMENSIONS as readonly string[]).filter((d) => {
     if (d === 'referrer_host') return rules.profile.referrer_host;
+    if (d === 'utm_source') return utmOn(rules);
     if (d === 'country') return rules.profile.country.allowed && rules.country;
     return true;
   });
@@ -102,6 +111,8 @@ function checkDimension(dim: unknown, rules: PlanRules): string {
     throw invalid(`unknown dimension ${dim}`);
   if (dim === 'referrer_host' && !rules.profile.referrer_host)
     throw forbidden('the profile keeps no referrer');
+  if (dim === 'utm_source' && !utmOn(rules))
+    throw forbidden('the UTM source is not recorded');
   if (dim === 'country' && !(rules.profile.country.allowed && rules.country))
     throw forbidden('country is not collected');
   return dim;

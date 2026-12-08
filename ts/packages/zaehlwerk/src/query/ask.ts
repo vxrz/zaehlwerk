@@ -1,3 +1,4 @@
+import { UTM_PROPS_KEY } from '../store/jobs-storage.js';
 import type { RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
@@ -57,6 +58,7 @@ export function createQuery(config: QueryConfig): Query {
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
     country:
       profile.country.allowed && (config.country ?? profile.country.default),
+    utmSource: config.utmSource === true,
   };
   const now = config.now ?? Date.now;
 
@@ -175,10 +177,13 @@ function valueOf(
       : row.kind === 'view'
         ? moduleOf(row.name, moduleDepth)
         : '';
-  if (!member.startsWith('prop.')) return row[member as keyof RollupDims];
+  const utm = member === 'utm_source';
+  if (!utm && !member.startsWith('prop.'))
+    return row[member as keyof RollupDims];
   const obj = props();
   if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return '';
-  const key = member.slice('prop.'.length);
+  // The UTM source is kept in props under a reserved key (decision 0014).
+  const key = utm ? UTM_PROPS_KEY : member.slice('prop.'.length);
   if (!Object.hasOwn(obj, key)) return '';
   const v = (obj as Record<string, unknown>)[key];
   if (v === null || v === undefined) return '';

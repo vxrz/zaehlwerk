@@ -13,6 +13,7 @@ import {
 } from '../profiles.js';
 import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
+import { normalizeUtmSource } from '../ingest/utm.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 import type { HandlerContext } from './http.js';
 
@@ -33,6 +34,11 @@ export interface RequestContext {
 /** A finished server request, as an adapter passes it to `record()`. */
 export interface RecordInput extends RequestContext {
   method: string;
+  /**
+   * The request's URL, absolute or path and query. Read only for its
+   * `utm_source` parameter where `utmSource` is on; never kept.
+   */
+  url?: string;
   /** The matched route template with `:name` parameters, or null. */
   route: string | null;
   status: number;
@@ -98,6 +104,11 @@ export interface ZaehlwerkConfig {
     request: unknown,
   ) => string | null | undefined | Promise<string | null | undefined>;
   country?: (ip: string) => string | null | undefined;
+  /**
+   * Records the campaign source of views (decision 0014), where the profile
+   * allows it; `allow` lists the only values kept. Default false.
+   */
+  utmSource?: boolean | { allow: readonly string[] };
   trustProxy?: false | number | readonly string[];
   collector?: boolean | CollectorConfig;
   jobs?: 'auto' | 'manual' | JobsDriver;
@@ -136,6 +147,7 @@ export const CONFIG_SETTINGS = [
   'bots',
   'identify',
   'country',
+  'utmSource',
   'trustProxy',
   'collector',
   'jobs',
@@ -237,6 +249,8 @@ export interface ResolvedConfig {
   views: NonNullable<ZaehlwerkConfig['views']>;
   identify: ZaehlwerkConfig['identify'];
   country: ZaehlwerkConfig['country'];
+  /** Off, or on with an optional allow-list of normalised values. */
+  utmSource: false | { allow?: string[] };
   trustProxy: false | number | string[];
   collector: false | CollectorConfig;
   jobs: 'auto' | 'manual' | JobsDriver;
@@ -250,6 +264,41 @@ export interface ResolvedConfig {
 }
 
 type Raw = Record<string, unknown>;
+
+/** `utmSource`: off, on, or on with an allow-list (decision 0014). */
+function utmSource(
+  v: unknown,
+  profile: Profile,
+  id: string,
+): ResolvedConfig['utmSource'] {
+  if (v === undefined || v === false) return false;
+  if (v !== true && !isObject(v))
+    throw new ZaehlwerkConfigError(
+      'utmSource',
+      'must be true, false or { allow: [...] }',
+    );
+  if (!profile.utm_source)
+    throw new ZaehlwerkConfigError('utmSource', `${id} keeps no UTM source`);
+  if (v === true) return {};
+  const o = v;
+  for (const key of Object.keys(o))
+    if (key !== 'allow')
+      throw new ZaehlwerkConfigError(
+        `utmSource.${key}`,
+        'is not a setting of utmSource',
+      );
+  if (o.allow === undefined) return {};
+  const allow = stringList(o.allow, 'utmSource.allow').map((value) => {
+    const n = normalizeUtmSource(value);
+    if (n === null)
+      throw new ZaehlwerkConfigError(
+        'utmSource.allow',
+        `${value} is not a valid source: 1 to 64 of a-z, 0-9, . _ -`,
+      );
+    return n;
+  });
+  return { allow: [...new Set(allow)].sort() };
+}
 
 /** `dashboard.theme`: `--zw-*` names and values that cannot leave a declaration. */
 const THEME_KEY = /^--zw-[a-z0-9-]+$/;
@@ -492,6 +541,12 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       if (name === '')
         throw new ZaehlwerkConfigError('props', 'an event name is empty');
       props[name] = stringList(keys, `props.${name}`);
+      const reserved = props[name].find((k) => k.startsWith('$'));
+      if (reserved !== undefined)
+        throw new ZaehlwerkConfigError(
+          `props.${name}`,
+          `the key ${reserved} starts with $, which is reserved`,
+        );
     }
   }
   const known =
@@ -570,6 +625,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     if (!profile.country.allowed)
       throw new ZaehlwerkConfigError('country', `${id} keeps no country`);
   }
+  const utm = utmSource(input.utmSource, profile, id);
 
   const jobs =
     typeof input.jobs === 'object' && input.jobs !== null
@@ -649,6 +705,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     views,
     identify: input.identify as ZaehlwerkConfig['identify'],
     country: input.country as ZaehlwerkConfig['country'],
+    utmSource: utm,
     trustProxy: trustProxy(input.trustProxy),
     collector: collector(input.collector, profile),
     jobs,

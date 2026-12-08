@@ -138,6 +138,9 @@ export function describeConfiguration(
   const p = c.profile;
   const country = p.country.allowed && c.country !== undefined;
   const referrer = p.referrer_host;
+  // Recorded only where the profile allows it and the host turned it on;
+  // off, the description is the same as before it existed (decision 0014).
+  const utmSource = p.utm_source && c.utmSource !== false;
   const routes = c.collector === false ? undefined : c.collector.routes;
   const collectorRoutes =
     c.collector === false
@@ -182,9 +185,7 @@ export function describeConfiguration(
       props: 'allow_listed',
       visitor_hash: true,
       referrer_host: referrer,
-      // No SDK records utm_source yet, whatever the profile allows; when
-      // one does, this and never_recorded follow p.utm_source.
-      utm_source: false,
+      utm_source: utmSource,
       country,
       device_class: true,
     },
@@ -250,7 +251,7 @@ export function describeConfiguration(
       'visitor_user_ids',
       'cookies_or_device_storage',
       ...(referrer ? [] : ['referrer_host']),
-      'utm_source',
+      ...(utmSource ? [] : ['utm_source']),
       ...(country ? [] : ['country']),
     ],
     ...(c.now === undefined ? {} : { clock: 'host' as const }),

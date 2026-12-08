@@ -21,6 +21,8 @@ export interface DayGroup {
   /** Canonical JSON (keys sorted) or `''`. */
   props: string;
   referrer_host: string;
+  /** The normalised UTM source; absent or `''` for none (decision 0014). */
+  utm_source?: string;
   country: string;
   device: string;
   visitor: string | null;
@@ -139,6 +141,20 @@ export function canonicalProps(props: unknown): string {
   return JSON.stringify(out);
 }
 
+/** The rollup props key that holds the UTM source (decision 0014). */
+export const UTM_PROPS_KEY = '$utm_source';
+
+/**
+ * Canonical rollup props: the stored props plus the UTM source under
+ * `$utm_source` (a key no host prop may have), keys sorted; `''` for none.
+ */
+export function rollupProps(props: unknown, utmSource: unknown): string {
+  const base = canonicalProps(props);
+  if (typeof utmSource !== 'string' || utmSource === '') return base;
+  const obj = (base === '' ? {} : JSON.parse(base)) as Record<string, unknown>;
+  return canonicalProps({ ...obj, [UTM_PROPS_KEY]: utmSource });
+}
+
 /** Merges aggregated raw groups by canonical key, sorted for stable lock order. */
 function mergeGroups(rows: Raw[]): HourRollupRow[] {
   const merged = new Map<string, HourRollupRow>();
@@ -147,7 +163,7 @@ function mergeGroups(rows: Raw[]): HourRollupRow[] {
       app: String(r.app),
       kind: String(r.kind),
       name: String(r.name),
-      props: canonicalProps(r.props),
+      props: rollupProps(r.props, r.utm_source),
       referrer_host: String(r.referrer_host),
       country: String(r.country),
       device: String(r.device),
@@ -187,7 +203,7 @@ function sqls(prefix: string) {
     // Without `app` the query filters on `ts` alone and cannot use the
     // `(app, ts)` index.
     aggregate: (app?: string) =>
-      `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ?${appClause(app)} GROUP BY app, kind, name, props, referrer_host, country, device`,
+      `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(utm_source, '') AS utm_source, COALESCE(country, '') AS country, device, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ?${appClause(app)} GROUP BY app, kind, name, props, referrer_host, utm_source, country, device`,
     upsertHour: `INSERT INTO ${prefix}rollup_hour (bucket, app, ${DIMS}, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, bucket, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events`,
     advance: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN CAST(${prefix}meta.value AS BIGINT) < CAST(excluded.value AS BIGINT) THEN excluded.value ELSE ${prefix}meta.value END, updated_at = excluded.updated_at`,
     bump: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CAST(CAST(${prefix}meta.value AS BIGINT) + CAST(excluded.value AS BIGINT) AS TEXT), updated_at = excluded.updated_at`,
@@ -197,7 +213,7 @@ function sqls(prefix: string) {
       `DELETE FROM ${prefix}rollup_day WHERE day < ?${appClause(app)}`,
     deleteEvents: (app?: string) =>
       `DELETE FROM ${prefix}events WHERE ts < ?${appClause(app)}`,
-    dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, country, device, visitor`,
+    dayGroups: `SELECT app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(utm_source, '') AS utm_source, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE ts >= ? AND ts < ? GROUP BY app, kind, name, props, referrer_host, utm_source, country, device, visitor`,
     upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, grouping, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, grouping, kind, name, props, referrer_host, country, device) DO UPDATE SET events = excluded.events, visitors = excluded.visitors`,
     // The marker row exists before the claim; '' sorts before every day.
     ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON CONFLICT (name) DO NOTHING`,
@@ -225,6 +241,7 @@ function dayGroup(r: Raw): DayGroup {
     name: String(r.name),
     props: canonicalProps(r.props),
     referrer_host: String(r.referrer_host),
+    utm_source: typeof r.utm_source === 'string' ? r.utm_source : '',
     country: String(r.country),
     device: String(r.device),
     visitor: typeof r.visitor === 'string' ? r.visitor : null,

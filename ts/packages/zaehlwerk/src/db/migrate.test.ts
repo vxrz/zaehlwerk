@@ -29,11 +29,12 @@ interface MetaRow {
 
 /** The rows Laufzettel's migrator left for each migration (verified against it). */
 function expectInitRows(rows: MetaRow[], before: number, after: number) {
-  expect(rows).toHaveLength(2);
+  expect(rows).toHaveLength(3);
   const sorted = [...rows].sort((a, b) => (a.name < b.name ? -1 : 1));
   const names = [
     'migration/0001_zw_init',
     'migration/0002_zw_access_log_outcome',
+    'migration/0003_zw_events_utm_source',
   ];
   sorted.forEach((row, i) => {
     expect(Object.keys(row).sort()).toEqual([
@@ -116,6 +117,7 @@ describe('migrator meta rows', () => {
     expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([
       '0001_zw_init',
       '0002_zw_access_log_outcome',
+      '0003_zw_events_utm_source',
     ]);
     expectInitRows(
       ex.all<MetaRow>('SELECT * FROM zw_meta'),
@@ -162,7 +164,11 @@ describe('migrator meta rows', () => {
       try {
         expect(
           await migrateAsync(ex, prefix, loadMigrations('postgres')),
-        ).toEqual(['0001_zw_init', '0002_zw_access_log_outcome']);
+        ).toEqual([
+          '0001_zw_init',
+          '0002_zw_access_log_outcome',
+          '0003_zw_events_utm_source',
+        ]);
         expectInitRows(
           await ex.all<MetaRow>(`SELECT * FROM ${prefix}meta`),
           before,
@@ -317,6 +323,7 @@ describe('a hand-written executor of Laufzettel shape', () => {
     expect(custom.migrated).toEqual([
       '0001_zw_init',
       '0002_zw_access_log_outcome',
+      '0003_zw_events_utm_source',
     ]);
     expect(custom.events).toEqual([
       { app: 'demo', kind: 'view', name: '/home' },

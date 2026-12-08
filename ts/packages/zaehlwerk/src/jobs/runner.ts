@@ -81,6 +81,8 @@ export interface JobRunnerOptions {
   props?: Record<string, readonly string[]>;
   /** The module depth, passed to day close. */
   modules?: { depth: number };
+  /** Whether the host records the UTM source; day close writes its groupings. */
+  utmSource?: boolean;
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /**
@@ -204,6 +206,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
           profile,
           props: opts.props,
           modules: opts.modules,
+          utmSource: opts.utmSource,
         }),
       ),
       errors,
