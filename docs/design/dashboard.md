@@ -123,6 +123,27 @@ are formatted for the locale; the examples use English. Symbols:
 - `░` is the hatch for hidden values;
 - `◐` marks a partial value.
 
+### CSV download
+
+Every screen that shows answers (Overview, Pages, Events, Sources, Devices,
+Countries) has a "Download CSV" button, right-aligned above the screen. It is
+a plain `<button>`, reachable by Tab and used with Enter or Space, and its
+accessible name includes the screen ("Download CSV: Devices"). The labels
+exist in all six languages. Unused and Access log have none: Unused lists
+names, not answers, and the access log has its own export.
+
+- The file holds the server's CSV (`format=csv`, spec "HTTP API") of each
+  question the screen asks, in order, one after the other with an empty line
+  between; each part has its own first section with profile, k and period.
+  The dashboard computes nothing for it; suppressed values are empty cells.
+  The questions are those of the period and filters on screen when the button
+  is pressed.
+- The file name is `zaehlwerk-<section>-<from>_<to>.csv`. It is saved through
+  the host's `fetch`, so a bearer token or CSRF header applies.
+- While it runs the button reads "Exporting…" and stays focusable
+  (`aria-disabled`); a failure is shown beside it as an alert. Each export
+  question is written to the access log.
+
 ### Overview
 
 ```text
@@ -393,7 +414,7 @@ This answers Steward's question "which features are never used".
   reads "– Unknown".
 - **CSV export** of the filtered log, only where the profile marks the log
   exportable (`internal-betrvg`). Cells that start with `=`, `+`, `-`, `@`,
-  a tab or a carriage return get a leading `'`, so spreadsheet programs
+  a tab or a carriage return are quoted with a leading `'`, so spreadsheet programs
   do not run them as formulas. The server writes the CSV and that guard;
   the screen passes the same filters, follows the pages until `next` ends
   and downloads one file through the host's `fetch`, so the file matches
