@@ -891,7 +891,15 @@ describe('accessibility', () => {
         hash,
         width: `${String(width)}px`,
         attrs: { theme: width === 800 ? 'dark' : 'light' },
-        meta: { dimensions: ['route', 'name', 'device', 'prop.trigger'] },
+        meta: {
+          dimensions: [
+            'route',
+            'name',
+            'device',
+            'prop.trigger',
+            'entry_route',
+          ],
+        },
       });
       await expectNoAxeViolations(el);
       el.remove();
