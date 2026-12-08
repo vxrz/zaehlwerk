@@ -365,5 +365,7 @@ answer. Refused questions are recorded too.
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
 - `utm_source` is not stored; the access log has no retention job. Of
-  the generated documents, only the works-agreement annex is built
-  (`renderCompliance`).
+  the generated documents, the `eu` and `de` legal packs are built (a
+  record-of-processing entry, a privacy-policy section and the
+  works-agreement annex, `renderCompliance`); packs for other
+  jurisdictions are not.

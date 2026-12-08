@@ -1459,10 +1459,51 @@ const annex = renderCompliance(describeConfiguration(config), {
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 
+Other documents come in legal packs, one per jurisdiction (decision
+0012). Name the pack and the document:
+
+```ts
+import {
+  COMPLIANCE_PACKS,
+  describeConfiguration,
+  renderCompliance,
+} from 'zaehlwerk';
+
+const description = describeConfiguration(config);
+const record = renderCompliance(description, {
+  locale: 'en',
+  pack: 'eu',
+  document: 'record-of-processing',
+});
+```
+
+| Pack | Documents |
+| --- | --- |
+| `eu` | `record-of-processing`, `privacy-policy` |
+| `de` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+
+- `record-of-processing` is an entry for the record of processing
+  activities under the headings of Art. 30(1) GDPR, including a general
+  description of the technical and organisational measures.
+- `privacy-policy` is the section on usage analytics for your privacy
+  policy, addressed to the visitor.
+- Both are written in English and German. What only you know (the
+  controller, the purpose, the legal basis, other recipients, transfers
+  to third countries, your own measures and the visitors' rights) is a
+  placeholder in italics. Neither names a legal basis for you.
+- `renderCompliance(description, { locale })` without a pack renders the
+  works-agreement annex, as before; `pack: 'de'` with
+  `document: 'works-agreement-annex'` renders the same text.
+- A pack reads only the description: it changes nothing that is
+  recorded and leaves the fingerprint alone.
+- `COMPLIANCE_PACKS` lists each pack's documents and their locales. An
+  unknown pack or document, a locale a document is not written in, or
+  only one of `pack` and `document` throws a `RangeError`.
+
 ## Planned
 
 - A funnel section in the dashboard.
-- After M1: an MCP server, CSV export of answers, and the record of
-  processing activities and the technical and organisational measures,
-  built on the compliance description. See the
+- After M1: an MCP server and CSV export of answers. See the
   [spec](../../spec/SPEC.md), "Consumers".
+- Legal packs for Austria, France, the United Kingdom, Switzerland and
+  California.
