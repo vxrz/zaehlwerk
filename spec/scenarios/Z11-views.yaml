@@ -1,6 +1,6 @@
 id: Z11
 title: Of an API call, a prefetch, a HEAD, a 404, a catch-all route and an HTML page, only the HTML page is a view
-profiles: [public-site, product, internal-betrvg]
+profiles: [public-site, product, workforce]
 config: { app: steward }
 defaults:
   ip: 203.0.113.11

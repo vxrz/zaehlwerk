@@ -5,16 +5,17 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | Planned. No code yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | Planned. No code yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
-| Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
+| Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration, the compliance description, ingestion, storage, the jobs, the query layer, and the HTTP handler with the collector and the dashboard; no framework adapter yet | ASP.NET Core middleware in a separate package | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
-[Using the TypeScript SDK](typescript.md). Python, Go and Rust are
-described only in the spec and in [AGENTS.md](../../AGENTS.md); their
-directories (`python/`, `go/`, `rust/`) do not exist yet.
+[Using the TypeScript SDK](typescript.md). The Python and Go ports
+follow [Python and Go](#python-and-go) below; issues #134 to #145 track
+them. The C# port follows [C#/.NET](#cnet) below; issues #163 to #168
+(CS1 to CS6 in the v0.3 plan) track it. No other SDKs are planned.
 
 ## How SDKs behave the same
 
@@ -32,7 +33,7 @@ flowchart LR
         ts["TypeScript<br/>(available)"]
         py["Python (planned)"]
         go["Go (planned)"]
-        rs["Rust (planned)"]
+        cs["C#/.NET (planned)"]
     end
     shared -->|"implement and must pass"| sdks
 ```
@@ -69,27 +70,148 @@ finding.
 |---|---|---|
 | Z01 | Same events through each SDK give identical rollups and answers | Yes |
 | Z02 | A request to `/processes/4711` is stored as `/processes/:id` | Yes |
-| Z03 | Under `internal-betrvg`, no IP, user agent, user id or raw URL in any table | Yes |
-| Z04 | An hourly question under `internal-betrvg` is refused | Yes |
+| Z03 | Under `workforce`, no IP, user agent, user id or raw URL in any table | Yes |
+| Z04 | An hourly question under `workforce` is refused | Yes |
 | Z05 | A group below k is suppressed, and so is the next smallest | Yes |
 | Z06 | The same visitor on two days counts as 2 visitor-days | Yes |
 | Z07 | Day close deletes the salt and purges raw events as the profile says | Yes |
 | Z08 | A crashed rollup job repeats with the same rows, no double counts | Yes |
 | Z09 | A prop not on the allow-list is dropped at ingestion | Yes |
-| Z10 | Under `internal-betrvg`, the collector drops beacons with a raw path, an id, an email or an unknown route and stores nothing of them | Yes |
+| Z10 | Under `workforce`, the collector drops beacons with a raw path, an id, an email or an unknown route and stores nothing of them | Yes |
 | Z11 | Only HTML pages are views; with `views: 'none'` the beacon of a single-page app records them | Yes |
 | Z12 | Configuration that weakens a profile stops start-up, naming the setting | Yes |
 | Z13 | A missed day close runs on the next request, warns and shows in meta | Yes |
+| Z14 | A beacon that carries a time is dropped; the collector dates views by its own clock | Yes |
+| Z15 | An event with no person behind it is counted without the minimum of k; rows with people still follow k | Yes |
+| Z16 | A custom profile sets its own k and rules, and no setting can go below it | Yes |
 
 The format is documented in [`spec/scenarios/README.md`](../../spec/scenarios/README.md)
 and defined by `scenario.schema.json`.
 
-**What runs today.** The scenario files for Z01 to Z13 exist in
+**What runs today.** The scenario files for Z01 to Z16 exist in
 `spec/scenarios/`. The TypeScript harness (`ts/packages/zaehlwerk/src/scenarios/`)
 runs every file once per listed profile on SQLite and, when
 `ZW_TEST_PG_URL` is set, on PostgreSQL. Known failures are listed by
 name in `scenarios.test.ts`; that list is empty. The gate for M1 is
-Z01 to Z13 green in TypeScript.
+Z01 to Z13 green in TypeScript; Z14 to Z16 came with 0.2.1 and 0.2.2
+and pass too.
+
+## Python and Go
+
+[Decision 0010](../decisions/0010-sdk-ground-rules.md) sets the ground
+rules for both ports. Most of this table is the plan; the scaffolds
+below are what exists so far.
+
+| | Python | Go |
+|---|---|---|
+| Directory | `python/` | `go/` |
+| Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
+| Minimum | Python 3.11 | Go 1.26 |
+| Database (planned) | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
+| Runtime dependencies | None; psycopg only through the optional extra | None |
+| Version | Its own number; now `0.1.0.dev0`, first release 0.1.0 | Its own number; now `0.1.0-dev`, first release 0.1.0 |
+
+Both are to ship the same generated files: `profiles.json`, the
+migrations and the dashboard bundle. [`scripts/sdk-assets.sh`](../../scripts/sdk-assets.sh)
+builds them from `spec/` and `ts/packages/dashboard` and copies them
+into `python/src/zaehlwerk/_assets/` and `go/internal/assets/files/`.
+They are not committed. The Python wheel includes them; a Go release
+will tag a commit that carries them (decision 0010). A port is complete
+when it passes every scenario and every compliance case in
+`spec/compliance/`; until then its runner names the scenarios still
+pending.
+
+**What is there today.** Each directory holds a scaffold: a version,
+access to the generated files and a test that they are present. `make
+check` builds the generated files and runs ruff, mypy and pytest for
+`python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
+are installed; CI installs both. The minimum versions are declared
+(`requires-python`, the `go` line in `go.mod`) but CI tests the newer
+releases that `uv` and the Go toolchain line pick.
+
+| SDK | Scenarios passing | Compliance cases passing |
+|---|---|---|
+| Python | None yet | None yet |
+| Go | None yet | None yet |
+
+## C#/.NET
+
+The addendum to [decision 0010](../decisions/0010-sdk-ground-rules.md)
+applies the same rules to .NET. The ASP.NET Core adapter in this table
+is still the plan; the library below it, with the HTTP handler, exists.
+
+| | C#/.NET |
+|---|---|
+| Directory | `dotnet/`, solution `Zaehlwerk.slnx` |
+| Package | `Zaehlwerk` on NuGet; the ASP.NET Core adapter as `Zaehlwerk.AspNetCore` (planned); tags `dotnet/vX.Y.Z` |
+| Minimum | .NET 10 (`net10.0`), the only target framework |
+| Database | ADO.NET `DbConnection` with any provider; tested with `Microsoft.Data.Sqlite` and Npgsql |
+| Runtime dependencies | None |
+| Version | Its own number; now `0.1.0-dev`, first release 0.1.0 |
+
+`scripts/sdk-assets.sh` also copies the generated files into
+`dotnet/src/Zaehlwerk/_assets/`, and the build embeds them in the
+assembly, so the NuGet package carries them.
+
+**What is there today.** The profiles (the shipped `profiles.json`,
+custom profiles and the consistency rules of decision 0009), the
+validation of the configuration with the TypeScript SDK's setting names
+in its errors, `Compliance.DescribeConfiguration` and
+`Compliance.RenderCompliance`. All 8 `spec/compliance` cases match byte
+for byte, except `software`, and the annex matches the TypeScript
+snapshots in English and German.
+
+Since CS2 `ZaehlwerkService` records views and events (`RecordAsync`,
+`TrackAsync`) over any ADO.NET `DbConnection`: the ingestion rules, the
+daily visitor hash and salts with the closed-day rule, the migrations
+from the embedded `schema/` and the table prefix. The rows are the same
+as TypeScript's; the test project checks fixed hash, props, route, bot
+and referrer-host values computed with the TypeScript SDK, on SQLite and
+(with `ZW_TEST_PG_URL`) PostgreSQL.
+
+Since CS3 the jobs run: rollup, day close (every grouping, module cells,
+events without a person) and retention under leases in `meta`, through
+`RunJobsAsync` and an hourly in-process scheduler, with the overdue check
+that a request makes (`StatusAsync` reports the last closed day). The test
+project replays one list of events and job runs, generated by the
+TypeScript SDK, and compares every table after every run, on both
+backends. A test of the leases, of a failing job and of the retention
+markers adds to it.
+
+Since CS4 `AskAsync` answers questions: the planner with TypeScript's
+checks, order and messages, day cells, complementary and module-line
+suppression, rows without a person, `hide`, hours and partial cells, and
+the access log for every question, refusals included, before
+`OnAccess`. The test project replays two fixtures generated by the
+TypeScript SDK (the Python port's, and one whose filters are written out
+of order) and compares every answer as JSON text, and the access log, on
+both backends. `AskAsync` itself has no period cap: `maxPeriodDays`
+belongs to the HTTP API.
+
+Since CS5 `ZaehlwerkService.HandleAsync` is the framework-neutral HTTP
+handler: a request (method, path as sent, query, headers, body stream) in,
+status, headers and body out, with no ASP.NET dependency. It serves the
+API (`meta`, `stats`, `access-log` as JSON or CSV, every endpoint behind
+`Authorize` with `View`, `Audit` and `Admin`, `MaxPeriodDays` enforced), the
+collector (`POST <basePath>/collect` with its origin check, media types,
+body limit, route templates and rate limits) and the dashboard's files
+from the assembly's embedded resources (page, bundle, theme, redirect, with
+the same CSP, ETag and caching). The test project replays one fixture of
+about 220 requests, written by the TypeScript SDK (a byte-identical copy of
+the Python port's), and compares status, headers and body of every answer on
+both backends. The ASP.NET Core adapter that wraps the handler is CS6
+(#168).
+
+All 29 scenario files pass on both backends, `Z10`, `Z11-views-none`,
+`Z13` and `Z14` among them through the handler. The API and the
+differences from TypeScript are in
+[`dotnet/README.md`](../../dotnet/README.md).
+
+`make check` restores in locked mode and runs
+`dotnet format --verify-no-changes`, the build (warnings are errors) and
+the tests when `dotnet` is installed, with the SDK's and the test
+platform's telemetry off. CI installs the SDK named in
+`dotnet/global.json`.
 
 ## Adding an SDK
 

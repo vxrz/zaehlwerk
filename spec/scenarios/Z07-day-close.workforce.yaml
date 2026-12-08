@@ -1,0 +1,43 @@
+id: Z07
+title: Day close deletes the salt and, under workforce, the raw events with their visitor hashes
+profiles: [workforce]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - at: "2026-12-01T13:00:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z07-b, count: 5 }
+  # The next day has begun: its salt and event are not touched.
+  - at: "2026-12-02T00:03:00Z"
+    view: { path: "/processes", route: "/processes" }
+    user_id: z07-next-4c2a
+  # Midnight plus the grace period (5 minutes) has not passed.
+  - at: "2026-12-02T00:04:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_salt:
+          - { day: "2026-12-01" }
+          - { day: "2026-12-02" }
+        zw_rollup_day: []
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_salt:
+          - { day: "2026-12-02" }
+        zw_events:
+          - { name: "/processes", visitor: "~n" }
+  # A repeat changes nothing.
+  - run: day-close
+  - query:
+      actor: z07-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { route: "/audit", events: 5, visitors: 5 }

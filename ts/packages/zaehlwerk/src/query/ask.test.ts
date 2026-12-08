@@ -206,13 +206,13 @@ function query(db: Db, profileId: ProfileId, extra: Partial<QueryConfig> = {}) {
 }
 
 /**
- * internal-betrvg with suppressed rows shown, so the suppression itself
+ * workforce with suppressed rows shown, so the suppression itself
  * (below_k, complementary, partial) stays visible to these tests. The
  * profile's own `hide` is tested on its own below.
  */
 function showing(db: Db, extra: Partial<QueryConfig> = {}) {
-  const base = profiles['internal-betrvg'];
-  return query(db, 'internal-betrvg', {
+  const base = profiles['workforce'];
+  return query(db, 'workforce', {
     profile: { ...base, query: { ...base.query, suppressed_rows: 'show' } },
     ...extra,
   });
@@ -271,16 +271,14 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       },
     );
 
-    it('leaves suppressed rows out under internal-betrvg (Z05, decision 0007)', async () => {
+    it('leaves suppressed rows out under workforce (Z05, decision 0007)', async () => {
       const db = await fresh();
       await z05(db);
-      const a = answer(
-        await query(db, 'internal-betrvg').ask('z05-admin', byRoute),
-      );
+      const a = answer(await query(db, 'workforce').ask('z05-admin', byRoute));
       // /audit (3) is below k and /settings (8) its complementary partner:
       // neither row, nor that there are any, can be read from the answer.
       expect(a).toEqual({
-        profile: 'internal-betrvg',
+        profile: 'workforce',
         suppressed_rows: 'hide',
         k: 5,
         rows: [
@@ -294,7 +292,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       // the two hidden rows, never one of them (the scenario's second step).
       await day(db, D1, '', {}, 43);
       const total = answer(
-        await query(db, 'internal-betrvg').ask('z05-admin', {
+        await query(db, 'workforce').ask('z05-admin', {
           metrics: ['events', 'visitors'],
           period: { from: D1, to: D1 },
         }),
@@ -313,7 +311,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         '/export': 2,
       });
       const a = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await query(db, 'workforce').ask('admin', {
           metrics: ['events', 'visitor_days'],
           dimensions: ['route'],
           period: { from: D1, to: D2 },
@@ -335,7 +333,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       await z05(db);
       await z05(db, D2, { '/processes': 18, '/audit': 6 });
       const series = answer(
-        await query(db, 'internal-betrvg').ask('admin', {
+        await query(db, 'workforce').ask('admin', {
           metrics: ['events'],
           filters: { route: ['/audit'] },
           period: { from: D1, to: D2 },
@@ -1083,15 +1081,15 @@ describe('createQuery', () => {
     });
 
   it('refuses a k below the profile minimum', () => {
-    expect(() => make('internal-betrvg', { k: 4 })).toThrow(/at least 5/);
+    expect(() => make('workforce', { k: 4 })).toThrow(/at least 5/);
     expect(() => make('product', { k: 0 })).toThrow();
     expect(() => make('product', { k: 2.5 })).toThrow();
     expect(make('product', { k: 2 }).k).toBe(2);
-    expect(make('internal-betrvg').k).toBe(5);
+    expect(make('workforce').k).toBe(5);
   });
 
   it('refuses to turn off a required access log', () => {
-    expect(() => make('internal-betrvg', { accessLog: false })).toThrow(
+    expect(() => make('workforce', { accessLog: false })).toThrow(
       /requires the access log/,
     );
     expect(() => make('product', { accessLog: false })).toThrow();
@@ -1114,7 +1112,7 @@ describe('createQuery', () => {
     await expect(ask('public-site', false)).resolves.toMatchObject({
       error: 'not_allowed_by_profile',
     });
-    await expect(ask('internal-betrvg', true)).resolves.toMatchObject({
+    await expect(ask('workforce', true)).resolves.toMatchObject({
       error: 'not_allowed_by_profile',
     });
     expect(seen.map((e) => e.outcome)).toEqual([
