@@ -109,6 +109,14 @@ export const styles = css`
     gap: 8px 16px;
     margin-bottom: 8px;
   }
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .export-row p {
     margin: 0;
   }

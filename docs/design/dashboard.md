@@ -135,13 +135,16 @@ names, not answers, and the access log has its own export.
 - The file holds the server's CSV (`format=csv`, spec "HTTP API") of each
   question the screen asks, in order, one after the other with an empty line
   between; each part has its own first section with profile, k and period.
-  The dashboard computes nothing for it; suppressed values are empty cells.
+  The dashboard computes nothing for it; suppressed values are empty cells,
+  and the `partial` and `suppressed` columns mark rows that are incomplete or
+  hidden.
   The questions are those of the period and filters on screen when the button
   is pressed.
 - The file name is `zaehlwerk-<section>-<from>_<to>.csv`. It is saved through
   the host's `fetch`, so a bearer token or CSRF header applies.
 - While it runs the button reads "Exporting…" and stays focusable
-  (`aria-disabled`); a failure is shown beside it as an alert. Each export
+  (`aria-disabled`); a failure is shown beside it as an alert, and a finished
+  download is announced in a polite live region ("CSV downloaded."). Each export
   question is written to the access log.
 
 ### Overview

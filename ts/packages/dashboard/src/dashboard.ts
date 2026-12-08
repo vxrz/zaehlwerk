@@ -799,6 +799,10 @@ export class ZaehlwerkDashboard extends LitElement {
       this.exportState.section === active
         ? this.exportState.error
         : '';
+    const done =
+      typeof this.exportState === 'object' &&
+      this.exportState.section === active &&
+      this.exportState.error === '';
     return html`<div class="export-row">
       <button
         type="button"
@@ -808,9 +812,10 @@ export class ZaehlwerkDashboard extends LitElement {
         @click=${() => void this.#export(active)}
       >
         <span aria-hidden="true">⤓</span>
-        ${this.#t(busy ? 'al_exporting' : 'export_csv')}
+        ${this.#t(busy ? 'export_busy' : 'export_csv')}
       </button>
       ${failed === '' ? nothing : html`<p role="alert">${failed}</p>`}
+      <p class="vh" role="status">${done ? this.#t('export_done') : ''}</p>
     </div>`;
   }
 
@@ -825,7 +830,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.exportState = 'busy';
     try {
       await downloadAnswers(client, section, questions);
-      this.exportState = undefined;
+      this.exportState = { section, error: '' };
     } catch (e) {
       this.exportState = {
         section,

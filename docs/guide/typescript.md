@@ -701,8 +701,10 @@ codes.
 (attachment `zaehlwerk-stats-<from>_<to>.csv`): a first section with
 `profile,k,suppressed_rows,from,to` and one row of values, an empty line, then
 the rows of the JSON answer under a header row (`bucket` when a granularity is
-asked, the dimensions, then the metrics). A suppressed metric is an empty cell,
-never `0`. Cells starting with `=`, `+`, `-`, `@`, a tab or a carriage return
+asked, the dimensions, the metrics, then `partial` and `suppressed`). A
+suppressed metric is an empty cell, never `0`; `partial` is `true` for a row
+that leaves out suppressed days, and `suppressed` holds the reason code of a
+suppressed row. Cells starting with `=`, `+`, `-`, `@`, a tab or a carriage return
 are quoted and prefixed with `'`. The export is a question like any other and
 is written to the access log. The dashboard's "Download CSV" button saves
 these files for the screen on display.

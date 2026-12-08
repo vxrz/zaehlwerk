@@ -1106,6 +1106,12 @@ describe('CSV download of a screen', () => {
         'profile,k\r\nx,5\r\n\r\nevents\r\n3958\r\n',
     );
     expect(blobs[0]?.type).toBe('text/csv;charset=utf-8');
+    // The result is announced politely.
+    await vi.waitFor(() => {
+      expect(one(root(el), '.export-row [role=status]')?.textContent).toBe(
+        'CSV downloaded.',
+      );
+    });
   });
 
   it('has a button on the other answer screens, and none on the access log (it has its own export)', async () => {

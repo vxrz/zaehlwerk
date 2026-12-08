@@ -480,14 +480,18 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         'profile,k,suppressed_rows,from,to',
         'internal-betrvg,5,hide,2026-12-01,2026-12-02',
         '',
-        'bucket,route,events,visitors',
+        'bucket,route,events,visitors,partial,suppressed',
       ]);
       expect(asJson.rows.length).toBeGreaterThan(0);
       expect(lines.slice(4, -1)).toEqual(
         asJson.rows.map((r) =>
-          [r.bucket, r.route, r.events, r.visitors].join(','),
+          [r.bucket, r.route, r.events, r.visitors, '', ''].join(','),
         ),
       );
+      // Every key of a JSON row is a column of the CSV.
+      const columns = (lines[3] ?? '').split(',');
+      for (const row of asJson.rows)
+        for (const key of Object.keys(row)) expect(columns).toContain(key);
       // The export is a question, logged like the JSON one.
       expect(entries.find((e) => e.actor === 'anna')).toMatchObject({
         action: 'stats',
@@ -604,6 +608,12 @@ describe('csvCell', () => {
     expect(csvCell('a=1')).toBe('a=1');
     expect(csvCell('/a-b')).toBe('/a-b');
   });
+
+  it('writes a number as it is: -1 stays -1', () => {
+    expect(csvCell(-1)).toBe('-1');
+    expect(csvCell(0)).toBe('0');
+    expect(csvCell('-1')).toBe(`"'-1"`);
+  });
 });
 
 describe('statsCsv', () => {
@@ -620,8 +630,13 @@ describe('statsCsv', () => {
         visitors: null,
       },
     ],
-    suppressed: [],
-    partial: [],
+    suppressed: [
+      {
+        cell: { bucket: '2026-12-01T00:00:00Z', route: '=evil' },
+        reason: 'below_k' as const,
+      },
+    ],
+    partial: [{ cell: { bucket: '2026-12-01T00:00:00Z', route: '/a' } }],
   };
   const question = {
     metrics: ['events', 'visitors'] as ('events' | 'visitors')[],
@@ -635,11 +650,33 @@ describe('statsCsv', () => {
       'profile,k,suppressed_rows,from,to',
       'product,5,show,2026-12-01,2026-12-01',
       '',
-      'bucket,route,events,visitors',
-      '2026-12-01T00:00:00Z,/a,7,6',
-      `2026-12-01T00:00:00Z,"'=evil",,`,
+      'bucket,route,events,visitors,partial,suppressed',
+      '2026-12-01T00:00:00Z,/a,7,6,true,',
+      `2026-12-01T00:00:00Z,"'=evil",,,,below_k`,
       '',
     ]);
+  });
+
+  it('has a column for every key of a row', () => {
+    const header = statsCsv(answer, question).split('\r\n')[3]?.split(',');
+    for (const row of answer.rows)
+      for (const key of Object.keys(row)) expect(header).toContain(key);
+  });
+
+  it('joins several reasons with a semicolon', () => {
+    const cell = { bucket: '2026-12-01T00:00:00Z', route: '/a' };
+    const csv = statsCsv(
+      {
+        ...answer,
+        partial: [],
+        suppressed: [
+          { cell, reason: 'below_k' },
+          { cell, reason: 'complementary' },
+        ],
+      },
+      question,
+    );
+    expect(csv).toContain('/a,7,6,,below_k;complementary');
   });
 
   it('writes the header rows for an empty answer', () => {
@@ -649,7 +686,7 @@ describe('statsCsv', () => {
         'profile,k,suppressed_rows,from,to',
         'product,5,show,2026-12-01,2026-12-01',
         '',
-        'route,events,visitors',
+        'route,events,visitors,partial,suppressed',
         '',
       ].join('\r\n'),
     );
