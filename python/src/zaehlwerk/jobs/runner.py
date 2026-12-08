@@ -109,6 +109,16 @@ def must_be_closed(now: int) -> str:
     return _to_day((now - OVERDUE_AFTER_MS) // DAY_MS * DAY_MS - DAY_MS)
 
 
+def _hint(e: BaseException) -> str:
+    """What to do about a SQLite connection that refuses another thread."""
+    if isinstance(e, sqlite3.ProgrammingError) and "thread" in str(e):
+        return (
+            " (open the SQLite connection with check_same_thread=False, "
+            "or set jobs to 'manual')"
+        )
+    return ""
+
+
 _LEASED: JobResult[Any] = JobResult(False, reason="leased")
 
 
@@ -239,13 +249,9 @@ class JobRunner:
             try:
                 self.run_jobs()
             except Exception as e:
-                hint = ""
-                if isinstance(e, sqlite3.ProgrammingError) and "thread" in str(e):
-                    hint = (
-                        " (open the SQLite connection with check_same_thread=False, "
-                        "or set jobs to 'manual')"
-                    )
-                self._warn("job_failed", f"Zählwerk: a job failed: {e}{hint}", e, None)
+                self._warn(
+                    "job_failed", f"Zählwerk: a job failed: {e}{_hint(e)}", e, None
+                )
             with self._cv:
                 if self._again and not self._closed:
                     self._again = False
@@ -326,7 +332,7 @@ class JobRunner:
         except Exception as e:
             self._warn(
                 "job_failed",
-                f"Zählwerk: the day close check failed: {e}",
+                f"Zählwerk: the day close check failed: {e}{_hint(e)}",
                 e,
                 None,
             )
