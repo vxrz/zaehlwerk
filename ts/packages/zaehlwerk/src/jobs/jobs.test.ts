@@ -376,7 +376,7 @@ describe.each(backends)('jobs on %s', (_label, fresh, skip) => {
         // day lifetime: 25 months -> cutoff 2024-11-15
         for (const day of ['2024-11-14', '2024-11-15', '2026-12-01']) {
           await db.run(
-            `INSERT INTO ${db.prefix}rollup_day (day, app, grouping, events) VALUES (?, ?, '', 1)`,
+            `INSERT INTO ${db.prefix}rollup_day (day, app, ${db.grouping}, events) VALUES (?, ?, '', 1)`,
             [day, APP],
           );
         }

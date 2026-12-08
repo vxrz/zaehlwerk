@@ -2,6 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import { afterAll, afterEach } from 'vitest';
+import {
+  dropMysqlTables,
+  endMysqlPools,
+  mysqlExecutor,
+  mysqlServers,
+} from '../db/mysql.fixture.js';
 import { pgAsync } from '../db/pg.js';
 import { pgSyncBridge } from '../db/pg-sync.fixture.js';
 import { sqliteAsync } from '../db/sqlite-async.fixture.js';
@@ -10,6 +16,7 @@ import type { Param } from '../db/types.js';
 import type { EventRow } from '../ingest/index.js';
 import {
   asyncStore,
+  mysqlStore,
   postgresStore,
   sqliteStore,
   syncStore,
@@ -24,7 +31,19 @@ export interface Db {
   prefix: string;
   run(sql: string, params?: Param[]): Promise<void>;
   all(sql: string): Promise<Record<string, unknown>[]>;
+  /** The names of this store's tables. */
+  tables(): Promise<string[]>;
+  /** The `grouping` column as raw SQL names it: a reserved word in MySQL. */
+  grouping: string;
 }
+
+const names = (rows: Record<string, unknown>[]) =>
+  rows.map((r) => String(r.name));
+const SQLITE_TABLES = `SELECT name FROM sqlite_master WHERE type = 'table'`;
+const pgTables = (prefix: string) =>
+  `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${prefix}'`;
+const mysqlTables = (prefix: string) =>
+  `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND LEFT(table_name, 14) = '${prefix}'`;
 
 export const APP = 'steward';
 export const HOUR = 3_600_000;
@@ -42,6 +61,7 @@ export function useDbs(): void {
   });
   afterAll(async () => {
     await pool?.end();
+    await endMysqlPools();
   });
 }
 
@@ -53,11 +73,13 @@ async function sqliteDb(): Promise<Db> {
     store,
     other: () => sqliteStore(ex),
     prefix: 'zw_',
+    grouping: 'grouping',
     run: (sql, params) => {
       ex.run(sql, params);
       return Promise.resolve();
     },
     all: (sql) => Promise.resolve(ex.all(sql)),
+    tables: () => Promise.resolve(names(ex.all(SQLITE_TABLES))),
   };
 }
 
@@ -77,10 +99,12 @@ async function postgresDb(): Promise<Db> {
     store,
     other: () => postgresStore(pgAsync(pool), { prefix }),
     prefix,
+    grouping: 'grouping',
     run: async (sql, params) => {
       await ex.run(sql, params);
     },
     all: (sql) => ex.all(sql),
+    tables: async () => names(await ex.all(pgTables(prefix))),
   };
 }
 
@@ -94,10 +118,12 @@ async function sqliteAsyncDb(): Promise<Db> {
     store,
     other: () => asyncStore(ex, 'sqlite'),
     prefix: 'zw_',
+    grouping: 'grouping',
     run: async (sql, params) => {
       await ex.run(sql, params);
     },
     all: (sql) => ex.all(sql),
+    tables: async () => names(await ex.all(SQLITE_TABLES)),
   };
 }
 
@@ -119,11 +145,36 @@ async function postgresSyncDb(): Promise<Db> {
     store,
     other: () => syncStore(ex, 'postgres', { prefix }),
     prefix,
+    grouping: 'grouping',
     run: (sql, params) => {
       ex.run(sql, params);
       return Promise.resolve();
     },
     all: (sql) => Promise.resolve(ex.all(sql)),
+    tables: () => Promise.resolve(names(ex.all(pgTables(prefix)))),
+  };
+}
+
+/** MySQL or MariaDB through mysql2, `dialect: 'mysql'`. */
+function mysqlDb(url: string | undefined): () => Promise<Db> {
+  return async () => {
+    if (url === undefined) throw new Error('no MySQL URL is set');
+    const ex = mysqlExecutor(url);
+    const prefix = `t${randomBytes(6).toString('hex')}_`;
+    const store = mysqlStore(ex, { prefix });
+    await store.migrate();
+    cleanups.push(() => dropMysqlTables(ex, prefix));
+    return {
+      store,
+      other: () => mysqlStore(mysqlExecutor(url), { prefix }),
+      prefix,
+      grouping: '`grouping`',
+      run: async (sql, params) => {
+        await ex.run(sql, params);
+      },
+      all: (sql) => ex.all(sql),
+      tables: async () => names(await ex.all(mysqlTables(prefix))),
+    };
   };
 }
 
@@ -133,6 +184,13 @@ export const backends: [string, () => Promise<Db>, boolean][] = [
   ['postgres', postgresDb, pgUrl === undefined],
   ['sqlite (async executor)', sqliteAsyncDb, false],
   ['postgres (sync executor)', postgresSyncDb, pgUrl === undefined],
+  ...mysqlServers.map(
+    ({ label, url }): [string, () => Promise<Db>, boolean] => [
+      label,
+      mysqlDb(url),
+      url === undefined,
+    ],
+  ),
 ];
 
 export function ev(ts: number, extra: Partial<EventRow> = {}): EventRow {

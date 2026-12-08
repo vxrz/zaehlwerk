@@ -87,7 +87,8 @@ and defined by `scenario.schema.json`.
 **What runs today.** The scenario files for Z01 to Z13 exist in
 `spec/scenarios/`. The TypeScript harness (`ts/packages/zaehlwerk/src/scenarios/`)
 runs every file once per listed profile on SQLite and, when
-`ZW_TEST_PG_URL` is set, on PostgreSQL. Known failures are listed by
+`ZW_TEST_PG_URL` is set, on PostgreSQL, and when `ZW_TEST_MYSQL_URL` or
+`ZW_TEST_MARIADB_URL` is set, on MySQL or MariaDB. Known failures are listed by
 name in `scenarios.test.ts`; that list is empty. The gate for M1 is
 Z01 to Z13 green in TypeScript.
 

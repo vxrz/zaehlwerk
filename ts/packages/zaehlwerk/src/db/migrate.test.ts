@@ -5,9 +5,16 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadProfiles } from '../profiles.js';
 import { createQuery } from '../query/index.js';
 import { loadMigrations } from '../store/migrations.js';
-import { sqliteStore } from '../store/store.js';
+import { mysqlCollation, sqliteStore } from '../store/store.js';
 import { toExecutor } from './index.js';
 import { migrateAsync, migrateSync, splitStatements } from './migrate.js';
+import {
+  dropMysqlTables,
+  endMysqlPools,
+  mysqlExecutor,
+  mysqlServers,
+} from './mysql.fixture.js';
+import { mysqlAsync } from './mysql.js';
 import { pgAsync } from './pg.js';
 import { StoreError, validatePrefix } from './prefix.js';
 import { sqliteSync } from './sqlite.js';
@@ -18,6 +25,7 @@ const pool =
   pgUrl === undefined ? undefined : new pg.Pool({ connectionString: pgUrl });
 afterAll(async () => {
   await pool?.end();
+  await endMysqlPools();
 });
 
 interface MetaRow {
@@ -327,5 +335,99 @@ describe('a hand-written executor of Laufzettel shape', () => {
   it('is accepted by toExecutor as { sync }', () => {
     const ex = handWritten(new DatabaseSync(':memory:'));
     expect(toExecutor({ sync: ex })).toBe(ex);
+  });
+});
+
+describe('migrate on MySQL-family servers', () => {
+  const ALL = ['0001_zw_init', '0002_zw_access_log_outcome'];
+
+  it('refuses a placeholder value that is not a plain word', async () => {
+    const never = () => Promise.reject(new Error('not reached'));
+    const ex = { run: never, get: never, all: never, tx: never };
+    await expect(
+      migrateAsync(ex, 'zw_', loadMigrations('mysql'), {
+        vars: { collation: 'utf8mb4_bin; DROP TABLE x' },
+      }),
+    ).rejects.toBeInstanceOf(StoreError);
+  });
+
+  describe.each(mysqlServers)('$label', ({ url }) => {
+    const run = async (
+      body: (prefix: string, vars: { collation: string }) => Promise<void>,
+    ) => {
+      if (url === undefined) return;
+      const ex = mysqlExecutor(url);
+      const prefix = `t${randomBytes(6).toString('hex')}_`;
+      try {
+        await body(prefix, { collation: await mysqlCollation(ex) });
+      } finally {
+        await dropMysqlTables(ex, prefix);
+      }
+    };
+
+    it.skipIf(url === undefined)(
+      'writes migration/<name> = applied with integer ms, once',
+      () =>
+        run(async (prefix, vars) => {
+          const ex = mysqlExecutor(url ?? '');
+          const opts = { mysql: true, vars };
+          const before = Date.now();
+          expect(
+            await migrateAsync(ex, prefix, loadMigrations('mysql'), opts),
+          ).toEqual(ALL);
+          expectInitRows(
+            await ex.all<MetaRow>(`SELECT * FROM ${prefix}meta`),
+            before,
+            Date.now(),
+          );
+          expect(
+            await migrateAsync(ex, prefix, loadMigrations('mysql'), opts),
+          ).toEqual([]);
+        }),
+    );
+
+    it.skipIf(url === undefined)(
+      'lets concurrent migrators apply each migration once',
+      () =>
+        run(async (prefix, vars) => {
+          // Two pools: two sessions that race for the named lock.
+          const { createPool } = await import('mysql2/promise');
+          const pools = [createPool(url ?? ''), createPool(url ?? '')];
+          try {
+            const results = await Promise.all(
+              pools.map((p) =>
+                migrateAsync(mysqlAsync(p), prefix, loadMigrations('mysql'), {
+                  mysql: true,
+                  vars,
+                }),
+              ),
+            );
+            expect(results.flat().sort()).toEqual(ALL);
+          } finally {
+            for (const p of pools) await p.end();
+          }
+        }),
+    );
+
+    it.skipIf(url === undefined)(
+      'finishes a migration whose DDL committed before its marker',
+      () =>
+        run(async (prefix, vars) => {
+          const ex = mysqlExecutor(url ?? '');
+          const opts = { mysql: true, vars };
+          await migrateAsync(ex, prefix, loadMigrations('mysql'), opts);
+          // As after a crash between ADD COLUMN (committed at once) and
+          // the marker insert.
+          await ex.run(`DELETE FROM ${prefix}meta WHERE name = ?`, [
+            'migration/0002_zw_access_log_outcome',
+          ]);
+          expect(
+            await migrateAsync(ex, prefix, loadMigrations('mysql'), opts),
+          ).toEqual(['0002_zw_access_log_outcome']);
+          expect(
+            await ex.all(`SELECT name FROM ${prefix}meta ORDER BY name`),
+          ).toEqual(ALL.map((n) => ({ name: `migration/${n}` })));
+        }),
+    );
   });
 });

@@ -12,18 +12,16 @@ describe('forbidden-value scan', () => {
   afterAll(closeScenarioPool);
 
   for (const backend of scenarioBackends) {
-    const skip = backend.name === 'postgres' && !process.env.ZW_TEST_PG_URL;
-    it.skipIf(skip)(
+    it.skipIf(backend.skip)(
       `finds a value inside a binary column on ${backend.name}`,
       async () => {
         const db = await backend.open();
         try {
-          const sqlite = db.kind === 'sqlite';
+          const pgsql = db.kind === 'postgres';
+          const type = { sqlite: 'BLOB', postgres: 'BYTEA', mysql: 'BLOB' };
+          await db.exec(`CREATE TABLE ${db.prefix}probe (v ${type[db.kind]})`);
           await db.exec(
-            `CREATE TABLE ${db.prefix}probe (v ${sqlite ? 'BLOB' : 'BYTEA'})`,
-          );
-          await db.exec(
-            `INSERT INTO ${db.prefix}probe (v) VALUES (${sqlite ? '?' : '$1'})`,
+            `INSERT INTO ${db.prefix}probe (v) VALUES (${pgsql ? '$1' : '?'})`,
             [Buffer.from('client 203.0.113.7 seen')],
           );
           await expect(scanTables(db, ['203.0.113.7'])).rejects.toBeInstanceOf(

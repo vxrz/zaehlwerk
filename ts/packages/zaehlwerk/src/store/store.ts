@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { migrateAsync, migrateSync } from '../db/migrate.js';
-import { validatePrefix } from '../db/prefix.js';
+import { StoreError, validatePrefix } from '../db/prefix.js';
 import type { AsyncExecutor, Param, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
 import { META_DAY_CLOSE_LAST } from '../jobs/keys.js';
@@ -172,8 +172,8 @@ function accessRow(r: Raw): StoredAccessRow {
   };
 }
 
-function sqls(prefix: string) {
-  return {
+function sqls(prefix: string, dialect: Dialect) {
+  const portable = {
     selectSalt: `SELECT salt FROM ${prefix}salt WHERE day = ?`,
     // A new salt takes the lock on the day-close marker that day close
     // holds until it commits, then inserts only for a day that is not
@@ -187,9 +187,24 @@ function sqls(prefix: string) {
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
   };
+  if (dialect !== 'mysql') return portable;
+  // MySQL and MariaDB (decision 0019): `ON DUPLICATE KEY UPDATE` with a
+  // no-op assignment for DO NOTHING, `FROM DUAL` before a `WHERE` without
+  // a table, and the reserved word `grouping` quoted.
+  return {
+    ...portable,
+    ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON DUPLICATE KEY UPDATE name = name`,
+    insertSalt: `INSERT INTO ${prefix}salt (day, salt, created_at) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM ${prefix}meta WHERE name = ? AND value >= ?) ON DUPLICATE KEY UPDATE day = day`,
+    readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND \`grouping\` = ? AND day >= ? AND day <= ?`,
+  };
 }
 
-/** The access-log read: conditions and parameters, `?` placeholders only. */
+/**
+ * The access-log read: conditions and parameters as `?` placeholders. The
+ * limit is checked and written as an integer literal: how a driver binds a
+ * number for `LIMIT ?` differs (older `mysql2` sends a DOUBLE, which MySQL
+ * 8.0.22 and later refuse there).
+ */
 function readAccessSql(
   prefix: string,
   app: string,
@@ -211,29 +226,38 @@ function readAccessSql(
     where.push('outcome = ?');
     params.push(filter.outcome);
   }
-  params.push(limit);
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new RangeError('readAccess: limit must be a non-negative integer');
   return {
-    sql: `SELECT id, at, app, actor, action, question, outcome FROM ${prefix}access_log WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`,
+    sql: `SELECT id, at, app, actor, action, question, outcome FROM ${prefix}access_log WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ${String(limit)}`,
     params,
   };
 }
 
 /**
  * Store over a synchronous executor speaking `dialect`. The SQL is the
- * same for both dialects; the dialect picks the schema (migrations), and
+ * same for SQLite and PostgreSQL; the dialect picks the schema
+ * (migrations) and the few statements MySQL needs in another form, and
  * whether the executor is sync or async only picks how it is driven.
+ * MySQL is supported over an asynchronous executor only.
  */
 export function syncStore(
   db: SyncExecutor,
   dialect: Dialect,
   opts: StoreOptions = {},
 ): Store {
+  if (dialect === 'mysql') {
+    throw new StoreError(
+      'invalid_dialect',
+      'mysql needs an asynchronous executor (mysqlAsync)',
+    );
+  }
   const prefix = validatePrefix(opts.prefix ?? 'zw_');
-  const q = sqls(prefix);
+  const q = sqls(prefix, dialect);
   const migrations = loadMigrations(dialect);
   return {
     migrate: () => Promise.resolve(migrateSync(db, prefix, migrations)),
-    jobs: syncJobs(db, prefix),
+    jobs: syncJobs(db, prefix, dialect),
     salts: {
       saltFor(day) {
         let row = db.get<SaltRow>(q.selectSalt, [day]);
@@ -279,11 +303,17 @@ export function asyncStore(
   opts: StoreOptions = {},
 ): Store {
   const prefix = validatePrefix(opts.prefix ?? 'zw_');
-  const q = sqls(prefix);
+  const q = sqls(prefix, dialect);
   const migrations = loadMigrations(dialect);
   return {
-    migrate: () => migrateAsync(db, prefix, migrations),
-    jobs: asyncJobs(db, prefix),
+    migrate: async () =>
+      dialect === 'mysql'
+        ? migrateAsync(db, prefix, migrations, {
+            mysql: true,
+            vars: { collation: await mysqlCollation(db) },
+          })
+        : migrateAsync(db, prefix, migrations),
+    jobs: asyncJobs(db, prefix, dialect),
     salts: {
       async saltFor(day) {
         let row = await db.get<SaltRow>(q.selectSalt, [day]);
@@ -325,6 +355,24 @@ export function asyncStore(
   };
 }
 
+/**
+ * A binary collation without trailing-space padding, so that `'a'` and
+ * `'a '` stay two values in keys and groups: `utf8mb4_0900_bin` on MySQL
+ * 8.0.17 and later, `utf8mb4_nopad_bin` on MariaDB 10.2 and later.
+ */
+export async function mysqlCollation(db: AsyncExecutor): Promise<string> {
+  const rows = await db.all<{ name: unknown }>(
+    `SELECT COLLATION_NAME AS name FROM information_schema.COLLATIONS WHERE COLLATION_NAME IN ('utf8mb4_0900_bin', 'utf8mb4_nopad_bin')`,
+  );
+  const names = new Set(rows.map((r) => String(r.name)));
+  for (const c of ['utf8mb4_0900_bin', 'utf8mb4_nopad_bin'])
+    if (names.has(c)) return c;
+  throw new StoreError(
+    'unsupported_database',
+    'mysql: needs MySQL 8.0.17+ or MariaDB 10.6+ (no binary NO PAD utf8mb4 collation found)',
+  );
+}
+
 /** Store over a synchronous SQLite executor (`sqliteSync`). */
 export function sqliteStore(db: SyncExecutor, opts: StoreOptions = {}): Store {
   return syncStore(db, 'sqlite', opts);
@@ -336,4 +384,9 @@ export function postgresStore(
   opts: StoreOptions = {},
 ): Store {
   return asyncStore(db, 'postgres', opts);
+}
+
+/** Store over an asynchronous MySQL or MariaDB executor (`mysqlAsync`). */
+export function mysqlStore(db: AsyncExecutor, opts: StoreOptions = {}): Store {
+  return asyncStore(db, 'mysql', opts);
 }

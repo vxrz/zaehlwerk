@@ -1,4 +1,5 @@
 import type { AsyncExecutor, Param, SyncExecutor } from '../db/types.js';
+import type { Dialect } from './migrations.js';
 
 /** One hourly rollup row to write: an absolute count, never an increment. */
 export interface HourRollupRow {
@@ -102,8 +103,12 @@ export interface JobStorage {
   ): Promise<{ salts: number; events: number }>;
   /**
    * Takes the lease `name` for `owner` until `expiresAt` when it is free,
-   * released or expired at `now`; one statement, so one of several
-   * concurrent callers wins. Returns whether this caller holds it.
+   * released or expired at `now`, and returns whether this caller holds
+   * it. One statement on SQLite and PostgreSQL; two on MySQL (create the
+   * row, then a conditional update). Either way the deciding write holds
+   * a lock (the row's; SQLite's on the whole database), and a caller that
+   * waited for it re-reads the row, so of several concurrent callers
+   * exactly one wins.
    */
   acquireLease(
     name: string,
@@ -179,8 +184,8 @@ function appParam(app: string | undefined): Param[] {
   return app === undefined ? [] : [app];
 }
 
-function sqls(prefix: string) {
-  return {
+function sqls(prefix: string, dialect: Dialect) {
+  const portable = {
     getMeta: `SELECT value FROM ${prefix}meta WHERE name = ?`,
     first: (app?: string) =>
       `SELECT MIN(ts) AS ts FROM ${prefix}events WHERE ts >= ?${appClause(app)}`,
@@ -211,6 +216,54 @@ function sqls(prefix: string) {
     releaseLease: `UPDATE ${prefix}meta SET expires_at = NULL, updated_at = ? WHERE name = ? AND value = ?`,
     nullHashes: `UPDATE ${prefix}events SET visitor = NULL WHERE ts < ? AND visitor IS NOT NULL`,
   };
+  return dialect === 'mysql' ? { ...portable, ...mysqlSqls(prefix) } : portable;
+}
+
+/**
+ * The statements MySQL and MariaDB need in another form (decision 0019):
+ * `ON DUPLICATE KEY UPDATE` instead of `ON CONFLICT`, where a bare column
+ * is the stored value and `VALUES(col)` the proposed one; `SIGNED` and
+ * `CHAR` casts; the reserved word `grouping` quoted.
+ */
+function mysqlSqls(prefix: string) {
+  return {
+    upsertHour: `INSERT INTO ${prefix}rollup_hour (bucket, app, ${DIMS}, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE events = VALUES(events)`,
+    advance: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = CASE WHEN CAST(value AS SIGNED) < CAST(VALUES(value) AS SIGNED) THEN VALUES(value) ELSE value END, updated_at = VALUES(updated_at)`,
+    bump: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = CAST(CAST(value AS SIGNED) + CAST(VALUES(value) AS SIGNED) AS CHAR), updated_at = VALUES(updated_at)`,
+    upsertDay: `INSERT INTO ${prefix}rollup_day (day, app, \`grouping\`, ${DIMS}, events, visitors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE events = VALUES(events), visitors = VALUES(visitors)`,
+    ensureMarker: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, '', ?) ON DUPLICATE KEY UPDATE name = name`,
+    advanceDay: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = CASE WHEN value IS NULL OR value < VALUES(value) THEN VALUES(value) ELSE value END, updated_at = VALUES(updated_at)`,
+  };
+}
+
+/**
+ * The statements that take a lease, and whether the last one's `changes`
+ * of 1 means this caller holds it. The upsert's affected-row count is not
+ * portable to MySQL, so there the row is ensured first and then taken by a
+ * conditional update: the row lock makes concurrent callers wait, and each
+ * re-reads the row, so one wins.
+ */
+function leaseSteps(
+  prefix: string,
+  dialect: Dialect,
+  q: ReturnType<typeof sqls>,
+  name: string,
+  owner: string,
+  now: number,
+  expiresAt: number,
+): [string, Param[]][] {
+  if (dialect !== 'mysql')
+    return [[q.acquireLease, [name, owner, expiresAt, now, now]]];
+  return [
+    [
+      `INSERT INTO ${prefix}meta (name, value, expires_at, updated_at) VALUES (?, '', NULL, ?) ON DUPLICATE KEY UPDATE name = name`,
+      [name, now],
+    ],
+    [
+      `UPDATE ${prefix}meta SET value = ?, expires_at = ?, updated_at = ? WHERE name = ? AND (expires_at IS NULL OR expires_at <= ?)`,
+      [owner, expiresAt, now, name, now],
+    ],
+  ];
 }
 
 /** The end of a UTC day `YYYY-MM-DD`, exclusive, in ms. */
@@ -275,9 +328,13 @@ function firstTs(row: Raw | undefined): number | undefined {
     : num(row.ts);
 }
 
-/** Jobs over a synchronous executor of either dialect. */
-export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
-  const q = sqls(prefix);
+/** Jobs over a synchronous executor of `dialect`. */
+export function syncJobs(
+  db: SyncExecutor,
+  prefix: string,
+  dialect: Dialect,
+): JobStorage {
+  const q = sqls(prefix, dialect);
   return {
     getMeta: (name) =>
       Promise.resolve(
@@ -350,10 +407,18 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
       return Promise.resolve({ salts, events });
     },
     acquireLease(name, owner, now, expiresAt) {
-      return Promise.resolve(
-        db.run(q.acquireLease, [name, owner, expiresAt, now, now]).changes ===
-          1,
-      );
+      let changes = 0;
+      for (const [sql, params] of leaseSteps(
+        prefix,
+        dialect,
+        q,
+        name,
+        owner,
+        now,
+        expiresAt,
+      ))
+        changes = db.run(sql, params).changes;
+      return Promise.resolve(changes === 1);
     },
     releaseLease(name, owner, now) {
       db.run(q.releaseLease, [now, name, owner]);
@@ -362,9 +427,13 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
   };
 }
 
-/** Jobs over an asynchronous executor of either dialect. */
-export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
-  const q = sqls(prefix);
+/** Jobs over an asynchronous executor of `dialect`. */
+export function asyncJobs(
+  db: AsyncExecutor,
+  prefix: string,
+  dialect: Dialect,
+): JobStorage {
+  const q = sqls(prefix, dialect);
   return {
     async getMeta(name) {
       return (await db.get<Raw>(q.getMeta, [name]))?.value as
@@ -428,10 +497,18 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
       return { salts, events };
     },
     async acquireLease(name, owner, now, expiresAt) {
-      return (
-        (await db.run(q.acquireLease, [name, owner, expiresAt, now, now]))
-          .changes === 1
-      );
+      let changes = 0;
+      for (const [sql, params] of leaseSteps(
+        prefix,
+        dialect,
+        q,
+        name,
+        owner,
+        now,
+        expiresAt,
+      ))
+        changes = (await db.run(sql, params)).changes;
+      return changes === 1;
     },
     async releaseLease(name, owner, now) {
       await db.run(q.releaseLease, [now, name, owner]);

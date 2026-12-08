@@ -156,6 +156,8 @@ describe('packed package', () => {
     expect(paths).toContain(
       'spec/schema/postgres/0002_zw_access_log_outcome.sql',
     );
+    expect(paths).toContain('spec/schema/mysql/0001_zw_init.sql');
+    expect(paths).toContain('spec/schema/mysql/0002_zw_access_log_outcome.sql');
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
     // The npm page and the licence come with every release.

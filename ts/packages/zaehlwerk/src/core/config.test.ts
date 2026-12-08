@@ -234,6 +234,17 @@ describe('resolveConfig', () => {
       }
     });
 
+    it('accepts mysql with { async } and refuses it with { sync }', () => {
+      const c = resolveConfig({
+        profile: 'product',
+        database: { async: asyncEx, dialect: 'mysql' },
+      });
+      expect((c.database as { dialect?: string }).dialect).toBe('mysql');
+      expect(
+        refused({ profile: 'product', database: { sync, dialect: 'mysql' } }),
+      ).toBe('database');
+    });
+
     it('is optional, also when given as undefined', () => {
       for (const db of [{ sync, dialect: undefined }, { sync }])
         expect(() =>
@@ -241,7 +252,7 @@ describe('resolveConfig', () => {
         ).not.toThrow();
     });
 
-    it.each(['mysql', 'SQLite', '', null, 3, {}])(
+    it.each(['mariadb', 'SQLite', '', null, 3, {}])(
       'refuses the unknown dialect %j naming database',
       (dialect) => {
         for (const ex of [{ sync }, { async: asyncEx }])

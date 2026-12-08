@@ -123,7 +123,8 @@ has closed their day.
 ## Storage tables
 
 All tables share a configurable prefix (default `zw_`). Times are integer
-milliseconds in UTC. The SQL is portable between SQLite and PostgreSQL.
+milliseconds in UTC. The SQL is portable between SQLite and PostgreSQL;
+MySQL and MariaDB need a few statements in another form (decision 0019).
 Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 
 | Table | Holds | Written by |

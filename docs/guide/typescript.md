@@ -33,7 +33,7 @@ npm install zaehlwerk
 
 Needs Node.js 24 or newer. The package has no runtime dependencies and
 needs no Laufzettel ([decision 0004](../decisions/0004-laufzettel-optional.md));
-frameworks and `pg` are optional peer dependencies.
+frameworks, `pg` and `mysql2` are optional peer dependencies.
 
 ### Build from source
 
@@ -46,7 +46,11 @@ make check            # runs lint, types, tests
 ```
 
 `make check` runs the SQLite tests; set `ZW_TEST_PG_URL` to a
-PostgreSQL connection string to run the PostgreSQL tests as well.
+PostgreSQL connection string to run the PostgreSQL tests as well, and
+`ZW_TEST_MYSQL_URL` or `ZW_TEST_MARIADB_URL`
+(`mysql://user:password@host:3306/database`) for the MySQL and MariaDB
+tests. The scenario tests create and drop a database per run there, so
+that user needs the right to create databases.
 
 `npm test` (and so `make check`) builds the package first. To build it
 alone, run `npm run build -w zaehlwerk` in `ts/`. That writes
@@ -70,7 +74,7 @@ import { createZaehlwerk } from 'zaehlwerk';
 
 const zw = createZaehlwerk({
   profile: 'internal-betrvg',
-  database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3, { sync } / { async }
+  database: new DatabaseSync('app.db'), // or a pg or mysql2 Pool, better-sqlite3, { sync } / { async }
   app: 'steward',
   props: { 'process.run_started': ['trigger'] },
   identify: (req) => req.user?.id, // not under public-site
@@ -146,12 +150,14 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   failure never fails your request. Adapters will do this for you.
 - The schema follows the database's **dialect**: a database given as
   `{ sync }` or as a SQLite driver is SQLite, `{ async }` or a `pg`
-  driver is PostgreSQL. See "Database and dialect" below to say otherwise.
+  driver is PostgreSQL, a `mysql2` Pool or Connection is MySQL. See
+  "Database and dialect" below to say otherwise.
 
 ### Database and dialect
 
 `database` is a driver object (`node:sqlite`, better-sqlite3, a `pg` Pool
-or Client), which is detected, or your own executor. Whether an executor is
+or Client, a `mysql2` Pool or Connection), which is detected, or your own
+executor. Whether an executor is
 synchronous or asynchronous only says how it is called; the `dialect` says
 which SQL it speaks. State it when it is not the default:
 
@@ -162,10 +168,11 @@ which SQL it speaks. State it when it is not the default:
 | `{ async: e }` | `'postgres'` |
 | `{ sync: e, dialect: 'postgres' }` | `'postgres'`, over a synchronous executor |
 | `{ async: e, dialect: 'sqlite' }` | `'sqlite'`, over an asynchronous executor |
+| `{ async: e, dialect: 'mysql' }` | `'mysql'`, over an asynchronous executor |
 
-`dialect` is `'sqlite'` or `'postgres'`. Any other value, or a `dialect`
-next to a driver object, is refused at startup (`invalid_config`,
-`setting: 'database'`).
+`dialect` is `'sqlite'`, `'postgres'` or `'mysql'`. Any other value,
+`'mysql'` with `{ sync }`, or a `dialect` next to a driver object, is
+refused at startup (`invalid_config`, `setting: 'database'`).
 
 A synchronous PostgreSQL executor, for example a bridge over a blocking
 client, looks like this:
@@ -207,22 +214,51 @@ through a worker thread that holds the `pg` connection while the caller
 waits on `Atomics.wait` (`src/db/pg-sync.fixture.ts`); that is a test
 helper, not something Zählwerk ships.
 
+### MySQL and MariaDB
+
+MySQL 8.0.17 or later and MariaDB 10.6 or later work through `mysql2`,
+installed next to Zählwerk. They are tested on MySQL 8.0 and MariaDB
+10.11, and the CI also runs MySQL 8.4.
+
+```ts
+import mysql from 'mysql2/promise';
+
+const pool = mysql.createPool({ uri: process.env.DATABASE_URL });
+const zw = createZaehlwerk({ profile: 'product', database: pool });
+```
+
+A Pool or Connection from `mysql2` or `mysql2/promise` is detected. The
+tables use `utf8mb4` with a binary collation that does not pad
+(`utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB), so values
+compare byte by byte. The connection must use `utf8mb4` (`mysql2`'s
+default; do not set `charset` to `utf8` or `utf8mb3`). Transactions run
+at `READ COMMITTED`, which with binary logging needs `binlog_format`
+`ROW` or `MIXED` (the defaults); with `STATEMENT`, writes fail with
+error 1665. Migrations take the named lock `zaehlwerk/<prefix>migrate`,
+so several processes can start at once. The database user needs to
+create and alter tables.
+
+MySQL commits table changes at once, so a migration that stops halfway
+is finished by the next start rather than rolled back. Laufzettel does
+not store in MySQL: with a MySQL database use `jobs: 'auto'` or
+`'manual'`. Decision 0019 has the details.
+
 ## Store and migrate
 
 > **Executors.** `toExecutor(database)` and the executor types
 > (`SyncExecutor`, `AsyncExecutor`, `Param`, `RunResult`) are exported from
 > `zaehlwerk`. It accepts a `node:sqlite` `DatabaseSync`, a better-sqlite3
-> database, a `pg` Pool or Client, or a custom executor as `{ sync }` or
-> `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
+> database, a `pg` Pool or Client, a `mysql2` Pool or Connection, or a
+> custom executor as `{ sync }` or `{ async }`. Statements use `?` placeholders. On PostgreSQL, BIGINT
 > columns come back as a number when the value is a safe integer and as a
 > bigint otherwise (plain `pg` returns strings); this is set per query and
 > does not change your other queries. The store uses these executors and
 > Zählwerk's own migrator; Laufzettel is not needed.
 
-`sqliteStore` takes a synchronous executor and `postgresStore` an
-asynchronous one (`syncStore(executor, dialect)` and
-`asyncStore(executor, dialect)` take either dialect).
-`toExecutor(database)` makes either from your database handle (`node:sqlite`, better-sqlite3 or a `pg` pool). Both stores return
+`sqliteStore` takes a synchronous executor, `postgresStore` and
+`mysqlStore` an asynchronous one (`syncStore(executor, dialect)` takes
+`'sqlite'` or `'postgres'`, `asyncStore(executor, dialect)` any dialect).
+`toExecutor(database)` makes either from your database handle (`node:sqlite`, better-sqlite3, a `pg` pool or a `mysql2` pool). All stores return
 the same `Store`.
 
 ```ts

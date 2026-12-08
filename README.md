@@ -6,7 +6,7 @@ and what can be seen, including a profile designed for works-council
 agreements in Germany, and administrators get a built-in dashboard.
 
 - **Embedded.** Events go into the host application's SQLite or
-  PostgreSQL database. No separate service, nothing sent elsewhere.
+  PostgreSQL database, or in TypeScript also MySQL or MariaDB. No separate service, nothing sent elsewhere.
 - **Server-side.** Framework adapters record page views on the server
   by route template, not URL. Single-page apps can add a cookieless
   beacon. No cookies, nothing stored on the user's device.
@@ -36,9 +36,9 @@ released as `0.x`.
 | Component | Status | Where |
 |---|---|---|
 | Spec, three profiles as data | Done | `spec/SPEC.md`, `spec/profiles.yaml` |
-| Conformance scenarios Z01 to Z13 | Done; the TypeScript runner runs them on SQLite and PostgreSQL | `spec/scenarios/`, `src/scenarios/` |
+| Conformance scenarios Z01 to Z13 | Done; the TypeScript runner runs them on SQLite, PostgreSQL, MySQL and MariaDB | `spec/scenarios/`, `src/scenarios/` |
 | Ingestion (route template, allow-listed props, daily visitor hash, truncated time) | Done | `ts/packages/zaehlwerk/src/ingest/` |
-| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL | Done | `ts/packages/zaehlwerk/src/store/` |
+| Storage (migrations, event inserts, day salts) on SQLite and PostgreSQL; in TypeScript also MySQL 8.0.17+ and MariaDB 10.6+ (tested on MySQL 8.0 and MariaDB 10.11) | Done | `ts/packages/zaehlwerk/src/store/` |
 | Query layer (profile rules, k-anonymity, module grouping, access log) | Done | `ts/packages/zaehlwerk/src/query/` |
 | Jobs: rollup, day close, retention | Done: an in-process runner with a timer, leases and overdue catch-up; or `jobs: 'manual'`, or Laufzettel workflows | `ts/packages/zaehlwerk/src/jobs/` |
 | `createZaehlwerk()`: validated configuration, `record()`, `track()`, `ask()` | Done | `ts/packages/zaehlwerk/src/core/` |

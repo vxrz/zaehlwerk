@@ -21,9 +21,10 @@ const close = (db: Db, iso: string, profile: Profile = product) =>
   dayClose(db.store, { now: T(iso), profile });
 
 async function dayRows(db: Db, grouping?: string) {
-  const where = grouping === undefined ? '' : ` WHERE grouping = '${grouping}'`;
+  const g = db.grouping;
+  const where = grouping === undefined ? '' : ` WHERE ${g} = '${grouping}'`;
   const rows = await db.all(
-    `SELECT day, app, grouping, kind, name, props, referrer_host, country, device, events, visitors FROM ${db.prefix}rollup_day${where} ORDER BY day, app, grouping, kind, name, props, referrer_host, country, device`,
+    `SELECT day, app, ${g}, kind, name, props, referrer_host, country, device, events, visitors FROM ${db.prefix}rollup_day${where} ORDER BY day, app, ${g}, kind, name, props, referrer_host, country, device`,
   );
   return rows.map((r) => ({
     day: String(r.day),
@@ -405,13 +406,7 @@ describe.each(backends)('day close on %s', (_label, fresh, skip) => {
       await close(db, '2026-12-02T00:05:00Z', betrvg);
       expect(await count(db, 'salt')).toBe(0);
       expect(await count(db, 'events')).toBe(0);
-      const tables = (
-        await db.all(
-          db.prefix === 'zw_'
-            ? `SELECT name FROM sqlite_master WHERE type = 'table'`
-            : `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND left(table_name, 14) = '${db.prefix}'`,
-        )
-      ).map((x) => String(x.name));
+      const tables = await db.tables();
       expect(tables.length).toBeGreaterThan(5);
       for (const t of tables) {
         const text = JSON.stringify(

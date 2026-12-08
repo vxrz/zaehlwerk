@@ -1,7 +1,7 @@
 # zaehlwerk
 
 Privacy-first usage analytics as a library for Node.js. Events go into
-your application's own SQLite or PostgreSQL database, and a privacy
+your application's own SQLite, PostgreSQL or MySQL database, and a privacy
 profile decides what is collected and what can be seen. Administrators
 get a built-in dashboard. There is no separate service, nothing is sent
 elsewhere, and no cookies are set.
@@ -17,7 +17,7 @@ npm install zaehlwerk
 
 Needs Node.js 24 or newer. There are no runtime dependencies. Frameworks
 (`fastify`, `express`, `hono`, `next`, `react`, `react-router`) and
-`pg` are optional peer dependencies: install the ones you use. Running
+`pg` and `mysql2` are optional peer dependencies: install the ones you use. Running
 the jobs as Laufzettel workflows also needs `laufzettel`.
 
 ## Use
@@ -30,7 +30,7 @@ import { zaehlwerk } from 'zaehlwerk/fastify';
 
 const zw = createZaehlwerk({
   profile: 'internal-betrvg', // or 'product', 'public-site'
-  database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3
+  database: new DatabaseSync('app.db'), // or a pg or mysql2 Pool, better-sqlite3
   app: 'my-app',
   authorize: (req, action) => isAdmin(req), // who may see the numbers
 });

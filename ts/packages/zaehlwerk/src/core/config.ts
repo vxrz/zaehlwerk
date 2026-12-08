@@ -192,7 +192,7 @@ function resolveProfile(input: unknown): {
   }
 }
 
-const DIALECTS: readonly unknown[] = ['sqlite', 'postgres'];
+const DIALECTS: readonly unknown[] = ['sqlite', 'postgres', 'mysql'];
 
 /**
  * `dialect` belongs to a custom executor (`{ sync }` or `{ async }`); a
@@ -210,7 +210,12 @@ function checkDialect(database: unknown): void {
   if (!DIALECTS.includes(db.dialect))
     throw new ZaehlwerkConfigError(
       'database',
-      "dialect must be 'sqlite' or 'postgres'",
+      "dialect must be 'sqlite', 'postgres' or 'mysql'",
+    );
+  if (db.dialect === 'mysql' && 'sync' in db)
+    throw new ZaehlwerkConfigError(
+      'database',
+      "dialect 'mysql' needs an asynchronous executor ({ async })",
     );
 }
 

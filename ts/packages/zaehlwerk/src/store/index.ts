@@ -1,6 +1,7 @@
 export { loadMigrations, type Dialect } from './migrations.js';
 export {
   asyncStore,
+  mysqlStore,
   postgresStore,
   sqliteStore,
   syncStore,
