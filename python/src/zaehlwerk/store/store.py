@@ -1,8 +1,8 @@
 """The store: migrations, day salts and raw events (spec "Storage").
 
 The SQL is the same for both dialects; the dialect picks the schema (the
-migrations). Reads of rollups and the access log arrive with the jobs and
-the query layer.
+migrations). The jobs' statements are in `jobs.py`; reads of rollups and the
+access log arrive with the query layer.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from .._resources import asset, asset_names
 from ..db import Dialect, Executor, Migration, migrate, validate_prefix
 from ..ingest.props import props_json
 from ..ingest.types import EventRow
+from .jobs import JobStorage
 
 __all__ = [
     "META_DAY_CLOSE_LAST",
@@ -126,6 +127,8 @@ class Store:
         self._sql = _Sql.of(self.prefix)
         self._migrations = load_migrations(db.dialect)
         self.salts = StoreSalts(db, self._sql, clock or _now_ms)
+        #: What the jobs need: rollups, day close, retention and leases.
+        self.jobs = JobStorage(db, self.prefix)
 
     def migrate(self) -> list[str]:
         """Applies pending migrations; returns the names applied."""

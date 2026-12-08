@@ -105,6 +105,8 @@ class ResolvedConfig:
     on_warning: Callable[..., Any] | None
     now: Callable[..., Any] | None
     dashboard: Mapping[str, Any] = field(default_factory=dict)
+    #: Route segments that form a module (`modules.depth`).
+    modules_depth: int = 1
 
 
 @dataclass(frozen=True)
@@ -338,11 +340,13 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
         )
     events = list(dict.fromkeys([*known, *without]))
 
+    modules_depth = 1
     if cfg.get("modules") is not None:
         m = cfg["modules"]
         d = m.get("depth") if isinstance(m, Mapping) else None
         if not _is_int(d) or not 1 <= d <= 8:  # type: ignore[operator]
             _err("modules.depth", "must be an integer from 1 to 8")
+        modules_depth = int(d)  # type: ignore[arg-type]
 
     exclude: list[str | re.Pattern[str]] = []
     if cfg.get("routes") is not None:
@@ -440,6 +444,7 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
         on_warning=cfg.get("onWarning"),
         now=cfg.get("now"),
         dashboard=dashboard,
+        modules_depth=modules_depth,
     )
 
 
