@@ -22,6 +22,9 @@ type Zaehlwerk struct {
 	runner   *runner
 
 	warnOnce sync.Once
+
+	handlerOnce sync.Once
+	handler     *httpHandler
 }
 
 // RecordResult says whether Record stored a view, and if not, why.
@@ -152,28 +155,36 @@ func (z *Zaehlwerk) Record(ctx context.Context, in RecordInput) (RecordResult, e
 	if !isView(in, z.r.views, z.cfg.ViewsFunc) {
 		return RecordResult{Reason: "not_a_view"}, nil
 	}
-	if in.Route == "" {
+	at := in.At
+	if at == 0 {
+		at = z.now()
+	}
+	return z.view(ctx, in.Route, Request{Headers: in.Headers, RemoteAddress: in.RemoteAddress, Request: in.Request},
+		in.Headers.Get("Referer"), at)
+}
+
+// view is the part of Record after the method and status checks, which the
+// collector shares: the route template, the catch-all rule, routes.exclude,
+// bots, then the hash and the row.
+func (z *Zaehlwerk) view(ctx context.Context, template string, req Request, referrer string, at int64) (RecordResult, error) {
+	if template == "" {
 		return RecordResult{Reason: "no_route"}, nil
 	}
-	route := recordedRoute(in.Route)
+	route := recordedRoute(template)
 	if route == "" {
 		return RecordResult{Reason: "catch_all"}, nil
 	}
 	if isExcluded(route, z.r.exclude) {
 		return RecordResult{Reason: "excluded"}, nil
 	}
-	if isBot(in.Headers.Get("User-Agent")) {
+	if isBot(req.Headers.Get("User-Agent")) {
 		return RecordResult{Reason: "bot"}, nil
 	}
-	at := in.At
-	if at == 0 {
-		at = z.now()
-	}
-	id := z.identity(Request{Headers: in.Headers, RemoteAddress: in.RemoteAddress, Request: in.Request}, true)
+	id := z.identity(req, true)
 	stored, closed, err := z.ingest(ctx, IngestInput{
 		Kind:      "view",
 		Route:     route,
-		Referrer:  in.Headers.Get("Referer"),
+		Referrer:  referrer,
 		IP:        id.IP,
 		UserAgent: id.UserAgent,
 		UserID:    id.UserID,
