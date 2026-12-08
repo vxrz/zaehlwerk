@@ -4,12 +4,10 @@ package zaehlwerk
 // list, on SQLite and, when ZW_TEST_PG_URL is set, on PostgreSQL (decision
 // 0010). The format is spec/scenarios/README.md.
 //
-// This runner does ingestion, storage, jobs and queries: view, track,
-// configure, run, query, scan and expect (tables, warnings). A scenario
-// that needs HTTP is on the pending list below, with the issue that will fix it. It must
-// pass every step before the first one it cannot run; a listed scenario
-// that passes fails the run, so the list stays true. The SDK is complete
-// when the list is empty.
+// This runner does every kind of step: view, track, collect, configure,
+// run, query, scan and expect (tables, warnings, meta). collect and meta go
+// through the HTTP handler, as in the TypeScript SDK. No scenario is
+// pending: every file passes.
 
 import (
 	"bytes"
@@ -18,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,29 +30,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
-
-// pending lists the scenario files this runner cannot pass yet, with the
-// issues that add what they need: #144 HTTP (the collector and the meta
-// endpoint). A file lists exactly the issues its steps need.
-// step is the 1-based step that needs the missing feature: every step
-// before it runs in full, tables checks included.
-var pending = map[string]struct {
-	step   int
-	issues []string
-}{
-	"Z10-collector.workforce.yaml": {1, []string{"#144"}},
-	"Z11-views-none.yaml":          {4, []string{"#144"}},
-	"Z13-day-close-overdue.yaml":   {4, []string{"#144"}},
-	"Z14-no-browser-time.yaml":     {1, []string{"#144"}},
-}
-
-// errPending is a step this runner cannot run yet; issue says which.
-type errPending struct {
-	issue, what string
-	step        int
-}
-
-func (e *errPending) Error() string { return "needs " + e.what + " (" + e.issue + ")" }
 
 type scenario struct {
 	ID       string `yaml:"id"`
@@ -101,10 +77,15 @@ type step struct {
 		Name  string         `yaml:"name"`
 		Props map[string]any `yaml:"props"`
 	} `yaml:"track"`
-	Collect any    `yaml:"collect"`
-	Run     string `yaml:"run"`
-	Query   any    `yaml:"query"`
-	Scan    *struct {
+	Collect *struct {
+		Route    string `yaml:"route"`
+		Referrer string `yaml:"referrer"`
+		At       string `yaml:"at"`
+		Origin   string `yaml:"origin"`
+	} `yaml:"collect"`
+	Run   string `yaml:"run"`
+	Query any    `yaml:"query"`
+	Scan  *struct {
 		Forbid []string `yaml:"forbid"`
 	} `yaml:"scan"`
 	Configure map[string]any `yaml:"configure"`
@@ -129,57 +110,16 @@ func loadScenario(t *testing.T, path string) *scenario {
 	return &s
 }
 
-// needs lists the issues the steps of a scenario depend on.
-func (s *scenario) needs() []string {
-	set := map[string]bool{}
-	for _, st := range s.Steps {
-		if st.Collect != nil {
-			set["#144"] = true
-		}
-		if _, ok := st.Expect["meta"]; ok {
-			set["#144"] = true
-		}
-	}
-	var out []string
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func TestScenarioFilesAreTheOnesThisRunnerKnows(t *testing.T) {
 	files, err := filepath.Glob("../spec/scenarios/*.yaml")
 	if err != nil || len(files) < 15 {
 		t.Fatalf("scenario files: %v, %v", files, err)
 	}
-	have := map[string]bool{}
 	for _, f := range files {
 		name := filepath.Base(f)
-		have[name] = true
 		s := loadScenario(t, f)
 		if !strings.HasPrefix(name, s.ID+"-") {
 			t.Errorf("%s: id %s does not match the name", name, s.ID)
-		}
-		listed := map[string]bool{}
-		for _, i := range pending[name].issues {
-			listed[i] = true
-		}
-		for _, i := range s.needs() {
-			if !listed[i] {
-				t.Errorf("%s needs %s but is not listed for it", name, i)
-			}
-		}
-		if len(listed) != len(s.needs()) {
-			t.Errorf("%s is listed for %v but needs %v", name, pending[name].issues, s.needs())
-		}
-		if _, ok := pending[name]; !ok && len(s.needs()) > 0 {
-			t.Errorf("%s needs %v and must be pending", name, s.needs())
-		}
-	}
-	for name := range pending {
-		if !have[name] {
-			t.Errorf("pending lists %s, which does not exist", name)
 		}
 	}
 }
@@ -194,30 +134,13 @@ func TestScenarios(t *testing.T) {
 			for _, p := range s.Profiles {
 				profile, ok := p.(string)
 				if !ok {
-					// A custom profile (spec "Custom profiles"); only Z16 has one,
-					// and it also needs jobs and queries.
+					// A custom profile (spec "Custom profiles"); only Z16 has one.
 					profile = "custom"
 				}
 				t.Run(profile, func(t *testing.T) {
 					eachBackend(t, func(t *testing.T, db *testDB) {
-						err := runScenario(t, s, p, db)
-						entry, listed := pending[name]
-						switch {
-						case !listed && err != nil:
+						if err := runScenario(t, s, p, db); err != nil {
 							t.Fatal(err)
-						case listed && err == nil:
-							t.Fatalf("%s now passes: remove it from the pending list", name)
-						case listed:
-							var ep *errPending
-							if !errors.As(err, &ep) {
-								t.Fatalf("%s is pending %v but fails before the step it cannot run: %v", name, entry.issues, err)
-							}
-							if ep.step != entry.step {
-								t.Fatalf("%s: the first step it cannot run is %d (%s), pinned %d", name, ep.step, ep, entry.step)
-							}
-							if !contains(entry.issues, ep.issue) {
-								t.Fatalf("%s stops on %s, which is not among its pinned issues %v", name, ep, entry.issues)
-							}
 						}
 					})
 				})
@@ -332,9 +255,19 @@ func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
 	}
 	for _, src := range rules.Visitor.Identity {
 		if src == "user_id" {
-			e.base.Identify = func(r any) string { u, _ := r.(string); return u }
+			// A view or track step hands the user over as a string; a
+			// request to the handler carries it in a header.
+			e.base.Identify = func(r any) string {
+				if req, ok := r.(*http.Request); ok {
+					return req.Header.Get("X-Zw-Test-User")
+				}
+				u, _ := r.(string)
+				return u
+			}
 		}
 	}
+	// The meta endpoint's rights ask for it; the files do not test access.
+	e.base.Authorize = func(*http.Request, Action) bool { return true }
 	if e.z, err = New(context.Background(), e.base); err != nil {
 		return err
 	}
@@ -348,11 +281,6 @@ func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
 		// Background work a request started (day close) is done before the next step.
 		e.z.runner.idle()
 		if err != nil {
-			var ep *errPending
-			if errors.As(err, &ep) {
-				ep.step = i + 1
-				return err
-			}
 			return fmt.Errorf("%s %s, step %d: %w", s.ID, e.name, i+1, err)
 		}
 	}
@@ -381,7 +309,7 @@ func (e *env) run(st step) error {
 	case st.Query != nil:
 		return e.query(ctx, st)
 	case st.Collect != nil:
-		return &errPending{issue: "#144", what: "the collector"}
+		return e.collect(st)
 	case st.Run != "":
 		// The core has no per-job entry point: RunJobs runs rollup, day
 		// close and retention in that order, each under its lease.
@@ -452,9 +380,79 @@ func (e *env) run(st step) error {
 			return fmt.Errorf("warnings: expected %v, got %v", w, got)
 		}
 	}
-	// The rest of the step is checked first; only the meta endpoint is missing.
-	if _, ok := st.Expect["meta"]; ok {
-		return &errPending{issue: "#144", what: "the meta endpoint"}
+	if want, ok := st.Expect["meta"].(map[string]any); ok {
+		return e.checkMeta(want)
+	}
+	return nil
+}
+
+const scenarioOrigin = "https://app.example"
+
+// collect posts the browser beacon to the handler, once for each person
+// the step names.
+func (e *env) collect(st step) error {
+	c := st.Collect
+	body := `{"route":` + jsString(c.Route)
+	if c.Referrer != "" {
+		body += `,"referrer":` + jsString(c.Referrer)
+	}
+	if c.At != "" {
+		body += `,"at":` + jsString(c.At)
+	}
+	body += "}"
+	for _, w := range whoes(st, e.s) {
+		req := httptest.NewRequest("POST", scenarioOrigin+"/zw/collect", strings.NewReader(body))
+		req.Header.Set("Content-Type", "text/plain;charset=UTF-8")
+		req.Header.Set("Origin", orDefault(c.Origin, scenarioOrigin))
+		req.Header.Set("Sec-Fetch-Site", map[bool]string{true: "same-origin", false: "cross-site"}[c.Origin == ""])
+		if w.ua != "" {
+			req.Header.Set("User-Agent", w.ua)
+		}
+		req.Header.Set("X-Zw-Test-User", w.userID)
+		req.RemoteAddr = ""
+		if w.ip != "" {
+			req.RemoteAddr = w.ip + ":51234"
+		}
+		rec := httptest.NewRecorder()
+		e.z.Handler().ServeHTTP(rec, req)
+		e.checks++
+		rejected, _ := st.Expect["rejected"].(string)
+		if rejected == "" {
+			if rec.Code != http.StatusNoContent {
+				return fmt.Errorf("collect: beacon refused with %d %s", rec.Code, rec.Body)
+			}
+			continue
+		}
+		var got struct{ Error, Reason string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code == http.StatusNoContent ||
+			got.Error != "invalid_beacon" || got.Reason != rejected {
+			return fmt.Errorf("collect: expected rejected %s, got %d %s", rejected, rec.Code, rec.Body)
+		}
+	}
+	return nil
+}
+
+// checkMeta compares the listed keys of the meta endpoint's answer.
+func (e *env) checkMeta(want map[string]any) error {
+	rec := httptest.NewRecorder()
+	e.z.Handler().ServeHTTP(rec, httptest.NewRequest("GET", scenarioOrigin+"/zw/api/v1/meta", nil))
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+		return fmt.Errorf("meta: %d %s", rec.Code, rec.Body)
+	}
+	for key, w := range want {
+		e.checks++
+		raw, ok := got[key]
+		if !ok {
+			return fmt.Errorf("meta has no key %s", key)
+		}
+		wantJSON, err := json.Marshal(w)
+		if err != nil {
+			return err
+		}
+		if string(wantJSON) != string(raw) {
+			return fmt.Errorf("meta.%s: expected %s, got %s", key, wantJSON, raw)
+		}
 	}
 	return nil
 }
