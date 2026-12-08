@@ -20,7 +20,7 @@
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
-| Web Vitals per route, `collector.vitals` and `zaehlwerk/vitals` (Z25, #117) | Available in the collector and the query layer; see [Web Vitals](#web-vitals). The dashboard does not show them yet |
+| Web Vitals per route, `collector.vitals` and `zaehlwerk/vitals` (Z25, #117) | Available in the collector and the query layer; see [Web Vitals](#web-vitals). The dashboard section is #222 |
 
 `createZaehlwerk` is the way in for applications. The sections after
 it describe the parts it is built from, for hosts and tests that need
@@ -425,7 +425,7 @@ await query.ask('admin-1', {
 
 | Code | When |
 |---|---|
-| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list, a Web Vitals metric under a profile without `collector.web_vitals` |
+| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list, a Web Vitals metric under a profile without `collector.web_vitals.allowed`, or while `collector.vitals` is off |
 | `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events`, a Web Vitals metric with another metric, without `route`, with another dimension or filter, or with hour buckets |
 
 ### Access log and onAccess
@@ -756,29 +756,44 @@ one bucket of `rateLimit`. The trade-off:
 
 #### Web Vitals
 
-Where the profile allows it (`collector.web_vitals`: `public-site` and
-`product`, not `internal-betrvg`), `collector: { vitals: true }` lets the
-collector take one Web Vitals sample per page view (decision 0018). Under
-`internal-betrvg` startup refuses `collector.vitals`. The beacon is a
-separate entry, so a host without Web Vitals ships none of it:
+Where the profile allows it (`collector.web_vitals.allowed`: `public-site`
+and `product`, not `internal-betrvg`), `collector: { vitals: true }` lets
+the collector take one Web Vitals sample per hard page load (decision
+0018). Under `internal-betrvg` startup refuses `collector.vitals`. The
+beacon is a separate entry, so a host without Web Vitals ships none of it:
 
 ```ts
 import { vitals } from 'zaehlwerk/vitals';
 
-// sends { route, vitals: { lcp, inp, cls } } once, when the page is hidden
-const send = vitals('/processes/:id', { respectGpc: true });
-// in a single-page app: pass a function, or call send() before navigating
-vitals(() => currentRouteTemplate());
+// once per document, with the template of the page that was loaded;
+// sends { route, vitals: { lcp, inp, cls } } when the page is first hidden
+const stop = vitals('/processes/:id', { respectGpc: true });
+// optional, in a single-page app: call stop() when the app first leaves
+// this route, so later interactions and shifts are not counted for it
 ```
+
+- **One sample per hard page load.** The browser's entries belong to the
+  document, not to a route, so only the first `vitals()` call in a
+  document observes and sends; a later call (after a soft navigation)
+  does nothing. LCP and CLS of soft navigations are not measured.
+- **Sent at the first `hidden`.** The sample goes out the first time the
+  page is hidden (a tab switch, minimising) or left. Interactions after
+  that, for example after the user comes back to the tab, are not in INP.
+- **Two beacons per page view.** With `pageview()` and `vitals()` a page
+  view sends two beacons. Both count against the same rate-limit bucket
+  of the client address (or `rateLimitKey`), so size `rateLimit` for two
+  per page view.
 
 It observes LCP, INP and CLS with `PerformanceObserver`, stores nothing on
 the device and sends integers only: milliseconds for LCP and INP,
 thousandths for CLS. No sample is stored as a row: the collector adds 1 to
-a bucket per route, day and metric and counts the day's distinct visitors
-per cell; who sent a sample is deleted with the day's salt at day close.
+a bucket per route, day and metric, and only for a visitor's first sample
+in that cell, so a person reloading the page counts once. Who sent a
+sample is deleted with the day's salt at day close.
 
 Ask for the 75th percentile per route over closed days, one metric per
-question:
+question, while `collector.vitals` is on (`/meta` lists the metrics then;
+otherwise the question is refused with `not_allowed_by_profile`):
 
 ```ts
 await query.ask('admin-1', {
@@ -791,10 +806,14 @@ await query.ask('admin-1', {
 ```
 
 The answer is the upper bound of the bucket that holds the 75th
-percentile. A day counts only with at least k samples from at least k
-visitors; other days are left out and the row is listed in `partial`, and
-a row with no such day is suppressed `below_k`. The bucket bounds are in
-the spec, "Web Vitals"; scenario Z25 shows the rules.
+percentile. A day counts only with samples from at least max(k,
+`collector.web_vitals.min_k`) visitors, 5 in the built-in profiles also
+where k is 1, because performance values hint at device and connection;
+the answer's `k` is that number. Other days are left out and the row is
+listed in `partial`, and a row with no such day is suppressed `below_k`.
+A custom profile may raise `min_k`, not lower it. The bucket bounds are
+in the spec, "Web Vitals"; scenario Z25 shows the rules. A Performance
+section in the dashboard is #222.
 
 #### Check the route list at build time
 
@@ -1503,7 +1522,7 @@ const annex = renderCompliance(describeConfiguration(config), {
 
 - A funnel section in the dashboard.
 - A Performance section with the Web Vitals on the dashboard's Pages
-  screen.
+  screen (#222).
 - After M1: an MCP server, CSV export of answers, and the record of
   processing activities and the technical and organisational measures,
   built on the compliance description. See the

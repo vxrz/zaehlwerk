@@ -134,7 +134,7 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
 | `zw_access_log` | Who asked which question, and when | The query layer |
-| `zw_vitals`, `zw_vitals_visitors` | Web Vitals samples per route, day, metric and bucket, and the distinct visitors behind them | The collector, with `collector.vitals` on |
+| `zw_vitals` | Web Vitals samples per route, day, metric and bucket, one per visitor | The collector, with `collector.vitals` on |
 | `zw_vitals_seen` | The day's visitor hashes that sent a Web Vitals sample; deleted at day close | The collector |
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
@@ -279,19 +279,25 @@ summed but not marked, and fully hidden ones are left out.
 ## Web Vitals
 
 With `collector.vitals` on, where the profile allows it, the browser
-sends one sample of LCP, INP and CLS per page view (decision 0018). No
-sample is kept as a row: each value adds 1 to a bucket per route, day
-and metric (for example LCP up to 2500 ms), and the day's distinct
-visitors are counted per cell. The visitor hashes behind that count are
-deleted with the salt at day close, and a closed day never changes.
+sends one sample of LCP, INP and CLS per hard page load (decision 0018).
+No sample is kept as a row: a value adds 1 to a bucket per route, day
+and metric (for example LCP up to 2500 ms), and only a visitor's first
+sample on a route that day counts, so one person reloading a page counts
+once and cannot steer the percentile. The visitor hashes behind that
+rule are deleted with the salt at day close, and a closed day never
+changes.
 
 The answer is the 75th percentile per route, as the upper bound of the
-bucket that holds it. A day counts only when it has at least k samples
-**and** k distinct visitors, so one person reloading a page cannot make
-a cell visible; days below that are left out (`partial`), as above.
-There are no totals across routes and no hour buckets, and only closed
-days are answered, so no answer can be computed from the difference of
-two others. `internal-betrvg` does not collect Web Vitals.
+bucket that holds it. A day counts only with samples from at least
+max(k, `collector.web_vitals.min_k`) visitors, 5 in the built-in profiles
+even where k is 1, because performance values hint at a person's device
+and connection; days below that are left out (`partial`), as above.
+There are no totals across routes, no hour buckets and no answers for
+open days, which rules out the obvious differences between two answers.
+A percentile is still one visitor's bucket, though: someone who knows
+the values of all other visitors of a route and day can narrow down the
+last one. The k floor is the protection, as for counts.
+`internal-betrvg` does not collect Web Vitals.
 
 ## Hour buckets
 
