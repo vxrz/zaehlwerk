@@ -107,7 +107,8 @@ function checkDimension(dim: unknown, rules: PlanRules): string {
   return dim;
 }
 
-function days(from: string, to: string): string[] {
+/** The inclusive list of UTC days of a period, or `invalid_question`. */
+export function periodDays(from: string, to: string): string[] {
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   const real = (t: number, d: string) =>
@@ -163,7 +164,7 @@ export function plan(q: Question, rules: PlanRules): Plan {
     !DAY.test(q.period.to)
   )
     throw invalid('period needs from and to as YYYY-MM-DD');
-  const dayList = days(q.period.from, q.period.to);
+  const dayList = periodDays(q.period.from, q.period.to);
   if (
     metrics.includes('visitors') &&
     granularity !== 'day' &&

@@ -3,6 +3,7 @@ import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
 import { compareMembers, suppress } from './suppress.js';
+import { answerVitals, isVitalsQuestion, planVitals } from './vitals.js';
 import type { Cell } from './suppress.js';
 import type {
   AccessEntry,
@@ -95,24 +96,33 @@ export function createQuery(config: QueryConfig): Query {
     async ask(actor, question) {
       if (typeof actor !== 'string' || actor === '')
         throw new TypeError('actor must be a non-empty string');
-      let p: Plan;
+      let dimensions: readonly string[];
+      let answer: () => Promise<Body>;
       try {
-        p = plan(question, rules);
+        if (isVitalsQuestion(question)) {
+          const v = planVitals(question, profile);
+          dimensions = v.dimensions;
+          answer = () => answerVitals(v, k, app, store);
+        } else {
+          const p = plan(question, rules);
+          dimensions = p.dimensions;
+          answer = () =>
+            p.granularity === 'hour'
+              ? answerHours(p, k, app, config)
+              : answerDays(p, k, app, config);
+        }
       } catch (e) {
         if (!(e instanceof QueryRefusal)) throw e;
         await record(actor, question, e.code);
         return refusal(e.code, e.message);
       }
       await record(actor, question, 'answered');
-      const answer =
-        p.granularity === 'hour'
-          ? await answerHours(p, k, app, config)
-          : await answerDays(p, k, app, config);
+      const body = await answer();
       const rule = config.profile.query.suppressed_rows;
       return {
         profile: profileId,
         suppressed_rows: rule,
-        ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
+        ...(rule === 'hide' ? hideSuppressed(body, dimensions) : body),
       };
     },
   };
@@ -138,9 +148,9 @@ type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
  * fully suppressed rows (`below_k` and `complementary`) are left out, and
  * neither they, their number nor `partial` days can be read from the answer.
  */
-function hideSuppressed(body: Body, p: Plan): Body {
+function hideSuppressed(body: Body, dimensions: readonly string[]): Body {
   const key = (cell: CellValues): string =>
-    [cell.bucket, ...p.dimensions.map((d) => cell[d])]
+    [cell.bucket, ...dimensions.map((d) => cell[d])]
       .map((v) => String(v ?? ''))
       .join(SEP);
   const gone = new Set(body.suppressed.map((s) => key(s.cell)));

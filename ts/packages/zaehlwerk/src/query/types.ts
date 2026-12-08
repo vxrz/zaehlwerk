@@ -1,7 +1,9 @@
 import type { Profile, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
 
-export type Metric = 'events' | 'visitors' | 'visitor_days';
+/** Web Vitals 75th percentiles per route (decision 0018), asked on their own. */
+export type VitalsMetric = 'lcp_p75' | 'inp_p75' | 'cls_p75';
+export type Metric = 'events' | 'visitors' | 'visitor_days' | VitalsMetric;
 export type Granularity = 'hour' | 'day';
 
 /**
