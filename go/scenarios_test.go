@@ -24,6 +24,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,8 +33,7 @@ import (
 )
 
 // pending lists the scenario files this runner cannot pass yet, with the
-// issues that add what they need: #142 jobs (a `run` step, or day close
-// started by a request), #143 queries, #144 HTTP (the collector and the
+// issues that add what they need: #143 queries, #144 HTTP (the collector and the
 // meta endpoint). Every issue a file's steps need must be listed.
 // step is the 1-based step that needs the missing feature: every step
 // before it runs in full, tables checks included.
@@ -40,32 +41,29 @@ var pending = map[string]struct {
 	step   int
 	issues []string
 }{
-	"Z01-same-events.product.yaml":       {3, []string{"#142", "#143"}},
-	"Z01-same-events.workforce.yaml":     {3, []string{"#142", "#143"}},
-	"Z03-workforce-scan.yaml":            {5, []string{"#142"}},
-	"Z04-hourly-question.product.yaml":   {3, []string{"#142", "#143"}},
-	"Z04-hourly-question.workforce.yaml": {3, []string{"#142", "#143"}},
-	"Z05-k-anonymity.product.yaml":       {5, []string{"#142", "#143"}},
-	"Z05-k-anonymity.workforce.yaml":     {5, []string{"#142", "#143"}},
-	"Z05-kind.product.yaml":              {5, []string{"#142", "#143"}},
-	"Z05-kind.workforce.yaml":            {5, []string{"#142", "#143"}},
-	"Z05-module.yaml":                    {5, []string{"#142", "#143"}},
-	"Z05-tie-break.product.yaml":         {5, []string{"#142", "#143"}},
-	"Z05-tie-break.workforce.yaml":       {5, []string{"#142", "#143"}},
-	"Z06-visitor-days.workforce.yaml":    {4, []string{"#142", "#143"}},
-	"Z06-visitor-days.yaml":              {4, []string{"#142", "#143"}},
-	"Z07-day-close.product.yaml":         {2, []string{"#142", "#143"}},
-	"Z07-day-close.workforce.yaml":       {3, []string{"#142", "#143"}},
-	"Z08-rollup-repeat.yaml":             {4, []string{"#142"}},
+	"Z01-same-events.product.yaml":       {11, []string{"#143"}},
+	"Z01-same-events.workforce.yaml":     {11, []string{"#143"}},
+	"Z04-hourly-question.product.yaml":   {5, []string{"#143"}},
+	"Z04-hourly-question.workforce.yaml": {5, []string{"#143"}},
+	"Z05-k-anonymity.product.yaml":       {7, []string{"#143"}},
+	"Z05-k-anonymity.workforce.yaml":     {7, []string{"#143"}},
+	"Z05-kind.product.yaml":              {7, []string{"#143"}},
+	"Z05-kind.workforce.yaml":            {7, []string{"#143"}},
+	"Z05-module.yaml":                    {7, []string{"#143"}},
+	"Z05-tie-break.product.yaml":         {7, []string{"#143"}},
+	"Z05-tie-break.workforce.yaml":       {7, []string{"#143"}},
+	"Z06-visitor-days.workforce.yaml":    {7, []string{"#143"}},
+	"Z06-visitor-days.yaml":              {6, []string{"#143"}},
+	"Z07-day-close.product.yaml":         {5, []string{"#143"}},
+	"Z07-day-close.workforce.yaml":       {8, []string{"#143"}},
 	"Z10-collector.workforce.yaml":       {1, []string{"#144"}},
 	"Z11-views-none.yaml":                {4, []string{"#144"}},
-	"Z13-day-close-overdue.yaml":         {4, []string{"#142", "#143", "#144"}},
+	"Z13-day-close-overdue.yaml":         {4, []string{"#143", "#144"}},
 	"Z14-no-browser-time.yaml":           {1, []string{"#144"}},
-	"Z15-no-person.product.yaml":         {6, []string{"#142", "#143"}},
-	"Z15-no-person.yaml":                 {6, []string{"#142", "#143"}},
-	// Custom profiles come with #142/#143: the scenario also needs jobs and
-	// queries, so it stays pinned at step 1 and checks nothing before it.
-	"Z16-custom-profile.yaml": {1, []string{"#142", "#143"}},
+	"Z15-no-person.product.yaml":         {8, []string{"#143"}},
+	"Z15-no-person.yaml":                 {8, []string{"#143"}},
+	// The jobs run in these files; the question steps need the query layer.
+	"Z16-custom-profile.yaml": {6, []string{"#143"}},
 }
 
 // errPending is a step this runner cannot run yet; issue says which.
@@ -155,8 +153,6 @@ func (s *scenario) needs() []string {
 	set := map[string]bool{}
 	for _, st := range s.Steps {
 		switch {
-		case st.Run != "":
-			set["#142"] = true
 		case st.Query != nil:
 			set["#143"] = true
 		case st.Collect != nil:
@@ -276,30 +272,55 @@ type env struct {
 	ex       Executor
 	base     Config
 	z        *Zaehlwerk
-	clock    int64
+	clock    atomic.Int64
+	name     string
+	mu       sync.Mutex
 	warnings []string
 	checks   int
-	// dayClose is whether the profile closes the day, and lastDay the UTC
-	// day of the last event, to see when a request would start day close.
-	dayClose bool
-	lastDay  string
-	overdue  bool
+}
+
+// warn records a warning; the jobs warn from their own goroutines.
+func (e *env) warn(code string) {
+	e.mu.Lock()
+	e.warnings = append(e.warnings, code)
+	e.mu.Unlock()
 }
 
 func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
-	name, ok := profile.(string)
-	if !ok {
-		return &errPending{issue: "#143", what: "a custom profile", step: 1}
-	}
 	ps, err := LoadProfiles()
 	if err != nil {
 		return err
 	}
-	id, ok := ps.Resolve(name)
-	if !ok {
-		return fmt.Errorf("unknown profile %s", name)
+	var rules Profile
+	var name string
+	var custom *CustomProfile
+	var profileID string
+	if n, ok := profile.(string); ok {
+		id, ok := ps.Resolve(n)
+		if !ok {
+			return fmt.Errorf("unknown profile %s", n)
+		}
+		name, rules, profileID = n, ps.ByID[id], n
+	} else {
+		// A custom profile (spec "Custom profiles") is written in the file
+		// with the fields of the profile document.
+		b, err := json.Marshal(profile)
+		if err != nil {
+			return err
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		custom = &CustomProfile{}
+		if err := dec.Decode(custom); err != nil {
+			return fmt.Errorf("custom profile: %w", err)
+		}
+		rc, err := ResolveCustomProfile(*custom, ps, "profile")
+		if err != nil {
+			return err
+		}
+		name, rules = rc.ID, rc.Profile
 	}
-	e := &env{t: t, s: s, db: db, ex: NewExecutor(db.DB, db.Dialect)}
+	e := &env{t: t, s: s, db: db, ex: NewExecutor(db.DB, db.Dialect), name: name}
 	first := "2026-12-01T00:00:00Z"
 	for _, st := range s.Steps {
 		if st.At != "" {
@@ -307,14 +328,13 @@ func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
 			break
 		}
 	}
-	e.clock = mustParse(first)
-	e.dayClose = ps.ByID[id].RawRetention.DayClose
+	e.clock.Store(mustParse(first))
 	c := s.Config
 	e.base = Config{
-		Profile: name, Database: db.DB, Dialect: db.Dialect, App: c.App, K: c.K, Jobs: c.Jobs, Views: c.Views,
+		Profile: profileID, CustomProfile: custom, Database: db.DB, Dialect: db.Dialect, App: c.App, K: c.K, Jobs: c.Jobs, Views: c.Views,
 		Props: c.Props, EventsWithoutPerson: c.EventsWithoutPerson,
-		Now:       func() int64 { return e.clock },
-		OnWarning: func(w Warning) { e.warnings = append(e.warnings, w.Code) },
+		Now:       e.clock.Load,
+		OnWarning: func(w Warning) { e.warn(w.Code) },
 	}
 	if c.App == "" {
 		e.base.App = "test"
@@ -326,7 +346,7 @@ func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
 	if c.Collector != nil {
 		e.base.Collector = &CollectorConfig{Routes: c.Collector.Routes, Origins: c.Collector.Origins}
 	}
-	for _, src := range ps.ByID[id].Visitor.Identity {
+	for _, src := range rules.Visitor.Identity {
 		if src == "user_id" {
 			e.base.Identify = func(r any) string { u, _ := r.(string); return u }
 		}
@@ -334,17 +354,22 @@ func runScenario(t *testing.T, s *scenario, profile any, db *testDB) error {
 	if e.z, err = New(context.Background(), e.base); err != nil {
 		return err
 	}
+	defer e.z.Close()
+	e.z.runner.idle()
 	for i, st := range s.Steps {
 		if st.At != "" {
-			e.clock = mustParse(st.At)
+			e.clock.Store(mustParse(st.At))
 		}
-		if err := e.run(st); err != nil {
+		err := e.run(st)
+		// Background work a request started (day close) is done before the next step.
+		e.z.runner.idle()
+		if err != nil {
 			var ep *errPending
 			if errors.As(err, &ep) {
 				ep.step = i + 1
 				return err
 			}
-			return fmt.Errorf("%s %s, step %d: %w", s.ID, name, i+1, err)
+			return fmt.Errorf("%s %s, step %d: %w", s.ID, e.name, i+1, err)
 		}
 	}
 	if err := e.onlyOwnTables(); err != nil {
@@ -374,9 +399,11 @@ func (e *env) run(st step) error {
 	case st.Collect != nil:
 		return &errPending{issue: "#144", what: "the collector"}
 	case st.Run != "":
-		return &errPending{issue: "#142", what: "the jobs"}
+		// The core has no per-job entry point: RunJobs runs rollup, day
+		// close and retention in that order, each under its lease.
+		_, err := e.z.RunJobs(ctx)
+		return err
 	case st.View != nil:
-		e.noteDay()
 		v := st.View
 		for _, w := range whoes(st, e.s) {
 			h := http.Header{}
@@ -403,7 +430,6 @@ func (e *env) run(st step) error {
 		}
 		return nil
 	case st.Track != nil:
-		e.noteDay()
 		for _, w := range whoes(st, e.s) {
 			h := http.Header{}
 			if w.ua != "" {
@@ -421,19 +447,15 @@ func (e *env) run(st step) error {
 		}
 		return e.scan(st.Scan.Forbid)
 	}
-	if _, ok := st.Expect["meta"]; ok {
-		return &errPending{issue: "#144", what: "the meta endpoint"}
-	}
-	if _, ok := st.Expect["tables"]; ok && e.overdue {
-		return &errPending{issue: "#142", what: "day close, which a request starts"}
-	}
 	if tables, ok := st.Expect["tables"].(map[string]any); ok {
 		if err := e.tables(tables); err != nil {
 			return err
 		}
 	}
+	e.mu.Lock()
 	got := e.warnings
 	e.warnings = nil
+	e.mu.Unlock()
 	if want, ok := st.Expect["warnings"].([]any); ok {
 		e.checks++
 		var w []string
@@ -446,18 +468,11 @@ func (e *env) run(st step) error {
 			return fmt.Errorf("warnings: expected %v, got %v", w, got)
 		}
 	}
-	return nil
-}
-
-// noteDay sees whether this request comes on a later UTC day than the
-// last event. Where the profile closes the day, such a request starts day
-// close, which is the jobs' work (#142).
-func (e *env) noteDay() {
-	day := UTCDay(e.clock)
-	if e.dayClose && e.lastDay != "" && day > e.lastDay {
-		e.overdue = true
+	// The rest of the step is checked first; only the meta endpoint is missing.
+	if _, ok := st.Expect["meta"]; ok {
+		return &errPending{issue: "#144", what: "the meta endpoint"}
 	}
-	e.lastDay = day
+	return nil
 }
 
 func orDefault(v, d string) string {
@@ -474,20 +489,23 @@ func orDefault(v, d string) string {
 func (e *env) configure(st step) error {
 	cfg := e.base
 	cfg.OnWarning = func(Warning) {}
+	// A second instance must not run jobs on the scenario's database.
+	cfg.Jobs = "manual"
 	var outcome struct {
 		started       bool
 		code, setting string
 	}
 	if key := applySetting(&cfg, st.Configure); key != "" {
 		outcome.code, outcome.setting = "invalid_config", key
-	} else if _, err := New(context.Background(), cfg); err != nil {
+	} else if z, err := New(context.Background(), cfg); err == nil {
+		z.Close()
+		outcome.started = true
+	} else {
 		var ce *ConfigError
 		if !errors.As(err, &ce) {
 			return err
 		}
 		outcome.code, outcome.setting = "invalid_config", ce.Setting
-	} else {
-		outcome.started = true
 	}
 	e.checks++
 	if st.Expect["started"] == true {
