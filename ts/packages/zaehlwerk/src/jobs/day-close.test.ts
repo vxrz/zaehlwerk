@@ -6,6 +6,7 @@ import type { Question } from '../query/index.js';
 import { loadProfiles } from '../profiles.js';
 import type { Profile, ProfileId } from '../profiles.js';
 import type { DayGroup } from '../store/jobs-storage.js';
+import { canonicalProps } from '../store/jobs-storage.js';
 import { buildDayRows, groupings } from './day-close.js';
 import { APP, T, add, backends, count, meta, useDbs } from './db.fixture.js';
 import type { Db } from './db.fixture.js';
@@ -169,6 +170,27 @@ describe('buildDayRows', () => {
       ['view', '/processes', '', 1],
     ]);
     expect(rows.some((r) => r.grouping.includes('referrer_host'))).toBe(false);
+  });
+
+  it('writes integer-like prop keys sorted by UTF-16 code unit', () => {
+    const rows = buildDayRows(
+      [group({ props: '{"10":"x","9":"y","b":"z"}', visitor: 'a' })],
+      ['kind'],
+      new Set(['10', '9', 'b']),
+      true,
+    );
+    const both = rows.find((r) => r.grouping === 'prop.10,prop.9,prop.b');
+    expect(both?.props).toBe('{"10":"x","9":"y","b":"z"}');
+  });
+
+  it('canonicalProps sorts every key, integer-like ones included', () => {
+    expect(canonicalProps({ b: 1, 9: 'y', 10: 'x' })).toBe(
+      '{"10":"x","9":"y","b":1}',
+    );
+    expect(canonicalProps('{"b":1,"9":2,"10":3,"a":"x"}')).toBe(
+      '{"10":3,"9":2,"a":"x","b":1}',
+    );
+    expect(canonicalProps({})).toBe('');
   });
 
   it('stores null visitors for a profile without a visitor hash', () => {

@@ -4,6 +4,7 @@ import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
 import { compareBytes } from '../query/suppress.js';
 import type { Store } from '../store/index.js';
+import { sortedObjectJson } from '../store/jobs-storage.js';
 import type {
   DayGroup,
   DayPurge,
@@ -143,8 +144,7 @@ export function buildDayRows(
         } else if (isModuleMember(m)) row.name = v;
         else row[m as 'country'] = v;
       }
-      // Members are sorted, so prop keys are already in canonical order.
-      if (Object.keys(propOut).length > 0) row.props = JSON.stringify(propOut);
+      row.props = sortedObjectJson(propOut);
       const key = JSON.stringify([
         row.app,
         grouping,
