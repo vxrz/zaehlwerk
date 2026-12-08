@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -96,7 +97,7 @@ func (z *Zaehlwerk) identity(req Request, has bool) Identity {
 	if !has {
 		return Identity{}
 	}
-	forwarded := req.Headers.Get("X-Forwarded-For")
+	forwarded := strings.Join(req.Headers.Values("X-Forwarded-For"), ", ")
 	if forwarded != "" && z.cfg.TrustProxy == nil {
 		z.warnOnce.Do(func() {
 			z.warn(Warning{

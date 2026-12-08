@@ -257,11 +257,35 @@ func TestClientIP(t *testing.T) {
 		{"", "[2001:DB8::1]:443", nil, "2001:db8::1"},
 		{"", "::ffff:192.0.2.1", nil, "192.0.2.1"},
 		{"", "not an ip", nil, ""},
+		// Two header lines are joined with ", ", as Node does.
+		{strings.Join(http.Header{"X-Forwarded-For": {"198.51.100.9", "198.51.100.1"}}.Values("X-Forwarded-For"), ", "), "203.0.113.7", hops(2), "198.51.100.9"},
 	}
 	for _, c := range cases {
 		if got := clientIP(c.xff, c.remote, c.trust); got != c.want {
 			t.Errorf("clientIP(%q, %q) = %q; want %q", c.xff, c.remote, got, c.want)
 		}
+	}
+}
+
+func TestForwardedForUsesEveryHeaderLine(t *testing.T) {
+	db := openSQLite(t)
+	defer db.Close()
+	ctx := context.Background()
+	z := newZ(t, db, Config{Profile: "product", TrustProxy: &TrustProxy{Hops: 1}})
+	in := func(lines ...string) RecordInput {
+		return RecordInput{Method: "GET", Route: "/a", Status: 200, ContentType: "text/html",
+			Headers: http.Header{"X-Forwarded-For": lines, "User-Agent": {"x"}}, RemoteAddress: "203.0.113.7"}
+	}
+	// The client is the last forwarded address, whether the proxies sent
+	// one header line or two: both visitors are the same person.
+	for _, r := range []RecordInput{in("198.51.100.1"), in("198.51.100.9", "198.51.100.1")} {
+		if _, err := z.Record(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := rowsOf(t, db, "SELECT visitor FROM zw_events")
+	if len(rows) != 2 || asString(rows[0]["visitor"]) == "" || asString(rows[0]["visitor"]) != asString(rows[1]["visitor"]) {
+		t.Fatalf("rows: %v", rows)
 	}
 }
 
