@@ -1,5 +1,5 @@
 import type { JobStatus } from '../jobs/index.js';
-import { dayThrough } from '../query/index.js';
+import { QueryBusy, dayThrough } from '../query/index.js';
 import type { Query } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
@@ -362,6 +362,9 @@ export function createHandler(deps: HttpDeps) {
       return await accessLog(req, url, ctx);
     } catch (e) {
       if (e instanceof BadRequest) return invalid(e.message);
+      // Day close kept moving while the question read (decision 0013).
+      if (e instanceof QueryBusy)
+        return json({ error: 'unavailable' }, 503, { 'retry-after': '1' });
       if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
       return json({ error: 'internal' }, 500);
     }

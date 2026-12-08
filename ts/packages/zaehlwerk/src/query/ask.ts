@@ -1,4 +1,5 @@
 import { groupProps, groupingRow } from '../jobs/day-close.js';
+import { ROLLUP_GRACE_MS } from '../jobs/keys.js';
 import type { Profile } from '../profiles.js';
 import type { OpenDayGroup, RollupDayRow, RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
@@ -25,13 +26,26 @@ const OPEN_DAY_ATTEMPTS = 3;
 
 /**
  * How far the day so far is read (decision 0013): raw events before the
- * start of the current bucket of the profile's time resolution, so two
- * answers differ by whole hours at most, or, under `time_resolution: day`,
- * today is not answered before day close.
+ * start of the bucket of the profile's time resolution that `now` minus the
+ * rollup grace falls in. Two answers differ by whole hours at most, the
+ * hours answered are those the hourly rollup closes, and under
+ * `time_resolution: day` today is not answered before it has ended.
  */
 export function dayThrough(now: number, profile: Profile): number {
   const unit = profile.time_resolution === 'hour' ? HOUR_MS : DAY_MS;
-  return Math.floor(now / unit) * unit;
+  return Math.floor((now - ROLLUP_GRACE_MS) / unit) * unit;
+}
+
+/**
+ * Thrown by `ask` when day close kept moving while a question read the days
+ * not closed yet; asking again answers it (decision 0013).
+ */
+export class QueryBusy extends Error {
+  readonly retryable = true;
+  constructor() {
+    super('day close is running; ask again');
+    this.name = 'QueryBusy';
+  }
 }
 
 export interface Query {
@@ -127,13 +141,14 @@ export function createQuery(config: QueryConfig): Query {
           ? await answerHours(p, k, app, config, through)
           : await answerDays(p, k, app, config, through);
       const rule = config.profile.query.suppressed_rows;
-      const today = new Date(at).toISOString().slice(0, 10);
+      const counting = iso(through).slice(0, 10);
+      const last = p.days[p.days.length - 1] ?? '';
       return {
         profile: profileId,
         suppressed_rows: rule,
         ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
-        ...(p.days.includes(today)
-          ? { partial_day: { day: today, through: iso(through) } }
+        ...(last >= counting
+          ? { partial_day: { day: counting, through: iso(through) } }
           : {}),
       };
     },
@@ -159,13 +174,19 @@ type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
  * `suppressed_rows: hide` (decision 0007): the same suppression, but the
  * fully suppressed rows (`below_k` and `complementary`) are left out, and
  * neither they, their number nor `partial` days can be read from the answer.
+ * Rows whose visitors are withheld for the day so far (`partial_day`) stay,
+ * with `null` visitors; the answer's `partial_day` says why.
  */
 function hideSuppressed(body: Body, p: Plan): Body {
   const key = (cell: CellValues): string =>
     [cell.bucket, ...p.dimensions.map((d) => cell[d])]
       .map((v) => String(v ?? ''))
       .join(SEP);
-  const gone = new Set(body.suppressed.map((s) => key(s.cell)));
+  const gone = new Set(
+    body.suppressed
+      .filter((s) => s.reason !== 'partial_day')
+      .map((s) => key(s.cell)),
+  );
   return {
     k: body.k,
     rows: body.rows.filter((r) => !gone.has(key(r))),
@@ -177,7 +198,12 @@ function hideSuppressed(body: Body, p: Plan): Body {
 interface DayCell extends Cell {
   day: string;
   key: string;
+  /** Read from raw events of a day not ended at `through`: still grows. */
+  growing?: boolean;
 }
+
+/** A day row; `growing` when it counts a day not ended at `through`. */
+type DayRow = RollupDayRow & { growing?: boolean };
 
 /**
  * Reads a member's value from a rollup row; `''` when absent. Day rows
@@ -322,7 +348,8 @@ function openDayRows(
   groups: readonly OpenDayGroup[],
   p: Plan,
   config: QueryConfig,
-): RollupDayRow[] {
+  through: number,
+): DayRow[] {
   const hashed = config.profile.visitor.identity.length > 0;
   const depth = moduleDepthOf(config);
   const cells = new Map<string, { row: RollupDayRow; visitors: Set<string> }>();
@@ -362,6 +389,7 @@ function openDayRows(
   return [...cells.values()].map((c) => ({
     ...c.row,
     visitors: hashed ? c.visitors.size : null,
+    growing: Date.parse(`${c.row.day}T00:00:00Z`) + DAY_MS > through,
   }));
 }
 
@@ -369,15 +397,17 @@ function openDayRows(
  * The day rows of the question's grouping: closed days from `rollup_day`,
  * the days after the last closed one from their raw events read through
  * `through`. If day close moves while reading, the read is repeated, so a
- * day is never counted twice or lost to a purge; when it keeps moving, the
- * open days are left out.
+ * day is never counted twice or lost to a purge. When it keeps moving, the
+ * rollups are read once more: if day close has by then closed every day
+ * the question needs, they answer it; otherwise `QueryBusy` is thrown, so
+ * no day is left out silently.
  */
 async function dayRows(
   p: Plan,
   app: string,
   config: QueryConfig,
   through: number,
-): Promise<RollupDayRow[]> {
+): Promise<DayRow[]> {
   const first = p.days[0] ?? '';
   const last = p.days[p.days.length - 1] ?? first;
   const start = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -398,9 +428,17 @@ async function dayRows(
     if (from >= to) return rows;
     const open = await store.readOpenDays(app, from, to);
     if ((await store.lastClosedDay()) === closed)
-      return [...rows, ...openDayRows(open, p, config)];
-    if (attempt >= OPEN_DAY_ATTEMPTS) return rows;
+      return [...rows, ...openDayRows(open, p, config, through)];
+    if (attempt >= OPEN_DAY_ATTEMPTS) break;
   }
+  const closed = await store.lastClosedDay();
+  const rows = await store.readRollupDay(app, first, last, p.members.join(','));
+  const from = Math.max(
+    start(first),
+    closed === undefined ? -Infinity : start(closed) + DAY_MS,
+  );
+  if (from >= Math.min(start(last) + DAY_MS, through)) return rows;
+  throw new QueryBusy();
 }
 
 /** Day-cells of every grouped member, with their suppression, per day. */
@@ -426,6 +464,7 @@ async function dayCells(
       values,
       visitors: r.visitors,
       events: r.events,
+      growing: r.growing === true,
     };
     perDay.set(r.day, [...(perDay.get(r.day) ?? []), cell]);
   }
@@ -463,6 +502,9 @@ async function answerDays(
   through: number,
 ): Promise<Body> {
   const { cells, hidden } = await dayCells(p, k, app, config, through);
+  // The day still being counted answers `events` only: visitors of two
+  // answers an hour apart would differ by the new distinct visitors of that
+  // hour, which no hour cell shows (decision 0013).
   const select = selector(p);
   const perDayBucket = p.granularity === 'day';
   const groups = new Map<string, { values: string[]; cells: DayCell[] }>();
@@ -490,10 +532,15 @@ async function answerDays(
       for (const m of p.metrics) row[m] = null;
     } else {
       if (kept.length < group.length) body.partial.push({ cell });
-      const visitors = kept.reduce((s, c) => s + (c.visitors ?? 0), 0);
+      const growing = kept.some((c) => c.growing === true);
+      const visitors = growing
+        ? null
+        : kept.reduce((s, c) => s + (c.visitors ?? 0), 0);
       for (const m of p.metrics)
         row[m] =
           m === 'events' ? kept.reduce((s, c) => s + c.events, 0) : visitors;
+      if (growing && p.metrics.some((m) => m !== 'events'))
+        body.suppressed.push({ cell, reason: 'partial_day' });
     }
     body.rows.push(row);
   }

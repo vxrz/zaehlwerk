@@ -37,15 +37,22 @@ export interface Answer {
   suppressed: { cell: Record<string, string>; reason: SuppressionReason }[];
   partial: { cell: Record<string, string> }[];
   /**
-   * Present when the period includes the current UTC day (decision 0013):
-   * that day is answered from its raw events before `through` (ISO time),
-   * so its numbers are partial and still grow. Under `time_resolution: day`
-   * `through` is the day's start, and the day has no numbers yet.
+   * Present when the period reaches `day`, the day still being counted
+   * (decision 0013): it is answered from its raw events before `through`
+   * (ISO time), so its numbers are partial and still grow, and its rows
+   * show `events` only (visitors are suppressed as `partial_day`). Later
+   * days have no numbers yet. Under `time_resolution: day` `through` is the
+   * day's start, and the day has no numbers yet.
    */
   partial_day?: { day: string; through: string };
 }
 
-export type SuppressionReason = 'below_k' | 'complementary';
+/**
+ * `below_k` and `complementary` withhold every metric of a row;
+ * `partial_day` withholds only the visitor metrics of a row that counts the
+ * day so far, whose `events` are shown (decision 0013).
+ */
+export type SuppressionReason = 'below_k' | 'complementary' | 'partial_day';
 
 export type RefusalCode = 'not_allowed_by_profile' | 'invalid_question';
 

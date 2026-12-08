@@ -1,14 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { resolveConfig } from '../core/config.js';
+import { createHandler } from '../core/http.js';
 import { createZaehlwerk } from '../core/zaehlwerk.js';
 import type { Zaehlwerk } from '../core/zaehlwerk.js';
 import { sqliteSync } from '../db/sqlite.js';
 import { dayClose } from '../jobs/index.js';
 import { loadProfiles } from '../profiles.js';
-import type { ProfileId } from '../profiles.js';
+import type { Profile, ProfileId } from '../profiles.js';
 import { sqliteStore } from '../store/index.js';
 import type { Store } from '../store/index.js';
-import { createQuery, dayThrough } from './ask.js';
+import { QueryBusy, createQuery, dayThrough } from './ask.js';
 import type { Answer, Question } from './types.js';
 
 // Decision 0013: days not closed yet are answered from their raw events.
@@ -46,10 +48,15 @@ async function views(
     });
 }
 
-function query(store: Store, id: ProfileId, at: () => number) {
+function query(
+  store: Store,
+  id: ProfileId,
+  at: () => number,
+  profile: Profile = profiles[id],
+) {
   return createQuery({
     profileId: id,
-    profile: profiles[id],
+    profile,
     app: APP,
     store,
     k: 5,
@@ -79,6 +86,22 @@ describe('dayThrough', () => {
       T('2026-12-01T00:00:00Z'),
     );
   });
+
+  it('moves on once the hourly rollup may close the hour, after its grace', () => {
+    expect(dayThrough(T('2026-12-01T10:04:59Z'), profiles.product)).toBe(
+      T('2026-12-01T09:00:00Z'),
+    );
+    expect(dayThrough(T('2026-12-01T10:05:00Z'), profiles.product)).toBe(
+      T('2026-12-01T10:00:00Z'),
+    );
+    const betrvg = profiles['internal-betrvg'];
+    expect(dayThrough(T('2026-12-02T00:04:59Z'), betrvg)).toBe(
+      T('2026-12-01T00:00:00Z'),
+    );
+    expect(dayThrough(T('2026-12-02T00:05:00Z'), betrvg)).toBe(
+      T('2026-12-02T00:00:00Z'),
+    );
+  });
 });
 
 describe('the day so far', () => {
@@ -90,18 +113,33 @@ describe('the day so far', () => {
     let now = T('2026-12-01T10:30:00Z');
     const q = query(store, 'product', () => now);
     const early = await answer(q);
+    // Events only: visitors of the day so far are withheld.
     expect(early.rows).toEqual([
-      { route: '/a', events: 6, visitors: 6 },
-      { route: '/b', events: 5, visitors: 5 },
+      { route: '/a', events: 6, visitors: null },
+      { route: '/b', events: 5, visitors: null },
+    ]);
+    expect(early.suppressed).toEqual([
+      { cell: { route: '/a' }, reason: 'partial_day' },
+      { cell: { route: '/b' }, reason: 'partial_day' },
     ]);
     expect(early.partial_day).toEqual({
       day: '2026-12-01',
       through: '2026-12-01T10:00:00Z',
     });
-    now = T('2026-12-01T11:00:00Z');
+    now = T('2026-12-01T11:10:00Z');
     const later = await answer(q);
-    expect(later.rows).toContainEqual({ route: '/a', events: 9, visitors: 9 });
+    expect(later.rows).toContainEqual({
+      route: '/a',
+      events: 9,
+      visitors: null,
+    });
     expect(later.partial_day?.through).toBe('2026-12-01T11:00:00Z');
+    // Once the day has ended it is answered in full, visitors included.
+    now = T('2026-12-02T00:05:00Z');
+    expect((await answer(q)).rows).toEqual([
+      { route: '/a', events: 9, visitors: 9 },
+      { route: '/b', events: 5, visitors: 5 },
+    ]);
   });
 
   it('suppresses below k on the day so far, with complementary cells', async () => {
@@ -115,12 +153,83 @@ describe('the day so far', () => {
     expect(a.rows).toEqual([
       { route: '/a', events: null, visitors: null },
       { route: '/b', events: null, visitors: null },
-      { route: '/c', events: 8, visitors: 8 },
+      { route: '/c', events: 8, visitors: null },
     ]);
     expect(a.suppressed).toEqual([
       { cell: { route: '/a' }, reason: 'complementary' },
       { cell: { route: '/b' }, reason: 'below_k' },
+      { cell: { route: '/c' }, reason: 'partial_day' },
     ]);
+  });
+
+  it('withholds visitors of today only; closed days keep them', async () => {
+    const store = await freshStore();
+    await views(store, '2026-11-30T09:10:00Z', '/a', 6, 'desktop', 'old');
+    await dayClose(store, {
+      now: T('2026-12-01T00:10:00Z'),
+      profile: profiles.product,
+    });
+    await views(store, '2026-12-01T09:10:00Z', '/a', 7);
+    const at = () => T('2026-12-01T12:00:00Z');
+    const period = { from: '2026-11-30', to: '2026-12-01' };
+    const byDay = await answer(query(store, 'product', at), {
+      metrics: ['events', 'visitors', 'visitor_days'],
+      period,
+      granularity: 'day',
+    });
+    expect(byDay.rows).toEqual([
+      {
+        bucket: '2026-11-30T00:00:00Z',
+        route: '/a',
+        events: 6,
+        visitors: 6,
+        visitor_days: 6,
+      },
+      {
+        bucket: '2026-12-01T00:00:00Z',
+        route: '/a',
+        events: 7,
+        visitors: null,
+        visitor_days: null,
+      },
+    ]);
+    expect(byDay.suppressed).toEqual([
+      {
+        cell: { bucket: '2026-12-01T00:00:00Z', route: '/a' },
+        reason: 'partial_day',
+      },
+    ]);
+    // A cell over the whole period counts today too, so it shows events only.
+    const total = await answer(query(store, 'product', at), {
+      metrics: ['events', 'visitor_days'],
+      period,
+    });
+    expect(total.rows).toEqual([
+      { route: '/a', events: 13, visitor_days: null },
+    ]);
+    expect(total.suppressed).toEqual([
+      { cell: { route: '/a' }, reason: 'partial_day' },
+    ]);
+    // Events only: nothing is withheld, nothing is listed.
+    const events = await answer(query(store, 'product', at), {
+      metrics: ['events'],
+      period,
+    });
+    expect(events.suppressed).toEqual([]);
+    // Under hide the row stays, with null visitors and no list.
+    const hiding: Profile = {
+      ...profiles.product,
+      query: { ...profiles.product.query, suppressed_rows: 'hide' },
+    };
+    const hidden = await answer(query(store, 'product', at, hiding), {
+      metrics: ['events', 'visitor_days'],
+      period,
+    });
+    expect(hidden.rows).toEqual([
+      { route: '/a', events: 13, visitor_days: null },
+    ]);
+    expect(hidden.suppressed).toEqual([]);
+    expect(hidden.partial_day?.day).toBe('2026-12-01');
   });
 
   it('gives the same cells before and after day close', async () => {
@@ -129,7 +238,7 @@ describe('the day so far', () => {
     await views(store, '2026-12-01T09:10:00Z', '/a/y', 7, 'mobile');
     await views(store, '2026-12-01T13:10:00Z', '/b', 3, 'mobile');
     await views(store, '2026-12-01T13:10:00Z', '/b', 9, 'desktop', 'b2');
-    const q = query(store, 'product', () => T('2026-12-02T00:01:00Z'));
+    const q = query(store, 'product', () => T('2026-12-02T00:06:00Z'));
     const questions: Partial<Question>[] = [
       { dimensions: ['route'] },
       { dimensions: ['device'] },
@@ -231,9 +340,76 @@ describe('the day so far', () => {
     expect(reads).toBe(1);
   });
 
+  /** A store whose day-close marker reads as `marks` gives them, then real. */
+  function moving(store: Store, marks: (string | undefined)[]) {
+    let reads = 0;
+    const s: Store = {
+      ...store,
+      lastClosedDay: async () =>
+        marks.length > 0 ? marks.shift() : store.lastClosedDay(),
+      async readOpenDays(app, from, to) {
+        reads++;
+        return store.readOpenDays(app, from, to);
+      },
+    };
+    return { store: s, reads: () => reads };
+  }
+
+  it('answers from the rollups once day close has closed the day it kept moving on', async () => {
+    const store = await freshStore();
+    await views(store, '2026-12-01T09:10:00Z', '/a', 6);
+    await dayClose(store, {
+      now: T('2026-12-02T00:10:00Z'),
+      profile: profiles.product,
+    });
+    // Three reads see the marker move; product keeps the raw events, so
+    // taking any of them would count the day twice.
+    const m = moving(store, [
+      undefined,
+      '2026-11-29',
+      undefined,
+      '2026-11-29',
+      undefined,
+      '2026-11-29',
+    ]);
+    const a = await answer(
+      query(m.store, 'product', () => T('2026-12-02T00:20:00Z')),
+    );
+    expect(m.reads()).toBe(3);
+    expect(a.rows).toEqual([{ route: '/a', events: 6, visitors: 6 }]);
+    expect(a.partial_day).toBeUndefined();
+  });
+
+  it('refuses to answer, retryably, when day close keeps moving', async () => {
+    const store = await freshStore();
+    await views(store, '2026-12-01T09:10:00Z', '/a', 6);
+    const marks: (string | undefined)[] = [];
+    for (let i = 0; i < 4; i++) marks.push(undefined, '2026-11-29');
+    const m = moving(store, marks);
+    const q = query(m.store, 'product', () => T('2026-12-02T00:20:00Z'));
+    await expect(
+      q.ask('admin', {
+        metrics: ['events'],
+        period: { from: '2026-12-01', to: '2026-12-01' },
+      }),
+    ).rejects.toBeInstanceOf(QueryBusy);
+    expect(m.reads()).toBe(3);
+  });
+
+  it('counts the hours the hourly rollup may close, so hours and day agree', async () => {
+    const store = await freshStore();
+    await views(store, '2026-12-01T08:10:00Z', '/a', 6);
+    await views(store, '2026-12-01T09:10:00Z', '/a', 6, 'desktop', 'nine');
+    // At 10:03 hour 9 is still within the rollup's grace.
+    const q = query(store, 'product', () => T('2026-12-01T10:03:00Z'));
+    const a = await answer(q, { metrics: ['events'] });
+    expect(a.rows).toEqual([{ route: '/a', events: 6 }]);
+    expect(a.partial_day?.through).toBe('2026-12-01T09:00:00Z');
+  });
+
   it('marks only answers whose period includes today', async () => {
     const store = await freshStore();
-    const q = query(store, 'product', () => T('2026-12-03T10:00:00Z'));
+    const q = query(store, 'product', () => T('2026-12-03T10:10:00Z'));
     expect((await answer(q)).partial_day).toBeUndefined();
     const today = await answer(q, {
       metrics: ['events'],
@@ -270,5 +446,40 @@ describe('meta', () => {
     );
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.today_through).toBe(through);
+  });
+});
+
+describe('the HTTP API when day close keeps moving', () => {
+  it('answers 503 with Retry-After, so the dashboard can ask again', async () => {
+    const store = await freshStore();
+    const cfg = resolveConfig({
+      profile: 'product',
+      database: new DatabaseSync(':memory:'),
+      app: APP,
+      jobs: 'manual',
+      authorize: () => true,
+    });
+    const handler = createHandler({
+      cfg,
+      query: {
+        k: 5,
+        dimensions: ['route'],
+        ask: () => Promise.reject(new QueryBusy()),
+        logRead: () => Promise.resolve(),
+      },
+      store,
+      status: () => Promise.reject(new Error('not asked')),
+      begin: () => Promise.resolve(),
+      isClosed: () => false,
+      rejected: () => Promise.resolve(0),
+    });
+    const res = await handler(
+      new Request(
+        `https://app.example${cfg.basePath}/api/v1/stats?metrics=events&from=2026-12-01&to=2026-12-01`,
+      ),
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('1');
+    expect(await res.json()).toEqual({ error: 'unavailable' });
   });
 });
