@@ -31,12 +31,13 @@ for resource in zaehlwerk-dashboard.js schema/sqlite/0001_zw_init.sql schema/pos
 done
 rm -f "$out/.core.dll"
 
-# The adapter needs the core at the same version and the shared framework, nothing else.
+# The adapter needs the core at least at the same version (NuGet reads a version as "or newer") and the shared framework, nothing else.
 [ "$(grep -c '<dependency ' <<<"$adapter_spec")" = 1 ] || fail "Zaehlwerk.AspNetCore must depend on Zaehlwerk only"
 grep -q "<dependency id=\"Zaehlwerk\" version=\"$version\"" <<<"$adapter_spec" ||
-  fail "Zaehlwerk.AspNetCore must depend on Zaehlwerk $version"
+  fail "Zaehlwerk.AspNetCore must require Zaehlwerk $version or newer"
 grep -q '<frameworkReference name="Microsoft.AspNetCore.App"' <<<"$adapter_spec" ||
   fail "Zaehlwerk.AspNetCore lacks the Microsoft.AspNetCore.App framework reference"
-unzip -l "$adapter" | grep -q 'lib/net10.0/Zaehlwerk.AspNetCore.dll' || fail "Zaehlwerk.AspNetCore.dll is not in its package"
+adapter_files=$(unzip -l "$adapter")
+grep -q 'lib/net10.0/Zaehlwerk.AspNetCore.dll' <<<"$adapter_files" || fail "Zaehlwerk.AspNetCore.dll is not in its package"
 
 echo "dotnet-pack: $(basename "$core") and $(basename "$adapter") are in order"

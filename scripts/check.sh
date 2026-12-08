@@ -88,7 +88,9 @@ if [ -f dotnet/Zaehlwerk.slnx ]; then
       dotnet test --no-build
     )
     # Both NuGet packages build and hold what decision 0010 says they hold.
-    ./scripts/dotnet-pack.sh "$(mktemp -d)"
+    packed="$(mktemp -d)"
+    trap 'rm -rf "$packed"' EXIT
+    ./scripts/dotnet-pack.sh "$packed"
   fi
 fi
 

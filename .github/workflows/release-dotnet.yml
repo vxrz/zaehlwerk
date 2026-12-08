@@ -38,6 +38,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # to check that the tag is on main
+      # Right after the checkout (it reads this file). The job holds id-token: write, so no action in this file may be a
+      # moving tag. Fails until every `uses:` is pinned to a 40-hex commit SHA.
+      - name: Refuse unpinned actions
+        run: |
+          bad="$(grep -E '^\s*(-\s+)?uses:' "$GITHUB_WORKFLOW_REF_FILE" | grep -vE 'uses:\s+\./' | grep -vE '@[0-9a-f]{40}(\s|$)' || true)"
+          if [ -n "$bad" ]; then
+            echo "::error::Unpinned actions in release-dotnet.yml (pin each to a commit SHA):"
+            echo "$bad"
+            exit 1
+          fi
+        env:
+          GITHUB_WORKFLOW_REF_FILE: .github/workflows/release-dotnet.yml
       - name: Check the tag against the package version
         env:
           TAG: ${{ github.ref_name }}
