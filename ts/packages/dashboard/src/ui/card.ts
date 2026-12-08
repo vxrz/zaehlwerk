@@ -32,6 +32,7 @@ export class ZwCard extends UiElement {
     canJump: { type: Boolean, attribute: 'can-jump' },
     today: { type: Boolean },
     leftOut: { type: Boolean, attribute: 'left-out' },
+    resettable: { type: Boolean },
     showUpdating: { state: true },
   };
   declare heading: string;
@@ -49,6 +50,8 @@ export class ZwCard extends UiElement {
    * says so once, under its content.
    */
   declare leftOut: boolean;
+  /** A refused question offers "reset" (the dashboard's filters); a lone chart has none. */
+  declare resettable: boolean;
   declare showUpdating: boolean;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #hadFocus = false;
@@ -61,6 +64,7 @@ export class ZwCard extends UiElement {
     this.canJump = false;
     this.today = false;
     this.leftOut = false;
+    this.resettable = true;
     this.showUpdating = false;
   }
 
@@ -240,7 +244,11 @@ export class ZwCard extends UiElement {
       case 'refused':
         return html`<div class="state">
           <p role="alert">${this.message}</p>
-          ${this.#button(this.tr('reset_question'), 'zw-reset')}
+          ${
+            this.resettable
+              ? this.#button(this.tr('reset_question'), 'zw-reset')
+              : nothing
+          }
         </div>`;
       case 'no-rights':
         return html`<p role="alert">${this.tr('no_access')}</p>`;

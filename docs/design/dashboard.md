@@ -16,10 +16,11 @@ Contents:
 7. [Accessibility](#accessibility)
 8. [Responsive layout](#responsive-layout)
 9. [Theming, light and dark](#theming-light-and-dark)
-10. [Wording, German and English](#wording-german-and-english)
+10. [Wording and languages](#wording-and-languages)
 11. [Component interface](#component-interface)
-12. [Data the dashboard needs](#data-the-dashboard-needs)
-13. [Budget](#budget)
+12. [Embeddable charts](#embeddable-charts)
+13. [Data the dashboard needs](#data-the-dashboard-needs)
+14. [Budget](#budget)
 
 ## Principles
 
@@ -687,11 +688,18 @@ WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
 the Steward integration checks it and falls back to the default accent if
 it does not.
 
-## Wording, German and English
+## Wording and languages
 
-The wording is short and plain, and the same everywhere. German uses
-neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
-so "1 day" and "2 days" are both correct.
+The wording is short and plain, and the same everywhere. The dashboard has
+six languages: English, German, French, Spanish, Italian and Dutch. Each has
+its own catalog in `ts/packages/dashboard/src/i18n.ts`, with the same keys in
+the same order; a test fails when a language misses a key, has an extra one,
+or a placeholder differs from English. German uses neutral forms
+("Personen", not "Nutzer"). The other languages address the reader formally
+(vous, usted, Lei, u). The texts are machine-assisted drafts that need a
+native speaker's review before release. Messages use ICU plural rules, so
+"1 day" and "2 days" are both correct. Numbers and dates are formatted with
+`Intl` for the active locale, never by hand.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -770,7 +778,7 @@ host and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `locale` | the page's `lang`, else `en` | `de`, `en`, `fr`, `es`, `it` or `nl` (a region tag such as `fr-BE` gives its language) |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
@@ -799,6 +807,57 @@ section and filters) as DOM events, so a host can log them or react.
 **Storage.** It never stores anything in the browser beyond the URL
 fragment.
 
+## Embeddable charts
+
+`<zaehlwerk-chart>` (#132) puts one chart of the dashboard into a host's
+own page. It is a second element of the same bundle, so it adds no entry
+point, and it is built from what the dashboard already has: the card with
+its states, the stat tile, the line chart, the bar table and the segmented
+bar, and the screens' reading of answers (`Cells`), so hidden numbers,
+partial cells and `suppressed_rows: hide` behave exactly as on a screen.
+
+```html
+<zaehlwerk-chart
+  api="/zw/api/v1"
+  type="bars"
+  heading="Top pages"
+  question='{"metrics":["events"],"dimensions":["route"],"period":"30d"}'
+></zaehlwerk-chart>
+```
+
+| Type | Draws | Question |
+| --- | --- | --- |
+| `number` | Stat tile | One metric, no dimension |
+| `line` | Line chart over days, with its table | `events` or `visitors`, no dimension, always `day` |
+| `bars` | Bar table | One dimension, up to three metrics |
+| `segments` | Segmented bar and bar table | One dimension, `events` only |
+
+- **No path around the API.** The chart fetches `meta` and `stats` through
+  the same client as the dashboard, with the host's `fetch` property, and
+  has no data of its own. The host's `authorize`, k and suppression
+  therefore apply per request, and a chart can show nothing the
+  dashboard would not show the same person. A refused request is the
+  card's `no-rights`, `refused` (with the API's message) or `error`
+  (with retry) state; a refused chart has no "reset" button, because it
+  has no filters to reset.
+- **Honest numbers.** The total of `bars` and `segments` is its own
+  question, never a sum of rows. A hidden number is `< k` or "hidden", a
+  hidden day a gap, a day or row left out under `hide` is "none, or fewer
+  than k people", and an ⓘ opens the dashboard's explanation (what the
+  profile is, what k is, that totals include hidden numbers, what is never
+  stored) in a dialog of the chart.
+- **Segments** are one whole in parts that add up, so they take counts
+  (`events`) only. The bar is not drawn when any part is hidden, when the
+  answer leaves rows out, or with more than three parts; the table always
+  is.
+- **The question** has the shape of an `ask` question. The period may also
+  be `"<N>d"` or `"<from>..<to>"` as in the HTTP API. An unusable `type` or
+  `question` is one visible message and no request, so a typo never draws
+  another chart than the one meant.
+- **Accessibility, theme, language** are the dashboard's: the same chart
+  containers, summary labels, tables and keyboard handling, the `--zw-*`
+  tokens, `theme` and `locale`. A host names the chart with `heading`.
+
 ## Data the dashboard needs
 
 Most of this comes from the API that exists or is planned. Three
@@ -826,8 +885,11 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  both locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales, the styles and `<zaehlwerk-chart>` (about 60.7 kB at
+  the time of writing). Each added language costs about 3 kB gzipped;
+  once 70 kB no longer holds, the catalogs move to separately loaded
+  files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.

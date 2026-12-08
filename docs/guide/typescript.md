@@ -20,6 +20,7 @@
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
+| Embeddable charts, `<zaehlwerk-chart>` (#132) | Available; see [Embeddable charts](#embeddable-charts) |
 
 `createZaehlwerk` is the way in for applications. The sections after
 it describe the parts it is built from, for hosts and tests that need
@@ -793,7 +794,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -1304,14 +1305,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
@@ -1335,6 +1336,61 @@ nothing changes.
 <zaehlwerk-dashboard no-heading aria-labelledby="usage-title">
 </zaehlwerk-dashboard>
 ```
+
+### Embeddable charts
+
+`<zaehlwerk-chart>` puts one chart of the dashboard into a page of your
+own, for example a number on a start page. It is in the same script as the
+dashboard (`<basePath>/dashboard.js`), so a page that loads it can use
+both.
+
+```html
+<script type="module" src="/zw/dashboard.js"></script>
+
+<zaehlwerk-chart
+  api="/zw/api/v1"
+  type="line"
+  heading="Views per day"
+  question='{"metrics":["events"],"filters":{"kind":"view"},"period":"30d"}'
+></zaehlwerk-chart>
+```
+
+| Attribute | Default | Notes |
+| --------- | ------- | ----- |
+| `type` | none, required | `number`: one headline number. `line`: one metric per day. `bars`: a ranked table by one dimension, with up to three metrics. `segments`: one whole in up to three parts, as a bar and a table (the metric is `events`, because only counts add up to a whole) |
+| `question` | none, required | The question as JSON, in the shape of `ask`: `metrics`, `dimensions`, `filters`, `period` and `granularity` |
+| `api`, `locale`, `theme` | as on `<zaehlwerk-dashboard>` | `api` defaults to `/zw/api/v1` |
+| `heading` | the metric's name | The chart's title and its accessible name |
+
+- **The question.** `period` is `{ "from": "2026-11-01", "to": "2026-11-30" }`
+  (inclusive UTC days), `"<N>d"` (the N whole days before today, ending
+  yesterday; it is worked out when the attribute is set) or
+  `"2026-11-01..2026-11-30"`. A filter has one value, as a string or in a
+  list of one. `number` and `line` take one metric and no dimension,
+  `bars` and `segments` exactly one dimension. `line` is always daily and
+  takes `events` or `visitors`; other metrics, or `hour`, are not drawn. A
+  `type` or `question` that does not fit shows "The chart is set up
+  incorrectly" and asks nothing.
+- **Data and rights.** The chart asks the same HTTP API as the dashboard,
+  with the same `fetch` property for tokens and headers, so your
+  `authorize` decides for every chart on the page. A person without `view`
+  sees "You do not have access to analytics", not numbers. A question the
+  profile does not allow shows the API's own message. `bars` and `segments`
+  ask a second question for the total, as the dashboard does; the total
+  includes hidden rows and is never the sum of the visible ones.
+- **Hidden numbers.** A number below k reads `< 5` or "hidden", never 0,
+  and a day below k is a gap in a line. Each hidden number has an ⓘ button
+  that opens the same explanation as in the dashboard. Where the profile
+  leaves rows out (`suppressed_rows: hide`), the chart says so and a
+  missing row is never shown as 0.
+- **Accessibility and theme.** A chart has the dashboard's text
+  alternatives (a summary label, a table of the same numbers) and, for a
+  line, its keyboard behaviour (arrow keys, `Home` and `End` move a cursor
+  that is announced). The `--zw-*` custom properties and `theme` (`auto`,
+  `light`, `dark`) work as on the dashboard; the card is the part `card`
+  and the explanation is the part `dialog`.
+- **Events.** `zw-error` (with the `ApiError`) when meta or the question
+  could not be answered.
 
 ## Demo data
 

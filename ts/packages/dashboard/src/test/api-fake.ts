@@ -129,6 +129,7 @@ export function world(a: Asked): StatsAnswer {
 export interface FakeApi extends FetchLike {
   calls: string[];
   asked: Asked[];
+  inits: (RequestInit | undefined)[];
 }
 
 /**

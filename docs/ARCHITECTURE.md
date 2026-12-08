@@ -22,7 +22,7 @@ all read through that layer.
 | Jobs | `ts/packages/zaehlwerk/src/jobs/` | Rollup, day close, retention as idempotent functions; in-process scheduler |
 | Core | `ts/packages/zaehlwerk/src/` (`createZaehlwerk`) | Configuration, `track()`, web-standard handler for API, collector and dashboard |
 | Adapters | `zaehlwerk/fastify`, `/express`, `/hono`, `/next`, `/node`, `/web`, `/browser`, `/laufzettel` | Thin: request mapping, route template, authorization |
-| Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` web component |
+| Dashboard | `ts/packages/dashboard/` | `<zaehlwerk-dashboard>` and `<zaehlwerk-chart>` web components, one bundle |
 
 Decisions 0004 and 0005 explain why the core has its own executors,
 migrator and job runner, and why adapters hold no behaviour.
