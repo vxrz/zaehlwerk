@@ -98,6 +98,7 @@ file and never hard-codes them.
 | k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
+| Web Vitals per route (opt-in) | Yes | Yes | No |
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
@@ -133,6 +134,8 @@ Column details are in [`spec/schema/README.md`](../../spec/schema/README.md).
 | `zw_rollup_hour` | Event counts per hour, per combination of dimensions | `rollup()` (Z06) |
 | `zw_rollup_day` | Event counts and exact distinct visitors per day, per grouping | `dayClose()` (#27) |
 | `zw_access_log` | Who asked which question, and when | The query layer |
+| `zw_vitals`, `zw_vitals_visitors` | Web Vitals samples per route, day, metric and bucket, and the distinct visitors behind them | The collector, with `collector.vitals` on |
+| `zw_vitals_seen` | The day's visitor hashes that sent a Web Vitals sample; deleted at day close | The collector |
 | `zw_meta` | Applied migrations, job markers | Migrations, `rollup()`, `dayClose()` |
 
 `zw_events` and `zw_salt` grow without bound unless the host calls
@@ -272,6 +275,23 @@ day that was hidden is left out of the sum.
 A consumer should therefore treat a `partial` cell as "at least this
 much", not as a total. Under `suppressed_rows: hide` the same rows are
 summed but not marked, and fully hidden ones are left out.
+
+## Web Vitals
+
+With `collector.vitals` on, where the profile allows it, the browser
+sends one sample of LCP, INP and CLS per page view (decision 0018). No
+sample is kept as a row: each value adds 1 to a bucket per route, day
+and metric (for example LCP up to 2500 ms), and the day's distinct
+visitors are counted per cell. The visitor hashes behind that count are
+deleted with the salt at day close, and a closed day never changes.
+
+The answer is the 75th percentile per route, as the upper bound of the
+bucket that holds it. A day counts only when it has at least k samples
+**and** k distinct visitors, so one person reloading a page cannot make
+a cell visible; days below that are left out (`partial`), as above.
+There are no totals across routes and no hour buckets, and only closed
+days are answered, so no answer can be computed from the difference of
+two others. `internal-betrvg` does not collect Web Vitals.
 
 ## Hour buckets
 
