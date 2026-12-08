@@ -1449,7 +1449,7 @@ const it: Record<keyof typeof en, Message> = {
   views_name: 'Nome di questa visualizzazione',
   views_save: 'Salva la visualizzazione attuale',
   views_empty: 'Nessuna visualizzazione salvata finora.',
-  views_list: 'Le tue visualizzazioni salvate',
+  views_list: 'Le sue visualizzazioni salvate',
   views_open: 'Apri',
   views_rename: 'Rinomina',
   views_delete: 'Elimina',
@@ -1459,10 +1459,10 @@ const it: Record<keyof typeof en, Message> = {
   views_deleted: 'Visualizzazione «{name}» eliminata.',
   views_opened: 'Visualizzazione «{name}» aperta.',
   views_name_invalid:
-    'Inserisci un nome da 1 a {max} caratteri, senza caratteri di controllo.',
+    'Inserisca un nome da 1 a {max} caratteri, senza caratteri di controllo.',
   views_taken: 'Esiste già una visualizzazione chiamata «{name}».',
   views_full:
-    'Puoi conservare fino a {n} visualizzazioni. Eliminane prima una.',
+    'Può conservare fino a {n} visualizzazioni. Ne elimini prima una.',
   views_unavailable:
     'Le visualizzazioni salvate richiedono la memoria del browser, che qui non è disponibile. Non si può salvare nulla.',
   views_write_failed:
