@@ -19,6 +19,8 @@
 | Next.js route handlers and `<Pageview />`, `zaehlwerk/next` (#33) | Available; see [Next.js](#nextjs) |
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
+| Koa and NestJS, `zaehlwerk/koa` and `zaehlwerk/nest` (#123) | Available; see [Koa](#koa) and [NestJS](#nestjs) |
+| SvelteKit, Nuxt and Astro, `zaehlwerk/sveltekit`, `zaehlwerk/nuxt` and `zaehlwerk/astro` (#124) | Available; see [SvelteKit](#sveltekit), [Nuxt](#nuxt) and [Astro](#astro) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
 
 `createZaehlwerk` is the way in for applications. The sections after
@@ -1050,6 +1052,276 @@ Notes:
   the adapter calls `next()` inside `zw.withRequest`.
 - Recording is not awaited and never throws into the response; a failure
   goes to `onWarning` as `record_failed`.
+
+## Koa
+
+`zaehlwerk/koa` is a middleware for Koa 3. Koa is an optional peer
+dependency of this entry point only.
+
+```ts
+import Koa from 'koa';
+import Router from '@koa/router';
+import { zaehlwerkKoa } from 'zaehlwerk/koa';
+
+const app = new Koa();
+app.use(zaehlwerkKoa(zw)); // first: before body parsers and the router
+const router = new Router();
+router.get('/processes/:id', (ctx) => {
+  void zw.track('process.opened'); // finds the visitor, as with Fastify
+  ctx.body = '<html>...</html>';
+});
+app.use(router.routes());
+```
+
+Requests under `basePath` are answered through the same bridge as
+`zaehlwerk/node`; any other request goes on with `next()` and is recorded
+when its response finishes. Koa has no routing of its own, so the route
+template comes from `@koa/router`: the path of the matched route, a router
+prefix or nested `router.use('/prefix', child.routes())` included
+(`/app/processes/:id/runs/:run`). A request that no `@koa/router` route
+matched (other middleware, a 404, a RegExp route, another router library)
+has no template and is not recorded. What counts as a view follows the
+core and the `views` option, as for Fastify and Express.
+
+Notes:
+
+- Tested with `@koa/router` 15.x.
+- Mount it before `koa-bodyparser` or other body parsers: the collector
+  reads the raw body.
+- The adapter reads `ctx._matchedRoute`, which `@koa/router` sets and
+  documents as internal.
+- `zw.track()` and `zw.withRequest` work inside sync and async handlers:
+  the adapter calls `next()` inside `zw.withRequest`.
+- Recording is not awaited and never throws into the response; a failure
+  goes to `onWarning` as `record_failed`.
+
+## NestJS
+
+`zaehlwerk/nest` mounts Zählwerk on a Nest application. Nest runs on
+Express or on Fastify, and each has an adapter here, so `zaehlwerkNest`
+only picks the one of the platform in use: `app.use(zaehlwerkExpress(zw))`
+on `@nestjs/platform-express`, `app.register(zaehlwerk, { zw })` on
+`@nestjs/platform-fastify`. Nest (`@nestjs/common`) is an optional peer
+dependency of this entry point only, and nothing is imported from it at
+runtime.
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { zaehlwerkNest } from 'zaehlwerk/nest';
+
+const app = await NestFactory.create(AppModule); // or with FastifyAdapter
+app.setGlobalPrefix('api'); // optional: part of the recorded route
+await zaehlwerkNest(app, zw); // before app.listen() or app.init()
+await app.listen(3000);
+```
+
+API, collector and dashboard are served under `basePath`, outside Nest's
+router and its global prefix. Every other request is recorded with the
+route Nest matched, for example `/api/processes/:id`, by the platform's
+adapter; see [Express](#express) and [Fastify](#fastify) for what counts.
+Notes:
+
+- Call it before `app.listen()` or `app.init()`, so that it runs before
+  Nest's body parsers and before the routes. It is not a Nest module,
+  guard or interceptor, so it does not appear in the dependency graph.
+- Other platforms (`getType()` neither `express` nor `fastify`) throw a
+  `TypeError`.
+- Without Nest's own route (a 404, a static file) nothing is recorded.
+- Tested with Nest 12, the peer range is `^12.0.0`.
+
+## SvelteKit
+
+`zaehlwerk/sveltekit` is a `handle` hook for SvelteKit 3. SvelteKit is an
+optional peer dependency of this entry point only; only its types are
+imported.
+
+```ts
+// src/hooks.server.ts
+import { sequence } from '@sveltejs/kit/hooks';
+import { zaehlwerkSvelteKit } from 'zaehlwerk/sveltekit';
+import { zw } from '$lib/server/zaehlwerk';
+
+export const handle = sequence(zaehlwerkSvelteKit(zw) /*, your hooks */);
+```
+
+Requests under `basePath` (API, collector, dashboard) are answered by the
+core and never reach SvelteKit's router. Any other request is rendered
+inside `zw.withRequest`, so `zw.track()` finds the visitor in `load`
+functions and actions, and is recorded after SvelteKit has answered it. The
+template is `event.route.id` with brackets converted: `/blog/[slug]` is
+`/blog/:slug`, `[id=integer]` and `[[lang]]` are `:id` and `:lang`,
+`[...rest]` is `*`, and route groups `(app)` are dropped. A request that
+matched no route (`route.id` is null) and a route that is only a catch-all
+are not recorded, and neither is a segment that mixes text and a parameter
+(`post-[id]`). `event.getClientAddress()` supplies the address; where the
+platform adapter cannot, the core gets none. Pass `waitUntil` on platforms
+that need it (`{ waitUntil: (p, event) => event.platform?.ctx.waitUntil(p) }`).
+
+SvelteKit renders the first load on the server, but a client-side
+navigation fetches data and renders in the browser, so the server sees no
+page. Send the beacon for those from the root layout:
+
+```svelte
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { pageviewOnNavigate } from 'zaehlwerk/sveltekit';
+
+  afterNavigate(pageviewOnNavigate({ endpoint: '/zw/collect' }));
+</script>
+```
+
+It sends the template of `navigation.to.route.id` for every navigation
+(a navigation that changes only the hash is counted too)
+except the first load (`type: 'enter'`), which the server counted. Set
+`enter: true` when pages are not rendered on the server (`ssr = false`) or
+`views` is `'none'`. The collector must be enabled, with the templates in
+`collector.routes` where the profile needs them.
+
+Notes:
+
+- Tested with SvelteKit 3.4. The hook is tested with SvelteKit's types and
+  real `Request` objects, not through a built SvelteKit app.
+- If SvelteKit's `paths.base` is set, `basePath` includes it.
+- Behind a reverse proxy, set either the core's `trustProxy` or the platform adapter's own proxy-header handling (adapter-node's
+  `ADDRESS_HEADER` and `XFF_DEPTH`, which feed `getClientAddress()`),
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
+- `handle` is where `event.route.id` is known; a `handleFetch` or endpoint
+  called by the page is not a page view.
+
+## Nuxt
+
+`zaehlwerk/nuxt` is a Nitro server middleware for Nuxt 4 on Nitro's Node
+presets (h3 1, Nitro 2). Nuxt is an optional peer dependency of this entry
+point only; nothing is imported from it.
+
+```ts
+// server/middleware/zaehlwerk.ts
+import { zaehlwerkNuxt } from 'zaehlwerk/nuxt';
+import { zw } from '../utils/zaehlwerk';
+
+export default defineEventHandler(zaehlwerkNuxt(zw).handler);
+```
+
+Requests under `basePath` are answered through the same bridge as
+`zaehlwerk/node`; any other request goes on to Nitro and is recorded when
+its response finishes. Nitro hands every page to one renderer route, so a
+page's template comes from vue-router: pass it to the event in a plugin,
+and the middleware records it.
+
+```ts
+// plugins/zaehlwerk.server.ts
+import { setPageRoute } from 'zaehlwerk/nuxt';
+
+export default defineNuxtPlugin(() => {
+  const event = useRequestEvent();
+  useRouter().afterEach((to) => setPageRoute(event, to.matched.at(-1)?.path));
+});
+```
+
+`setPageRoute` converts the vue-router path: `/users/:id()` and
+`/users/:id(\\d+)` are `/users/:id`, `:id?` is `:id`, and `:path(.*)*` or
+`:path+` is `*`. API and server routes need no plugin: the template is the
+route Nitro's router matched (`/api/processes/:id`, `**` as `*`). A request
+with neither, a catch-all alone and a 404 are not recorded.
+
+On the client a navigation renders in the browser. Send the beacon from a
+client plugin, skipping the first load, which the server counted and
+navigations that change only the hash or query:
+
+```ts
+// plugins/zaehlwerk.client.ts
+import { START_LOCATION } from 'vue-router';
+import { pageviewForRoute } from 'zaehlwerk/nuxt';
+
+export default defineNuxtPlugin(() => {
+  useRouter().afterEach((to, from) => {
+    if (from === START_LOCATION || from.path === to.path) return;
+    pageviewForRoute(to, { endpoint: '/zw/collect' });
+  });
+});
+```
+
+Notes:
+
+- Tested on h3 1.15, which Nitro 2 builds on (a real h3 server with the
+  middleware and a router), not through a built Nuxt app or Nitro itself.
+- Node presets only: the middleware uses `event.node.req` and `res`.
+- A Nitro middleware cannot wrap the handlers that run after it, so
+  `zw.track()` does not find its request by itself here, unlike the other
+  adapters. Pass it: `zw.track('name', props, { request:
+  zwNuxt.requestContext(event) })`.
+- `zaehlwerkNuxt` returns `{ handler, requestContext }`; keep the object if
+  you use `requestContext`. `identify(request)` gets the Node request
+  (`event.node.req`) on both paths, as with `zaehlwerk/node`.
+- Behind a reverse proxy, set either the core's `trustProxy` or the proxy handling of your Nitro
+  preset, which changes the address the core reads from the socket,
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
+
+## Astro
+
+`zaehlwerk/astro` is a middleware for Astro 7. Astro is an optional peer
+dependency of this entry point only; only its types are imported.
+
+```ts
+// src/middleware.ts
+import { sequence } from 'astro:middleware';
+import { zaehlwerkAstro } from 'zaehlwerk/astro';
+import { zw } from './lib/zaehlwerk';
+
+export const onRequest = sequence(zaehlwerkAstro(zw) /*, your middleware */);
+```
+
+Requests under `basePath` (API, collector, dashboard) are answered by the
+core. Any other request runs `next()` inside `zw.withRequest`, so
+`zw.track()` finds the visitor in pages and endpoints, and is recorded
+after Astro has answered it. The template is `context.routePattern`, read
+after `next()` so a rewrite counts as its target, with brackets converted:
+`/blog/[slug]` is `/blog/:slug`, `[...path]` is `*`. A catch-all alone, a
+404 and a segment that mixes text and a parameter (`post-[id]`) are not
+recorded. The middleware needs on-demand rendering (`output: 'server'` or
+`export const prerender = false`): a prerendered page is built once and
+never reaches it. `context.clientAddress` supplies the address; where the
+adapter cannot, the core gets none. Pass `waitUntil` on platforms that need
+it.
+
+With Astro's view transitions (`<ClientRouter />`) navigations are client
+side. Put the template on the root element and start the beacon once in a
+layout script:
+
+```astro
+<html data-zw-route={Astro.routePattern}>
+  <!-- ... -->
+  <script>
+    import { pageviewOnPageLoad } from 'zaehlwerk/astro';
+    pageviewOnPageLoad({ endpoint: '/zw/collect' });
+  </script>
+</html>
+```
+
+It listens to `astro:page-load` and sends for every load except the first
+(a navigation that changes only the hash is counted too),
+which the server counted (`enter: true` sends that too, for prerendered
+pages or `views: 'none'`). It returns a function that removes the listener.
+Without `<ClientRouter />` every navigation is a full page load, and the
+server records it.
+
+Notes:
+
+- Tested with Astro 7.4. The middleware is tested with Astro's types and
+  real `Request` objects, not through a built Astro app.
+- Behind a reverse proxy, set either the core's `trustProxy` or the proxy handling of your Astro adapter (for
+  example `@astrojs/node`'s forwarded-header settings, which feed
+  `clientAddress`),
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
+- `context.url` is the request's URL, so its pathname includes Astro's
+  `base`: with `base: '/docs'`, `basePath` must include it
+  (`'/docs/zw'`). `routePattern` is the file route and has no `base`, so
+  templates are the same with or without it.
+- `data-zw-route` holds the template pattern, never the URL; only
+  `routePattern` should be put there.
 
 ## Hono
 
