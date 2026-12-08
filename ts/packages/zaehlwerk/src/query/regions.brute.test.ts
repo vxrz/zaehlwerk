@@ -20,53 +20,46 @@ const ones = (m: number) => {
 const name = (m: number) =>
   NAMES.filter((_, i) => (m >> i) & 1).join('') || '∅';
 
-/** Indicator rows of the sets of `fam` over the 2^n atoms. */
-const rows = (n: number, fam: readonly number[]) =>
-  fam.map((s) =>
-    Array.from({ length: 1 << n }, (_, p) => ((p & s) === s ? 1 : 0)),
-  );
-
-/** Reduced row echelon form; returns the nonzero rows. */
-function echelon(m: number[][]): number[][] {
-  const a = m.map((r) => [...r]);
-  const width = a[0]?.length ?? 0;
-  let r = 0;
-  for (let c = 0; c < width && r < a.length; c++) {
-    const p = a.findIndex((row, i) => i >= r && Math.abs(row[c] ?? 0) > 1e-9);
-    if (p < 0) continue;
-    [a[r], a[p]] = [a[p] ?? [], a[r] ?? []];
-    const pivot = a[r] ?? [];
-    const f = pivot[c] ?? 1;
-    for (let j = 0; j < width; j++) pivot[j] = (pivot[j] ?? 0) / f;
-    for (const [i, row] of a.entries()) {
-      const g = row[c] ?? 0;
-      if (i === r || Math.abs(g) < 1e-9) continue;
-      for (let j = 0; j < width; j++)
-        row[j] = (row[j] ?? 0) - g * (pivot[j] ?? 0);
-    }
-    r++;
-  }
-  return a.slice(0, r);
-}
-
 /**
- * Every region derivable from `fam`, as a bit mask over atoms: a 0/1
- * vector in the row space has its values on the pivot columns as its
- * coefficients, so trying every 0/1 choice of them finds all.
+ * Every region derivable from `fam`, as a bit mask over atoms. A region R
+ * is a sum of c_S times the indicator of S. On the atoms that are sets of
+ * `fam` that sum is unitriangular, so R's values there fix c: each atom
+ * of `fam` adds a fixed integer vector w to R. Walking every 0/1 choice
+ * of those values in Gray-code order, one w added or taken away per
+ * step, finds every derivable region exactly once, in exact integers.
  */
 function derivable(n: number, fam: readonly number[]): number[] {
-  const basis = echelon(rows(n, fam));
-  const out: number[] = [];
-  for (let choice = 0; choice < 1 << basis.length; choice++) {
+  const sets = [...new Set(fam)].sort((a, b) => ones(a) - ones(b));
+  const atoms = 1 << n;
+  const w = sets.map((p) => {
+    // c with R = 1 on atom p and 0 on the other atoms of `fam`.
+    const c = new Map<number, number>();
+    for (const q of sets) {
+      let v = q === p ? 1 : 0;
+      for (const [s, cs] of c) if (s !== q && (s & q) === s) v -= cs;
+      c.set(q, v);
+    }
+    return Array.from({ length: atoms }, (_, x) => {
+      let v = 0;
+      for (const [s, cs] of c) if ((x & s) === s) v += cs;
+      return v;
+    });
+  });
+  const value = new Int32Array(atoms);
+  const on = new Uint8Array(sets.length);
+  const out = [0];
+  for (let g = 1; g < 2 ** sets.length; g++) {
+    const i = 31 - Math.clz32(g & -g);
+    const sign = on[i] === 1 ? -1 : 1;
+    on[i] = on[i] === 1 ? 0 : 1;
+    const wi = w[i] ?? [];
     let region = 0;
     let ok = true;
-    for (let p = 0; p < 1 << n && ok; p++) {
-      let v = 0;
-      basis.forEach((row, i) => {
-        if ((choice >> i) & 1) v += row[p] ?? 0;
-      });
-      if (Math.abs(v - 1) < 1e-6) region |= 1 << p;
-      else if (Math.abs(v) > 1e-6) ok = false;
+    for (let x = 0; x < atoms; x++) {
+      const v = (value[x] ?? 0) + sign * (wi[x] ?? 0);
+      value[x] = v;
+      if (v === 1) region |= 1 << x;
+      else if (v !== 0) ok = false;
     }
     if (ok) out.push(region);
   }
@@ -122,7 +115,7 @@ function blockUnions(n: number, fam: readonly number[]): Set<number> {
 /** The regions not made of blocks: what the block rule cannot see. */
 function residual(n: number, fam: readonly number[]): number[] {
   const unions = blockUnions(n, fam);
-  const full = (1 << (1 << n)) - 1;
+  const full = n === 5 ? -1 : (1 << (1 << n)) - 1;
   return derivable(n, fam).filter(
     (r) => r !== 0 && r !== full && !unions.has(r),
   );
@@ -204,30 +197,56 @@ describe('regions: what a family of known sets lets a reader derive', () => {
   });
 
   it('four goals: only three pairs on a path inside a known four-goal set remain', () => {
-    const remain: string[] = [];
-    for (const fam of families(4)) {
+    // All 32 768 families of four goals.
+    const remain: number[][] = [];
+    for (const fam of families(4, false)) {
       if (!meetHolds(fam) || !acyclic(fam)) continue;
       if (residual(4, fam).length === 0) continue;
       // Decision 0020: a residual needs a join gap.
       expect(joinGap(fam), fam.map(name).join(' ')).toBe(true);
-      remain.push(
-        fam
-          .filter((s) => ones(s) > 1)
-          .map(name)
-          .join(' '),
-      );
+      remain.push(fam);
     }
-    expect(remain).toHaveLength(12);
-    for (const f of remain) {
-      const sets = f.split(' ');
-      expect(sets).toContain('abcd');
-      const pairs = sets.filter((s) => s.length === 2);
+    expect(remain).toHaveLength(48);
+    expect(
+      remain.filter((f) => [1, 2, 4, 8].every((g) => f.includes(g))),
+    ).toHaveLength(12);
+    for (const fam of remain) {
+      const multi = fam.filter((s) => ones(s) > 1);
+      expect(multi, fam.map(name).join(' ')).toContain(15);
+      const pairs = multi.filter((s) => ones(s) === 2);
       expect(pairs).toHaveLength(3);
-      expect(sets).toHaveLength(4);
+      expect(multi).toHaveLength(4);
       // The pairs join four goals in a path: two goals in one pair only.
-      const degree = (g: string) => pairs.filter((p) => p.includes(g)).length;
-      expect(['a', 'b', 'c', 'd'].map(degree).sort()).toEqual([1, 1, 2, 2]);
+      const degree = (g: number) => pairs.filter((p) => p & g).length;
+      expect([1, 2, 4, 8].map(degree).sort()).toEqual([1, 1, 2, 2]);
     }
+  });
+
+  it('five goals: random funnel-shaped families without a join gap are made of blocks', () => {
+    const next = rng(5);
+    let checked = 0;
+    let clean = 0;
+    for (let tries = 0; checked < 2000 && tries < 100000; tries++) {
+      const fam = new Set([0]);
+      for (let g = 0; g < 5; g++) if (next() < 0.9) fam.add(1 << g);
+      for (let f = 0, nf = 1 + Math.floor(next() * 4); f < nf; f++) {
+        const order = [0, 1, 2, 3, 4].sort(() => next() - 0.5);
+        const len = 2 + Math.floor(next() * 4);
+        let acc = 0;
+        order.slice(0, len).forEach((g, i) => {
+          acc |= 1 << g;
+          if (i > 0 && next() < 0.85) fam.add(acc);
+        });
+      }
+      const known = [...fam];
+      if (known.length > 16 || !meetHolds(known) || !acyclic(known)) continue;
+      checked++;
+      if (joinGap(known)) continue;
+      clean++;
+      expect(residual(5, known), known.map(name).join(' ')).toEqual([]);
+    }
+    expect(checked).toBe(2000);
+    expect(clean).toBeGreaterThan(1000);
   });
 });
 
