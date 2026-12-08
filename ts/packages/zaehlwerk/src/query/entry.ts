@@ -34,12 +34,10 @@ const row = (
  * stored; the single-page row is stored for every app with a view.
  */
 export function buildEntryRows(views: readonly ViewGroup[]): DayRollupRow[] {
-  const perApp = new Map<
-    string,
-    Map<string, { first: number; routes: Set<string>; views: number }>
-  >();
+  type Visitor = { first: number; routes: Set<string>; views: number };
+  const perApp = new Map<string, Map<string, Visitor>>();
   for (const g of views) {
-    const visitors = perApp.get(g.app) ?? new Map();
+    const visitors = perApp.get(g.app) ?? new Map<string, Visitor>();
     perApp.set(g.app, visitors);
     const v = visitors.get(g.visitor);
     if (v === undefined) {
