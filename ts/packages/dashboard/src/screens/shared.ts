@@ -384,6 +384,27 @@ export class Resource<T> implements ReactiveController {
   }
 }
 
+/** The card state a load gives before the data says anything. */
+export function cardStateOf<T>(
+  load: Loaded<T>,
+  shape?: (data: T) => 'empty' | 'all-hidden' | 'data',
+): CardState {
+  switch (load.status) {
+    case 'loading':
+      return 'loading';
+    case 'error':
+      return load.error.state;
+    case 'ready': {
+      const s = shape?.(load.data) ?? 'data';
+      // Left out, "no use" and "too few people" cannot be told apart.
+      if (load.hide && s !== 'data') return 'empty-hide';
+      if (s === 'empty') return 'empty-period';
+      if (s === 'all-hidden') return 'all-hidden';
+      return load.busy ? 'refetching' : 'ready';
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The screen base.
 
@@ -596,20 +617,7 @@ export abstract class ScreenElement extends LitElement {
     load: Loaded<T>,
     shape?: (data: T) => 'empty' | 'all-hidden' | 'data',
   ): CardState {
-    switch (load.status) {
-      case 'loading':
-        return 'loading';
-      case 'error':
-        return load.error.state;
-      case 'ready': {
-        const s = shape?.(load.data) ?? 'data';
-        // Left out, "no use" and "too few people" cannot be told apart.
-        if (load.hide && s !== 'data') return 'empty-hide';
-        if (s === 'empty') return 'empty-period';
-        if (s === 'all-hidden') return 'all-hidden';
-        return load.busy ? 'refetching' : 'ready';
-      }
-    }
+    return cardStateOf(load, shape);
   }
 
   protected message(load: Loaded<unknown>): string {
