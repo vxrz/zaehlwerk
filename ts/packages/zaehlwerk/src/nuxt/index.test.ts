@@ -256,7 +256,9 @@ describe('zaehlwerk/nuxt', () => {
 
 describe('setPageRoute', () => {
   it('ignores a missing event and stores no raw path', () => {
-    expect(() => setPageRoute(undefined, '/a')).not.toThrow();
+    expect(() => {
+      setPageRoute(undefined, '/a');
+    }).not.toThrow();
     const event = { context: {} };
     setPageRoute(event, 'not/a/template');
     expect(event.context).toEqual({ zaehlwerkRoute: null });

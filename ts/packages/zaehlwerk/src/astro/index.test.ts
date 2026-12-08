@@ -285,13 +285,15 @@ describeZ11('zaehlwerk/astro', async (zw, route) => {
       routePattern: pattern,
       clientAddress: address ?? '127.0.0.1',
     } as unknown as APIContext;
-    return (await middleware(context, async () =>
-      route === null
-        ? new Response('{}', { status: 404 })
-        : new Response('{}', {
-            status: route.status,
-            headers: { 'content-type': route.contentType },
-          }),
+    return (await middleware(context, () =>
+      Promise.resolve(
+        route === null
+          ? new Response('{}', { status: 404 })
+          : new Response('{}', {
+              status: route.status,
+              headers: { 'content-type': route.contentType },
+            }),
+      ),
     )) as Response;
   });
 });

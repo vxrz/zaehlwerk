@@ -285,13 +285,15 @@ describeZ11('zaehlwerk/sveltekit', async (zw, route) => {
     } as unknown as RequestEvent;
     return handle({
       event,
-      resolve: async () =>
-        route === null
-          ? new Response('{}', { status: 404 })
-          : new Response('{}', {
-              status: route.status,
-              headers: { 'content-type': route.contentType },
-            }),
+      resolve: () =>
+        Promise.resolve(
+          route === null
+            ? new Response('{}', { status: 404 })
+            : new Response('{}', {
+                status: route.status,
+                headers: { 'content-type': route.contentType },
+              }),
+        ),
     });
   });
 });
