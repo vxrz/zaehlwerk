@@ -45,7 +45,7 @@ function withoutSoftware(config: unknown): string {
 }
 
 describe('describeConfiguration: the cases in spec/compliance', () => {
-  it('has a case for every built-in profile, and one for a custom profile', () => {
+  it('has a case for every built-in profile and earlier name, and one for a custom profile', () => {
     const built = cases
       .map((c) => c.config.profile)
       .filter((p): p is string => typeof p === 'string');
@@ -53,6 +53,7 @@ describe('describeConfiguration: the cases in spec/compliance', () => {
       'internal-betrvg',
       'product',
       'public-site',
+      'workforce',
     ]);
     expect(cases.some((c) => typeof c.config.profile === 'object')).toBe(true);
   });
@@ -91,11 +92,11 @@ describe('describeConfiguration', () => {
   });
 
   it('refuses what createZaehlwerk refuses', () => {
+    expect(() => describeConfiguration({ profile: 'workforce', k: 3 })).toThrow(
+      ZaehlwerkConfigError,
+    );
     expect(() =>
-      describeConfiguration({ profile: 'internal-betrvg', k: 3 }),
-    ).toThrow(ZaehlwerkConfigError);
-    expect(() =>
-      describeConfiguration({ profile: 'internal-betrvg', collector: true }),
+      describeConfiguration({ profile: 'workforce', collector: true }),
     ).toThrow(/collector\.routes/);
     expect(() =>
       describeConfiguration({ profile: 'public-site', identify: () => 'u' }),
@@ -103,8 +104,8 @@ describe('describeConfiguration', () => {
   });
 
   it('shows an override the profile allows, and changes the fingerprint with it', () => {
-    const base = describeConfiguration({ profile: 'internal-betrvg' });
-    const raised = describeConfiguration({ profile: 'internal-betrvg', k: 10 });
+    const base = describeConfiguration({ profile: 'workforce' });
+    const raised = describeConfiguration({ profile: 'workforce', k: 10 });
     expect(base.answers.k).toEqual({ value: 5, default: 5, min: 5 });
     expect(raised.answers.k).toEqual({ value: 10, default: 5, min: 5 });
     expect(raised.fingerprint).not.toBe(base.fingerprint);
@@ -166,9 +167,9 @@ describe('describeConfiguration', () => {
 
 describe('describeConfiguration: a host clock (#91)', () => {
   it('names a host clock, and changes the fingerprint with it', () => {
-    const base = describeConfiguration({ profile: 'internal-betrvg' });
+    const base = describeConfiguration({ profile: 'workforce' });
     const demo = describeConfiguration({
-      profile: 'internal-betrvg',
+      profile: 'workforce',
       now: () => 0,
     });
     expect(base).not.toHaveProperty('clock');

@@ -1,0 +1,134 @@
+id: Z01
+title: The same events give the same answers under workforce, with day rollups only and the raw events gone after day close
+profiles: [workforce]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # The same events as the product file.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z01-a, count: 5 }
+  - at: "2026-12-01T10:30:00Z"
+    track: { name: report.exported }
+    as_users: { prefix: z01-b, count: 5 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - at: "2026-12-02T09:15:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z01-c, count: 3 }
+  - at: "2026-12-02T09:20:00Z"
+    view: { path: "/audit", route: "/audit" }
+    as_users: { prefix: z01-d, count: 2 }
+  - at: "2026-12-02T11:00:00Z"
+    track: { name: report.exported }
+    as_users: { prefix: z01-e, count: 6 }
+  # Day 2 closes; its raw events and salt go with it.
+  - at: "2026-12-03T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - expect:
+      tables:
+        # No hour rollups under this profile, and no raw events or salt left.
+        # Only day rollups remain.
+        zw_rollup_hour: []
+        zw_events: []
+        zw_salt: []
+        # Day cells, one set per grouping of up to four members (schema README):
+        # grouping is the sorted member names, '' is the day total, and
+        # members outside the grouping are ''. Visitors are exact per day.
+        zw_rollup_day:
+          - { day: "2026-12-01", grouping: "", kind: "", name: "", device: "", events: 10, visitors: 10 }
+          - { day: "2026-12-01", grouping: "kind", kind: "event", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind", kind: "view", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "name", kind: "", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "name", kind: "", name: "report.exported", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device", kind: "", name: "", device: "desktop", events: 10, visitors: 10 }
+          - { day: "2026-12-01", grouping: "kind,name", kind: "event", name: "report.exported", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind,name", kind: "view", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind", kind: "event", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind", kind: "view", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "kind,module.1", kind: "view", name: "/processes", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,name", kind: "", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,name", kind: "", name: "report.exported", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,name", kind: "event", name: "report.exported", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,name", kind: "view", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-01", grouping: "device,kind,module.1", kind: "view", name: "/processes", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "", kind: "", name: "", device: "", events: 11, visitors: 11 }
+          - { day: "2026-12-02", grouping: "kind", kind: "event", name: "", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "kind", kind: "view", name: "", device: "", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "name", kind: "", name: "report.exported", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device", kind: "", name: "", device: "desktop", events: 11, visitors: 11 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "event", name: "report.exported", device: "", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "view", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "kind,name", kind: "view", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,kind", kind: "event", name: "", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind", kind: "view", name: "", device: "desktop", events: 5, visitors: 5 }
+          - { day: "2026-12-02", grouping: "kind,module.1", kind: "view", name: "/audit", device: "", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "kind,module.1", kind: "view", name: "/processes", device: "", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "/processes", device: "desktop", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,name", kind: "", name: "report.exported", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "event", name: "report.exported", device: "desktop", events: 6, visitors: 6 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "view", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,kind,name", kind: "view", name: "/processes", device: "desktop", events: 3, visitors: 3 }
+          - { day: "2026-12-02", grouping: "device,kind,module.1", kind: "view", name: "/audit", device: "desktop", events: 2, visitors: 2 }
+          - { day: "2026-12-02", grouping: "device,kind,module.1", kind: "view", name: "/processes", device: "desktop", events: 3, visitors: 3 }
+  # Day 1: both kinds reach k = 5.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [kind]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        profile: workforce
+        k: 5
+        rows:
+          - { kind: view, events: 5, visitors: 5 }
+          - { kind: event, events: 5, visitors: 5 }
+        suppressed: []
+  # Day 2 by route: both cells are below k and hidden, so no row is left.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [route]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        rows: []
+        suppressed: []
+  # Day 2 by kind: the views are 5 people (3 + 2), the event 6.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [kind]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { kind: view, events: 5, visitors: 5 }
+          - { kind: event, events: 6, visitors: 6 }
+        suppressed: []
+  # Over both days: /processes keeps its visible day 1 without a mark; /audit
+  # has only hidden days and is left out.
+  - query:
+      actor: z01-admin
+      question:
+        metrics: [events, visitor_days]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        rows:
+          - { route: "/processes", events: 5, visitor_days: 5 }
+        suppressed: []
+        partial: []

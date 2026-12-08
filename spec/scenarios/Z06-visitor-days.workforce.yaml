@@ -1,0 +1,60 @@
+id: Z06
+title: Under workforce the day's raw events and hashes are gone after day close, and the same visitor on two days counts as two visitor-days
+profiles: [workforce]
+config: { app: steward }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  # The same five people (same user id and address) on day 1.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z06-u, count: 5 }
+  - expect:
+      tables:
+        zw_events:
+          - { name: "/processes", ts: "2026-12-01T00:00:00Z", visitor: "~a1" }
+          - { name: "/processes", ts: "2026-12-01T00:00:00Z", visitor: "~a2" }
+          - { name: "/processes", ts: "2026-12-01T00:00:00Z", visitor: "~a3" }
+          - { name: "/processes", ts: "2026-12-01T00:00:00Z", visitor: "~a4" }
+          - { name: "/processes", ts: "2026-12-01T00:00:00Z", visitor: "~a5" }
+  # Day 2 begins with the same five people. Day 1 has ended and its day
+  # close has not run, so this request finds it overdue: day close runs
+  # first and deletes day 1's salt, raw events and their hashes.
+  - at: "2026-12-02T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z06-u, count: 5 }
+  - expect:
+      tables:
+        # Only day 2's five raw rows remain; time is kept to the day.
+        zw_salt:
+          - { day: "2026-12-02" }
+        zw_events:
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b1" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b2" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b3" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b4" }
+          - { name: "/processes", ts: "2026-12-02T00:00:00Z", visitor: "~b5" }
+  - at: "2026-12-03T00:05:00Z"
+    run: day-close
+  - expect:
+      tables:
+        zw_salt: []
+        zw_events: []
+  - query:
+      actor: z06-admin
+      question:
+        metrics: [events, visitor_days]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { route: "/processes", events: 10, visitor_days: 10 }
+  # Distinct visitors over more than one day would link the days.
+  - query:
+      actor: z06-admin
+      question:
+        metrics: [visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect: { error: invalid_question }
