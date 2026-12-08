@@ -139,7 +139,10 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
   is not checked. The day's visitors minus `a`, minus `b`, plus `a∩b`
   gives the people who reached neither goal. `a − a∩b − a∩c + a∩b∩c`
   gives those who reached `a` but neither `b` nor `c`. Either can be
-  between 1 and k − 1. This is the class of the spec's known limit
+  between 1 and k − 1. How much that window holds depends only on k:
+  at the minimum k of 5, a derived count of 1 to 4 is the whole window,
+  and a count of 1 singles out one person's day. A larger k widens the
+  window but makes each shown number cover more people. This is the class of the spec's known limit
   across groupings, and of the day's visitors minus one shown cell,
   which existing answers already allow; one funnel next to its goals is
   enough to reach it. Checking every such combination grows
