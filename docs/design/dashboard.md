@@ -307,7 +307,9 @@ are formatted for the locale; the examples use English. Symbols:
   Where meta lists the `utm_source` dimension (the host turned on
   `utmSource`, decision 0014), a second bar table ranks the campaign
   sources the same way, with "No campaign" for views without one; it is
-  left out when it has no rows.
+  left out when it has no rows. Each table shows the too-many note on
+  its own when its question would group by too many members, and the
+  card is ready when either table has something to show.
 - **Devices:** desktop, mobile and tablet.
   - They are shown as one tall segmented bar with shares and a legend,
     plus a table of views, visitor-days and change.

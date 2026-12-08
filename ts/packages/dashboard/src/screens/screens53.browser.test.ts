@@ -383,6 +383,51 @@ describe('Sources', () => {
     expect(bodyText(de)).toContain('Keine Kampagne');
   });
 
+  it('shows the too-many note for the campaign table when only it is too wide', async () => {
+    const f = fakeApi53(campaigns());
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    // Hosts: referrer_host + kind + device + country = 4 members; campaigns
+    // add utm_source to the filtered referrer_host: 5.
+    const filters = {
+      device: 'mobile',
+      country: 'DE',
+      referrer_host: 'news.example',
+    };
+    startAt(el, { section: 'sources', filters });
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({ section: 'sources', filters });
+    await ready(el);
+    expect(deep(root(el), 'zw-bar-table')).toHaveLength(1);
+    expect(bodyText(el)).toContain('cannot combine that many filters');
+    const asked = f.calls.filter((c) => c.includes('/stats'));
+    expect(asked.some((c) => c.includes('dimension=utm_source'))).toBe(false);
+    expect(asked.some((c) => c.includes('dimension=referrer_host'))).toBe(true);
+  });
+
+  it('is ready when only the campaign table has rows', async () => {
+    const base = campaigns();
+    const el = await mount(
+      {
+        ...base,
+        stats: (dims, url) =>
+          dims[0] === 'referrer_host'
+            ? answer([])
+            : (base.stats?.(dims, url) ?? answer([])),
+      },
+      'sources',
+    );
+    const card = one<HTMLElement & { state: string }>(root(el), 'zw-card');
+    expect(card?.state).toBe('ready');
+    expect(deep(root(el), 'zw-bar-table')).toHaveLength(1);
+    expect(bodyText(el)).toContain('Campaign sources');
+  });
+
   it('asks nothing by utm_source where meta does not list it', async () => {
     const asked: string[][] = [];
     const base = api();

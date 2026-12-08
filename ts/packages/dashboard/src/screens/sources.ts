@@ -68,31 +68,43 @@ export class ZwSourcesScreen extends Screen53<SourcesData> {
   }
 
   protected override cardState(data: SourcesData): CardState {
-    return breakdownState(data.hosts, 'events');
+    const hosts = breakdownState(data.hosts, 'events');
+    if (data.campaigns === undefined) return hosts;
+    // Ready when either table has something to show.
+    return breakdownState(data.campaigns, 'events') === 'ready'
+      ? 'ready'
+      : hosts;
   }
 
   protected renderData(data: SourcesData): TemplateResult {
-    if (data.hosts.tooMany === true) return tooManyNote(this.locale);
-    const table = (b: Breakdown, caption: string, heading: string) =>
-      html`<zw-bar-table
-        .locale=${this.locale}
-        .k=${this.k}
-        .caption=${caption}
-        .labelHeading=${heading}
-        .columns=${[{ key: 'events', label: this.tr('views') }]}
-        .rows=${b.rows}
-        .total=${b.total}
-        .leftOut=${b.hide === true}
-      ></zw-bar-table>`;
-    const hosts = table(data.hosts, this.tr('sources'), this.tr('source_col'));
     const c = data.campaigns;
-    if (c === undefined || c.tooMany === true || c.rows.length === 0)
-      return hosts;
-    return html`${hosts}${table(
+    if (data.hosts.tooMany === true && (c === undefined || c.tooMany === true))
+      return tooManyNote(this.locale);
+    const table = (b: Breakdown, caption: string, heading: string) =>
+      b.tooMany === true
+        ? tooManyNote(this.locale)
+        : html`<zw-bar-table
+            .locale=${this.locale}
+            .k=${this.k}
+            .caption=${caption}
+            .labelHeading=${heading}
+            .columns=${[{ key: 'events', label: this.tr('views') }]}
+            .rows=${b.rows}
+            .total=${b.total}
+            .leftOut=${b.hide === true}
+          ></zw-bar-table>`;
+    const hosts = table(data.hosts, this.tr('sources'), this.tr('source_col'));
+    if (c === undefined) return hosts;
+    const campaigns = table(
       c,
       this.tr('campaign_sources'),
       this.tr('campaign_col'),
-    )}`;
+    );
+    // A table with nothing to show is left out while the other has rows.
+    if (c.tooMany !== true && c.rows.length === 0) return hosts;
+    if (data.hosts.tooMany !== true && data.hosts.rows.length === 0)
+      return campaigns;
+    return html`${hosts}${campaigns}`;
   }
 }
 
