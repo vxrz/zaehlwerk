@@ -74,12 +74,12 @@ func openPostgres(t testing.TB) *testDB {
 func eachBackend(t *testing.T, fn func(t *testing.T, db *testDB)) {
 	t.Run("sqlite", func(t *testing.T) {
 		db := openSQLite(t)
-		defer db.Close()
+		t.Cleanup(db.Close) // registered first, so it runs after instances closed by their own cleanup
 		fn(t, db)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		db := openPostgres(t)
-		defer db.Close()
+		t.Cleanup(db.Close)
 		fn(t, db)
 	})
 }

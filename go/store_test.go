@@ -172,6 +172,7 @@ func newZ(t *testing.T, db *testDB, cfg Config) *Zaehlwerk {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { z.Close() })
 	return z
 }
 
