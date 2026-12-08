@@ -264,6 +264,27 @@ const en = {
   al_actor_hint: 'Exact name',
   outcome_not_allowed: 'Not allowed by the profile',
   outcome_invalid: 'Invalid question',
+  goals: 'Goals',
+  goal_col: 'Goal',
+  goals_help:
+    'People who reached each goal in this period. One person can reach several goals, so the rows do not add up to a total.',
+  goals_none: 'No goal was reached in this period.',
+  goals_none_hide:
+    'No goal is listed: none was reached, or fewer than {k} people reached it on each day.',
+  funnel_heading: 'Funnel {id}',
+  funnel_caption: 'Funnel {id}: people per step',
+  step_col: 'Step',
+  share_col: 'Share of the first step',
+  funnel_help:
+    'A step counts the people who reached it and every step before it on the same day. People are not recognised from one day to the next, and the order of the steps within a day is not checked. A step is hidden when fewer than {k} people reached it, or when showing it would let a smaller hidden number be worked out from the others.',
+  funnel_none: 'No step was reached in this period.',
+  funnel_none_hide:
+    'No step is listed: none was reached, or fewer than {k} people reached it on each day.',
+  funnel_no_share: 'No share shown',
+  funnel_refused: 'Funnel {id} is not available under the profile {profile}.',
+  funnel_refused_why:
+    'A funnel links one person’s steps within a day. Profiles for tools that employees use, such as internal-betrvg, do not allow that. A host can allow it only through its own profile, as a matter for the works agreement. The funnel may also not be configured.',
+  funnel_answer: 'The answer was: {detail}',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -534,6 +555,28 @@ const de: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Genauer Name',
   outcome_not_allowed: 'Vom Profil nicht erlaubt',
   outcome_invalid: 'Ungültige Frage',
+  goals: 'Ziele',
+  goal_col: 'Ziel',
+  goals_help:
+    'Personen, die in diesem Zeitraum das jeweilige Ziel erreicht haben. Eine Person kann mehrere Ziele erreichen, die Zeilen ergeben daher keine Summe.',
+  goals_none: 'In diesem Zeitraum wurde kein Ziel erreicht.',
+  goals_none_hide:
+    'Kein Ziel aufgeführt: Es wurde keines erreicht, oder an jedem Tag von weniger als {k} Personen.',
+  funnel_heading: 'Trichter {id}',
+  funnel_caption: 'Trichter {id}: Personen je Schritt',
+  step_col: 'Schritt',
+  share_col: 'Anteil am ersten Schritt',
+  funnel_help:
+    'Ein Schritt zählt die Personen, die ihn und alle Schritte davor am selben Tag erreicht haben. Personen werden von einem Tag zum nächsten nicht wiedererkannt, und die Reihenfolge der Schritte innerhalb eines Tages wird nicht geprüft. Ein Schritt ist ausgeblendet, wenn ihn weniger als {k} Personen erreicht haben oder wenn sich aus seiner Anzeige eine kleinere ausgeblendete Zahl aus den übrigen berechnen ließe.',
+  funnel_none: 'In diesem Zeitraum wurde kein Schritt erreicht.',
+  funnel_none_hide:
+    'Kein Schritt aufgeführt: Es wurde keiner erreicht, oder an jedem Tag von weniger als {k} Personen.',
+  funnel_no_share: 'Kein Anteil angezeigt',
+  funnel_refused:
+    'Der Trichter {id} ist unter dem Profil {profile} nicht verfügbar.',
+  funnel_refused_why:
+    'Ein Trichter verknüpft die Schritte einer Person innerhalb eines Tages. Profile für Werkzeuge, die Beschäftigte nutzen, etwa internal-betrvg, erlauben das nicht. Ein Betreiber kann es nur über ein eigenes Profil erlauben, als Sache der Betriebsvereinbarung. Der Trichter kann auch nicht eingerichtet sein.',
+  funnel_answer: 'Die Antwort lautete: {detail}',
 };
 
 const fr: Record<keyof typeof en, Message> = {
@@ -805,6 +848,28 @@ const fr: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nom exact',
   outcome_not_allowed: 'Non autorisée par le profil',
   outcome_invalid: 'Question non valide',
+  goals: 'Objectifs',
+  goal_col: 'Objectif',
+  goals_help:
+    'Personnes ayant atteint chaque objectif sur cette période. Une personne peut atteindre plusieurs objectifs : les lignes ne s’additionnent donc pas en un total.',
+  goals_none: 'Aucun objectif n’a été atteint sur cette période.',
+  goals_none_hide:
+    'Aucun objectif listé : aucun n’a été atteint, ou par moins de {k} personnes chaque jour.',
+  funnel_heading: 'Entonnoir {id}',
+  funnel_caption: 'Entonnoir {id} : personnes par étape',
+  step_col: 'Étape',
+  share_col: 'Part de la première étape',
+  funnel_help:
+    'Une étape compte les personnes qui l’ont atteinte, ainsi que toutes les étapes précédentes, le même jour. Les personnes ne sont pas reconnues d’un jour à l’autre, et l’ordre des étapes au sein d’une journée n’est pas vérifié. Une étape est masquée lorsque moins de {k} personnes l’ont atteinte, ou lorsque son affichage permettrait de déduire un nombre masqué plus petit à partir des autres.',
+  funnel_none: 'Aucune étape n’a été atteinte sur cette période.',
+  funnel_none_hide:
+    'Aucune étape listée : aucune n’a été atteinte, ou par moins de {k} personnes chaque jour.',
+  funnel_no_share: 'Aucune part affichée',
+  funnel_refused:
+    'L’entonnoir {id} n’est pas disponible avec le profil {profile}.',
+  funnel_refused_why:
+    'Un entonnoir relie les étapes d’une même personne au cours d’une journée. Les profils destinés aux outils utilisés par les salariés, tels que internal-betrvg, ne l’autorisent pas. L’exploitant ne peut l’autoriser que par un profil propre, ce qui relève de l’accord d’entreprise. L’entonnoir peut aussi ne pas être configuré.',
+  funnel_answer: 'La réponse était : {detail}',
 };
 
 const es: Record<keyof typeof en, Message> = {
@@ -1071,6 +1136,27 @@ const es: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nombre exacto',
   outcome_not_allowed: 'No permitido por el perfil',
   outcome_invalid: 'Pregunta no válida',
+  goals: 'Objetivos',
+  goal_col: 'Objetivo',
+  goals_help:
+    'Personas que alcanzaron cada objetivo en este periodo. Una persona puede alcanzar varios objetivos, por lo que las filas no suman un total.',
+  goals_none: 'No se alcanzó ningún objetivo en este periodo.',
+  goals_none_hide:
+    'No hay ningún objetivo en la lista: no se alcanzó ninguno, o lo alcanzaron menos de {k} personas en cada día.',
+  funnel_heading: 'Embudo {id}',
+  funnel_caption: 'Embudo {id}: personas por paso',
+  step_col: 'Paso',
+  share_col: 'Proporción del primer paso',
+  funnel_help:
+    'Un paso cuenta las personas que lo alcanzaron, y también todos los pasos anteriores, el mismo día. No se reconoce a las personas de un día para otro, y no se comprueba el orden de los pasos dentro de un día. Un paso se oculta cuando lo alcanzaron menos de {k} personas, o cuando mostrarlo permitiría calcular a partir de los demás una cifra oculta más pequeña.',
+  funnel_none: 'No se alcanzó ningún paso en este periodo.',
+  funnel_none_hide:
+    'No hay ningún paso en la lista: no se alcanzó ninguno, o lo alcanzaron menos de {k} personas en cada día.',
+  funnel_no_share: 'Sin proporción',
+  funnel_refused: 'El embudo {id} no está disponible con el perfil {profile}.',
+  funnel_refused_why:
+    'Un embudo vincula los pasos de una misma persona dentro de un día. Los perfiles para herramientas que usan los empleados, como internal-betrvg, no lo permiten. El operador solo puede permitirlo mediante un perfil propio, como asunto del convenio con la representación de los trabajadores. Además, es posible que el embudo no esté configurado.',
+  funnel_answer: 'La respuesta fue: {detail}',
 };
 
 const it: Record<keyof typeof en, Message> = {
@@ -1343,6 +1429,27 @@ const it: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nome esatto',
   outcome_not_allowed: 'Non consentito dal profilo',
   outcome_invalid: 'Domanda non valida',
+  goals: 'Obiettivi',
+  goal_col: 'Obiettivo',
+  goals_help:
+    'Persone che hanno raggiunto ciascun obiettivo in questo periodo. Una persona può raggiungere più obiettivi, quindi le righe non si sommano in un totale.',
+  goals_none: 'Nessun obiettivo è stato raggiunto in questo periodo.',
+  goals_none_hide:
+    'Nessun obiettivo in elenco: nessuno è stato raggiunto, oppure da meno di {k} persone ogni giorno.',
+  funnel_heading: 'Funnel {id}',
+  funnel_caption: 'Funnel {id}: persone per passaggio',
+  step_col: 'Passaggio',
+  share_col: 'Quota del primo passaggio',
+  funnel_help:
+    'Un passaggio conta le persone che lo hanno raggiunto, insieme a tutti i passaggi precedenti, nello stesso giorno. Le persone non vengono riconosciute da un giorno all’altro e l’ordine dei passaggi all’interno di un giorno non viene verificato. Un passaggio è nascosto quando lo hanno raggiunto meno di {k} persone, oppure quando mostrarlo permetterebbe di ricavare dagli altri un dato nascosto più piccolo.',
+  funnel_none: 'Nessun passaggio è stato raggiunto in questo periodo.',
+  funnel_none_hide:
+    'Nessun passaggio in elenco: nessuno è stato raggiunto, oppure da meno di {k} persone ogni giorno.',
+  funnel_no_share: 'Nessuna quota mostrata',
+  funnel_refused: 'Il funnel {id} non è disponibile con il profilo {profile}.',
+  funnel_refused_why:
+    'Un funnel collega i passaggi di una stessa persona nell’arco di un giorno. I profili per gli strumenti usati dai dipendenti, come internal-betrvg, non lo consentono. Il gestore può consentirlo solo con un profilo proprio, come questione dell’accordo aziendale. Il funnel potrebbe anche non essere configurato.',
+  funnel_answer: 'La risposta era: {detail}',
 };
 
 const nl: Record<keyof typeof en, Message> = {
@@ -1611,6 +1718,28 @@ const nl: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Exacte naam',
   outcome_not_allowed: 'Niet toegestaan door het profiel',
   outcome_invalid: 'Ongeldige vraag',
+  goals: 'Doelen',
+  goal_col: 'Doel',
+  goals_help:
+    'Personen die in deze periode elk doel hebben bereikt. Eén persoon kan meerdere doelen bereiken, dus de rijen tellen niet op tot een totaal.',
+  goals_none: 'In deze periode is geen enkel doel bereikt.',
+  goals_none_hide:
+    'Geen doel in de lijst: geen enkel doel is bereikt, of op elke dag door minder dan {k} personen.',
+  funnel_heading: 'Trechter {id}',
+  funnel_caption: 'Trechter {id}: personen per stap',
+  step_col: 'Stap',
+  share_col: 'Aandeel van de eerste stap',
+  funnel_help:
+    'Een stap telt de personen die deze stap en alle voorgaande stappen op dezelfde dag hebben bereikt. Personen worden niet van de ene dag op de andere herkend, en de volgorde van de stappen binnen een dag wordt niet gecontroleerd. Een stap is verborgen wanneer minder dan {k} personen hem hebben bereikt, of wanneer het tonen ervan zou toelaten een kleiner verborgen cijfer uit de andere af te leiden.',
+  funnel_none: 'In deze periode is geen enkele stap bereikt.',
+  funnel_none_hide:
+    'Geen stap in de lijst: geen enkele stap is bereikt, of op elke dag door minder dan {k} personen.',
+  funnel_no_share: 'Geen aandeel getoond',
+  funnel_refused:
+    'Trechter {id} is niet beschikbaar onder het profiel {profile}.',
+  funnel_refused_why:
+    'Een trechter koppelt de stappen van één persoon binnen een dag. Profielen voor hulpmiddelen die werknemers gebruiken, zoals internal-betrvg, staan dat niet toe. Een beheerder kan het alleen toestaan via een eigen profiel, als zaak van de ondernemingsovereenkomst. Het is ook mogelijk dat de trechter niet is ingesteld.',
+  funnel_answer: 'Het antwoord was: {detail}',
 };
 
 export type Key = keyof typeof en;
@@ -1677,6 +1806,18 @@ function fmt<T>(locale: Locale, kind: string, make: () => T): T {
 
 export const formatNumber = (locale: Locale, n: number) =>
   fmt(locale, 'number', () => new Intl.NumberFormat(locale)).format(n);
+
+/** A share between 0 and 1 as a percentage, with at most one decimal. */
+export const formatPercent = (locale: Locale, share: number) =>
+  fmt(
+    locale,
+    'percent',
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: 'percent',
+        maximumFractionDigits: 1,
+      }),
+  ).format(share);
 
 /** A UTC day or instant as "3 Dec". */
 export const formatShortDate = (locale: Locale, at: string | number) =>

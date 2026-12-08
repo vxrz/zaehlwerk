@@ -31,6 +31,7 @@ export function statsParams(q: StatsQuestion): URLSearchParams {
     a < b ? -1 : 1,
   ))
     p.set(`filter.${dim}`, value);
+  if (q.funnel !== undefined) p.set('funnel', q.funnel);
   if (q.granularity !== undefined) p.set('granularity', q.granularity);
   p.set('from', q.period.from);
   p.set('to', q.period.to);

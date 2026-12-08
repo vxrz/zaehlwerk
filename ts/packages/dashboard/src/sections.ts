@@ -5,6 +5,7 @@ import { SECTIONS, type Section } from './view-state.js';
 const NEEDS: Partial<Record<Section, string>> = {
   pages: 'route',
   events: 'name',
+  goals: 'goal',
   sources: 'referrer_host',
   devices: 'device',
   countries: 'country',

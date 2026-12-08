@@ -4,6 +4,7 @@ export const SECTIONS = [
   'overview',
   'pages',
   'events',
+  'goals',
   'sources',
   'devices',
   'countries',

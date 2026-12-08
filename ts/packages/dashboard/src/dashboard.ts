@@ -33,6 +33,7 @@ import { styles, tokens } from './styles.js';
 import './screens/sources.js';
 import './screens/devices.js';
 import './screens/countries.js';
+import './screens/goals.js';
 import './screens/unused.js';
 import './screens/access-log.js';
 import {
@@ -74,7 +75,11 @@ const BREAKDOWN_DIMENSION: Partial<Record<Section, string>> = {
 };
 
 /** Sections whose screens ignore the filter row, so it is not shown. */
-const NO_FILTER_ROW: ReadonlySet<Section> = new Set(['unused', 'access-log']);
+const NO_FILTER_ROW: ReadonlySet<Section> = new Set([
+  'goals',
+  'unused',
+  'access-log',
+]);
 
 /**
  * `<zaehlwerk-dashboard>`: the frame (header, filter row, sections and page
@@ -824,6 +829,19 @@ export class ZaehlwerkDashboard extends LitElement {
             this.#reset53(meta);
           }}
         ></zw-countries-screen>`;
+      case 'goals':
+        return html`<zw-goals-screen
+          .client=${this.client}
+          .meta=${meta}
+          .range=${this.#range()}
+          .funnel=${this.funnel}
+          .locale=${this.#loc}
+          .k=${meta.k}
+          @zw-explain=${this.#onExplain53}
+          @zw-reset=${() => {
+            this.#reset53(meta);
+          }}
+        ></zw-goals-screen>`;
       case 'unused': {
         const { period, lastDays } = this.#unusedPeriod();
         return html`<zw-unused-screen

@@ -3,6 +3,7 @@ import {
   catalogs,
   formatDateTime,
   formatNumber,
+  formatPercent,
   formatRange,
   formatShortDate,
   LOCALES,
@@ -105,6 +106,12 @@ describe('i18n', () => {
     expect(formatRange('de', '2026-11-03', '2026-12-02')).toContain('2026');
   });
 
+  it('formats a share as a percentage for the locale', () => {
+    expect(formatPercent('en', 0.4286)).toBe('42.9%');
+    expect(formatPercent('de', 0.1)).toBe('10\u00a0%');
+    expect(formatPercent('fr', 1)).toMatch(/^100\s%$/u);
+  });
+
   it('formats numbers and dates with Intl for the new languages too', () => {
     for (const locale of ['fr', 'es', 'it', 'nl'] as const) {
       expect(formatNumber(locale, 4210)).toBe(
@@ -150,6 +157,16 @@ describe('allowedSections', () => {
     );
     const admin = { ...META, rights: { ...META.rights, admin: true } };
     expect(allowedSections(admin, [])).toContain('access-log');
+  });
+
+  it('offers goals only once meta lists the goal dimension', () => {
+    expect(allowedSections(META, [])).not.toContain('goals');
+    expect(
+      allowedSections(
+        { ...META, dimensions: [...META.dimensions, 'goal'] },
+        [],
+      ),
+    ).toContain('goals');
   });
 
   it('shows unused only once meta lists known names', () => {
