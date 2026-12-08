@@ -5,7 +5,7 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL, runs the jobs (rollup, day close, retention) and answers questions through `ask`; no HTTP handler or adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL, runs the jobs (rollup, day close, retention) and answers questions through `ask`, and serves the HTTP API, the collector and the dashboard through a framework-neutral handler (`handle`, with tiny WSGI and ASGI wrappers); no framework adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
@@ -117,8 +117,7 @@ into `python/src/zaehlwerk/_assets/` and `go/internal/assets/files/`.
 They are not committed. The Python wheel includes them; a Go release
 will tag a commit that carries them (decision 0010). A port is complete
 when it passes every scenario and every compliance case in
-`spec/compliance/`; until then its runner names the scenarios still
-pending.
+`spec/compliance/`.
 
 **What is there today.** Go holds a scaffold: a version, access to the
 generated files and a test that they are present. Python also has
@@ -128,8 +127,12 @@ store with the migrator for `sqlite3` and psycopg 3, and the jobs:
 rollup, day close and retention, each under a lease, with `run_jobs()`, a
 background thread as the in-process scheduler and the overdue check on
 `record`, `track` and `ask`, and the query layer: `ask` with day-cell
-suppression and the access log (see
-[`python/README.md`](../../python/README.md)); it has no HTTP handler yet. `make check` builds the generated
+suppression and the access log, and the HTTP handler: `meta`, `stats`,
+`access-log` (JSON and CSV), the collector with its validation and rate
+limits and the bundled dashboard, behind `authorize` and as a plain
+function with WSGI and ASGI wrappers (see
+[`python/README.md`](../../python/README.md)); it has no framework
+adapters yet. `make check` builds the generated
 files and runs ruff, mypy and pytest for `python/` and gofmt, `go vet` and
 `go test` for `go/` when `uv` and `go` are installed; CI installs both. The
 minimum versions are declared (`requires-python`, the `go` line in `go.mod`) but
@@ -137,7 +140,7 @@ CI tests the newer releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
-| Python | All but Z10, Z11 (`views: none`), Z13 and Z14 on SQLite and PostgreSQL; those four need the HTTP handler (#138) and pass every step before their first `collect` or meta step | All 7, byte for byte; the annex in English and German matches the TypeScript text |
+| Python | All of them on SQLite and PostgreSQL | All 7, byte for byte; the annex in English and German matches the TypeScript text |
 | Go | None yet | None yet |
 
 ## Adding an SDK

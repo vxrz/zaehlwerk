@@ -3,9 +3,10 @@
 The Python SDK of Zählwerk. It is being ported from the TypeScript SDK.
 Today it validates configuration, writes the compliance description and
 records views and events into SQLite or PostgreSQL, runs the jobs
-(rollup, day close, retention) and answers questions, with the same rows
-and answers as TypeScript. It has no HTTP handler or framework adapters
-yet. The ground rules are in
+(rollup, day close, retention), answers questions and serves the HTTP API,
+the collector and the dashboard, with the same rows, answers and responses
+as TypeScript. It has no framework adapters yet (a plain handler and tiny
+WSGI and ASGI wrappers only). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -104,7 +105,8 @@ with zw.with_request(
   tests compare against values computed by it (`tests/fixtures/`).
 - `onWarning` receives `ZwWarning` objects (`forwarded_for_ignored` so far);
   without it they go to the `zaehlwerk` logger.
-- The HTTP handler comes with #138.
+- The HTTP API, the collector and the dashboard are described under
+  [Serve HTTP](#serve-http).
 
 ## Jobs
 
@@ -219,6 +221,73 @@ adds `aliases: { internal-betrvg: workforce }` to `spec/profiles.yaml`. The
 code works with and without that key, so it needs no change when #156
 merges.
 
+## Serve HTTP
+
+`Zaehlwerk.handle` is the handler for the HTTP API (spec "Query layer and
+API"), the collector and the dashboard. It is a plain function: it takes
+what a request is and returns what a response is, so any framework can
+call it.
+
+```python
+res = zw.handle(
+    "GET",  # method
+    "/zw/api/v1/stats",  # path, as sent (with basePath)
+    "metrics=events&period=7d",  # query string, without "?"
+    [("Cookie", "..."), ("X-Forwarded-For", "203.0.113.7")],  # header lines
+    b"",  # body: only the collector reads it
+    remote_address="203.0.113.7",  # the connection's address
+    request=framework_request,  # optional: what authorize and identify get
+    actor=None,  # optional: the actor for the access log
+)
+res.status, res.headers, res.body  # int, [(name, value)], bytes
+```
+
+- `headers` is a list of `(name, value)` pairs (a mapping works too).
+  Names are case-insensitive; lines with the same name are joined with
+  `, ` in order, so repeated `X-Forwarded-For` lines become one list, and a
+  value loses leading and trailing white space, as the web `Headers` class
+  does. `X-Forwarded-For` is never read without `trustProxy`. The response
+  headers are lower-case names.
+- The paths are the TypeScript ones under `basePath` (default `/zw`):
+  `GET /api/v1/meta`, `/api/v1/stats` and `/api/v1/access-log` (JSON, or
+  CSV with `format=csv` where the profile allows it, with formulas
+  defused), `POST /collect`, and the dashboard's page, `dashboard.js`,
+  `theme.css` and the redirect from `basePath`. Status codes, error
+  bodies, `Retry-After`, `Cache-Control`, `ETag`, the CSP and the CORS
+  headers are the same as TypeScript's; `tests/test_http_parity.py` replays
+  about 220 requests recorded from the TypeScript handler (see below).
+- `authorize(request, action)` is called for `view` (meta and stats) and
+  `audit` or `admin` (access log), and only `True` allows. Without it
+  nothing is allowed. It gets `request` if given, else an `HttpRequest`
+  (`method`, `path`, `query`, `headers` with lower-case names, `body`).
+  `identify(request)` names the actor in the access log, and
+  `collector.rateLimitKey(request, ctx)` gets the same object plus a
+  `HandlerContext`. An exception in any of them is a 500 without detail.
+  `maxPeriodDays` is enforced here, as in TypeScript.
+- The collector is public (not behind `authorize`) and works as in
+  TypeScript: origins, the media types `text/plain` and `application/json`,
+  `bodyLimit` (default 1024 bytes, at most 65536), the route-template
+  rule and `collector.routes`, and a rate limit per client address (or per
+  `rateLimitKey`, with `rateLimitPerAddress` as a ceiling per address), in
+  memory and per process. A dropped beacon is counted in
+  `collector_rejected` (meta) and nothing of it is kept.
+- The dashboard bundle is read from the generated `_assets` on first use
+  and served with `ETag` and `Cache-Control: no-cache`; without it
+  (`scripts/sdk-assets.sh` was not run) the answer is a 500
+  `dashboard_missing`. A closed `Zaehlwerk` answers 503.
+- `handle` never raises.
+
+`zaehlwerk.http.gateway` has two wrappers that translate a server's request
+and back, with no dependency and no behaviour of their own:
+`wsgi_app(zw)` and `asgi_app(zw)` (which runs the synchronous handler in a
+worker thread). They pass the full path, `basePath` included, so mount them
+where the server sends it unchanged (usually the root). Framework
+adapters that also record views are a separate task (#139).
+
+`tests/fixtures/ts_http.json` is generated: run
+`tests/fixtures/regen-ts-http.sh` (after `cd ts && npm ci`), which builds
+the dashboard bundle and rewrites it from the TypeScript handler.
+
 ## Differences from TypeScript
 
 - A number must be a Python `int`: `k=5.0` is refused with
@@ -230,6 +299,10 @@ merges.
   `/pattern/` (plus `i`), as JavaScript writes a `RegExp`.
 - The jobs run on threads, not as a promise: `run_jobs()` blocks until done,
   and the scheduler and the overdue check use a thread each (see Jobs).
+- `handle` has no request URL: the page's own host for the collector's
+  origin check comes from the `Host` header (and, behind a trusted proxy,
+  `X-Forwarded-Host`), where TypeScript also has the URL's host, which an
+  adapter takes from the same header. A path is matched as sent.
 - `identify(request)`, `country(ip)`, `views(record)` and `onAccess(entry)`
   are plain callables that return a value; they are not awaited.
 - `ask` blocks and returns a dict (the answer's JSON); a question's numbers
@@ -260,11 +333,6 @@ the TypeScript snapshots, and run `spec/scenarios/` (below).
 listed profile, on SQLite and, with `ZW_TEST_PG_URL`, on PostgreSQL. It runs
 `view` (through `record`), `track`, `run` (through `run_jobs`), `query`
 (through `ask`), `configure`, `scan` and `expect` of tables and warnings.
-The scenarios that also need the HTTP handler are on `PENDING` in
-`tests/test_scenarios.py`, with the issue that adds it (#138). A pending
-scenario must still fail, and every step before the pinned one must pass,
-so one that gets further moves its pin, and one that starts passing fails
-the run until it is taken off the list. Every scenario passes except Z10,
-Z11 (`views: none`), Z13 and Z14: Z10 and Z14 start with a `collect` step,
-and Z11 (`views: none`) and Z13 stop at their `expect.meta` step. The
+`collect` posts a beacon to `handle` and `expect.meta` reads
+`/api/v1/meta`. Every scenario passes, so there is no pending list. The
 runner calls `run_jobs()` for a `run` step and `idle()` after every step.
