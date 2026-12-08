@@ -7,7 +7,7 @@
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
-| C#/.NET | **In progress** for v0.3: `dotnet/` holds a scaffold with no API yet | ASP.NET Core middleware in a separate package | Web component | M3 |
+| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration and the compliance description; no ingestion or storage yet | ASP.NET Core middleware in a separate package | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
@@ -153,12 +153,21 @@ scaffold is what exists so far.
 `dotnet/src/Zaehlwerk/_assets/`, and the build embeds them in the
 assembly, so the NuGet package carries them.
 
-**What is there today.** A library that reads the embedded files, and
-an xUnit v3 test that they are present. `make check` restores in locked
-mode and runs `dotnet format --verify-no-changes`, the build (warnings
-are errors) and the tests when `dotnet` is installed, with the SDK's and
-the test platform's telemetry off. CI installs the SDK named in
-`dotnet/global.json`. It passes no scenarios or compliance cases yet.
+**What is there today.** The profiles (the shipped `profiles.json`,
+custom profiles and the consistency rules of decision 0009), the
+validation of the configuration with the TypeScript SDK's setting names
+in its errors, `Compliance.DescribeConfiguration` and
+`Compliance.RenderCompliance`. All 8 `spec/compliance` cases match byte
+for byte, except `software`, and the annex matches the TypeScript
+snapshots in English and German. There is no ingestion, storage, query
+layer or adapter, so no scenario passes yet. The API and the differences
+from TypeScript are in [`dotnet/README.md`](../../dotnet/README.md).
+
+`make check` restores in locked mode and runs
+`dotnet format --verify-no-changes`, the build (warnings are errors) and
+the tests when `dotnet` is installed, with the SDK's and the test
+platform's telemetry off. CI installs the SDK named in
+`dotnet/global.json`.
 
 ## Adding an SDK
 
