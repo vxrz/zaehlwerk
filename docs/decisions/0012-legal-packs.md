@@ -119,11 +119,12 @@ legal advice; sources were checked on 2026-12-08.
   parties, and #109 lets it honour GPC on the server; a pack document
   would state both and leave the assessment to the operator.
 
-**Known issue** (#187). For a custom profile that keeps raw events
-for days but deletes their hashes at day close, the annex says the
-single events keep their visitor hash for those days. The new documents
-state it correctly; the annex keeps its 0.2 text so that it stays byte
-for byte, until #187 corrects it in every SDK.
+**Retention in the annex** (#187). When a custom profile keeps raw
+events for days but deletes their hashes at day close, the annex states
+the two separately, with the wording of the record-of-processing entry:
+the events for N days, their visitor hash deleted at day close. For the
+built-in profiles, where events and hashes live equally long, the annex
+is byte for byte what it was in 0.2.
 
 ### Sources
 The legal sources the research above rests on; the full list with
