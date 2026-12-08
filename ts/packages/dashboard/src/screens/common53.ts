@@ -2,6 +2,7 @@ import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { ApiClient } from '../api/client.js';
 import { ApiError } from '../api/errors.js';
 import { fitsMembers } from '../api/members.js';
+import { withheldForDay } from '../api/partial-day.js';
 import {
   leavesOut,
   type Meta,
@@ -40,6 +41,7 @@ export function numOf(
   answer: StatsAnswer,
   cell: Record<string, string>,
   value: string | number | null | undefined,
+  metric = '',
 ): Num {
   if (typeof value === 'number') {
     const partial = answer.partial.some((p) => sameCell(p.cell, cell));
@@ -47,9 +49,12 @@ export function numOf(
       ? { hidden: false, value, partial: true }
       : { hidden: false, value };
   }
+  const s = answer.suppressed.find((x) => sameCell(x.cell, cell));
+  // The day so far shows no visitors; under `hide` no entry says so.
+  if (s === undefined && withheldForDay(answer, metric))
+    return { hidden: true, reason: 'partial_day' };
   // Under `hide` there is no entry to name a reason: the answer left it out.
   if (leavesOut(answer)) return MISSING;
-  const s = answer.suppressed.find((x) => sameCell(x.cell, cell));
   return { hidden: true, reason: s?.reason ?? 'complementary' };
 }
 
@@ -59,7 +64,7 @@ export function numOf(
  */
 export function totalOf(answer: StatsAnswer, metric: string): Num | undefined {
   const row = answer.rows[0];
-  return row === undefined ? undefined : numOf(answer, {}, row[metric]);
+  return row === undefined ? undefined : numOf(answer, {}, row[metric], metric);
 }
 
 /** Whether a cell was suppressed; used to tell "all hidden" from "empty". */
@@ -271,7 +276,7 @@ export function breakdownOf(
       key: value,
       label: label(value),
       values: Object.fromEntries(
-        metrics.map((m) => [m, numOf(answer, cell, r[m])]),
+        metrics.map((m) => [m, numOf(answer, cell, r[m], m)]),
       ),
     };
   });

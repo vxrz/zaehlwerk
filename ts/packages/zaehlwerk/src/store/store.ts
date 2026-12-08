@@ -4,8 +4,8 @@ import { validatePrefix } from '../db/prefix.js';
 import type { AsyncExecutor, Param, SyncExecutor } from '../db/types.js';
 import type { EventRow, SaltSource } from '../ingest/types.js';
 import { META_DAY_CLOSE_LAST } from '../jobs/keys.js';
-import { asyncJobs, syncJobs } from './jobs-storage.js';
-import type { JobStorage } from './jobs-storage.js';
+import { asyncJobs, dayGroup, syncJobs } from './jobs-storage.js';
+import type { DayGroup, JobStorage } from './jobs-storage.js';
 import { loadMigrations } from './migrations.js';
 import type { Dialect } from './migrations.js';
 
@@ -34,6 +34,18 @@ export interface Store {
     fromMs: number,
     toMs: number,
   ): Promise<RollupHourRow[]>;
+  /** The last closed day (`job/day_close/last`), or undefined if none. */
+  lastClosedDay(): Promise<string | undefined>;
+  /**
+   * Raw events of `app` with `fromMs <= ts < toMs`, grouped by UTC day,
+   * dimensions and visitor hash: the input of day close, for the days that
+   * are not closed yet (decision 0013).
+   */
+  readOpenDays(
+    app: string,
+    fromMs: number,
+    toMs: number,
+  ): Promise<OpenDayGroup[]>;
   insertAccess(row: AccessRow): Promise<void>;
   /**
    * Access-log entries of `app`, newest first, with `id < before` if given
@@ -67,6 +79,11 @@ export interface RollupDayRow extends RollupDims {
   day: string;
   events: number;
   visitors: number | null;
+}
+
+/** One group of a not yet closed day's raw events, with its UTC day. */
+export interface OpenDayGroup extends DayGroup {
+  day: string;
 }
 
 export interface RollupHourRow extends RollupDims {
@@ -125,8 +142,21 @@ function dayRow(r: Raw): RollupDayRow {
   };
 }
 
+function openDayRow(r: Raw): OpenDayGroup {
+  return {
+    ...dayGroup(r),
+    day: new Date(num(r.day_ms)).toISOString().slice(0, 10),
+  };
+}
+
 function hourRow(r: Raw): RollupHourRow {
   return { bucket: num(r.bucket), ...dims(r), events: num(r.events) };
+}
+
+/** The day-close marker's value; `''` (created, nothing closed) is none. */
+function closedDay(row: Raw | undefined): string | undefined {
+  const v = row?.value;
+  return typeof v === 'string' && v !== '' ? v : undefined;
 }
 
 interface SaltRow {
@@ -185,6 +215,9 @@ function sqls(prefix: string) {
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
+    lastClosed: `SELECT value FROM ${prefix}meta WHERE name = ?`,
+    // The same groups as day close reads, per UTC day (`ts` is ms UTC).
+    readOpen: `SELECT ts - (ts % 86400000) AS day_ms, app, kind, name, props, COALESCE(referrer_host, '') AS referrer_host, COALESCE(country, '') AS country, device, visitor, COUNT(*) AS events FROM ${prefix}events WHERE app = ? AND ts >= ? AND ts < ? GROUP BY ts - (ts % 86400000), app, kind, name, props, referrer_host, country, device, visitor`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
   };
 }
@@ -260,6 +293,15 @@ export function syncStore(
       const rows = db.all<Raw>(q.readHour, [app, fromMs, toMs]);
       return Promise.resolve(rows.map(hourRow));
     },
+    lastClosedDay() {
+      return Promise.resolve(
+        closedDay(db.get<Raw>(q.lastClosed, [META_DAY_CLOSE_LAST])),
+      );
+    },
+    readOpenDays(app, fromMs, toMs) {
+      const rows = db.all<Raw>(q.readOpen, [app, fromMs, toMs]);
+      return Promise.resolve(rows.map(openDayRow));
+    },
     insertAccess(r) {
       db.run(q.insertAccess, accessParams(r));
       return Promise.resolve();
@@ -313,6 +355,13 @@ export function asyncStore(
     async readRollupHour(app, fromMs, toMs) {
       const rows = await db.all<Raw>(q.readHour, [app, fromMs, toMs]);
       return rows.map(hourRow);
+    },
+    async lastClosedDay() {
+      return closedDay(await db.get<Raw>(q.lastClosed, [META_DAY_CLOSE_LAST]));
+    },
+    async readOpenDays(app, fromMs, toMs) {
+      const rows = await db.all<Raw>(q.readOpen, [app, fromMs, toMs]);
+      return rows.map(openDayRow);
     },
     async readAccess(app, limit, before, filter) {
       const { sql, params } = readAccessSql(prefix, app, limit, before, filter);

@@ -316,7 +316,9 @@ export class ZwLineChart extends UiElement {
         ? 'missing_long'
         : n.reason === 'below_k'
           ? 'hidden_below_k_long'
-          : 'hidden_complementary_long',
+          : n.reason === 'partial_day'
+            ? 'hidden_partial_day_long'
+            : 'hidden_complementary_long',
       { k: this.k },
     );
   }

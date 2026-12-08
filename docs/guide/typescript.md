@@ -387,6 +387,22 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
   read. Read a missing row or bucket there as "none, or fewer than k
   people", never as 0, and say once that groups and days with fewer than
   k people are left out.
+- `partial_day` is there when the period reaches the day still being
+  counted, for example
+  `{ "day": "2026-12-01", "through": "2026-12-01T10:00:00Z" }`: that day
+  is counted from its raw events before `through`, the start of the
+  current hour (`product`, `public-site`) or day (`internal-betrvg`) once
+  the hourly rollup's grace of five minutes has passed, with k checked on
+  the day so far, so its numbers still grow. Its rows show `events` only:
+  `visitors` and `visitor_days` are `null`, and with `suppressed_rows:
+  show` the row is listed in `suppressed` with the reason `partial_day`.
+  Under `internal-betrvg` today has no numbers until it has ended. A day
+  that has ended is answered in full, visitors included, even before day
+  close (decision 0013). `/meta` reports the current `today_through`.
+- If day close keeps moving while a question reads, `ask` throws
+  `QueryBusy` (the HTTP API answers `503` with `Retry-After: 1`); asking
+  again answers it. The access log records it with the outcome
+  `unavailable`.
 - Narrow with `ask`'s `Answer | Refusal` type: a refusal has an `error`
   property.
 
@@ -430,8 +446,8 @@ await query.ask('admin-1', {
 ### Access log and onAccess
 
 Every question, including refused ones, is written to `zw_access_log`
-(where the profile enables the log) and passed to `onAccess` first. The
-hook also gets the outcome:
+(where the profile enables the log) and passed to `onAccess` before any
+answer is returned. The hook also gets the outcome:
 
 ```ts
 // In createQuery's config:
@@ -439,7 +455,7 @@ onAccess: (entry) => { /* write entry to your own audit trail */ }
 // entry = {
 //   at: 1796285953659, app: 'steward', actor: 'admin-1', action: 'stats',
 //   question: { metrics: [...], ... },       // the shape, not the answer
-//   outcome: 'answered' | 'not_allowed_by_profile' | 'invalid_question',
+//   outcome: 'answered' | 'unavailable' | 'not_allowed_by_profile' | 'invalid_question',
 // }
 ```
 
@@ -793,7 +809,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -1304,14 +1320,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
-and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+and the states for loading, error with retry, "unavailable" (a `503`, asked again with a button), no rights and a new install.
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
@@ -1319,7 +1335,7 @@ styled through `--zw-*` custom properties and the parts `header`, `profile`,
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
 Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
-access log. Every number shown is one the API returned; hidden numbers read
+access log. The period menu's first preset is Today (`period="today"`): the day so far from the API's `partial_day` answers, with a status line that says through when it is counted and when it was read, and a refresh button (also every 5 minutes, never within a minute of the last read). Its visitors read "after day end", and it has no trend and no comparison. Under a profile that answers whole days only (`internal-betrvg`), and in the first hour of a day, Today says it has no numbers yet. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
 
 A host page with its own title sets `no-heading`: the component then draws

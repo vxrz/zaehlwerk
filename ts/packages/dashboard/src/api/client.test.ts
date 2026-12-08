@@ -131,7 +131,7 @@ describe('error mapping', () => {
       'invalid_question',
       'refused',
     ],
-    ['503', 503, { error: 'unavailable' }, 'unavailable', 'error'],
+    ['503', 503, { error: 'unavailable' }, 'unavailable', 'unavailable'],
     ['500', 500, { error: 'internal' }, 'server', 'error'],
     ['404', 404, { error: 'not_found' }, 'server', 'error'],
   ];

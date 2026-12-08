@@ -12,6 +12,7 @@ export type CardState =
   | 'empty-hide'
   | 'refused'
   | 'no-rights'
+  | 'unavailable'
   | 'error';
 
 const UPDATING_AFTER_MS = 1000;
@@ -30,7 +31,6 @@ export class ZwCard extends UiElement {
     message: { type: String },
     nextClose: { type: Number, attribute: 'next-close' },
     canJump: { type: Boolean, attribute: 'can-jump' },
-    today: { type: Boolean },
     leftOut: { type: Boolean, attribute: 'left-out' },
     showUpdating: { state: true },
   };
@@ -42,8 +42,6 @@ export class ZwCard extends UiElement {
   declare nextClose: number | undefined;
   /** Whether a period with data exists to jump to, for `empty-period`. */
   declare canJump: boolean;
-  /** The period includes today, so the footnote shows. */
-  declare today: boolean;
   /**
    * The answer leaves out rows below k (`suppressed_rows: hide`): the card
    * says so once, under its content.
@@ -59,7 +57,6 @@ export class ZwCard extends UiElement {
     this.state = 'ready';
     this.message = '';
     this.canJump = false;
-    this.today = false;
     this.leftOut = false;
     this.showUpdating = false;
   }
@@ -198,10 +195,6 @@ export class ZwCard extends UiElement {
             this.leftOut
               ? html`<p class="foot">${this.tr('left_out', { k: this.k })}</p>`
               : nothing
-          }${
-            this.today
-              ? html`<p class="foot">${this.tr('today_later')}</p>`
-              : nothing
           }`;
       case 'loading':
         return html`<p role="status" class="muted">${this.tr('loading')}</p>`;
@@ -244,6 +237,12 @@ export class ZwCard extends UiElement {
         </div>`;
       case 'no-rights':
         return html`<p role="alert">${this.tr('no_access')}</p>`;
+      case 'unavailable':
+        // 503: not an error of the page; asking again is what helps.
+        return html`<div class="state">
+          <p role="alert">${this.tr('unavailable_now')}</p>
+          ${this.#button(this.tr('retry'), 'zw-retry')}
+        </div>`;
       case 'error':
         return html`<div class="state">
           <p role="alert">${this.tr('load_failed')}</p>

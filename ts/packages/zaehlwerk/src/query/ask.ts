@@ -1,4 +1,7 @@
-import type { RollupDims } from '../store/store.js';
+import { groupProps, groupingRow } from '../jobs/day-close.js';
+import { ROLLUP_GRACE_MS } from '../jobs/keys.js';
+import type { Profile } from '../profiles.js';
+import type { OpenDayGroup, RollupDayRow, RollupDims } from '../store/store.js';
 import { QueryRefusal, allowedDimensions, plan } from './plan.js';
 import type { Member, Plan } from './plan.js';
 import { isModuleMember, moduleOf } from './module.js';
@@ -16,7 +19,34 @@ import type {
 } from './types.js';
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const SEP = '\u0000';
+/** Reads of the day so far retried when day close moved meanwhile. */
+const OPEN_DAY_ATTEMPTS = 3;
+
+/**
+ * How far the day so far is read (decision 0013): raw events before the
+ * start of the bucket of the profile's time resolution that `now` minus the
+ * rollup grace falls in. Two answers differ by whole hours at most, the
+ * hours answered are those the hourly rollup closes, and under
+ * `time_resolution: day` today is not answered before it has ended.
+ */
+export function dayThrough(now: number, profile: Profile): number {
+  const unit = profile.time_resolution === 'hour' ? HOUR_MS : DAY_MS;
+  return Math.floor((now - ROLLUP_GRACE_MS) / unit) * unit;
+}
+
+/**
+ * Thrown by `ask` when day close kept moving while a question read the days
+ * not closed yet; asking again answers it (decision 0013).
+ */
+export class QueryBusy extends Error {
+  readonly retryable = true;
+  constructor() {
+    super('day close is running; ask again');
+    this.name = 'QueryBusy';
+  }
+}
 
 export interface Query {
   /** The profile's k as applied to every answer. */
@@ -25,8 +55,9 @@ export interface Query {
   readonly dimensions: readonly string[];
   /**
    * Answers one question for `actor`. The question is logged and handed to
-   * `onAccess` first; if either fails, the error propagates and nothing is
-   * answered.
+   * `onAccess` before any answer is returned; if either fails, the error
+   * propagates and nothing is answered. A question that cannot be answered
+   * now (`QueryBusy`) is logged with the outcome `unavailable`.
    */
   ask(actor: string, question: Question): Promise<Answer | Refusal>;
   /**
@@ -103,16 +134,31 @@ export function createQuery(config: QueryConfig): Query {
         await record(actor, question, e.code);
         return refusal(e.code, e.message);
       }
+      const at = now();
+      const through = dayThrough(at, profile);
+      let answer: Body;
+      try {
+        answer =
+          p.granularity === 'hour'
+            ? await answerHours(p, k, app, config, through)
+            : await answerDays(p, k, app, config, through);
+      } catch (e) {
+        // Not answered: the audit record must not say it was.
+        if (e instanceof QueryBusy)
+          await record(actor, question, 'unavailable');
+        throw e;
+      }
       await record(actor, question, 'answered');
-      const answer =
-        p.granularity === 'hour'
-          ? await answerHours(p, k, app, config)
-          : await answerDays(p, k, app, config);
       const rule = config.profile.query.suppressed_rows;
+      const counting = iso(through).slice(0, 10);
+      const last = p.days[p.days.length - 1] ?? '';
       return {
         profile: profileId,
         suppressed_rows: rule,
         ...(rule === 'hide' ? hideSuppressed(answer, p) : answer),
+        ...(last >= counting
+          ? { partial_day: { day: counting, through: iso(through) } }
+          : {}),
       };
     },
   };
@@ -137,13 +183,19 @@ type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
  * `suppressed_rows: hide` (decision 0007): the same suppression, but the
  * fully suppressed rows (`below_k` and `complementary`) are left out, and
  * neither they, their number nor `partial` days can be read from the answer.
+ * Rows whose visitors are withheld for the day so far (`partial_day`) stay,
+ * with `null` visitors; the answer's `partial_day` says why.
  */
 function hideSuppressed(body: Body, p: Plan): Body {
   const key = (cell: CellValues): string =>
     [cell.bucket, ...p.dimensions.map((d) => cell[d])]
       .map((v) => String(v ?? ''))
       .join(SEP);
-  const gone = new Set(body.suppressed.map((s) => key(s.cell)));
+  const gone = new Set(
+    body.suppressed
+      .filter((s) => s.reason !== 'partial_day')
+      .map((s) => key(s.cell)),
+  );
   return {
     k: body.k,
     rows: body.rows.filter((r) => !gone.has(key(r))),
@@ -155,7 +207,12 @@ function hideSuppressed(body: Body, p: Plan): Body {
 interface DayCell extends Cell {
   day: string;
   key: string;
+  /** Read from raw events of a day not ended at `through`: still grows. */
+  growing?: boolean;
 }
+
+/** A day row; `growing` when it counts a day not ended at `through`. */
+type DayRow = RollupDayRow & { growing?: boolean };
 
 /**
  * Reads a member's value from a rollup row; `''` when absent. Day rows
@@ -291,25 +348,121 @@ function withoutPerson(p: Plan, config: QueryConfig): (c: DayCell) => boolean {
   return (c) => names.has(c.values[at] ?? '') && (c.visitors ?? 0) === 0;
 }
 
+/**
+ * The question's grouping on days not closed yet, built from their raw
+ * events exactly as day close will build it (decision 0013): same members,
+ * same values, exact distinct visitors.
+ */
+function openDayRows(
+  groups: readonly OpenDayGroup[],
+  p: Plan,
+  config: QueryConfig,
+  through: number,
+): DayRow[] {
+  const hashed = config.profile.visitor.identity.length > 0;
+  const depth = moduleDepthOf(config);
+  const cells = new Map<string, { row: RollupDayRow; visitors: Set<string> }>();
+  for (const g of groups) {
+    const r = groupingRow(g, p.members, groupProps(g.props), depth);
+    if (r === undefined) continue;
+    const key = JSON.stringify([
+      g.day,
+      r.kind,
+      r.name,
+      r.props,
+      r.referrer_host,
+      r.country,
+      r.device,
+    ]);
+    let cell = cells.get(key);
+    if (cell === undefined) {
+      cell = {
+        row: {
+          day: g.day,
+          kind: r.kind,
+          name: r.name,
+          props: r.props,
+          referrer_host: r.referrer_host,
+          country: r.country,
+          device: r.device,
+          events: 0,
+          visitors: null,
+        },
+        visitors: new Set(),
+      };
+      cells.set(key, cell);
+    }
+    cell.row.events += g.events;
+    if (g.visitor !== null) cell.visitors.add(g.visitor);
+  }
+  return [...cells.values()].map((c) => ({
+    ...c.row,
+    visitors: hashed ? c.visitors.size : null,
+    growing: Date.parse(`${c.row.day}T00:00:00Z`) + DAY_MS > through,
+  }));
+}
+
+/**
+ * The day rows of the question's grouping: closed days from `rollup_day`,
+ * the days after the last closed one from their raw events read through
+ * `through`. If day close moves while reading, the read is repeated, so a
+ * day is never counted twice or lost to a purge. When it keeps moving, the
+ * rollups are read once more: if day close has by then closed every day
+ * the question needs, they answer it; otherwise `QueryBusy` is thrown, so
+ * no day is left out silently.
+ */
+async function dayRows(
+  p: Plan,
+  app: string,
+  config: QueryConfig,
+  through: number,
+): Promise<DayRow[]> {
+  const first = p.days[0] ?? '';
+  const last = p.days[p.days.length - 1] ?? first;
+  const start = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  const { store } = config;
+  for (let attempt = 1; ; attempt++) {
+    const closed = await store.lastClosedDay();
+    const rows = await store.readRollupDay(
+      app,
+      first,
+      last,
+      p.members.join(','),
+    );
+    const from = Math.max(
+      start(first),
+      closed === undefined ? -Infinity : start(closed) + DAY_MS,
+    );
+    const to = Math.min(start(last) + DAY_MS, through);
+    if (from >= to) return rows;
+    const open = await store.readOpenDays(app, from, to);
+    if ((await store.lastClosedDay()) === closed)
+      return [...rows, ...openDayRows(open, p, config, through)];
+    if (attempt >= OPEN_DAY_ATTEMPTS) break;
+  }
+  const closed = await store.lastClosedDay();
+  const rows = await store.readRollupDay(app, first, last, p.members.join(','));
+  const from = Math.max(
+    start(first),
+    closed === undefined ? -Infinity : start(closed) + DAY_MS,
+  );
+  if (from >= Math.min(start(last) + DAY_MS, through)) return rows;
+  throw new QueryBusy();
+}
+
 /** Day-cells of every grouped member, with their suppression, per day. */
 async function dayCells(
   p: Plan,
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<{
   cells: DayCell[];
   hidden: Map<DayCell, SuppressionReason>;
   exempt: Set<DayCell>;
 }> {
-  const first = p.days[0] ?? '';
-  const last = p.days[p.days.length - 1] ?? first;
-  const rows = await config.store.readRollupDay(
-    app,
-    first,
-    last,
-    p.members.join(','),
-  );
+  const rows = await dayRows(p, app, config, through);
   const perDay = new Map<string, DayCell[]>();
   for (const r of rows) {
     const values = scoped(r, p);
@@ -320,6 +473,7 @@ async function dayCells(
       values,
       visitors: r.visitors,
       events: r.events,
+      growing: r.growing === true,
     };
     perDay.set(r.day, [...(perDay.get(r.day) ?? []), cell]);
   }
@@ -354,8 +508,12 @@ async function answerDays(
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<Body> {
-  const { cells, hidden } = await dayCells(p, k, app, config);
+  const { cells, hidden } = await dayCells(p, k, app, config, through);
+  // The day still being counted answers `events` only: visitors of two
+  // answers an hour apart would differ by the new distinct visitors of that
+  // hour, which no hour cell shows (decision 0013).
   const select = selector(p);
   const perDayBucket = p.granularity === 'day';
   const groups = new Map<string, { values: string[]; cells: DayCell[] }>();
@@ -383,10 +541,15 @@ async function answerDays(
       for (const m of p.metrics) row[m] = null;
     } else {
       if (kept.length < group.length) body.partial.push({ cell });
-      const visitors = kept.reduce((s, c) => s + (c.visitors ?? 0), 0);
+      const growing = kept.some((c) => c.growing === true);
+      const visitors = growing
+        ? null
+        : kept.reduce((s, c) => s + (c.visitors ?? 0), 0);
       for (const m of p.metrics)
         row[m] =
           m === 'events' ? kept.reduce((s, c) => s + c.events, 0) : visitors;
+      if (growing && p.metrics.some((m) => m !== 'events'))
+        body.suppressed.push({ cell, reason: 'partial_day' });
     }
     body.rows.push(row);
   }
@@ -399,10 +562,13 @@ async function answerHours(
   k: number,
   app: string,
   config: QueryConfig,
+  through: number,
 ): Promise<Body> {
   const first = Date.parse(`${p.days[0] ?? ''}T00:00:00Z`);
-  const end = first + p.days.length * DAY_MS;
-  const rows = await config.store.readRollupHour(app, first, end);
+  // Hours at or after `through` are not covered by the day so far.
+  const end = Math.min(first + p.days.length * DAY_MS, through);
+  const rows =
+    end > first ? await config.store.readRollupHour(app, first, end) : [];
 
   // Sum the hourly rows into hour cells of every grouped member.
   const perHour = new Map<number, Map<string, DayCell>>();
@@ -429,7 +595,13 @@ async function answerHours(
   const dayReason = new Map<string, SuppressionReason | null>();
   const dayExempt = new Set<string>();
   if (suppressing) {
-    const { cells, hidden, exempt } = await dayCells(p, k, app, config);
+    const { cells, hidden, exempt } = await dayCells(
+      p,
+      k,
+      app,
+      config,
+      through,
+    );
     for (const c of cells) {
       dayReason.set(`${c.day}${SEP}${c.key}`, hidden.get(c) ?? null);
       if (exempt.has(c)) dayExempt.add(`${c.day}${SEP}${c.key}`);
@@ -445,7 +617,8 @@ async function answerHours(
       const initial = new Map<number, SuppressionReason>();
       const free = new Set<number>();
       cells.forEach((c, i) => {
-        // A day-cell that is missing (day not closed yet) counts as empty.
+        // A day not closed yet has its day-cell so far (decision 0013); a
+        // day-cell that is still missing fails closed.
         const reason = dayReason.get(`${c.day}${SEP}${c.key}`);
         if (reason !== null) initial.set(i, reason ?? 'below_k');
         if (dayExempt.has(`${c.day}${SEP}${c.key}`)) free.add(i);

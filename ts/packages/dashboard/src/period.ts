@@ -9,7 +9,14 @@ export interface DayRange {
   to: string;
 }
 
-export const PRESETS = ['7d', '30d', '90d', 'month', 'last-month'] as const;
+export const PRESETS = [
+  'today',
+  '7d',
+  '30d',
+  '90d',
+  'month',
+  'last-month',
+] as const;
 export type Preset = (typeof PRESETS)[number];
 
 /** A preset, or a custom range. */
@@ -25,7 +32,7 @@ export interface Comparison {
 
 export type ComparisonResult =
   | { on: true; comparison: Comparison }
-  | { on: false; reason: 'retention' | 'no-days' };
+  | { on: false; reason: 'retention' | 'no-days' | 'today' };
 
 const DAY_MS = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,15 +81,17 @@ export function isDay(value: string): boolean {
 }
 
 /**
- * The days a period covers. Today is never included (it is not closed
- * yet), so `7d` is the seven days ending yesterday, like the API's
- * `period=7d`. On the 1st, `month` has no closed day and `to` lies before
- * `from`: see `isEmpty`.
+ * The days a period covers. Only `today` includes today (it is read before
+ * day close, decision 0013); every other preset ends yesterday, so `7d` is
+ * the seven days ending yesterday, like the API's `period=7d`. On the 1st,
+ * `month` has no closed day and `to` lies before `from`: see `isEmpty`.
  */
 export function resolve(spec: PeriodSpec, now: number): DayRange {
   if (spec.preset === undefined) return { from: spec.from, to: spec.to };
   const today = startOfDay(now);
   switch (spec.preset) {
+    case 'today':
+      return { from: iso(today), to: iso(today) };
     case '7d':
     case '30d':
     case '90d': {
@@ -125,14 +134,16 @@ export function previous(spec: PeriodSpec, now: number): Comparison {
 
 /**
  * Whether comparison is available: it is off where the previous period
- * starts before the day rollups' retention reaches back (from meta), or
- * where the current period has no closed day.
+ * starts before the day rollups' retention reaches back (from meta), where
+ * the current period has no closed day, and for today, which is only part
+ * of a day and would be set against a whole one.
  */
 export function comparisonFor(
   spec: PeriodSpec,
   meta: Retention,
   now: number,
 ): ComparisonResult {
+  if (spec.preset === 'today') return { on: false, reason: 'today' };
   if (isEmpty(resolve(spec, now))) return { on: false, reason: 'no-days' };
   const comparison = previous(spec, now);
   const months = meta.retention.rollup_day_months;

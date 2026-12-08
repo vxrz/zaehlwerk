@@ -152,3 +152,32 @@ describe('catalog', () => {
     );
   });
 });
+
+describe('numOf on the day so far', () => {
+  const a: StatsAnswer = {
+    ...answer([{ d: 'a', events: 5, visitor_days: null }]),
+    partial_day: { day: '2026-12-03', through: '2026-12-03T10:00:00Z' },
+  };
+  it('reads people as withheld for the day, events as they are', () => {
+    expect(numOf(a, { d: 'a' }, 5, 'events')).toEqual({
+      hidden: false,
+      value: 5,
+    });
+    expect(numOf(a, { d: 'a' }, null, 'visitor_days')).toEqual({
+      hidden: true,
+      reason: 'partial_day',
+    });
+  });
+  it('does so under hide, where no entry names a reason', () => {
+    const hide: StatsAnswer = { ...a, suppressed_rows: 'hide' };
+    expect(numOf(hide, { d: 'a' }, null, 'visitor_days')).toEqual({
+      hidden: true,
+      reason: 'partial_day',
+    });
+    // A metric that does not count people is still left out.
+    expect(numOf(hide, { d: 'a' }, null, 'events')).toEqual({
+      hidden: true,
+      reason: 'missing',
+    });
+  });
+});

@@ -353,9 +353,15 @@ describe('card', () => {
     ]);
   });
 
-  it('adds the footnote when the period includes today', async () => {
-    const el = await card({ today: true });
-    expect(text(el, '.foot')).toBe('Today appears after day close.');
+  it('says a 503 can be asked again, with a retry button', async () => {
+    const el = await card({ state: 'unavailable' });
+    expect(text(el, '[role=alert]')).toBe(
+      'The numbers could not be read just now. Please try again in a moment.',
+    );
+    const seen: string[] = [];
+    el.addEventListener('zw-retry', () => seen.push('zw-retry'));
+    root(el).querySelector('button')?.click();
+    expect(seen).toEqual(['zw-retry']);
   });
 
   it.each([
@@ -367,13 +373,13 @@ describe('card', () => {
     'all-hidden',
     'refused',
     'no-rights',
+    'unavailable',
     'error',
   ] as const)('has no axe violations in state %s', async (state) => {
     const el = await card({
       state,
       message: 'Refused',
       canJump: true,
-      today: true,
     });
     await expectNoAxeViolations(el);
   });

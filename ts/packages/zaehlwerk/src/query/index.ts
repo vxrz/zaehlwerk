@@ -1,4 +1,4 @@
-export { createQuery } from './ask.js';
+export { QueryBusy, createQuery, dayThrough } from './ask.js';
 export type { Query } from './ask.js';
 export type {
   AccessEntry,

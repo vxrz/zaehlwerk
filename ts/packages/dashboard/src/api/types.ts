@@ -18,6 +18,11 @@ export interface Meta {
   };
   last_day_close: string | null;
   day_close_overdue: boolean;
+  /**
+   * How far the current day is read now (ISO time, decision 0013): its
+   * numbers cover the events before this instant.
+   */
+  today_through: string;
   rights: { view: boolean; admin: boolean; audit: boolean };
   access_log: boolean;
   access_log_exportable: boolean;
@@ -38,7 +43,12 @@ export interface StatsQuestion {
   granularity?: Granularity;
 }
 
-export type SuppressionReason = 'below_k' | 'complementary';
+/**
+ * `below_k` and `complementary` withhold every metric of a row;
+ * `partial_day` only the visitor metrics of a row that counts the day so
+ * far, whose `events` are shown (decision 0013).
+ */
+export type SuppressionReason = 'below_k' | 'complementary' | 'partial_day';
 
 /**
  * What the profile does with rows below k (decision 0007). With `hide` a
@@ -55,15 +65,25 @@ export interface StatsAnswer {
   rows: Record<string, string | number | null>[];
   suppressed: { cell: Record<string, string>; reason: SuppressionReason }[];
   partial: { cell: Record<string, string> }[];
+  /**
+   * Present when the period reaches `day`, the day still being counted: its
+   * numbers cover the events before `through` (ISO time) and still grow,
+   * and its rows show `events` only. Under `hide` no `suppressed` entry
+   * says so; the row has `null` visitors.
+   */
+  partial_day?: { day: string; through: string };
 }
 
 /** Whether an answer leaves out rows below k. */
 export const leavesOut = (answer: StatsAnswer): boolean =>
   answer.suppressed_rows === 'hide';
 
-/** What an entry records: answered, or the refusal code. */
+/**
+ * What an entry records: answered, the refusal code, or `unavailable` (let
+ * through, but not answered now).
+ */
 export type AccessOutcome =
-  'answered' | 'not_allowed_by_profile' | 'invalid_question';
+  'answered' | 'unavailable' | 'not_allowed_by_profile' | 'invalid_question';
 
 export interface AccessLogParams {
   limit?: number;

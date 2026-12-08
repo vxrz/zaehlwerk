@@ -92,6 +92,48 @@ interface Cell {
 }
 
 /**
+ * The rollup row (without counts) of one group of raw events in one
+ * grouping, or undefined when the grouping holds views only and the group
+ * is not a view. Day close and the query layer's day so far (decision
+ * 0013) both use it, so a day answered before day close has the same cells
+ * as after.
+ */
+export function groupingRow(
+  g: DayGroup,
+  members: readonly Member[],
+  props: Record<string, unknown>,
+  moduleDepth: number,
+): DayRollupRow | undefined {
+  if (members.some(isModuleMember) && g.kind !== 'view') return undefined;
+  const row: DayRollupRow = {
+    app: g.app,
+    grouping: members.join(','),
+    kind: '',
+    name: '',
+    props: '',
+    referrer_host: '',
+    country: '',
+    device: '',
+    events: 0,
+    visitors: null,
+  };
+  const propOut: Record<string, string> = {};
+  for (const m of members) {
+    const v = valueOf(g, m, props, moduleDepth);
+    if (m.startsWith('prop.')) {
+      if (v !== '') propOut[m.slice(5)] = v;
+    } else if (isModuleMember(m)) row.name = v;
+    else row[m as 'country'] = v;
+  }
+  // Members are sorted, so prop keys are already in canonical order.
+  if (Object.keys(propOut).length > 0) row.props = JSON.stringify(propOut);
+  return row;
+}
+
+/** A raw event group's props as an object (`{}` if empty or not an object). */
+export const groupProps = parseProps;
+
+/**
  * The `rollup_day` rows of one day, per the grouping contract in
  * `spec/schema/README.md`: columns outside the grouping hold `''`, prop
  * members are stored in `props` as canonical JSON of their dimension
@@ -121,33 +163,11 @@ export function buildDayRows(
   groups.forEach((g, i) => {
     const props = parsed[i] ?? {};
     for (const members of all) {
-      if (members.some(isModuleMember) && g.kind !== 'view') continue;
-      const grouping = members.join(',');
-      const row: DayRollupRow = {
-        app: g.app,
-        grouping,
-        kind: '',
-        name: '',
-        props: '',
-        referrer_host: '',
-        country: '',
-        device: '',
-        events: 0,
-        visitors: null,
-      };
-      const propOut: Record<string, string> = {};
-      for (const m of members) {
-        const v = valueOf(g, m, props, moduleDepth);
-        if (m.startsWith('prop.')) {
-          if (v !== '') propOut[m.slice(5)] = v;
-        } else if (isModuleMember(m)) row.name = v;
-        else row[m as 'country'] = v;
-      }
-      // Members are sorted, so prop keys are already in canonical order.
-      if (Object.keys(propOut).length > 0) row.props = JSON.stringify(propOut);
+      const row = groupingRow(g, members, props, moduleDepth);
+      if (row === undefined) continue;
       const key = JSON.stringify([
         row.app,
-        grouping,
+        row.grouping,
         row.kind,
         row.name,
         row.props,
