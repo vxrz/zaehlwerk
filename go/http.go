@@ -403,7 +403,7 @@ func (p params) period(now int64, limit int) (from, to string, err error) {
 	ps, hasP := p.get("period")
 	f, hasFrom := p.get("from")
 	t, hasTo := p.get("to")
-	if hasP == (!hasFrom && !hasTo) {
+	if !hasP == (!hasFrom && !hasTo) {
 		return "", "", bad400("give either period, or from and to")
 	}
 	if hasP {
