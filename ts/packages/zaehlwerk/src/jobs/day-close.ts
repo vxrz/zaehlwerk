@@ -1,4 +1,7 @@
 import type { Profile } from '../profiles.js';
+import { buildEntryRows } from '../query/entry.js';
+import { buildFunnelRows } from '../query/funnel.js';
+import type { FunnelDef } from '../query/funnel.js';
 import { isModuleMember, moduleMember, moduleOf } from '../query/module.js';
 import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
@@ -8,6 +11,7 @@ import type {
   DayGroup,
   DayPurge,
   DayRollupRow,
+  ViewGroup,
 } from '../store/jobs-storage.js';
 import { META_DAY_CLOSE_LAST, ROLLUP_GRACE_MS } from './keys.js';
 
@@ -26,6 +30,10 @@ export interface DayCloseOptions {
   props?: Record<string, readonly string[]>;
   /** Route segments that form a module; default 1 (decision 0008). */
   modules?: { depth: number };
+  /** Configured funnels, whose steps day close counts (decision 0015). */
+  funnels?: readonly FunnelDef[];
+  /** Count entry pages and single-page visitors (decision 0016). */
+  entryPages?: boolean;
 }
 
 export interface DayCloseReport {
@@ -170,6 +178,19 @@ export function buildDayRows(
     .map(([, c]) => ({ ...c.row, visitors: hashed ? c.visitors.size : null }));
 }
 
+/** A row's primary-key columns, as one comparable string. */
+const rowKey = (r: DayRollupRow) =>
+  JSON.stringify([
+    r.app,
+    r.grouping,
+    r.kind,
+    r.name,
+    r.props,
+    r.referrer_host,
+    r.country,
+    r.device,
+  ]);
+
 /** The base members the profile allows, before prop keys. */
 function baseMembers(profile: Profile, moduleDepth: number): Member[] {
   const m: Member[] = ['device', 'kind', moduleMember(moduleDepth), 'name'];
@@ -205,8 +226,21 @@ export async function dayClose(
   const base = baseMembers(profile, depth);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
-  const build = (groups: DayGroup[]) =>
-    buildDayRows(groups, base, propKeys, hashed, depth);
+  // Configuration refuses funnels where no visitor hash is kept.
+  // Configuration also refuses entry pages there, and under day resolution.
+  const funnels = opts.funnels ?? [];
+  const entryPages = opts.entryPages === true;
+  const build = (groups: DayGroup[], views: ViewGroup[]) => {
+    const rows = buildDayRows(groups, base, propKeys, hashed, depth);
+    if (funnels.length === 0 && !entryPages) return rows;
+    // Funnel steps and entry pages link the day's events by hash, before
+    // the hashes go.
+    return [
+      ...rows,
+      ...buildFunnelRows(groups, funnels),
+      ...buildEntryRows(views),
+    ].sort((a, b) => compareBytes(rowKey(a), rowKey(b)));
+  };
 
   // The last day that is closable: its end plus the grace is not after now.
   const lastClosable = toDay(
@@ -229,6 +263,7 @@ export async function dayClose(
       build,
       purge,
       now,
+      entryPages,
     );
     if (rows !== null) {
       report.days++;

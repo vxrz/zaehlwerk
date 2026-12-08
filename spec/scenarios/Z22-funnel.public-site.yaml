@@ -1,0 +1,43 @@
+id: Z22
+title: Under public-site, funnels start only with k raised to the profile's funnels.min_k
+profiles: [public-site]
+config:
+  app: site
+  k: 5
+  events: [signup.completed]
+  goals:
+    pricing: { route: "/pricing" }
+    signup: { event: signup.completed }
+  funnels:
+    signup: [pricing, signup]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z22-ua-91c3
+steps:
+  # With the profile's default k of 1, startup stops.
+  - configure: { k: 1 }
+    expect: { error: invalid_config, setting: funnels }
+  # 12 visitors see /pricing; 9 of them sign up: a drop-off of 3.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z22-p, count: 12 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: signup.completed }
+    as_users: { prefix: z22-p, count: 9 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z22-owner
+      question:
+        funnel: signup
+        metrics: [visitors, conversion]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: pricing, visitors: 12, conversion: 1 }
+          - { step: signup, visitors: null, conversion: null }
+        suppressed:
+          - { cell: { step: signup }, reason: complementary }
+        partial: []

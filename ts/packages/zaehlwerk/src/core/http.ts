@@ -42,6 +42,7 @@ const STATS_PARAMS = [
   'metrics',
   'dimension',
   'granularity',
+  'funnel',
   'period',
   'from',
   'to',
@@ -155,6 +156,8 @@ function toQuestion(
   if (dimensions.length > 0) q.dimensions = dimensions;
   const granularity = params.get('granularity');
   if (granularity !== null) q.granularity = granularity as 'day' | 'hour';
+  const funnel = params.get('funnel');
+  if (funnel !== null) q.funnel = funnel;
   const filters: Record<string, string[]> = {};
   for (const [key, value] of params) {
     if (!key.startsWith('filter.')) continue;

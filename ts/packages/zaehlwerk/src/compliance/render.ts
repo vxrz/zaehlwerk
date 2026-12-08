@@ -33,6 +33,20 @@ const plural = (n: number, one: string, many: string) =>
 const list = (items: readonly string[]) => items.map(code).join(', ');
 const noPerson = (d: D) => d.events.without_person ?? [];
 
+/** One goal as words: `id` (page `/x`) or `id` (event `e` with `k` = `v`). */
+const goalWords =
+  (page: string, event: string, withProp: string) =>
+  ([id, g]: [string, NonNullable<D['goals']>[string]]) => {
+    if ('route' in g) return `${code(id)} (${page} ${code(g.route)})`;
+    const prop = Object.entries(g.prop ?? {})[0];
+    return `${code(id)} (${event} ${code(g.event)}${prop === undefined ? '' : ` ${withProp} ${code(prop[0])} = ${code(prop[1])}`})`;
+  };
+
+const funnelWords = (d: D) =>
+  Object.entries(d.funnels?.steps ?? {})
+    .map(([id, steps]) => `${code(id)} (${steps.map(code).join(' → ')})`)
+    .join(', ');
+
 const EN: Words = {
   title: 'Usage analytics: description of the processing',
   intro:
@@ -163,6 +177,37 @@ const EN: Words = {
           `Events with no person behind them (${list(noPerson(d))}) are counted exactly, also below k. A row that also counts other events follows k.`,
         ]
       : []),
+    ...(d.goals === undefined
+      ? []
+      : [
+          `Goals: ${Object.entries(d.goals)
+            .map(goalWords('page', 'event', 'with'))
+            .join(
+              ', ',
+            )}. Each goal is counted as the figures of that page or event, with the same k-anonymity.`,
+        ]),
+    ...(d.funnels === undefined
+      ? []
+      : [
+          `Funnels: ${funnelWords(d)}. A funnel counts per day how many visitors reached a step and every step before it. Steps are linked only by the daily visitor hash within one UTC day, never across days; the order of the events within the day is not checked. A step is shown only for at least k visitors, and only if it differs by 0 or at least k from every shown goal and every shown step, in any funnel, whose goals are a part of its own. Funnels need k of at least ${String(d.funnels.min_k)}.`,
+          'Known limit: combining three or more of the numbers shown (for example the visitors of a day, two goals and the funnel step that links them) can reveal a group smaller than k, such as the people who reached one goal but neither of two others. k is the main protection; it can be raised.',
+        ]),
+    ...(d.funnels?.refused_by === undefined
+      ? []
+      : [
+          `The profile \`${d.funnels.refused_by}\` does not allow funnels; the custom profile \`${d.profile.id}\` allows them. Funnels link the steps a person takes within one day through the daily visitor hash; whether this is permitted is a matter for the works agreement.`,
+        ]),
+    ...(d.entry_pages === undefined
+      ? []
+      : [
+          `Entry pages and single-page visitors: per day, a visitor's entry page is the page of their views in their first hour of that day, when all of those views are of the same page; otherwise it is counted as unknown ("several pages in the first hour"). A single-page visitor viewed exactly one page that day. Views are linked only by the daily visitor hash within one UTC day, never across days, and their order within an hour is not used. An entry page is shown only for at least k visitors, and only if it differs by 0 or at least k from the visitors of its page, of its module and of all pages; the hidden entry pages of a day add up to 0 or at least k. The number of single-page visitors is shown when it is 0 or at least k, and only if it differs by 0 or at least k from the visitors with a view and from those visitors without the unknown entry; the share of single-page visitors is calculated only from days on which that number is shown. A period of several days adds up only the days on which a number is shown. Entry pages need k of at least ${String(d.entry_pages.min_k)}.`,
+          "Known limit: combining three or more of the numbers shown (for example the entry pages of a module's pages and the module's visitors) can reveal a group smaller than k. k is the main protection; it can be raised.",
+        ]),
+    ...(d.entry_pages?.refused_by === undefined
+      ? []
+      : [
+          `The profile \`${d.entry_pages.refused_by}\` does not allow entry pages; the custom profile \`${d.profile.id}\` allows them. Entry pages link the pages a person views within one day through the daily visitor hash; whether this is permitted is a matter for the works agreement.`,
+        ]),
     'This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.',
     'Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.',
     `One question covers at most ${String(d.answers.max_period_days)} days.`,
@@ -322,6 +367,37 @@ const DE: Words = {
           `Ereignisse ohne Person dahinter (${list(noPerson(d))}) werden genau gezählt, auch unter k. Eine Zeile, die auch andere Ereignisse zählt, folgt k.`,
         ]
       : []),
+    ...(d.goals === undefined
+      ? []
+      : [
+          `Ziele: ${Object.entries(d.goals)
+            .map(goalWords('Seite', 'Ereignis', 'mit'))
+            .join(
+              ', ',
+            )}. Jedes Ziel wird mit den Zahlen dieser Seite oder dieses Ereignisses gezählt, mit derselben k-Anonymität.`,
+        ]),
+    ...(d.funnels === undefined
+      ? []
+      : [
+          `Trichter: ${funnelWords(d)}. Ein Trichter zählt je Tag, wie viele Besucher einen Schritt und alle Schritte davor erreicht haben. Schritte werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; die Reihenfolge der Ereignisse innerhalb des Tages wird nicht geprüft. Ein Schritt wird nur bei mindestens k Besuchern angezeigt, und nur wenn er sich von jedem angezeigten Ziel und jedem angezeigten Schritt, in jedem Trichter, dessen Ziele ein Teil seiner eigenen sind, um 0 oder mindestens k unterscheidet. Trichter setzen k von mindestens ${String(d.funnels.min_k)} voraus.`,
+          'Bekannte Grenze: Wer drei oder mehr der angezeigten Zahlen verrechnet (etwa die Besucher eines Tages, zwei Ziele und den Trichterschritt, der sie verknüpft), kann eine Gruppe kleiner als k erkennen, etwa die Personen, die ein Ziel, aber keines von zwei anderen erreicht haben. k ist der wichtigste Schutz; er kann erhöht werden.',
+        ]),
+    ...(d.funnels?.refused_by === undefined
+      ? []
+      : [
+          `Das Profil \`${d.funnels.refused_by}\` erlaubt keine Trichter; das eigene Profil \`${d.profile.id}\` erlaubt sie. Trichter verknüpfen die Schritte, die eine Person innerhalb eines Tages geht, über den täglichen Besucher-Hash; ob das zulässig ist, regelt die Betriebsvereinbarung.`,
+        ]),
+    ...(d.entry_pages === undefined
+      ? []
+      : [
+          `Einstiegsseiten und Besucher mit nur einer Seite: Je Tag ist die Einstiegsseite eines Besuchers die Seite seiner Aufrufe in seiner ersten Stunde an diesem Tag, wenn alle diese Aufrufe dieselbe Seite betreffen; sonst wird sie als unbekannt gezählt („mehrere Seiten in der ersten Stunde“). Ein Besucher mit nur einer Seite hat an diesem Tag genau eine Seite aufgerufen. Aufrufe werden nur über den täglichen Besucher-Hash innerhalb eines UTC-Tages verknüpft, nie über Tage hinweg; ihre Reihenfolge innerhalb einer Stunde wird nicht verwendet. Eine Einstiegsseite wird nur bei mindestens k Besuchern angezeigt, und nur wenn sie sich von den Besuchern ihrer Seite, ihres Moduls und aller Seiten um 0 oder mindestens k unterscheidet; die verborgenen Einstiegsseiten eines Tages ergeben zusammen 0 oder mindestens k. Die Zahl der Besucher mit nur einer Seite wird angezeigt, wenn sie 0 oder mindestens k beträgt, und nur wenn sie sich von den Besuchern mit Seitenaufruf und von diesen Besuchern ohne die unbekannte Einstiegsseite um 0 oder mindestens k unterscheidet; der Anteil dieser Besucher wird nur aus Tagen berechnet, an denen die Zahl angezeigt wird. Ein Zeitraum mit mehreren Tagen addiert nur die Tage, an denen eine Zahl angezeigt wird. Einstiegsseiten setzen k von mindestens ${String(d.entry_pages.min_k)} voraus.`,
+          'Bekannte Grenze: Wer drei oder mehr der angezeigten Zahlen verrechnet (etwa die Einstiegsseiten der Seiten eines Moduls und die Besucher des Moduls), kann eine Gruppe kleiner als k erkennen. k ist der wichtigste Schutz; er kann erhöht werden.',
+        ]),
+    ...(d.entry_pages?.refused_by === undefined
+      ? []
+      : [
+          `Das Profil \`${d.entry_pages.refused_by}\` erlaubt keine Einstiegsseiten; das eigene Profil \`${d.profile.id}\` erlaubt sie. Einstiegsseiten verknüpfen die Seiten, die eine Person innerhalb eines Tages aufruft, über den täglichen Besucher-Hash; ob das zulässig ist, regelt die Betriebsvereinbarung.`,
+        ]),
     'Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.',
     'Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.',
     `Eine Abfrage umfasst höchstens ${String(d.answers.max_period_days)} Tage.`,

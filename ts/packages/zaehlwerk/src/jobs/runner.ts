@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Profile } from '../profiles.js';
+import type { FunnelDef } from '../query/funnel.js';
 import type { Store } from '../store/index.js';
 import { dayClose } from './day-close.js';
 import type { DayCloseReport } from './day-close.js';
@@ -58,6 +59,10 @@ export interface JobsContext {
   store: Store;
   profile: Profile;
   props?: Record<string, readonly string[]>;
+  /** Configured funnels, passed to day close. */
+  funnels?: readonly FunnelDef[];
+  /** Whether day close counts entry pages. */
+  entryPages?: boolean;
   retention?: RetentionOverrides;
   /** The runner's `onWarning`; never throws. */
   warn: (warning: ZwWarning) => void;
@@ -81,6 +86,10 @@ export interface JobRunnerOptions {
   props?: Record<string, readonly string[]>;
   /** The module depth, passed to day close. */
   modules?: { depth: number };
+  /** Configured funnels, passed to day close. */
+  funnels?: readonly FunnelDef[];
+  /** Whether day close counts entry pages and single-page visitors. */
+  entryPages?: boolean;
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /**
@@ -136,6 +145,8 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     store,
     profile,
     props: opts.props,
+    ...(opts.funnels === undefined ? {} : { funnels: opts.funnels }),
+    ...(opts.entryPages === true ? { entryPages: true } : {}),
     retention: opts.retention,
     warn: (w) => {
       warn(w);
@@ -204,6 +215,8 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
           profile,
           props: opts.props,
           modules: opts.modules,
+          ...(opts.funnels === undefined ? {} : { funnels: opts.funnels }),
+          ...(opts.entryPages === true ? { entryPages: true } : {}),
         }),
       ),
       errors,

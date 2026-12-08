@@ -6,6 +6,7 @@ import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
+import { funnelDefs } from '../query/funnel.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import { asyncStore, syncStore } from '../store/index.js';
 import type { Dialect, Store } from '../store/index.js';
@@ -132,6 +133,8 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     profile,
     props: cfg.props,
     modules: cfg.modules,
+    funnels: funnelDefs(cfg.goals, cfg.funnels),
+    entryPages: cfg.entryPages,
     retention: cfg.retention,
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,
@@ -147,6 +150,9 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
     modules: cfg.modules,
+    goals: cfg.goals,
+    funnels: cfg.funnels,
+    entryPages: cfg.entryPages,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
     now,

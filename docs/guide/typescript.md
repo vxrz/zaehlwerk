@@ -12,6 +12,8 @@
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
+| Goals and same-day funnels, `goals` and `funnels` (Z22, #113) | Available; see [Goals and funnels](#goals-and-funnels) |
+| Entry pages and single-page visitors, `entryPages` (Z23, #115) | Available; see [Entry pages and single-page visitors](#entry-pages-and-single-page-visitors) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Jobs as Laufzettel workflows, `zaehlwerk/laufzettel` (#35) | Available; see [Jobs as Laufzettel workflows](#jobs-as-laufzettel-workflows) |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
@@ -127,6 +129,12 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   meta and in the compliance description, so the annex names every
   event k does not cover. Declare only events no person can cause: a
   name with a person behind it would be shown without k's protection.
+- **Goals and funnels.** `goals` names conversions and `funnels` lists
+  2 to 6 goals that day close links within one UTC day; see
+  [Goals and funnels](#goals-and-funnels).
+- **Entry pages.** `entryPages: true` counts where visits start and how
+  many visitors viewed one page only; see
+  [Entry pages and single-page visitors](#entry-pages-and-single-page-visitors).
 - **Identity** is the same on every path: the client address (through
   `trustProxy`), the `User-Agent` header and `identify(request)` where
   the profile uses user ids. With `trustProxy: false` an
@@ -394,11 +402,136 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 
 | Field | Meaning |
 |---|---|
-| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
+| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets. A funnel question asks for `visitors`, `visitor_days` and `conversion`; where `entryPages` is set, `single_page_visitors` and `single_page_share` are asked alone (see below) |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list), and `goal` where goals are configured (alone, see below), and `entry_route` where `entryPages` is set (alone, see below). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
+| `funnel` | A configured funnel id; the question then has no dimensions or filters (see below) |
+
+### Goals and funnels
+
+Name what counts as a conversion in `goals`, and same-day paths in
+`funnels` (decision 0015):
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'product',
+  database,
+  events: ['trial.started'], // a goal's event must be declared
+  props: { 'plan.paid': ['plan'] },
+  goals: {
+    pricing: { route: '/pricing' },
+    trial: { event: 'trial.started' },
+    paid: { event: 'plan.paid', prop: { plan: 'pro' } }, // key from props
+  },
+  funnels: { checkout: ['pricing', 'trial', 'paid'] }, // 2 to 6 goal ids
+});
+```
+
+- **A goal** is a named filter question. `dimensions: ['goal']` answers
+  every goal, `filters: { goal: ['trial'] }` one; each row is the answer
+  of `filters: { kind: ['event'], name: ['trial.started'] }` (or
+  `route` for a page) with `goal` added, with the same suppression,
+  `partial` marks and hour buckets. A goal question has no other
+  dimension or filter.
+- **A funnel step** counts the visitors who reached that step and every
+  step before it on the same UTC day. Day close counts them from the
+  day's events before it deletes the hashes, so this also works where
+  hashes are kept only until day close. Steps are never linked across
+  days, and the
+  order of the events within a day is not checked.
+- A goal's event must be declared in `events`, `props` or
+  `eventsWithoutPerson`, so a misspelled name stops startup. At most 50
+  goals and 20 funnels.
+- Funnels need the profile's `funnels.allowed` and k of at least its
+  `funnels.min_k` (5 in `product` and `public-site`), so under
+  `public-site` set `k: 5` first. `internal-betrvg` refuses funnels;
+  where a works agreement covers them, use a custom profile with
+  `extends: 'internal-betrvg'` and `funnels: { allowed: true }`, and
+  the annex says so. They also need a visitor hash: a
+  custom profile whose identity is only `user_id` needs `identify`. A
+  step whose goal is in `eventsWithoutPerson` is refused, because
+  nothing links such events. Each of these stops startup with a
+  `ZaehlwerkConfigError`.
+
+```ts
+const answer = await zw.ask('admin-1', {
+  funnel: 'checkout',
+  metrics: ['visitors', 'conversion'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+// rows: { step: 'pricing', visitors: 20, conversion: 1 },
+//       { step: 'trial', visitors: 14, conversion: 0.7 },
+//       { step: 'paid', visitors: null, conversion: null }
+// suppressed: [{ cell: { step: 'paid' }, reason: 'complementary' }]
+```
+
+- Rows come in the funnel's order, per `bucket` with `granularity:
+  'day'`. A step that no one reached has no row.
+- On each day, all goals and all steps of all funnels are checked
+  together. A step stands for the set of its goal and the goals before
+  it. Step 1 is hidden when its goal's own cell is hidden; a later step
+  when it has fewer than k visitors, or when its difference to any shown
+  smaller set it is part of (a goal, or a step of any funnel) is between
+  1 and k − 1. Above, 14 and 12 differ by 2, so `paid` is hidden:
+  showing it would tell that two people started a trial and did not
+  pay. A funnel can therefore hide a step that a funnel on its own
+  would show.
+- `conversion` is the step divided by the first step, over the days on
+  which both are shown, rounded to four decimal places.
+- Over HTTP: `GET /zw/api/v1/stats?funnel=checkout&metrics=visitors,conversion&period=30d`.
+- Changing a funnel or one of its goals makes the days closed before
+  answer as empty for it, because the stored steps belong to the old
+  definition.
+
+### Entry pages and single-page visitors
+
+Set `entryPages: true` to count, at day close, the page each visitor
+started on and the visitors who viewed one page only (decision 0016):
+
+```ts
+const zw = createZaehlwerk({ profile: 'product', database, entryPages: true });
+const answer = await zw.ask('admin-1', {
+  metrics: ['visitor_days'],
+  dimensions: ['entry_route'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+// rows: { entry_route: '/pricing', visitor_days: 41 },
+//       { entry_route: '', visitor_days: 17 }, ...
+await zw.ask('admin-1', {
+  metrics: ['single_page_visitors', 'single_page_share'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+```
+
+- **The entry page** of a visitor is the route of their views in their
+  first time bucket (hour) of the UTC day. When that hour holds views of
+  several routes the order is not stored and not guessed: the visitor
+  counts under the entry route `''`. A day's entry cells add up to its
+  visitors with a view. Days are never linked.
+- **Single-page visitors** are the visitors with exactly one view that
+  day; `single_page_share` divides them by the visitors with a view,
+  over the days on which the count is shown.
+- `entry_route` is a dimension of its own (with `visitors` or
+  `visitor_days`, no filters, per day or for the period); the
+  single-page metrics are asked without dimensions or filters. Hour
+  buckets are refused with `invalid_question`.
+- An entry route whose count is 1 to k − 1 below its route's visitors is
+  hidden as `complementary`, and so is the smallest shown entry route
+  when exactly one is hidden. A single-page count is hidden the same way
+  against the day's visitors with a view.
+- Entry pages need the profile's `entry_pages.allowed`, k of at least its
+  `entry_pages.min_k` (5 in `product` and `public-site`, so set `k: 5`
+  under `public-site`), a visitor hash, and `time_resolution: hour`.
+  `internal-betrvg` refuses them; a custom profile with
+  `extends: 'internal-betrvg'`, `time_resolution: 'hour'` and
+  `entry_pages: { allowed: true }` can allow them where a works agreement
+  covers it, and the annex says so. Each of these stops startup with a
+  `ZaehlwerkConfigError` naming `entryPages`.
+- The dashboard's Pages section shows both under the route list when no
+  filter is set.
+- Days closed before `entryPages` was set answer as empty.
 
 ### Refusal
 
@@ -793,7 +926,7 @@ createZaehlwerk({
   // ...
   dashboard: {
     title: 'Steward analytics', // default 'Analytics'
-    locale: 'de', // 'de' or 'en' (default)
+    locale: 'de', // 'de', 'en' (default), 'fr', 'es', 'it' or 'nl'
     theme: { '--zw-accent': '#0b6e4f' }, // served as <basePath>/theme.css
   },
 });
@@ -1304,14 +1437,14 @@ frontend's origin in `collector.origins`.
 
 The `<zaehlwerk-dashboard>` web component is served
 under `basePath`, or embedded in any page. `ts/packages/dashboard` has the
-build (one ES module, under 60 kB gzipped), browser tests with axe, a typed API
+build (one ES module, under 70 kB gzipped), browser tests with axe, a typed API
 client, the period model and the URL-fragment view state (#49). The element
 draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
-It reads `api`, `locale` (`de` or `en`), `theme` (`auto`, `light`, `dark`),
+It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
@@ -1432,6 +1565,12 @@ description.fingerprint; // 'sha256:…'
   descriptions, one of them Steward's.
 - With `eventsWithoutPerson`, `events.without_person` lists those names;
   without it the key is absent and the fingerprint is unchanged.
+- With `goals` or `funnels`, `goals` lists each goal's definition and
+  `funnels` each funnel's steps, with `linked: 'same_utc_day'`,
+  `time_order: 'not_checked'` and the profile's `min_k`, plus
+  `refused_by: 'internal-betrvg'` where a custom profile allows funnels
+  that profile refuses; without them the keys are absent and the
+  fingerprint is unchanged.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
@@ -1453,6 +1592,16 @@ const annex = renderCompliance(describeConfiguration(config), {
 - Events with no person behind them are marked in "data recorded", and
   "purpose and limits" and "evaluation and k-anonymity" say that they
   are counted exactly, also below k.
+- Goals and funnels are listed in "evaluation and k-anonymity", with
+  the rule that steps are linked within one UTC day only and how a step
+  is hidden. Under a custom profile on `internal-betrvg` that allows
+  funnels, it also says that the built-in profile refuses them and
+  that the linking is a matter for the works agreement.
+- With `entryPages`, "evaluation and k-anonymity" says how entry pages
+  and single-page visitors are counted, that a visitor's views are
+  linked within one UTC day only, how a number is hidden and the known
+  limit. Under a custom profile on `internal-betrvg` that allows them it
+  also says that the built-in profile refuses them.
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 

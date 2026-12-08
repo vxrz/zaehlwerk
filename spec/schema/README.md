@@ -52,7 +52,7 @@ those keys; a prop value that is not a string is a dimension value as
 its JSON text (`3`, `false`). The day-close job stores each such key with
 its dimension value as a JSON string (`{"n":"3"}`), so `3` and `"3"`
 are one row, and leaves out a key that is absent or empty (its value is
-`''`). `kind` is a member like the others, with or without `name` (`route` is `kind` = `view` and `name`); days closed before `kind` could stand alone have no `kind`-only rows and answer as empty. The
+`''`). `kind` is a member like the others, with or without `name` (`route` is `kind` = `view` and `name`); days closed before `kind` could stand alone have no `kind`-only rows and answer as empty. The grouping `funnel` holds the steps of a configured funnel (decision 0015): the funnel id in `name`, `props` `{"def":"<key>","step":"<i>"}` (the key of the steps' goal definitions and the step number), `events` 0 and `visitors` the distinct visitors who reached steps 1 to *i* that day; only steps with at least one visitor are stored. The
 day-close job writes one set of rows per grouping of up
 to four dimensions the profile allows, so the query layer can read exact
 distinct visitors for any question (spec section "Query layer and API",

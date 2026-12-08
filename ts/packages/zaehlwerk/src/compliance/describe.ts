@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { resolveConfig } from '../core/config.js';
 import type { DatabaseInput, ZaehlwerkConfig } from '../core/config.js';
+import type { Goal } from '../query/funnel.js';
 import type {
   HashKept,
   IdentitySource,
   ProfileId,
   TimeResolution,
 } from '../profiles.js';
+import { loadProfiles } from '../profiles.js';
 import { VERSION } from '../version.js';
 
 /** A host function, named but never shown. */
@@ -64,6 +66,33 @@ export interface ComplianceDescription {
     other_props: 'dropped';
     /** Present only when the host declares such names. */
     without_person?: string[];
+  };
+  /** Present only when goals are configured: id to definition. */
+  goals?: Record<string, Goal>;
+  /** Present only when funnels are configured (decision 0015). */
+  funnels?: {
+    /** Funnel id to its goal ids, in order. */
+    steps: Record<string, string[]>;
+    linked: 'same_utc_day';
+    time_order: 'not_checked';
+    min_k: number;
+    /**
+     * Present only when a custom profile allows funnels that the built-in
+     * profile it extends refuses: that profile's id.
+     */
+    refused_by?: ProfileId;
+  };
+  /** Present only when entry pages are configured (decision 0016). */
+  entry_pages?: {
+    entry: 'route_of_first_time_bucket';
+    single_page: 'exactly_one_view';
+    linked: 'same_utc_day';
+    min_k: number;
+    /**
+     * Present only when a custom profile allows entry pages that the
+     * built-in profile it extends refuses: that profile's id.
+     */
+    refused_by?: ProfileId;
   };
   retention: {
     raw_events: { days: number } | 'day_close';
@@ -152,6 +181,24 @@ export function describeConfiguration(
   for (const name of Object.keys(c.props).sort())
     props[name] = sorted(c.props[name] ?? []);
 
+  const goals: Record<string, Goal> = {};
+  for (const id of Object.keys(c.goals).sort()) {
+    const g = c.goals[id];
+    if (g !== undefined) goals[id] = g;
+  }
+  const funnels: Record<string, string[]> = {};
+  for (const id of Object.keys(c.funnels).sort())
+    funnels[id] = [...(c.funnels[id] ?? [])];
+  const base = c.custom?.extends;
+  const refusedBy =
+    base !== undefined && !loadProfiles()[base].funnels.allowed
+      ? base
+      : undefined;
+  const entryRefusedBy =
+    base !== undefined && !loadProfiles()[base].entry_pages.allowed
+      ? base
+      : undefined;
+
   const body: Omit<ComplianceDescription, 'software' | 'fingerprint'> = {
     format: 1,
     app: c.app,
@@ -207,6 +254,31 @@ export function describeConfiguration(
         ? { without_person: sorted(c.eventsWithoutPerson) }
         : {}),
     },
+    ...(Object.keys(goals).length > 0 ? { goals } : {}),
+    ...(Object.keys(funnels).length > 0
+      ? {
+          funnels: {
+            steps: funnels,
+            linked: 'same_utc_day' as const,
+            time_order: 'not_checked' as const,
+            min_k: p.funnels.min_k,
+            ...(refusedBy === undefined ? {} : { refused_by: refusedBy }),
+          },
+        }
+      : {}),
+    ...(c.entryPages
+      ? {
+          entry_pages: {
+            entry: 'route_of_first_time_bucket' as const,
+            single_page: 'exactly_one_view' as const,
+            linked: 'same_utc_day' as const,
+            min_k: p.entry_pages.min_k,
+            ...(entryRefusedBy === undefined
+              ? {}
+              : { refused_by: entryRefusedBy }),
+          },
+        }
+      : {}),
     retention: {
       raw_events:
         p.raw_retention === 'day_close'

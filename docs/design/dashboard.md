@@ -16,7 +16,7 @@ Contents:
 7. [Accessibility](#accessibility)
 8. [Responsive layout](#responsive-layout)
 9. [Theming, light and dark](#theming-light-and-dark)
-10. [Wording, German and English](#wording-german-and-english)
+10. [Wording and languages](#wording-and-languages)
 11. [Component interface](#component-interface)
 12. [Data the dashboard needs](#data-the-dashboard-needs)
 13. [Budget](#budget)
@@ -206,6 +206,17 @@ are formatted for the locale; the examples use English. Symbols:
   - Both depend on the open question "module grouping" in the spec. Until
     the query layer supports it, the "Group by" control is not shown, and
     Pages lists routes only.
+- **Entry pages and single-page visitors** (decision 0016) are two more
+  cards under the list, shown only where `/meta` lists the dimension
+  `entry_route` and no filter is set, because their questions take no
+  filters and no other dimension.
+  - The entry-page table has the columns entry page and visitor-days;
+    the entry route `''` reads "Several pages in the first hour". Its
+    total is the visitor-days of views.
+  - The single-page card shows the number of visitors who viewed one
+    page only, and the share of the visitors with a view. Both are
+    answers of their own question, never computed from table rows; a
+    hidden number reads "< k" or "hidden", never 0.
 - **Rows** can be sorted by every column, and `aria-sort` marks the sorted
   column. Hidden rows sort last in either direction, because their values
   are unknown.
@@ -687,11 +698,18 @@ WCAG AA. Its primary colour still has to reach 3:1 as a chart line, so
 the Steward integration checks it and falls back to the default accent if
 it does not.
 
-## Wording, German and English
+## Wording and languages
 
-The wording is short and plain, and the same everywhere. German uses
-neutral forms ("Personen", not "Nutzer"). Messages use ICU plural rules,
-so "1 day" and "2 days" are both correct.
+The wording is short and plain, and the same everywhere. The dashboard has
+six languages: English, German, French, Spanish, Italian and Dutch. Each has
+its own catalog in `ts/packages/dashboard/src/i18n.ts`, with the same keys in
+the same order; a test fails when a language misses a key, has an extra one,
+or a placeholder differs from English. German uses neutral forms
+("Personen", not "Nutzer"). The other languages address the reader formally
+(vous, usted, Lei, u). The texts are machine-assisted drafts that need a
+native speaker's review before release. Messages use ICU plural rules, so
+"1 day" and "2 days" are both correct. Numbers and dates are formatted with
+`Intl` for the active locale, never by hand.
 
 | Key | English | German |
 | --- | --- | --- |
@@ -770,7 +788,7 @@ host and are never translated.
 | Attribute | Default | Notes |
 | --- | --- | --- |
 | `api` | `<basePath>/api/v1` when served by Zählwerk | Where the HTTP API is |
-| `locale` | the page's `lang`, else `en` | `de` or `en` |
+| `locale` | the page's `lang`, else `en` | `de`, `en`, `fr`, `es`, `it` or `nl` (a region tag such as `fr-BE` gives its language) |
 | `theme` | `auto` | `auto`, `light` or `dark` |
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
@@ -826,8 +844,10 @@ come from configuration and nothing is stored, module grouping is the
 
 ## Budget
 
-- **Size:** the bundle is under 60 kB gzip, including Lit, the charts,
-  both locales and the styles.
+- **Size:** the bundle is under 70 kB gzip, including Lit, the charts,
+  all six locales and the styles. Each added language costs about 3 kB
+  gzipped; once 70 kB no longer holds, the catalogs move to separately
+  loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
   lifetime of the page. Meta is fetched once.

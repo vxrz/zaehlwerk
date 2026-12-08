@@ -20,6 +20,8 @@
     "access_log",
     "events_without_person",
     "collector",
+    "funnels",
+    "entry_pages",
     "query"
   ],
   "properties": {
@@ -99,6 +101,24 @@
       "additionalProperties": false,
       "required": ["routes_required"],
       "properties": { "routes_required": { "type": "boolean" } }
+    },
+    "funnels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "min_k"],
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "min_k": { "type": "integer", "minimum": 2 }
+      }
+    },
+    "entry_pages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "min_k"],
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "min_k": { "type": "integer", "minimum": 2 }
+      }
     },
     "query": {
       "type": "object",

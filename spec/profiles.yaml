@@ -46,6 +46,15 @@
 #                     no person behind them (scheduled runs, webhooks).
 #                     Such events carry no visitor, and rows made only of
 #                     them are counted without the minimum of k.
+#   funnels           allowed: may the host configure same-day funnels
+#                     (steps linked by the daily hash within one UTC day,
+#                     decision 0015); min_k: the smallest effective k at
+#                     which they are allowed, at least 2.
+#   entry_pages       allowed: may the host count entry pages and
+#                     single-page visitors (a visitor's views linked by
+#                     the daily hash within one UTC day, decision 0016;
+#                     needs time_resolution hour); min_k: the smallest
+#                     effective k at which they are allowed, at least 2.
 #   query             suppressed_rows: show (a suppressed cell is a row
 #                     without numbers, listed in the answer) or hide (rows
 #                     below k, and their complementary partners, are left
@@ -73,6 +82,10 @@ profiles:
     access_log: { enabled: false, required: false, exportable: false }
     events_without_person: { allowed: true }
     collector: { routes_required: false }
+    # The default k of 1 is too low for funnels; a host raises k to 5 first.
+    funnels: { allowed: true, min_k: 5 }
+    # Likewise for entry pages and single-page visitors.
+    entry_pages: { allowed: true, min_k: 5 }
     query: { suppressed_rows: show }
 
   product:
@@ -96,6 +109,8 @@ profiles:
     access_log: { enabled: true, required: true, exportable: false }
     events_without_person: { allowed: true }
     collector: { routes_required: false }
+    funnels: { allowed: true, min_k: 5 }
+    entry_pages: { allowed: true, min_k: 5 }
     query: { suppressed_rows: show }
 
   internal-betrvg:
@@ -126,4 +141,10 @@ profiles:
     collector: { routes_required: true }
     # A row's existence would tell that someone used the page or event
     # that day; under a works agreement that is itself a disclosure.
+    # Linking a person's steps within a day by the daily hash is for a
+    # works agreement to allow, through a custom profile.
+    funnels: { allowed: false, min_k: 5 }
+    # The same holds for a person's views within a day; entry pages also
+    # need hour resolution, which this profile does not keep.
+    entry_pages: { allowed: false, min_k: 5 }
     query: { suppressed_rows: hide }

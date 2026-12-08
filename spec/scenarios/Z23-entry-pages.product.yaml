@@ -1,0 +1,128 @@
+id: Z23
+title: Entry pages and single-page visitors are counted at day close; an entry route near its route's visitors is hidden, and two routes in the first hour count under ''
+profiles: [product]
+config:
+  app: shop
+  entry_pages: true
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z23-ua-4c19
+steps:
+  # Day 1. 10 people view /a only: single-page visitors entering at /a.
+  - at: "2026-12-01T09:10:00Z"
+    view: { path: "/a", route: "/a" }
+    as_users: { prefix: z23-a, count: 10 }
+  # 3 people view /b, and /a an hour later: they enter at /b.
+  - at: "2026-12-01T09:20:00Z"
+    view: { path: "/b", route: "/b" }
+    as_users: { prefix: z23-b, count: 3 }
+  - at: "2026-12-01T10:20:00Z"
+    view: { path: "/a", route: "/a" }
+    as_users: { prefix: z23-b, count: 3 }
+  # 8 people view /c twice, in different hours: they enter at /c.
+  - at: "2026-12-01T09:30:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-c, count: 8 }
+  - at: "2026-12-01T11:30:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-c, count: 8 }
+  # 7 people view /d and /c within the same hour: their entry page is
+  # unknown, because times are stored by the hour.
+  - at: "2026-12-01T09:40:00Z"
+    view: { path: "/d", route: "/d" }
+    as_users: { prefix: z23-d, count: 7 }
+  - at: "2026-12-01T09:50:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-d, count: 7 }
+  # Day 2: 6 people view /a only.
+  - at: "2026-12-02T09:10:00Z"
+    view: { path: "/a", route: "/a" }
+    as_users: { prefix: z23-e, count: 6 }
+  - at: "2026-12-03T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # Day 1 has 28 visitors with a view; /a has 13. The route breakdown
+  # hides /b (3) and, with it, /d (7).
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [visitors]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { route: /a, visitors: 13 }
+          - { route: /b, visitors: null }
+          - { route: /c, visitors: 15 }
+          - { route: /d, visitors: null }
+        suppressed:
+          - { cell: { route: /b }, reason: below_k }
+          - { cell: { route: /d }, reason: complementary }
+        partial: []
+  # 10 entered at /a, 3 fewer than /a's 13 visitors: hidden. /b (3) is
+  # below k. The hidden entry routes add up to 13, at least k.
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [visitors]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { entry_route: "", visitors: 7 }
+          - { entry_route: /a, visitors: null }
+          - { entry_route: /b, visitors: null }
+          - { entry_route: /c, visitors: 8 }
+        suppressed:
+          - { cell: { entry_route: /a }, reason: complementary }
+          - { cell: { entry_route: /b }, reason: below_k }
+        partial: []
+  # Both days add up only the days on which an entry route is shown.
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [visitor_days]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { entry_route: "", visitor_days: 7 }
+          - { entry_route: /a, visitor_days: 6 }
+          - { entry_route: /b, visitor_days: null }
+          - { entry_route: /c, visitor_days: 8 }
+        suppressed:
+          - { cell: { entry_route: /b }, reason: below_k }
+        partial:
+          - { cell: { entry_route: /a } }
+  # 10 of 28 visitors with a view saw one page on day 1, 6 of 6 on day 2.
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [single_page_visitors, single_page_share]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+        granularity: day
+    expect:
+      answer:
+        rows:
+          - { bucket: "2026-12-01T00:00:00Z", single_page_visitors: 10, single_page_share: 0.3571 }
+          - { bucket: "2026-12-02T00:00:00Z", single_page_visitors: 6, single_page_share: 1 }
+        suppressed: []
+        partial: []
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [visitors]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+        granularity: hour
+    expect: { error: invalid_question }
+  - query:
+      actor: z23-admin
+      question:
+        metrics: [single_page_visitors, events]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }

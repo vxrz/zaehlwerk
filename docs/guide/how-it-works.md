@@ -98,6 +98,8 @@ file and never hard-codes them.
 | k (smallest group shown) | Default 1, minimum 1 | Default 5, minimum 1 | Default 5, **minimum 5** |
 | Per-person views | Never | Never | Never |
 | Access log | Optional, off by default | On, required | On, required, exportable |
+| Same-day funnels | From k = 5 | From k = 5 | No; a custom profile may allow them |
+| Entry pages and single-page visitors | From k = 5 | From k = 5 | No; a custom profile with hour resolution may allow them |
 
 A host may raise k in every profile. For `internal-betrvg` it can never
 go below 5; the query layer refuses to start with a lower value. The
@@ -304,6 +306,80 @@ The depth is part of what is stored. After you change `modules.depth`,
 days closed before have no modules at the new depth: grouped by module
 they answer as empty, and asked by hour they are hidden.
 
+## Goals and same-day funnels
+
+A goal names a filter question: an event (optionally with one
+allow-listed prop value) or a route. It reads the same day-cells as that
+question, with the same suppression, so it never shows a number its
+breakdown hides. A separately counted goal would: it would equal a cell
+the breakdown hides as complementary, and the total minus the visible
+rows would give the hidden cell below k.
+
+A funnel lists 2 to 6 goals. On each day, step *i* counts the visitors
+who reached steps 1 to *i* that day. Day close links the steps through
+the daily visitor hash before it deletes the hashes, then stores one
+day-cell per step. Nothing links a person across days, and the order of
+the events within a day is not checked: stored times are truncated to
+the hour, or the day under `internal-betrvg`.
+
+Steps are nested, so two steps can each have at least k people while
+they differ by one: steps of 40 and 39 would show that one person
+stopped. So, on each day, every goal and every step of every funnel is
+treated as a set of goals, a step being its goal and the goals before
+it. A set of one goal is hidden when the goal's own cell is hidden
+(step 1 is that very set). A larger set is hidden when it has fewer
+than k visitors, or when its difference to any shown smaller set it
+contains, from any funnel or goal, is between 1 and k − 1. Sets are
+checked smaller first, so the result does not depend on the order of
+the configuration. No two shown numbers of which one contains the other
+then differ by 1 to k − 1, also across funnels such as `[a, b, c]` and
+`[a, c]`. Funnels need k of at least the profile's `funnels.min_k`
+(5 in `product` and `public-site`), because at k = 1 a step can be one
+person's path through a day (decision 0015).
+
+`internal-betrvg` refuses funnels: a funnel links the steps one
+employee takes within a day, and whether that is acceptable is for the
+works agreement to decide. A host whose agreement covers it uses a
+custom profile that extends `internal-betrvg` with
+`funnels: { allowed: true }`; the compliance annex then states that the
+built-in profile refuses funnels and that the linking is a matter for
+the works agreement. Goals need no permission under any profile.
+
+## Entry pages and single-page visitors
+
+With `entryPages: true`, day close counts, per UTC day, the page each
+visitor started on and how many visitors viewed one page only. It reads
+the daily visitor hash next to the raw events before it deletes them, and
+stores day-cells. Nothing links a person across days.
+
+Stored times are truncated to the hour, so the order of views within an
+hour is not known and is not guessed. A visitor's entry page is the route
+of their views in their first hour of the day, when all of those views
+are of one route. When that hour holds two or more routes, the visitor
+counts under the entry route `''`, shown as "several pages in the first
+hour". A day's entry cells therefore add up to its visitors with a view.
+A single-page visitor viewed exactly one page that day;
+`single_page_share` divides them by the visitors with a view.
+
+An entry cell is compared with the cells that contain it: the visitors
+of its route, of its module and of all views. It is hidden below k, and
+when one of those shown cells exceeds it by 1 to k - 1. Because the
+entry cells add up to the day's visitors, hiding one cell would let a
+reader subtract the rest; so while exactly one is hidden, or the hidden
+ones add up to 1 to k - 1, the smallest shown one is hidden too. The
+single-page count is hidden below k (0 is shown) and when it differs from
+the visitors with a view, or from them minus the unknown entries, by 1 to
+k - 1. A period of several days adds up only the days on which a number
+is shown, and the share uses the same days (decision 0016).
+
+Entry pages need k of at least the profile's `entry_pages.min_k` (5 in
+`product` and `public-site`) and hour resolution. `internal-betrvg`
+refuses them, because they link the pages one employee views within a
+day; a works agreement that covers it uses a custom profile that extends
+`internal-betrvg` with `time_resolution: hour` and
+`entry_pages: { allowed: true }`, and the compliance annex then says that
+the built-in profile refuses entry pages.
+
 ## Filters pick cells after suppression
 
 A filter does not shrink the data before k is checked. Suppression runs
@@ -342,6 +418,20 @@ answer. Refused questions are recorded too.
   same breakdown with a filter, they can still learn the sum of the
   hidden cells and in some cases a hidden cell exactly. k is the main
   protection; a host that needs more raises it.
+- **Goals and funnels are checked two numbers at a time.** Sums and
+  differences of three or more shown numbers can still be below k: the
+  day's visitors minus goals `a` and `b` plus the step `[a, b]` gives
+  the people who reached neither, and `a` minus `[a, b]` minus `[a, c]`
+  plus `[a, b, c]` gives those who reached `a` only. This is the same
+  kind of limit as above. The host fixes goals and funnels, and the
+  compliance documents list them.
+- **Entry pages and single-page visitors are checked two numbers at a
+  time.** Besides the day's visitors minus the single-page count, the
+  rule also checks it minus the unknown entry route. The entry cells of a
+  module's routes against the module's cell, or a route's visitors minus
+  its entry cell against its other cells, can leave a number between 1
+  and k − 1. Many visitors who view several pages do so within their
+  first hour, so the entry route `''` is often large.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
