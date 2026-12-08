@@ -12,6 +12,7 @@
 | `sqliteStore`, `postgresStore`, `migrate`, `insertEvent` | Available |
 | `loadProfiles` | Available |
 | `createQuery(...).ask(actor, question)` | Available (Z05) |
+| Goals and same-day funnels, `goals` and `funnels` (Z22, #113) | Available; see [Goals and funnels](#goals-and-funnels) |
 | Jobs: `rollup`, `dayClose`, `retention` (Z06, #27); `createJobRunner` (Z13, #28) | Available; `createZaehlwerk` creates the runner |
 | Jobs as Laufzettel workflows, `zaehlwerk/laufzettel` (#35) | Available; see [Jobs as Laufzettel workflows](#jobs-as-laufzettel-workflows) |
 | Fastify plugin, `zaehlwerk/fastify` (Z11, #31) | Available; see [Fastify](#fastify) |
@@ -127,6 +128,9 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   meta and in the compliance description, so the annex names every
   event k does not cover. Declare only events no person can cause: a
   name with a person behind it would be shown without k's protection.
+- **Goals and funnels.** `goals` names conversions and `funnels` lists
+  2 to 6 goals that day close links within one UTC day; see
+  [Goals and funnels](#goals-and-funnels).
 - **Identity** is the same on every path: the client address (through
   `trustProxy`), the `User-Agent` header and `identify(request)` where
   the profile uses user ids. With `trustProxy: false` an
@@ -394,11 +398,73 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 
 | Field | Meaning |
 |---|---|
-| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
+| `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets. A funnel question asks for `visitors`, `visitor_days` and `conversion` |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list), and `goal` where goals are configured (alone, see below). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
+| `funnel` | A configured funnel id; the question then has no dimensions or filters (see below) |
+
+### Goals and funnels
+
+Name what counts as a conversion in `goals`, and same-day paths in
+`funnels` (decision 0015):
+
+```ts
+const zw = createZaehlwerk({
+  profile: 'product',
+  database,
+  props: { 'plan.paid': ['plan'] },
+  goals: {
+    pricing: { route: '/pricing' },
+    trial: { event: 'trial.started' },
+    paid: { event: 'plan.paid', prop: { plan: 'pro' } }, // key from props
+  },
+  funnels: { checkout: ['pricing', 'trial', 'paid'] }, // 2 to 6 goal ids
+});
+```
+
+- **A goal** is a named filter question. `dimensions: ['goal']` answers
+  every goal, `filters: { goal: ['trial'] }` one; each row is the answer
+  of `filters: { kind: ['event'], name: ['trial.started'] }` (or
+  `route` for a page) with `goal` added, with the same suppression,
+  `partial` marks and hour buckets. A goal question has no other
+  dimension or filter.
+- **A funnel step** counts the visitors who reached that step and every
+  step before it on the same UTC day. Day close counts them from the
+  day's events before it deletes the hashes, so this works under
+  `internal-betrvg` too. Steps are never linked across days, and the
+  order of the events within a day is not checked.
+- Funnels need the profile's `funnels.allowed` and k of at least its
+  `funnels.min_k` (5 in the built-in profiles), so under `public-site`
+  set `k: 5` first. A step whose goal is in `eventsWithoutPerson` is
+  refused, because nothing links such events.
+
+```ts
+const answer = await zw.ask('admin-1', {
+  funnel: 'checkout',
+  metrics: ['visitors', 'conversion'],
+  period: { from: '2026-12-01', to: '2026-12-01' },
+});
+// rows: { step: 'pricing', visitors: 20, conversion: 1 },
+//       { step: 'trial', visitors: 14, conversion: 0.7 },
+//       { step: 'paid', visitors: null, conversion: null }
+// suppressed: [{ cell: { step: 'paid' }, reason: 'complementary' }]
+```
+
+- Rows come in the funnel's order, per `bucket` with `granularity:
+  'day'`. A step that no one reached has no row.
+- On each day a step is hidden when its goal's own cell is hidden, when
+  it has fewer than k visitors, or when its difference to the last shown
+  step, or to a shown goal of a step up to it, is between 1 and k − 1.
+  Above, 14 and 12 differ by 2, so `paid` is hidden: showing it would
+  tell that two people started a trial and did not pay.
+- `conversion` is the step divided by the first step, over the days on
+  which both are shown, rounded to four decimal places.
+- Over HTTP: `GET /zw/api/v1/stats?funnel=checkout&metrics=visitors,conversion&period=30d`.
+- Changing a funnel or one of its goals makes the days closed before
+  answer as empty for it, because the stored steps belong to the old
+  definition.
 
 ### Refusal
 
@@ -1432,6 +1498,10 @@ description.fingerprint; // 'sha256:…'
   descriptions, one of them Steward's.
 - With `eventsWithoutPerson`, `events.without_person` lists those names;
   without it the key is absent and the fingerprint is unchanged.
+- With `goals` or `funnels`, `goals` lists each goal's definition and
+  `funnels` each funnel's steps, with `linked: 'same_utc_day'`,
+  `time_order: 'not_checked'` and the profile's `min_k`; without them
+  the keys are absent and the fingerprint is unchanged.
 
 `renderCompliance(description, { locale })` turns a description into
 Markdown, in English (`'en'`) or German (`'de'`, formal register), for use
@@ -1453,6 +1523,9 @@ const annex = renderCompliance(describeConfiguration(config), {
 - Events with no person behind them are marked in "data recorded", and
   "purpose and limits" and "evaluation and k-anonymity" say that they
   are counted exactly, also below k.
+- Goals and funnels are listed in "evaluation and k-anonymity", with
+  the rule that steps are linked within one UTC day only and how a step
+  is hidden.
 - The output is stable under Prettier, so a host can check the generated
   file in and compare it in CI.
 

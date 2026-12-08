@@ -78,7 +78,9 @@ that into a Markdown annex for a works agreement, in English or German.
 Generate it at build time and keep it next to your privacy documents.
 Events no person causes (`eventsWithoutPerson`, for example scheduled
 runs) are recorded without a visitor, counted without the minimum of k,
-and named in the annex.
+and named in the annex. Goals and same-day funnels (`goals`, `funnels`)
+are listed there too, with the rule that funnel steps are linked within
+one UTC day only.
 
 ## Documentation
 

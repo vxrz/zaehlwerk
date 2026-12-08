@@ -304,6 +304,33 @@ The depth is part of what is stored. After you change `modules.depth`,
 days closed before have no modules at the new depth: grouped by module
 they answer as empty, and asked by hour they are hidden.
 
+## Goals and same-day funnels
+
+A goal names a filter question: an event (optionally with one
+allow-listed prop value) or a route. It reads the same day-cells as that
+question, with the same suppression, so it never shows a number its
+breakdown hides. A separately counted goal would: it would equal a cell
+the breakdown hides as complementary, and the total minus the visible
+rows would give the hidden cell below k.
+
+A funnel lists 2 to 6 goals. On each day, step *i* counts the visitors
+who reached steps 1 to *i* that day. Day close links the steps through
+the daily visitor hash before it deletes the hashes, then stores one
+day-cell per step. Nothing links a person across days, and the order of
+the events within a day is not checked: stored times are truncated to
+the hour, or the day under `internal-betrvg`.
+
+Steps are nested, so two steps can each have at least k people while
+they differ by one: steps of 40 and 39 would show that one person
+stopped. On each day, in the funnel's order, a step is therefore hidden
+when its goal's own cell is hidden (step 1 is that very set), when it
+has fewer than k visitors, or when its difference to the last shown
+step, or to the shown goal of any step up to it, is between 1 and
+k − 1. The shown steps then split people into groups that are empty or
+at least k. Funnels need k of at least the profile's `funnels.min_k`
+(5 in the built-in profiles), because at k = 1 a step can be one
+person's path through a day (decision 0015).
+
 ## Filters pick cells after suppression
 
 A filter does not shrink the data before k is checked. Suppression runs
@@ -341,7 +368,11 @@ answer. Refused questions are recorded too.
   combines a total, a breakdown and its margins, or a breakdown and the
   same breakdown with a filter, they can still learn the sum of the
   hidden cells and in some cases a hidden cell exactly. k is the main
-  protection; a host that needs more raises it.
+  protection; a host that needs more raises it. The same holds for two
+  funnels whose steps overlap, such as `[a, b, c]` and `[a, c]`: each
+  answer is safe on its own, but the difference between their steps can
+  be below k. The host fixes the funnels, and the compliance documents
+  list them.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
