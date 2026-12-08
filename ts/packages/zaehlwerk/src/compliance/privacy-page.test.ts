@@ -26,6 +26,27 @@ const CASES: Record<string, DescribableConfig> = {
     eventsWithoutPerson: ['job.nightly'],
     collector: { routes: ['/items/:id'] },
   },
+  // user_id is the only identity source but the host has no `identify`.
+  'no-identity': {
+    profile: {
+      id: 'no-identity',
+      for: 'Tools of one team',
+      extends: 'product',
+      visitor: { identity: ['user_id'], hash_kept: 'with_raw_events' },
+    } as never,
+    country: fn,
+  },
+  // user_id is the only source and `identify` is set; country is on.
+  'user-id-only': {
+    profile: {
+      id: 'user-id-only',
+      for: 'Tools of one team',
+      extends: 'product',
+      visitor: { identity: ['user_id'], hash_kept: 'with_raw_events' },
+    } as never,
+    identify: fn,
+    country: fn,
+  },
   // Raw events kept for 7 days, their hash deleted at day close.
   'week-keeper': {
     profile: {
@@ -124,7 +145,7 @@ describe('renderPrivacyPage wording', () => {
     const en = renderPrivacyPage(pinned({ profile: 'workforce' }), {
       locale: 'en',
     });
-    expect(en).toContain('until shortly after midnight UTC');
+    expect(en).toContain('until the day ends and day close runs');
   });
 
   it('names no legal basis and says so', () => {
@@ -155,6 +176,52 @@ describe('renderPrivacyPage wording', () => {
       contact: 'mailto:privacy@example.org',
     });
     expect(mail).toContain('>privacy@example.org</a>');
+  });
+});
+
+describe('renderPrivacyPage identity', () => {
+  it('says no code is computed when no identity source is left', () => {
+    const d = pick('no-identity');
+    expect(d.visitor.identity).toEqual([]);
+    const en = renderPrivacyPage(d, { locale: 'en' });
+    expect(en).toContain('no visitor code is computed');
+    expect(en).toContain('<li>No visitor code: visitors are not counted.</li>');
+    expect(en).toContain('<li>Single records: 30 days.</li>');
+    expect(en).not.toContain('from ,');
+    expect(en).not.toContain('<p> ');
+    expect(en).not.toContain('The random value behind the code');
+    // The IP address is still read in memory, for the country only.
+    expect(en).toContain(
+      'reads your IP address only in memory, to look up the country.',
+    );
+    expect(en).not.toContain('compute the code');
+    const de = renderPrivacyPage(d, { locale: 'de' });
+    expect(de).toContain('kein Besuchercode berechnet');
+    expect(de).toContain(
+      'liest die Software Ihre IP-Adresse nur im Arbeitsspeicher, um das Land zu ermitteln.',
+    );
+  });
+
+  it('names the user id, and the IP address only for the country', () => {
+    const d = pick('user-id-only');
+    expect(d.visitor.identity).toEqual(['user_id']);
+    const en = renderPrivacyPage(d, { locale: 'en' });
+    expect(en).toContain(
+      'computes a code from the user id the application passes,',
+    );
+    expect(en).toContain(
+      'reads your IP address and the user id only in memory, to compute the code and look up the country.',
+    );
+    expect(en).not.toContain('browser details');
+    const de = renderPrivacyPage(d, { locale: 'de' });
+    expect(de).toContain(
+      'liest die Software Ihre IP-Adresse und die Benutzerkennung nur im Arbeitsspeicher, um den Code zu berechnen und das Land zu ermitteln.',
+    );
+  });
+
+  it('reads the IP address for the country under every identity', () => {
+    const en = renderPrivacyPage(pick('product'), { locale: 'en' });
+    expect(en).toContain('your IP address and your browser details');
   });
 });
 
@@ -243,6 +310,10 @@ describe('renderPrivacyPage validation', () => {
     ['contact', { contact: 'https://a.example/ b' }],
     ['contact', { contact: 'https:///' }],
     ['contact', { contact: 'mailto:' }],
+    ['contact', { contact: 'https:evil.example' }],
+    ['contact', { contact: 'http:///x' }],
+    ['contact', { contact: 'https:///x' }],
+    ['contact', { contact: ' https://a.example' }],
     ['contact', { contact: `https://a.example/${'x'.repeat(300)}` }],
   ])('refuses an invalid %s', (field, operator) => {
     expect(operatorProblem(operator)?.field).toBe(field);

@@ -22,7 +22,7 @@
 <p>To count how many different visitors there were, the software computes a code from your IP address and browser details, combined with a random value that is replaced every day.</p>
 <p>The code is a pseudonym: it contains no name and no address, but within one day the same code stands for the same visitor.</p>
 <p>Because the random value changes every day, the code cannot link visits across days. No one is tracked from one day to the next; someone who returns on another day counts as a new visitor.</p>
-<p>Your IP address and browser details are used only in memory, to compute the code, and are never stored.</p>
+<p>While a request is handled, the software reads your IP address and your browser details only in memory, to compute the code. It stores none of this.</p>
 <h2>What is never recorded</h2>
 <ul>
 <li>Full addresses (URLs) of pages</li>

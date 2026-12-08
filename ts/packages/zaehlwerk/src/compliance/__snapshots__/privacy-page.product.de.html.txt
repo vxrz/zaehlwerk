@@ -25,7 +25,7 @@
 <p>Um zu zählen, wie viele verschiedene Besucher es gab, berechnet die Software einen Code aus Ihrer IP-Adresse und den Angaben Ihres Browsers, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird.</p>
 <p>Der Code ist ein Pseudonym: Er enthält keinen Namen und keine Adresse, aber innerhalb eines Tages steht derselbe Code für denselben Besucher.</p>
 <p>Weil sich der Zufallswert jeden Tag ändert, kann der Code Besuche nicht über Tage hinweg verknüpfen. Niemand wird von einem Tag zum nächsten verfolgt; wer an einem anderen Tag wiederkommt, zählt als neuer Besucher.</p>
-<p>Ihre IP-Adresse und die Angaben Ihres Browsers werden nur im Arbeitsspeicher verwendet, um den Code und das Land zu berechnen, und nie gespeichert.</p>
+<p>Während eine Anfrage bearbeitet wird, liest die Software Ihre IP-Adresse und die Angaben Ihres Browsers nur im Arbeitsspeicher, um den Code zu berechnen und das Land zu ermitteln. Nichts davon wird gespeichert.</p>
 <h2>Was nie erfasst wird</h2>
 <ul>
 <li>Vollständige Adressen (URLs) von Seiten</li>

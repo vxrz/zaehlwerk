@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nutzungsanalyse: was gemessen wird</title>
+</head>
+<body>
+<main>
+<h1>Nutzungsanalyse: was gemessen wird</h1>
+<p>Diese Seite beschreibt, was die Software Zählwerk zur Nutzungsanalyse in dieser Anwendung tut. Sie wird aus der Konfiguration der Anwendung erzeugt. Sie beschreibt nur die Software: Zur Rechtsgrundlage oder zu anderen Verarbeitungen des Betreibers sagt sie nichts.</p>
+<h2>Was erfasst wird</h2>
+<ul>
+<li>Der Zeitpunkt, abgerundet auf die Stunde (UTC).</li>
+<li>Die Seite, die Sie öffnen, als Vorlage ohne Einzelheiten (zum Beispiel /items/:id), nie die Adresse selbst.</li>
+<li>Der Name eines Ereignisses, das die Anwendung meldet.</li>
+<li>Kein Besuchercode: Besucher werden nicht gezählt.</li>
+<li>Die Website, von der Sie kommen: nur der Hostname, nie der Pfad.</li>
+<li>Ihr Land, aus Ihrer IP-Adresse ermittelt, die nicht gespeichert wird.</li>
+<li>Die Geräteklasse: Desktop, Mobilgerät oder Tablet.</li>
+</ul>
+<h2>Der Besuchercode</h2>
+<p>In dieser Konfiguration wird kein Besuchercode berechnet und keiner gespeichert; Besucher werden daher nicht gezählt.</p>
+<p>Während eine Anfrage bearbeitet wird, liest die Software Ihre IP-Adresse nur im Arbeitsspeicher, um das Land zu ermitteln. Nichts davon wird gespeichert.</p>
+<h2>Was nie erfasst wird</h2>
+<ul>
+<li>Vollständige Adressen (URLs) von Seiten</li>
+<li>Abfrageparameter (Query-Strings)</li>
+<li>IP-Adressen</li>
+<li>User-Agents (Angaben zu Browser und System)</li>
+<li>Benutzerkennungen oder Namen von Besuchern (eine Benutzerkennung dient nur dem täglichen Hashwert)</li>
+<li>Cookies oder andere auf dem Gerät gespeicherte Daten</li>
+<li>Kampagnenparameter (UTM)</li>
+</ul>
+<h2>Wie lange es gespeichert wird</h2>
+<ul>
+<li>Einzelne Datensätze: 30 Tage.</li>
+<li>Stundensummen: 13 Monate.</li>
+<li>Tagessummen: 25 Monate.</li>
+</ul>
+<h2>Wer die Zahlen sieht</h2>
+<ul>
+<li>Zahlen sind nur für Personen abrufbar, die die Anwendung dazu berechtigt.</li>
+<li>Zahlen werden nur für Gruppen von mindestens 5 Besuchern angezeigt.</li>
+<li>Keine Ansicht zeigt Daten zu einer einzelnen Person.</li>
+<li>Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.</li>
+<li>Die Software speichert diese Daten nur in der eigenen Datenbank dieser Anwendung und gibt sie an niemanden weiter.</li>
+</ul>
+<h2>Konfiguration</h2>
+<p>Zählwerk 0.0.0-test, Konfiguration <code>sha256:4be27de0070ba7c82806729fc6faffd72f919392b649a6951396873f0e61fc8f</code>.</p>
+</main>
+</body>
+</html>

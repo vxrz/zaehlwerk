@@ -55,6 +55,8 @@ export function operatorProblem(
       CONTROL.test(contact)
     )
       return { field: 'contact', detail };
+    if (!/^(https?:\/\/(?!\/)|mailto:)/i.test(contact))
+      return { field: 'contact', detail };
     let url: URL;
     try {
       url = new URL(contact);
@@ -117,7 +119,14 @@ interface Words {
   utm: string;
   device: string;
   codeText: (d: D) => string[];
-  inMemory: (d: D) => string;
+  inMemory: (items: string[], purposes: string[]) => string;
+  noCode: string;
+  memoryItem: Record<string, string>;
+  purposeCode: string;
+  purposeCountry: string;
+  noVisitor: string;
+  rawDaysNoCode: (n: number) => string;
+  rawDayCloseNoCode: string;
   rawDays: (n: number) => string;
   rawDayClose: string;
   rawHashSeparately: (n: number) => string[];
@@ -132,9 +141,10 @@ interface Words {
 const days = (n: number, one: string, many: string) =>
   `${String(n)} ${n === 1 ? one : many}`;
 
-/** More than the user id alone: the subject of the sentence is plural. */
-const plural = (d: D) =>
-  d.visitor.identity.length > 1 || d.visitor.identity[0] !== 'user_id';
+const joined = (items: readonly string[], and: string) =>
+  items.length < 2
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1] ?? ''}`;
 
 const identity = (d: D, user: string, ip: string, or: string): string =>
   d.visitor.identity.map((s) => (s === 'user_id' ? user : ip)).join(or);
@@ -174,11 +184,24 @@ const EN: Words = {
     'The code is a pseudonym: it contains no name and no address, but within one day the same code stands for the same visitor.',
     'Because the random value changes every day, the code cannot link visits across days. No one is tracked from one day to the next; someone who returns on another day counts as a new visitor.',
   ],
-  inMemory: (d) =>
-    `${identity(d, 'The user id', 'Your IP address and browser details', ' and ')} ${plural(d) ? 'are' : 'is'} used only in memory, to compute the code${d.fields.country ? ' and the country' : ''}, and ${plural(d) ? 'are' : 'is'} never stored.`,
+  inMemory: (items, purposes) =>
+    `While a request is handled, the software reads ${joined(items, 'and')} only in memory, to ${joined(purposes, 'and')}. It stores none of this.`,
+  memoryItem: {
+    IP: 'your IP address',
+    UA: 'your browser details',
+    UID: 'the user id',
+  },
+  purposeCode: 'compute the code',
+  purposeCountry: 'look up the country',
+  noCode:
+    'In this configuration no visitor code is computed and none is stored, so visitors are not counted.',
+  noVisitor: 'No visitor code: visitors are not counted.',
+  rawDaysNoCode: (n) => `Single records: ${days(n, 'day', 'days')}.`,
+  rawDayCloseNoCode:
+    'Single records: until the day ends and day close runs. After that only totals remain.',
   rawDays: (n) => `Single records with the code: ${days(n, 'day', 'days')}.`,
   rawDayClose:
-    'Single records with the code: until shortly after midnight UTC at the end of the day. After that only totals remain.',
+    'Single records with the code: until the day ends and day close runs. After that only totals remain.',
   rawHashSeparately: (n) => [
     `Single records: ${days(n, 'day', 'days')}.`,
     'The code in each record is deleted when the day ends, shortly after midnight UTC.',
@@ -249,12 +272,25 @@ const DE: Words = {
     'Der Code ist ein Pseudonym: Er enthält keinen Namen und keine Adresse, aber innerhalb eines Tages steht derselbe Code für denselben Besucher.',
     'Weil sich der Zufallswert jeden Tag ändert, kann der Code Besuche nicht über Tage hinweg verknüpfen. Niemand wird von einem Tag zum nächsten verfolgt; wer an einem anderen Tag wiederkommt, zählt als neuer Besucher.',
   ],
-  inMemory: (d) =>
-    `${identity(d, 'Die Benutzerkennung', 'Ihre IP-Adresse und die Angaben Ihres Browsers', ' und ')} ${plural(d) ? 'werden' : 'wird'} nur im Arbeitsspeicher verwendet, um den Code${d.fields.country ? ' und das Land' : ''} zu berechnen, und nie gespeichert.`,
+  inMemory: (items, purposes) =>
+    `Während eine Anfrage bearbeitet wird, liest die Software ${joined(items, 'und')} nur im Arbeitsspeicher, um ${joined(purposes, 'und')}. Nichts davon wird gespeichert.`,
+  memoryItem: {
+    IP: 'Ihre IP-Adresse',
+    UA: 'die Angaben Ihres Browsers',
+    UID: 'die Benutzerkennung',
+  },
+  purposeCode: 'den Code zu berechnen',
+  purposeCountry: 'das Land zu ermitteln',
+  noCode:
+    'In dieser Konfiguration wird kein Besuchercode berechnet und keiner gespeichert; Besucher werden daher nicht gezählt.',
+  noVisitor: 'Kein Besuchercode: Besucher werden nicht gezählt.',
+  rawDaysNoCode: (n) => `Einzelne Datensätze: ${days(n, 'Tag', 'Tage')}.`,
+  rawDayCloseNoCode:
+    'Einzelne Datensätze: bis der Tag endet und der Tagesabschluss läuft. Danach bleiben nur Summen.',
   rawDays: (n) =>
     `Einzelne Datensätze mit dem Code: ${days(n, 'Tag', 'Tage')}.`,
   rawDayClose:
-    'Einzelne Datensätze mit dem Code: bis kurz nach Mitternacht UTC am Ende des Tages. Danach bleiben nur Summen.',
+    'Einzelne Datensätze mit dem Code: bis der Tag endet und der Tagesabschluss läuft. Danach bleiben nur Summen.',
   rawHashSeparately: (n) => [
     `Einzelne Datensätze: ${days(n, 'Tag', 'Tage')}.`,
     'Der Code in jedem Datensatz wird gelöscht, wenn der Tag vorbei ist, kurz nach Mitternacht UTC.',
@@ -331,8 +367,24 @@ export function renderPrivacyPage(
   const d = description;
   const w = WORDS[locale];
   const plain = (s: string): Part[] => [s];
+  // No allowed identity source (for example `user_id` without `identify`):
+  // no hash can be computed, so events carry no visitor.
+  const noCode = d.visitor.identity.length === 0;
+  const has = (src: string) =>
+    (d.visitor.identity as readonly string[]).includes(src);
+  const inMemory = [
+    ...(has('ip_ua') || d.fields.country ? ['IP'] : []),
+    ...(has('ip_ua') ? ['UA'] : []),
+    ...(has('user_id') ? ['UID'] : []),
+  ];
   const stored = ((): string[] => {
     const r = d.retention;
+    if (noCode)
+      return [
+        r.raw_events === 'day_close'
+          ? w.rawDayCloseNoCode
+          : w.rawDaysNoCode(r.raw_events.days),
+      ];
     if (r.raw_events === 'day_close') return [w.rawDayClose];
     return d.visitor.hash_kept === 'until_day_close'
       ? w.rawHashSeparately(r.raw_events.days)
@@ -350,7 +402,7 @@ export function renderPrivacyPage(
         ...(pages(d) ? [plain(w.page)] : []),
         plain(w.event),
         ...propLines,
-        plain(w.visitor),
+        plain(noCode ? w.noVisitor : w.visitor),
         ...(d.fields.referrer_host ? [plain(w.referrer)] : []),
         ...(d.fields.country ? [plain(w.country)] : []),
         ...(d.fields.utm_source ? [plain(w.utm)] : []),
@@ -359,7 +411,20 @@ export function renderPrivacyPage(
     },
     {
       heading: w.code,
-      paragraphs: [...w.codeText(d), w.inMemory(d)].map(plain),
+      paragraphs: [
+        ...(noCode ? [w.noCode] : w.codeText(d)),
+        ...(inMemory.length === 0
+          ? []
+          : [
+              w.inMemory(
+                inMemory.map((i) => w.memoryItem[i] ?? i),
+                [
+                  ...(noCode ? [] : [w.purposeCode]),
+                  ...(d.fields.country ? [w.purposeCountry] : []),
+                ],
+              ),
+            ]),
+      ].map(plain),
     },
     {
       heading: w.never,
@@ -371,7 +436,7 @@ export function renderPrivacyPage(
       heading: w.kept,
       items: [
         ...stored.map(plain),
-        plain(w.salt),
+        ...(noCode ? [] : [plain(w.salt)]),
         plain(w.rollup('hour', d.retention.rollup_hour_months)),
         plain(w.rollup('day', d.retention.rollup_day_months)),
       ],
