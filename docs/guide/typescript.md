@@ -1398,8 +1398,9 @@ styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
 `<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
-Access log (#53), built from shared cards, tiles, tables and charts (#51).
-A filter row ("+ Filter") narrows every section except Unused and the
+Access log (#53), and Goals (#114, see below), built from shared cards, tiles,
+tables and charts (#51).
+A filter row ("+ Filter") narrows every section except Goals, Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
 
@@ -1416,6 +1417,17 @@ nothing changes.
 <zaehlwerk-dashboard no-heading aria-labelledby="usage-title">
 </zaehlwerk-dashboard>
 ```
+
+The Goals section (#114) appears where `goals` are configured. It lists each
+goal's visitors, and draws one table per funnel id in the `funnel` attribute
+(space-separated, for example `funnel="checkout signup"`), because the API
+does not list the configured funnels. Each step shows the people who reached it
+and the share of the first step, exactly as the API answers; a hidden step
+reads `< k` or "hidden" with the usual explanation, and its share is a dash.
+Under `suppressed_rows: hide` a step the API leaves out has no row. A funnel
+the API refuses (for example under `internal-betrvg`, which does not allow
+funnels) gets no chart: the section says so, says why, and quotes the answer.
+Goals are still shown.
 
 ## Demo data
 
@@ -1550,7 +1562,6 @@ const annex = renderCompliance(describeConfiguration(config), {
 
 ## Planned
 
-- A funnel section in the dashboard.
 - After M1: an MCP server, CSV export of answers, and the record of
   processing activities and the technical and organisational measures,
   built on the compliance description. See the
