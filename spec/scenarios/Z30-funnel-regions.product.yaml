@@ -1,0 +1,126 @@
+id: Z30
+title: A step is hidden when three or more shown numbers, the day's total among them, derive a count of people between 1 and k − 1
+profiles: [product]
+config:
+  app: shop
+  events: [trial.started, demo.booked, docs.read]
+  goals:
+    trial: { event: trial.started }
+    demo: { event: demo.booked }
+    docs: { event: docs.read }
+  funnels:
+    tour: [trial, demo, docs]
+    reading: [trial, docs]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z30-ua-7c2d
+steps:
+  # Day 1: 20 people see /home. 6 start a trial and book a demo, 6 only
+  # start a trial, 5 only book a demo, 3 do neither. Shown would be the
+  # total 20, trial 12, demo 11 and both 6: no two differ by less than 5,
+  # but 20 - 12 - 11 + 6 = 3 people did neither.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-td, count: 6 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-t, count: 6 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-d, count: 5 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-n, count: 3 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: trial.started }
+    as_users: { prefix: z30-td, count: 6 }
+  - track: { name: trial.started }
+    as_users: { prefix: z30-t, count: 6 }
+  - track: { name: demo.booked }
+    as_users: { prefix: z30-td, count: 6 }
+  - track: { name: demo.booked }
+    as_users: { prefix: z30-d, count: 5 }
+  # Day 2: 62 people see /home. 10 do all three, 5 trial and demo, 5
+  # trial and docs, 2 only a trial, 20 demo and docs, 20 none. Shown would
+  # be trial 22, trial and demo 15, trial and docs 15, all three 10:
+  # 22 - 15 - 15 + 10 = 2 people only started a trial.
+  - at: "2026-12-02T09:00:00Z"
+    view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-a, count: 10 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-td, count: 5 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-tc, count: 5 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-t, count: 2 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-dc, count: 20 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30-n, count: 20 }
+  - at: "2026-12-02T10:00:00Z"
+    track: { name: trial.started }
+    as_users: { prefix: z30-a, count: 10 }
+  - track: { name: trial.started }
+    as_users: { prefix: z30-td, count: 5 }
+  - track: { name: trial.started }
+    as_users: { prefix: z30-tc, count: 5 }
+  - track: { name: trial.started }
+    as_users: { prefix: z30-t, count: 2 }
+  - track: { name: demo.booked }
+    as_users: { prefix: z30-a, count: 10 }
+  - track: { name: demo.booked }
+    as_users: { prefix: z30-td, count: 5 }
+  - track: { name: demo.booked }
+    as_users: { prefix: z30-dc, count: 20 }
+  - track: { name: docs.read }
+    as_users: { prefix: z30-a, count: 10 }
+  - track: { name: docs.read }
+    as_users: { prefix: z30-tc, count: 5 }
+  - track: { name: docs.read }
+    as_users: { prefix: z30-dc, count: 20 }
+  - at: "2026-12-03T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # Day 1: the step "demo" is hidden; nobody read the docs, so that step
+  # has no row.
+  - query:
+      actor: z30-admin
+      question:
+        funnel: tour
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: trial, visitors: 12 }
+          - { step: demo, visitors: null }
+        suppressed:
+          - { cell: { step: demo }, reason: complementary }
+        partial: []
+  # Day 2: of the four numbers, the last in canonical order (all three
+  # goals) is hidden; the other funnel keeps its steps.
+  - query:
+      actor: z30-admin
+      question:
+        funnel: tour
+        metrics: [visitors]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { step: trial, visitors: 22 }
+          - { step: demo, visitors: 15 }
+          - { step: docs, visitors: null }
+        suppressed:
+          - { cell: { step: docs }, reason: complementary }
+        partial: []
+  - query:
+      actor: z30-admin
+      question:
+        funnel: reading
+        metrics: [visitors]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { step: trial, visitors: 22 }
+          - { step: docs, visitors: 15 }
+        suppressed: []
+        partial: []

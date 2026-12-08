@@ -1,0 +1,87 @@
+id: Z30
+title: Two funnels whose steps share goals that no step shows; the later set in byte order is hidden, whatever the configuration order
+profiles: [product]
+config:
+  app: shop
+  events: [signup.done, plan.paid]
+  goals:
+    home: { route: "/home" }
+    pricing: { route: "/pricing" }
+    signup: { event: signup.done }
+    paid: { event: plan.paid }
+  funnels:
+    checkout: [pricing, signup, paid]
+    tour: [home, signup, paid]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z30-ua-7c2d
+steps:
+  # 70 people, in groups of 10: /home, signup and paid; /pricing, signup
+  # and paid; /home and signup; /pricing and signup; only /home; only
+  # /pricing; signup and paid without either page.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-hs, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-ps, count: 10 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-h, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-p, count: 10 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: signup.done }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-hs, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-ps, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-sp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-sp, count: 10 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # {pricing, signup, paid} and {home, signup, paid} share {signup, paid},
+  # which no step shows. The later of the two in canonical order (sorted
+  # ids in byte order: home < paid < pricing) is hidden, although
+  # `checkout` comes first in the configuration.
+  - query:
+      actor: z30-admin
+      question:
+        funnel: checkout
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: pricing, visitors: 30 }
+          - { step: signup, visitors: 20 }
+          - { step: paid, visitors: null }
+        suppressed:
+          - { cell: { step: paid }, reason: complementary }
+        partial: []
+  - query:
+      actor: z30-admin
+      question:
+        funnel: tour
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { step: home, visitors: 30 }
+          - { step: signup, visitors: 20 }
+          - { step: paid, visitors: 10 }
+        suppressed: []
+        partial: []

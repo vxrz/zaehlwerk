@@ -474,6 +474,17 @@ const answer = await zw.ask('admin-1', {
   showing it would tell that two people started a trial and did not
   pay. A funnel can therefore hide a step that a funnel on its own
   would show.
+- Sums and differences of three or more numbers are checked as well,
+  with the day's visitors (decision 0020): if the visitors, two goals
+  and the step that links them tell that 3 people reached neither goal,
+  that step is hidden. Funnels that share goals other than common
+  first steps hide more: with `[home, signup, paid]` and
+  `[pricing, signup, paid]`, one of them loses `paid` whenever both
+  would show it, because `signup` and `paid` together are no step.
+  Which one depends on the byte order of the goal ids (here the
+  `pricing` funnel, as `home` sorts first), not on the order of the
+  configuration. Configure the shared tail as a funnel of its own,
+  `[signup, paid]`: it shows that set, and both keep `paid`.
 - `conversion` is the step divided by the first step, over the days on
   which both are shown, rounded to four decimal places.
 - Over HTTP: `GET /zw/api/v1/stats?funnel=checkout&metrics=visitors,conversion&period=30d`.

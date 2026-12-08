@@ -136,20 +136,12 @@ exist. Step 1 of a funnel is the same set of people as its first goal.
 ## Consequences
 - **Residual risk: three or more numbers.** The gap rule compares two
   sets at a time. Inclusion–exclusion over three or more shown numbers
-  is not checked. The day's visitors minus `a`, minus `b`, plus `a∩b`
-  gives the people who reached neither goal. `a − a∩b − a∩c + a∩b∩c`
-  gives those who reached `a` but neither `b` nor `c`. Either can be
-  between 1 and k − 1. How much that window holds depends only on k:
-  at the minimum k of 5, a derived count of 1 to 4 is the whole window,
-  and a count of 1 singles out one person's day. A larger k widens the
-  window but makes each shown number cover more people. This is the class of the spec's known limit
-  across groupings, and of the day's visitors minus one shown cell,
-  which existing answers already allow; one funnel next to its goals is
-  enough to reach it. Checking every such combination grows
-  exponentially with the number of goals and would hide most steps. The
-  host fixes goals and funnels, the annex lists them, and a host that
-  needs more raises k. Multi-day sums add nothing: they add only
-  numbers that are shown on their own days.
+  can give a count it never compares: the day's visitors minus `a`,
+  minus `b`, plus `a∩b` gives the people who reached neither goal, and
+  `a − a∩b − a∩c + a∩b∩c` those who reached `a` only. Decision 0020
+  closes this for every count that splits into blocks, with three more
+  rules, and states what remains. Multi-day sums add nothing: they add
+  only numbers that are shown on their own days.
 - **The gap rule hides more than k alone.** The hidden steps then have
   to be read as "hidden", not as a drop-off.
 - **Changing a funnel or its goals** empties its answers for days closed

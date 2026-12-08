@@ -1,0 +1,84 @@
+id: Z30
+title: A funnel of the goals two funnels share shows their set, so no step is hidden for the meet rule
+profiles: [product]
+config:
+  app: shop
+  events: [signup.done, plan.paid]
+  goals:
+    home: { route: "/home" }
+    pricing: { route: "/pricing" }
+    signup: { event: signup.done }
+    paid: { event: plan.paid }
+  funnels:
+    checkout: [pricing, signup, paid]
+    tour: [home, signup, paid]
+    upgrade: [signup, paid]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z30-ua-7c2d
+steps:
+  # 70 people, in groups of 10: /home, signup and paid; /pricing, signup
+  # and paid; /home and signup; /pricing and signup; only /home; only
+  # /pricing; signup and paid without either page.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-hs, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-ps, count: 10 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z30m-h, count: 10 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z30m-p, count: 10 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: signup.done }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-hs, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-ps, count: 10 }
+  - track: { name: signup.done }
+    as_users: { prefix: z30m-sp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-hsp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-psp, count: 10 }
+  - track: { name: plan.paid }
+    as_users: { prefix: z30m-sp, count: 10 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # With `upgrade` shown, {signup, paid} is a known set: nothing is hidden.
+  - query:
+      actor: z30-admin
+      question:
+        funnel: checkout
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: pricing, visitors: 30 }
+          - { step: signup, visitors: 20 }
+          - { step: paid, visitors: 10 }
+        suppressed: []
+        partial: []
+  - query:
+      actor: z30-admin
+      question:
+        funnel: tour
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { step: home, visitors: 30 }
+          - { step: signup, visitors: 20 }
+          - { step: paid, visitors: 10 }
+        suppressed: []
+        partial: []
