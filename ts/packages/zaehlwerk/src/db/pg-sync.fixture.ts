@@ -12,6 +12,22 @@ interface Reply {
   error?: { message: string; code?: string };
 }
 
+/**
+ * Blocks until `signal[0]` is 1, or the time is up (returns false). A wake-up
+ * alone does not say that the answer is there: the worker sets the flag and
+ * then notifies, so the notify of a finished call can arrive late, in the
+ * wait of the next one. The flag is what counts.
+ */
+export function waitForAnswer(signal: Int32Array, timeoutMs: number): boolean {
+  const end = process.hrtime.bigint() + BigInt(timeoutMs) * 1_000_000n;
+  while (Atomics.load(signal, 0) === 0) {
+    const left = Number((end - process.hrtime.bigint()) / 1_000_000n);
+    if (left <= 0) return false;
+    Atomics.wait(signal, 0, 0, left);
+  }
+  return true;
+}
+
 export interface PgSyncBridge extends SyncExecutor {
   /** Ends the connection and the worker. */
   close(): Promise<void>;
@@ -46,7 +62,7 @@ export function pgSyncBridge(url: string, timeoutMs = 30_000): PgSyncBridge {
       text: rewritePlaceholders(sql),
       values: [...params],
     });
-    if (Atomics.wait(signal, 0, 0, timeoutMs) === 'timed-out') {
+    if (!waitForAnswer(signal, timeoutMs)) {
       // A late answer would put the next call out of step: give up.
       failed = new Error('pg-sync: no answer from the worker');
       throw failed;

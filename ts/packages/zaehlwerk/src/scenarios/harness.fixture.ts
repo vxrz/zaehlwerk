@@ -491,13 +491,20 @@ async function summary(db: ScenarioDb): Promise<string> {
 }
 
 /**
- * Waits until background work (started by a request or a job) is done. The
- * core has no awaitable for it (`idle` is internal to the job runner), so
- * this waits until the summary holds still for a window of quiet samples
- * and no lease is held: 5 samples over about 25 ms on SQLite, 10 over
- * about 50 ms on PostgreSQL.
+ * Waits until background work (started by a request or a job) is done.
+ * Recording a request is awaited exactly: `writes` holds every request
+ * response and `record` call still running. The core has no awaitable for
+ * jobs (`idle` is internal to the job runner), so those are waited for
+ * until the summary holds still for a window of quiet samples and no lease
+ * is held: 5 samples over about 25 ms on SQLite, 10 over about 50 ms on
+ * PostgreSQL. A quiet window alone cannot tell a finished write from one
+ * that is slow, as on a loaded database server.
  */
-async function settle(db: ScenarioDb): Promise<void> {
+async function settle(
+  db: ScenarioDb,
+  writes: Set<Promise<unknown>>,
+): Promise<void> {
+  while (writes.size > 0) await Promise.allSettled([...writes]);
   const need = db.kind === 'postgres' ? 10 : 5;
   let quiet = 0;
   let last = '';
@@ -574,6 +581,7 @@ interface Env {
   server: Server;
   port: number;
   pending: Pending;
+  writes: Set<Promise<unknown>>;
   checks: number;
 }
 
@@ -949,7 +957,22 @@ export async function runScenario(
     const base = baseConfig(s, profile, db, warnings);
     zw = createZaehlwerk(base);
     await zw.ready;
-    const node = zaehlwerkNode(zw);
+    // Requests whose recording has not finished (see `settle`).
+    const writes = new Set<Promise<unknown>>();
+    const track = (p: Promise<unknown>) => {
+      writes.add(p);
+      const done = () => writes.delete(p);
+      p.then(done, done);
+    };
+    const recorder = zw;
+    const node = zaehlwerkNode({
+      ...recorder,
+      record: (input) => {
+        const p = recorder.record(input);
+        track(p);
+        return p;
+      },
+    });
     const pending: Pending = {
       route: null,
       status: 200,
@@ -967,6 +990,9 @@ export async function runScenario(
           });
         if (await node.handle(req, res)) return;
         node.record(req, res, pending.route);
+        // Registered after the node adapter's own `finish` listener, which
+        // starts the `record` call: this one ends once that call is tracked.
+        track(new Promise((done) => res.once('finish', done)));
         res.statusCode = pending.status;
         res.setHeader('content-type', pending.contentType);
         res.end('');
@@ -986,14 +1012,15 @@ export async function runScenario(
       server,
       port,
       pending,
+      writes,
       checks: 0,
     };
-    await settle(db);
+    await settle(db, writes);
     for (const [i, st] of s.steps.entries()) {
       try {
         if (st.at !== undefined) vi.setSystemTime(Date.parse(st.at));
         const background = await runStep(st, env);
-        if (background) await settle(db);
+        if (background) await settle(db, writes);
       } catch (e) {
         const f =
           e instanceof ScenarioFailure
@@ -1007,7 +1034,7 @@ export async function runScenario(
         throw f;
       }
     }
-    await settle(db);
+    await settle(db, writes);
     await checkOnlyOwnTables(env);
     if (env.checks === 0)
       throw new ScenarioFailure(
