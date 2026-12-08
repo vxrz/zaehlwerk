@@ -46,6 +46,11 @@
 #                     no person behind them (scheduled runs, webhooks).
 #                     Such events carry no visitor, and rows made only of
 #                     them are counted without the minimum of k.
+#   numeric_props     allowed: may the host declare numeric props (a
+#                     duration, a size) and ask for their sums and
+#                     averages, shown only where at least k people sent
+#                     the value (decision 0017). Optional; a profile that
+#                     leaves it out does not allow them.
 #   query             suppressed_rows: show (a suppressed cell is a row
 #                     without numbers, listed in the answer) or hide (rows
 #                     below k, and their complementary partners, are left
@@ -72,6 +77,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
     events_without_person: { allowed: true }
+    numeric_props: { allowed: true }
     collector: { routes_required: false }
     query: { suppressed_rows: show }
 
@@ -95,6 +101,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
     events_without_person: { allowed: true }
+    numeric_props: { allowed: true }
     collector: { routes_required: false }
     query: { suppressed_rows: show }
 
@@ -123,6 +130,9 @@ profiles:
     # The names are listed in the compliance description and the annex,
     # so the works council sees each event that k does not cover.
     events_without_person: { allowed: true }
+    # Durations and sizes of what employees do are performance data; a
+    # custom profile may allow them where the works agreement says so.
+    numeric_props: { allowed: false }
     collector: { routes_required: true }
     # A row's existence would tell that someone used the page or event
     # that day; under a works agreement that is itself a disclosure.

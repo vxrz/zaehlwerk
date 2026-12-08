@@ -94,6 +94,12 @@
       "required": ["allowed"],
       "properties": { "allowed": { "type": "boolean" } }
     },
+    "numeric_props": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed"],
+      "properties": { "allowed": { "type": "boolean" } }
+    },
     "collector": {
       "type": "object",
       "additionalProperties": false,
