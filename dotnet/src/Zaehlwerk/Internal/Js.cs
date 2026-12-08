@@ -299,6 +299,23 @@ internal static class Js
         return true;
     }
 
+    /// <summary><c>String.prototype.trim()</c>.</summary>
+    public static string TrimJs(string s)
+    {
+        static bool Space(char c) => c == '\uFEFF' || (char.IsWhiteSpace(c) && c != '\u0085');
+        var start = 0;
+        var end = s.Length;
+        while (start < end && Space(s[start]))
+        {
+            start++;
+        }
+        while (end > start && Space(s[end - 1]))
+        {
+            end--;
+        }
+        return s[start..end];
+    }
+
     /// <summary>The strings sorted by UTF-16 code unit, without repeats (<c>[...new Set(list)].sort()</c>).</summary>
     public static List<string> SortedUnique(IEnumerable<string> list) =>
         [.. list.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];

@@ -143,6 +143,11 @@ public sealed class DashboardOptions
     public IReadOnlyDictionary<string, string>? Theme { get; set; }
 }
 
+/// <summary>A condition worth the host's attention, passed to <see cref="ZaehlwerkOptions.OnWarning"/>.</summary>
+/// <param name="Code">A stable word such as <c>forwarded_for_ignored</c>.</param>
+/// <param name="Message">What happened and what to do.</param>
+public sealed record ZaehlwerkWarning(string Code, string Message);
+
 /// <summary>
 /// What a host passes to configure Zählwerk, as far as it is ported: the
 /// settings that validation and the compliance description need. A property
@@ -160,6 +165,12 @@ public sealed class ZaehlwerkOptions
 
     /// <summary>The application's name, 1 to 64 characters; the default is <c>default</c> (<c>app</c>).</summary>
     public string? App { get; set; }
+
+    /// <summary>The host's database (<c>database</c>). <see cref="ZaehlwerkService"/> needs it; the compliance description does not read it.</summary>
+    public DatabaseOptions? Database { get; set; }
+
+    /// <summary>Receives warnings; one that throws is ignored (<c>onWarning</c>).</summary>
+    public Action<ZaehlwerkWarning>? OnWarning { get; set; }
 
     /// <summary>The prefix of the table names, <c>[a-z0-9_]{1,16}</c>; the default is <c>zw_</c> (<c>tablePrefix</c>).</summary>
     public string? TablePrefix { get; set; }

@@ -56,3 +56,17 @@ public sealed class ProfileException : ZaehlwerkException
     /// <summary>What the field must be, for example <c>a non-negative integer</c>.</summary>
     public string Expected { get; }
 }
+
+/// <summary>The store refused: a bad table prefix or migration name. <see cref="Code"/> is <c>invalid_prefix</c> or <c>invalid_migration</c>.</summary>
+public sealed class ZaehlwerkStoreException : ZaehlwerkException
+{
+    /// <summary>Creates the exception for a code and a message.</summary>
+    public ZaehlwerkStoreException(string code, string message)
+        : base(message)
+    {
+        Code = code;
+    }
+
+    /// <summary>What went wrong, as a stable word.</summary>
+    public string Code { get; }
+}

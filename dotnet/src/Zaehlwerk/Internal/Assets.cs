@@ -25,4 +25,9 @@ internal static class Assets
         stream.CopyTo(buffer);
         return buffer.ToArray();
     }
+
+    /// <summary>The names of the generated files that start with <paramref name="prefix"/> and end with <paramref name="suffix"/>.</summary>
+    public static IEnumerable<string> List(string prefix, string suffix) =>
+        typeof(Assets).Assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(suffix, StringComparison.Ordinal));
 }
