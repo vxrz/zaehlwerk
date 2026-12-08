@@ -4,6 +4,8 @@ import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
 import { createJobRunner } from '../jobs/index.js';
+import { META_DAY_CLOSE_LAST } from '../jobs/keys.js';
+import { utcDay } from '../ingest/time.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
@@ -205,16 +207,36 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     };
   }
 
+  // The last closed day seen in the marker. Day close only moves it
+  // forward, so a day at or before it is closed for good and needs no query;
+  // a day after it may have been closed by another process, so it is read.
+  let closedThrough = '';
+
+  /** True when day close has run for the day of `at` (spec "Closed days"). */
+  async function isDayClosed(at: number): Promise<boolean> {
+    const day = utcDay(at);
+    if (closedThrough >= day) return true;
+    const marker = (await store.jobs.getMeta(META_DAY_CLOSE_LAST)) ?? '';
+    if (marker > closedThrough) closedThrough = marker;
+    return marker >= day;
+  }
+
   /** Ingests, or reports that the event's day is closed. */
   async function ingestOpen(
     input: ViewInput | TrackInput,
   ): Promise<EventRow | null | 'day_closed'> {
+    let row: EventRow | null;
     try {
-      return await ingest(input, ingestCtx);
+      row = await ingest(input, ingestCtx);
     } catch (error) {
+      // An event with a visitor hash meets the salt rule.
       if (error instanceof DayClosedError) return 'day_closed';
       throw error;
     }
+    // An event without a visitor needs no salt, so the marker decides.
+    if (row !== null && row.visitor === null && (await isDayClosed(input.at)))
+      return 'day_closed';
+    return row;
   }
 
   async function insert(row: EventRow | null): Promise<boolean> {

@@ -139,7 +139,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
 - **Clock.** `now: () => number` replaces the system clock for a demo or
   test instance; see [Demo data](#demo-data). `record` answers
   `day_closed` for an event dated on a day that day close has already
-  closed.
+  closed, with or without a visitor.
 - `zw.close()` stops the job runner; the database stays open.
 - `record` and `track` reject when they fail (for example a failed
   migration or a throwing `identify`); catch around them so an analytics
@@ -563,10 +563,14 @@ const d = await retention(store, {
   hashes. It records the last closed day in `zw_meta`
   (`job/day_close/last`), also for days without events, and never
   recomputes a closed day. No salt is ever created for a closed day, so
-  an event dated on one that needs a visitor hash is not recorded
-  (`record` answers `{ recorded: false, reason: 'day_closed' }`, `track`
-  drops it). One without a visitor is not counted, and the next run
-  deletes it.
+  an event dated on one that needs a visitor hash is not recorded. The
+  day's state is checked for events without a visitor (a name in
+  `eventsWithoutPerson`, or no identity), which need no salt: on every
+  path an event dated on a closed day is never inserted (`record`
+  answers `{ recorded: false, reason: 'day_closed' }`; `track` and the
+  collector drop it). The marker is read once for each event without a
+  visitor, and not for days at or before the last closed day this
+  process has seen; events with a visitor cost no extra read.
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.
@@ -1380,8 +1384,10 @@ for (let day = 0; day < 14; day++) {
   of a salt row stays on the system clock. It must return integer
   milliseconds UTC and must not go back.
 - An event dated on a day that is already closed is not recorded,
-  whether it comes from a clock that went back or from `record({ at })`.
-  Its salt is gone and never comes back.
+  whether it comes from a clock that went back or from `record({ at })`,
+  and whether or not it has a visitor (an event from
+  `eventsWithoutPerson` is refused too). Its salt is gone and never
+  comes back.
 - The browser beacon never carries a time; the collector dates every
   view by the clock.
 - No profile refuses `now`, so a demo can use the profile of the real

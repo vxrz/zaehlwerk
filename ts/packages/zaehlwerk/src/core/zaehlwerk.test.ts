@@ -389,6 +389,44 @@ describe.each(backends)('createZaehlwerk on %s', (_label, backend, skip) => {
       ]);
     });
 
+    it('refuses an event without a person on a closed day, on every path (#228)', async () => {
+      let t = T('2026-12-02T03:00:00Z');
+      const { zw, rows } = make('product', {
+        now: () => t,
+        eventsWithoutPerson: ['monitor.check_ran'],
+        props: { 'monitor.check_ran': ['result'] },
+        collector: { origins: ['https://steward.example'] },
+      });
+      await zw.track('monitor.check_ran', { result: 'ok' });
+      await zw.runJobs(); // closes 2026-12-01
+      const before = await rows('SELECT name FROM zw_events');
+      t = T('2026-12-01T20:00:00Z'); // a clock that went back
+      // No visitor is computed, so only the day check can refuse these.
+      await zw.track('monitor.check_ran', { result: 'ok' });
+      expect(
+        await zw.record(view({ headers: {}, remoteAddress: undefined })),
+      ).toEqual({ recorded: false, reason: 'day_closed' });
+      const beacon = await zw.handler(
+        new Request('https://steward.example/zw/collect', {
+          method: 'POST',
+          headers: {
+            'content-type': 'text/plain',
+            origin: 'https://steward.example',
+          },
+          body: JSON.stringify({ route: '/processes/:id' }),
+        }),
+        { remoteAddress: '198.51.100.7' },
+      );
+      expect(beacon.status).toBeLessThan(500);
+      expect(await rows('SELECT name FROM zw_events')).toEqual(before);
+      // The same event dated on an open day is still recorded.
+      t = T('2026-12-02T04:00:00Z');
+      await zw.track('monitor.check_ran', { result: 'ok' });
+      expect(await rows('SELECT name FROM zw_events')).toHaveLength(
+        before.length + 1,
+      );
+    });
+
     it('refuses a clock that does not return integer milliseconds', async () => {
       const { zw } = make('product', { now: () => 1.5 });
       await expect(zw.track('report.exported')).rejects.toThrow(TypeError);
@@ -498,5 +536,30 @@ describe('createZaehlwerk startup', () => {
       }
       await own.close();
     }
+  });
+});
+
+describe('the hot path (#228)', () => {
+  it('reads no day-close marker for an event with a visitor on an open day', async () => {
+    const database = new DatabaseSync(':memory:');
+    const zw = createZaehlwerk({
+      profile: 'product',
+      database,
+      app: 'steward',
+      jobs: 'manual',
+      now: () => T('2026-12-01T10:00:00Z'),
+    });
+    open.push(zw);
+    await zw.record(view()); // warms anything that reads once
+    const statements: string[] = [];
+    const prepare = database.prepare.bind(database);
+    database.prepare = (sql: string) => {
+      statements.push(sql);
+      return prepare(sql);
+    };
+    for (let i = 0; i < 5; i++) {
+      expect(await zw.record(view())).toEqual({ recorded: true });
+    }
+    expect(statements.filter((s) => /FROM zw_meta/.test(s))).toEqual([]);
   });
 });

@@ -1,0 +1,45 @@
+id: Z31
+title: An event with no person behind it is refused on a closed day, as every other event
+profiles: [internal-betrvg]
+config:
+  app: steward
+  events_without_person: [monitor.check_ran]
+  props: { monitor.check_ran: [result] }
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  ip: 203.0.113.31
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z31-ua-5c1d
+steps:
+  - at: "2026-12-01T09:00:00Z"
+    track: { name: monitor.check_ran, props: { result: ok } }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  # The clock went back (or a demo history is loaded out of order). Day close
+  # has run for 2026-12-01, so nothing dated on it is recorded: not the event
+  # with no person, which needs no salt, and not the beacon.
+  - at: "2026-12-01T20:00:00Z"
+    track: { name: monitor.check_ran, props: { result: late } }
+  - collect: { route: "/processes/:id" }
+  - expect:
+      tables:
+        zw_salt: []
+        zw_events: []
+  # The next day is open: the same event is recorded again.
+  - at: "2026-12-02T09:00:00Z"
+    track: { name: monitor.check_ran, props: { result: ok } }
+  - expect:
+      tables:
+        zw_events:
+          - { name: monitor.check_ran, visitor: null, props: { result: ok } }
+  # The late event is not in the closed day's numbers.
+  - query:
+      actor: z31-admin
+      question:
+        metrics: [events]
+        dimensions: [name]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { name: monitor.check_ran, events: 1 }
+        suppressed: []
