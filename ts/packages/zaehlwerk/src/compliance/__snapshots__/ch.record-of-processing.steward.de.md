@@ -1,6 +1,6 @@
-# Verzeichnis von Verarbeitungstätigkeiten: Nutzungsanalyse
+# Verzeichnis von Bearbeitungstätigkeiten: Nutzungsanalyse
 
-Dieser Eintrag beschreibt die Verarbeitung durch die Software Zählwerk zur Nutzungsanalyse in der unter 8. genannten Konfiguration, gegliedert nach Art. 12 Abs. 2 des Datenschutzgesetzes (DSG). Er wird aus dieser Konfiguration erzeugt. Kursiv gesetzte Teile hängen vom Betreiber ab, der sie ausfüllt. Er beschreibt die Software, nicht die Rechtslage: Die rechtliche Bewertung bleibt bei den Parteien. Ob der Betreiber überhaupt ein Verzeichnis führen muss, beurteilt der Betreiber.
+Dieser Eintrag beschreibt die Bearbeitung durch die Software Zählwerk zur Nutzungsanalyse in der unter 8. genannten Konfiguration, gegliedert nach Art. 12 des Datenschutzgesetzes (DSG). Er wird aus dieser Konfiguration erzeugt. Kursiv gesetzte Teile hängen vom Betreiber ab, der sie ausfüllt. Er beschreibt die Software, nicht die Rechtslage: Die rechtliche Bewertung bleibt bei den Parteien. Ob der Betreiber überhaupt ein Verzeichnis führen muss, beurteilt der Betreiber.
 
 ## 1. Verantwortlicher
 
@@ -25,19 +25,19 @@ _Name und Kontaktdaten des Verantwortlichen, gegebenenfalls des gemeinsam Verant
 - Ereignis `setup.vault_unlocked`: keine Eigenschaften.
 - Ein Ereignisname, den die Anwendung sendet, der aber nicht festgelegt ist, wird ohne Eigenschaften erfasst.
 - Nur im Arbeitsspeicher gelesen, wenn eine Anfrage erfasst wird, nie gespeichert: die IP-Adresse und der User-Agent. Sie dienen dazu, den Besucher-Hashwert und die Geräteklasse zu bestimmen und Bots zu erkennen.
-- Werte von Eigenschaften übergibt die Anwendung; der Betreiber stellt sicher, dass sie keine personenbezogenen Daten enthalten.
+- Werte von Eigenschaften übergibt die Anwendung; der Betreiber stellt sicher, dass sie keine Personendaten enthalten.
 - Von den Personen, die Zahlen abfragen, enthält das Zugriffsprotokoll die Kennung, die die Anwendung übergibt (oder `anonymous`), den Zeitpunkt und die Abfrage wie gestellt, nie die Antwort.
 
 ## 4. Kategorien der Empfänger
 
 - Zählwerk speichert die Daten nur in der eigenen Datenbank der Anwendung und übermittelt sie an niemanden.
 - Zahlen sehen die Personen, die die Berechtigungsprüfung der Anwendung zulässt.
-- _Weitere Empfänger, zum Beispiel ein Hosting-Anbieter oder andere Auftragsverarbeiter: vom Betreiber zu ergänzen._
+- _Weitere Empfänger, zum Beispiel ein Hosting-Anbieter oder andere Auftragsbearbeiter: vom Betreiber zu ergänzen._
 
 ## 5. Bekanntgabe ins Ausland
 
 - Zählwerk selbst gibt keine Daten ins Ausland bekannt.
-- _Staaten, in die Daten ins Ausland bekannt gegeben werden, und die Garantien nach Art. 16 Abs. 2 DSG oder die Ausnahme, auf die sich der Betreiber stützt: vom Betreiber zu ergänzen._
+- _Staaten, in die Daten ins Ausland bekannt gegeben werden, und die Garantien oder die Ausnahme, auf die sich der Betreiber stützt: vom Betreiber zu ergänzen._
 
 ## 6. Aufbewahrungsdauer
 

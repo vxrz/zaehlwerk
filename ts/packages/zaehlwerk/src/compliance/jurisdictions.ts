@@ -22,7 +22,7 @@ export function renderUkRecord(d: D): string {
   const base = euDefaults('en').record;
   return renderRecordOfProcessing(d, 'en', {
     ...base,
-    intro: base.intro.replace('Art. 30(1) GDPR', 'Art. 30(1) UK GDPR'),
+    intro: base.intro.replace('Art. 30(1) GDPR', 'Art. 30 UK GDPR'),
   });
 }
 
@@ -51,11 +51,11 @@ const CH = {
       '8. Configuration',
     ],
     from: 'under the headings of Art. 30(1) GDPR',
-    to: 'under the headings of Art. 12(2) of the Federal Act on Data Protection (revFADP)',
+    to: 'under the headings of Art. 12 of the Federal Act on Data Protection (revFADP)',
     note: 'Whether the operator has to keep a record at all is for the operator to assess.',
     transfers: [
       'Zählwerk itself discloses no data abroad.',
-      '_States to which data are disclosed abroad, and the guarantees under Art. 16(2) revFADP or the exception relied on: to be filled in by the operator._',
+      '_States to which data are disclosed abroad, and the guarantees or the exception relied on: to be filled in by the operator._',
     ],
     policyNote:
       'It is meant for the information the operator gives under Art. 19 revFADP.',
@@ -80,11 +80,11 @@ const CH = {
       '8. Konfiguration',
     ],
     from: 'gegliedert nach Art. 30 Abs. 1 DSGVO',
-    to: 'gegliedert nach Art. 12 Abs. 2 des Datenschutzgesetzes (DSG)',
+    to: 'gegliedert nach Art. 12 des Datenschutzgesetzes (DSG)',
     note: 'Ob der Betreiber überhaupt ein Verzeichnis führen muss, beurteilt der Betreiber.',
     transfers: [
       'Zählwerk selbst gibt keine Daten ins Ausland bekannt.',
-      '_Staaten, in die Daten ins Ausland bekannt gegeben werden, und die Garantien nach Art. 16 Abs. 2 DSG oder die Ausnahme, auf die sich der Betreiber stützt: vom Betreiber zu ergänzen._',
+      '_Staaten, in die Daten ins Ausland bekannt gegeben werden, und die Garantien oder die Ausnahme, auf die sich der Betreiber stützt: vom Betreiber zu ergänzen._',
     ],
     policyNote:
       'Er ist für die Information gedacht, die der Betreiber nach Art. 19 DSG gibt.',
@@ -99,9 +99,37 @@ const CH = {
   },
 } as const;
 
-/** Swiss German writes ss for ß. */
-const swiss = (md: string, locale: BaseLocale) =>
-  locale === 'de' ? md.replaceAll('ß', 'ss') : md;
+/**
+ * Swiss German for the fixed wording: ss for ß, and the terms of the revFADP
+ * (Bearbeitung, Personendaten). It leaves code spans and the operator's own
+ * strings (what the profile is for; names sit in code spans) alone.
+ */
+function swiss(md: string, locale: BaseLocale, d: D): string {
+  if (locale !== 'de') return md;
+  const own = [d.profile.for].filter((s) => s !== '');
+  let text = md;
+  own.forEach((v, i) => {
+    text = text.replaceAll(v, `\u0000${String(i)}\u0000`);
+  });
+  text = text
+    .split(/(`[^`]*`)/)
+    .map((part) =>
+      part.startsWith('`')
+        ? part
+        : part
+            .replaceAll('ß', 'ss')
+            .replaceAll(
+              /([Vv])erarbeit/g,
+              (_m, c: string) => `${c === 'V' ? 'B' : 'b'}earbeit`,
+            )
+            .replaceAll(/personenbezogenen? Daten/g, 'Personendaten'),
+    )
+    .join('');
+  own.forEach((v, i) => {
+    text = text.replaceAll(`\u0000${String(i)}\u0000`, v);
+  });
+  return text;
+}
 
 export function renderChRecord(d: D, locale: BaseLocale): string {
   const c = CH[locale];
@@ -114,6 +142,7 @@ export function renderChRecord(d: D, locale: BaseLocale): string {
       transfers: [...c.transfers],
     }),
     locale,
+    d,
   );
 }
 
@@ -130,7 +159,7 @@ export function renderChPolicy(d: D, locale: BaseLocale): string {
       ),
     ],
   };
-  return swiss(renderPrivacyPolicy(d, locale, frame), locale);
+  return swiss(renderPrivacyPolicy(d, locale, frame), locale, d);
 }
 
 // ---- Austria: the annex for a works agreement under ArbVG § 96 / § 96a ----

@@ -1,6 +1,6 @@
 # Record of processing activities: usage analytics
 
-This entry describes the processing by the usage analytics software Zählwerk in the configuration named under 8, under the headings of Art. 12(2) of the Federal Act on Data Protection (revFADP). It is generated from that configuration. Parts in italics depend on the operator, who fills them in. It describes the software, not the legal position: the legal assessment stays with the parties. Whether the operator has to keep a record at all is for the operator to assess.
+This entry describes the processing by the usage analytics software Zählwerk in the configuration named under 8, under the headings of Art. 12 of the Federal Act on Data Protection (revFADP). It is generated from that configuration. Parts in italics depend on the operator, who fills them in. It describes the software, not the legal position: the legal assessment stays with the parties. Whether the operator has to keep a record at all is for the operator to assess.
 
 ## 1. Controller
 
@@ -37,7 +37,7 @@ _Name and contact details of the controller, of any joint controller or represen
 ## 5. Disclosure abroad
 
 - Zählwerk itself discloses no data abroad.
-- _States to which data are disclosed abroad, and the guarantees under Art. 16(2) revFADP or the exception relied on: to be filled in by the operator._
+- _States to which data are disclosed abroad, and the guarantees or the exception relied on: to be filled in by the operator._
 
 ## 6. Retention
 

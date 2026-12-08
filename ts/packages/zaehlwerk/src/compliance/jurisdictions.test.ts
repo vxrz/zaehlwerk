@@ -98,7 +98,7 @@ describe('legal packs of J3', () => {
       '- 2. Statistiques agrégées, sans donnée sur une personne seule : remplie par la configuration.',
     );
     expect(md).toContain(
-      '- 3. Pas de recoupement ni de transmission : remplie par la configuration.',
+      "- 3. Pas de recoupement ni de transmission : à confirmer par l'exploitant.",
     );
     expect(md).toContain(
       "- 4. Information et opposition des utilisateurs : à confirmer par l'exploitant.",
@@ -143,15 +143,53 @@ describe('legal packs of J3', () => {
 
   it('words the uk record under the UK GDPR and the ch documents under the revFADP', () => {
     const uk = render(steward(), 'uk', 'record-of-processing', 'en');
-    expect(uk).toContain('Art. 30(1) UK GDPR');
+    expect(uk).toContain('Art. 30 UK GDPR');
     const ch = render(steward(), 'ch', 'record-of-processing', 'de');
-    expect(ch).toContain('Art. 12 Abs. 2 des Datenschutzgesetzes (DSG)');
-    expect(ch).toContain('Art. 16 Abs. 2 DSG');
+    expect(ch).toContain('Art. 12 des Datenschutzgesetzes (DSG)');
     expect(ch).not.toContain('ß');
+    expect(ch).not.toMatch(/[Vv]erarbeit|personenbezogen/);
+    expect(ch).toContain('Bearbeitungstätigkeiten');
+    expect(ch).toContain('Auftragsbearbeiter');
     const pol = render(steward(), 'ch', 'privacy-policy', 'en');
     expect(pol).toContain('Art. 19 revFADP');
     expect(pol).toContain(
       '_Identity and contact details of the controller: to be filled in by the operator._',
+    );
+  });
+
+  it('keeps what the operator supplies as it is in the ch documents', () => {
+    const d = {
+      ...steward(),
+      app: 'straße',
+      profile: {
+        ...steward().profile,
+        custom: true as const,
+        for: 'Maßgeschneiderte Verarbeitung',
+      },
+    };
+    for (const document of [
+      'record-of-processing',
+      'privacy-policy',
+    ] as const) {
+      const md = render(d, 'ch', document, 'de');
+      expect(md).toContain('`straße`');
+    }
+    expect(render(d, 'ch', 'record-of-processing', 'de')).toContain(
+      '(Maßgeschneiderte Verarbeitung)',
+    );
+  });
+
+  it('says that events with no person are counted exactly, below k too', () => {
+    const d = {
+      ...steward(),
+      events: { ...steward().events, without_person: ['monitor.check_ran'] },
+    };
+    const md = render(d, 'fr', 'audience-measurement-check', 'en');
+    expect(md).toContain(
+      '- 2. Aggregate statistics, no data on a single person: met by the configuration. Events with no person behind them are counted exactly, also below k.',
+    );
+    expect(md).toContain(
+      '**Result:** met by the configuration. Events with no person behind them are counted exactly, also below k.',
     );
   });
 

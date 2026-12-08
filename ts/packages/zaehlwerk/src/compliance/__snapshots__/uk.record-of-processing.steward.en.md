@@ -1,6 +1,6 @@
 # Record of processing activities: usage analytics
 
-This entry describes the processing by the usage analytics software Zählwerk in the configuration named under 8, under the headings of Art. 30(1) UK GDPR. It is generated from that configuration. Parts in italics depend on the operator, who fills them in. It describes the software, not the legal position: the legal assessment stays with the parties.
+This entry describes the processing by the usage analytics software Zählwerk in the configuration named under 8, under the headings of Art. 30 UK GDPR. It is generated from that configuration. Parts in italics depend on the operator, who fills them in. It describes the software, not the legal position: the legal assessment stays with the parties.
 
 ## 1. Controller
 
