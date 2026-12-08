@@ -5,6 +5,7 @@ export {
   sqliteStore,
   syncStore,
   type AccessFilter,
+  type AnnotationRow,
   type AccessRow,
   type RollupDayRow,
   type RollupDims,
@@ -12,4 +13,5 @@ export {
   type Store,
   type StoreOptions,
   type StoredAccessRow,
+  type StoredAnnotation,
 } from './store.js';

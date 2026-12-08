@@ -45,6 +45,20 @@ export interface Store {
     before?: number,
     filter?: AccessFilter,
   ): Promise<StoredAccessRow[]>;
+  /** Stores an annotation of `app`; returns its id. */
+  insertAnnotation(row: AnnotationRow): Promise<number>;
+  /**
+   * Annotations of `app` with `fromDay <= day <= toDay`, oldest day first
+   * and by id within a day, at most `limit`.
+   */
+  readAnnotations(
+    app: string,
+    fromDay: string,
+    toDay: string,
+    limit: number,
+  ): Promise<StoredAnnotation[]>;
+  /** Deletes annotation `id` of `app`; false if there is none. */
+  deleteAnnotation(app: string, id: number): Promise<boolean>;
   /**
    * @internal Narrow database access for the jobs. Only `rollup` and
    * `retention` may call it: its deletes skip the watermark and day-close
@@ -92,6 +106,19 @@ export interface AccessRow {
 }
 
 export interface StoredAccessRow extends AccessRow {
+  id: number;
+}
+
+export interface AnnotationRow {
+  app: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  text: string;
+  /** Ms UTC. */
+  created_at: number;
+}
+
+export interface StoredAnnotation extends AnnotationRow {
   id: number;
 }
 
@@ -160,6 +187,10 @@ function accessParams(r: AccessRow) {
   return [r.at, r.app, r.actor, r.action, r.question, r.outcome];
 }
 
+function annotationParams(r: AnnotationRow) {
+  return [r.app, r.day, r.text, r.created_at];
+}
+
 function accessRow(r: Raw): StoredAccessRow {
   return {
     id: num(r.id),
@@ -169,6 +200,16 @@ function accessRow(r: Raw): StoredAccessRow {
     action: String(r.action),
     question: String(r.question),
     outcome: typeof r.outcome === 'string' ? r.outcome : null,
+  };
+}
+
+function annotationRow(r: Raw): StoredAnnotation {
+  return {
+    id: num(r.id),
+    app: String(r.app),
+    day: String(r.day),
+    text: String(r.text),
+    created_at: num(r.created_at),
   };
 }
 
@@ -185,6 +226,9 @@ function sqls(prefix: string) {
     insertEvent: `INSERT INTO ${prefix}events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     readDay: `SELECT day, ${DIMS}, events, visitors FROM ${prefix}rollup_day WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?`,
     readHour: `SELECT bucket, ${DIMS}, events FROM ${prefix}rollup_hour WHERE app = ? AND bucket >= ? AND bucket < ?`,
+    insertAnnotation: `INSERT INTO ${prefix}annotations (app, day, text, created_at) VALUES (?, ?, ?, ?) RETURNING id`,
+    readAnnotations: `SELECT id, app, day, text, created_at FROM ${prefix}annotations WHERE app = ? AND day >= ? AND day <= ? ORDER BY day, id LIMIT ?`,
+    deleteAnnotation: `DELETE FROM ${prefix}annotations WHERE app = ? AND id = ?`,
     insertAccess: `INSERT INTO ${prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
   };
 }
@@ -269,6 +313,17 @@ export function syncStore(
       const rows = db.all<Raw>(sql, params);
       return Promise.resolve(rows.map(accessRow));
     },
+    insertAnnotation(r) {
+      const row = db.get<Raw>(q.insertAnnotation, annotationParams(r));
+      return Promise.resolve(num(row?.id));
+    },
+    readAnnotations(app, fromDay, toDay, limit) {
+      const rows = db.all<Raw>(q.readAnnotations, [app, fromDay, toDay, limit]);
+      return Promise.resolve(rows.map(annotationRow));
+    },
+    deleteAnnotation(app, id) {
+      return Promise.resolve(db.run(q.deleteAnnotation, [app, id]).changes > 0);
+    },
   };
 }
 
@@ -321,6 +376,22 @@ export function asyncStore(
     },
     async insertAccess(r) {
       await db.run(q.insertAccess, accessParams(r));
+    },
+    async insertAnnotation(r) {
+      const row = await db.get<Raw>(q.insertAnnotation, annotationParams(r));
+      return num(row?.id);
+    },
+    async readAnnotations(app, fromDay, toDay, limit) {
+      const rows = await db.all<Raw>(q.readAnnotations, [
+        app,
+        fromDay,
+        toDay,
+        limit,
+      ]);
+      return rows.map(annotationRow);
+    },
+    async deleteAnnotation(app, id) {
+      return (await db.run(q.deleteAnnotation, [app, id])).changes > 0;
     },
   };
 }

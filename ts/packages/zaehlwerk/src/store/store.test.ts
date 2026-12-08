@@ -27,6 +27,7 @@ const TABLES = [
   'rollup_hour',
   'rollup_day',
   'access_log',
+  'annotations',
   'meta',
 ];
 
@@ -222,6 +223,7 @@ describe('migration files', () => {
       expect(all.map((m) => m.name)).toEqual([
         '0001_zw_init',
         '0002_zw_access_log_outcome',
+        '0004_zw_annotations',
       ]);
       for (const m of all) {
         const stmts = splitStatements(m.sql);
@@ -247,6 +249,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(await h.open().migrate()).toEqual([
         '0001_zw_init',
         '0002_zw_access_log_outcome',
+        '0004_zw_annotations',
       ]);
       for (const t of TABLES) {
         await expect(
@@ -259,6 +262,7 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(meta).toEqual([
         { name: 'migration/0001_zw_init', value: 'applied' },
         { name: 'migration/0002_zw_access_log_outcome', value: 'applied' },
+        { name: 'migration/0004_zw_annotations', value: 'applied' },
       ]);
     });
 
@@ -268,6 +272,81 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       await store.migrate();
       expect(await store.migrate()).toEqual([]);
       expect(await h.open().migrate()).toEqual([]);
+    });
+
+    it('applies 0004 on top of a database that has 0001 and 0002, and keeps its rows', async () => {
+      const h = backend.fresh();
+      for (const m of loadMigrations(backend.dialect).slice(0, 2))
+        for (const s of splitStatements(
+          m.sql.replaceAll('{{prefix}}', h.prefix),
+        ))
+          await h.run(s);
+      await h.run(
+        `INSERT INTO ${h.prefix}access_log (at, app, actor, action, question, outcome) VALUES (1, 'a', 'anna', 'stats', '{}', 'answered')`,
+      );
+      const store = h.open();
+      expect(await store.migrate()).toEqual(['0004_zw_annotations']);
+      expect(await store.migrate()).toEqual([]);
+      expect(await store.readAccess('a', 10)).toHaveLength(1);
+      expect(
+        await store.readAnnotations('a', '2000-01-01', '2999-12-31', 10),
+      ).toEqual([]);
+      const meta = await h.all(
+        `SELECT name FROM ${h.prefix}meta ORDER BY name`,
+      );
+      expect(meta.map((r) => r.name)).toEqual([
+        'migration/0001_zw_init',
+        'migration/0002_zw_access_log_outcome',
+        'migration/0004_zw_annotations',
+      ]);
+    });
+
+    it('stores annotations, reads a period oldest first and deletes per app', async () => {
+      const h = backend.fresh();
+      const store = h.open();
+      await store.migrate();
+      const row = (app: string, day: string, text: string) => ({
+        app,
+        day,
+        text,
+        created_at: AT,
+      });
+      const b = await store.insertAnnotation(row('a', '2026-12-03', 'Outage'));
+      const a = await store.insertAnnotation(row('a', '2026-11-20', 'Release'));
+      const c = await store.insertAnnotation(row('a', '2026-12-03', 'Fixed'));
+      await store.insertAnnotation(row('other', '2026-12-03', 'Not mine'));
+      expect(new Set([a, b, c]).size).toBe(3);
+      expect(typeof a).toBe('number');
+      const all = await store.readAnnotations(
+        'a',
+        '2026-11-01',
+        '2026-12-31',
+        10,
+      );
+      expect(all.map((r) => [r.id, r.day, r.text, r.created_at])).toEqual([
+        [a, '2026-11-20', 'Release', AT],
+        [b, '2026-12-03', 'Outage', AT],
+        [c, '2026-12-03', 'Fixed', AT],
+      ]);
+      // Days are inclusive and the limit applies after the order.
+      expect(
+        (await store.readAnnotations('a', '2026-12-03', '2026-12-03', 10)).map(
+          (r) => r.id,
+        ),
+      ).toEqual([b, c]);
+      expect(
+        (await store.readAnnotations('a', '2026-11-01', '2026-12-31', 2)).map(
+          (r) => r.id,
+        ),
+      ).toEqual([a, b]);
+      expect(await store.deleteAnnotation('other', a)).toBe(false);
+      expect(await store.deleteAnnotation('a', a)).toBe(true);
+      expect(await store.deleteAnnotation('a', a)).toBe(false);
+      expect(
+        (await store.readAnnotations('a', '2026-11-01', '2026-12-31', 10)).map(
+          (r) => r.id,
+        ),
+      ).toEqual([b, c]);
     });
 
     it('running the raw SQL file twice is harmless', async () => {

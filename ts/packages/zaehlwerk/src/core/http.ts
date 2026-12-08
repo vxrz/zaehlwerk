@@ -3,6 +3,9 @@ import type { Query } from '../query/index.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
 import type { Action, ResolvedConfig } from './config.js';
+import { AnnotationError } from './annotations.js';
+import type { Annotation, AnnotationInput } from './annotations.js';
+import { readLimited } from './collect.js';
 import { createDashboard } from './dashboard.js';
 
 /** What an adapter hands the handler besides the web `Request`. */
@@ -27,11 +30,16 @@ export interface HttpDeps {
   collect?: (request: Request, ctx: HandlerContext) => Promise<Response>;
   /** Beacons dropped by the collector so far (`collector_rejected`). */
   rejected(): Promise<number>;
+  /** `annotate` and `annotations` of the core. */
+  annotate(input: AnnotationInput): Promise<Annotation>;
+  annotations(period: { from: string; to: string }): Promise<Annotation[]>;
   /** Clock, ms UTC. */
   now?: () => number;
 }
 
-const ENDPOINTS = ['meta', 'stats', 'access-log'] as const;
+const ENDPOINTS = ['meta', 'stats', 'access-log', 'annotations'] as const;
+/** The largest `POST /annotations` body; a 200-character text fits many times. */
+const ANNOTATION_BODY_LIMIT = 4096;
 type Endpoint = (typeof ENDPOINTS)[number];
 
 const DAY_MS = 86_400_000;
@@ -262,6 +270,35 @@ export function createHandler(deps: HttpDeps) {
     return json(body, answer.error === 'invalid_question' ? 400 : 403);
   }
 
+  const shown = (a: Annotation) => ({
+    id: a.id,
+    day: a.day,
+    text: a.text,
+    created_at: new Date(a.created_at).toISOString(),
+  });
+
+  async function listAnnotations(url: URL) {
+    single(url.searchParams, ['period', 'from', 'to']);
+    const { from, to } = period(url.searchParams, now(), cfg.maxPeriodDays);
+    const rows = await deps.annotations({ from, to });
+    return json({ annotations: rows.map(shown) });
+  }
+
+  async function addAnnotation(request: Request) {
+    const type = (request.headers.get('content-type') ?? '').toLowerCase();
+    if (!/^application\/json\s*(;|$)/.test(type))
+      return json({ error: 'unsupported_media_type' }, 415);
+    const text = await readLimited(request, ANNOTATION_BODY_LIMIT);
+    if (text === undefined) return json({ error: 'payload_too_large' }, 413);
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new AnnotationError('the body is not JSON');
+    }
+    return json(await deps.annotate(body as AnnotationInput).then(shown), 201);
+  }
+
   async function accessLog(req: unknown, url: URL, ctx: HandlerContext) {
     const params = url.searchParams;
     single(params, ['limit', 'before', 'format', 'actor', 'outcome']);
@@ -342,12 +379,17 @@ export function createHandler(deps: HttpDeps) {
       }
       const endpoint = paths.get(path);
       if (endpoint === undefined) return json({ error: 'not_found' }, 404);
-      if (request.method !== 'GET')
-        return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
+      // Only `/annotations` takes a write.
+      const writes = endpoint === 'annotations' && request.method === 'POST';
+      if (request.method !== 'GET' && !writes)
+        return json({ error: 'method_not_allowed' }, 405, {
+          allow: endpoint === 'annotations' ? 'GET, POST' : 'GET',
+        });
       if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
       const req = ctx.request ?? request;
-      const allowed =
-        endpoint === 'access-log'
+      const allowed = writes
+        ? await can(req, 'admin')
+        : endpoint === 'access-log'
           ? (await can(req, 'audit')) || (await can(req, 'admin'))
           : await can(req, 'view');
       if (!allowed) return forbidden();
@@ -355,9 +397,15 @@ export function createHandler(deps: HttpDeps) {
       const url = new URL(request.url);
       if (endpoint === 'meta') return await meta(req);
       if (endpoint === 'stats') return await stats(req, url, ctx);
+      if (endpoint === 'annotations')
+        return writes
+          ? await addAnnotation(request)
+          : await listAnnotations(url);
       return await accessLog(req, url, ctx);
     } catch (e) {
       if (e instanceof BadRequest) return invalid(e.message);
+      if (e instanceof AnnotationError)
+        return json({ error: 'invalid_annotation', message: e.message }, 400);
       if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
       return json({ error: 'internal' }, 500);
     }

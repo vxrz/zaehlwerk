@@ -1,3 +1,5 @@
+export { AnnotationError, ANNOTATION_MAX_TEXT } from './annotations.js';
+export type { Annotation, AnnotationInput } from './annotations.js';
 export { createZaehlwerk } from './zaehlwerk.js';
 export type { RecordResult, TrackOptions, Zaehlwerk } from './zaehlwerk.js';
 export {

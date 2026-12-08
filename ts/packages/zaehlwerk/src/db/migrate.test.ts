@@ -29,11 +29,12 @@ interface MetaRow {
 
 /** The rows Laufzettel's migrator left for each migration (verified against it). */
 function expectInitRows(rows: MetaRow[], before: number, after: number) {
-  expect(rows).toHaveLength(2);
+  expect(rows).toHaveLength(3);
   const sorted = [...rows].sort((a, b) => (a.name < b.name ? -1 : 1));
   const names = [
     'migration/0001_zw_init',
     'migration/0002_zw_access_log_outcome',
+    'migration/0004_zw_annotations',
   ];
   sorted.forEach((row, i) => {
     expect(Object.keys(row).sort()).toEqual([
@@ -116,12 +117,31 @@ describe('migrator meta rows', () => {
     expect(migrateSync(ex, 'zw_', loadMigrations('sqlite'))).toEqual([
       '0001_zw_init',
       '0002_zw_access_log_outcome',
+      '0004_zw_annotations',
     ]);
     expectInitRows(
       ex.all<MetaRow>('SELECT * FROM zw_meta'),
       before,
       Date.now(),
     );
+  });
+
+  it('sqlite: a migration numbered below an applied one still applies later', () => {
+    // 0004 shipped while 0003 (another branch) was not merged yet.
+    const ex = sqliteSync(new DatabaseSync(':memory:'));
+    const [init, , annotations] = loadMigrations('sqlite');
+    if (init === undefined || annotations === undefined) throw new Error('x');
+    expect(migrateSync(ex, 'zw_', [init, annotations])).toEqual([
+      '0001_zw_init',
+      '0004_zw_annotations',
+    ]);
+    const third = {
+      name: '0003_zw_later',
+      sql: "INSERT INTO {{prefix}}meta (name, value, updated_at) VALUES ('migration/0003_zw_later', 'applied', 1) ON CONFLICT (name) DO NOTHING;",
+    };
+    expect(migrateSync(ex, 'zw_', [init, third, annotations])).toEqual([
+      '0003_zw_later',
+    ]);
   });
 
   it('sqlite: a database migrated before is left alone', () => {
@@ -162,7 +182,11 @@ describe('migrator meta rows', () => {
       try {
         expect(
           await migrateAsync(ex, prefix, loadMigrations('postgres')),
-        ).toEqual(['0001_zw_init', '0002_zw_access_log_outcome']);
+        ).toEqual([
+          '0001_zw_init',
+          '0002_zw_access_log_outcome',
+          '0004_zw_annotations',
+        ]);
         expectInitRows(
           await ex.all<MetaRow>(`SELECT * FROM ${prefix}meta`),
           before,
@@ -317,6 +341,7 @@ describe('a hand-written executor of Laufzettel shape', () => {
     expect(custom.migrated).toEqual([
       '0001_zw_init',
       '0002_zw_access_log_outcome',
+      '0004_zw_annotations',
     ]);
     expect(custom.events).toEqual([
       { app: 'demo', kind: 'view', name: '/home' },

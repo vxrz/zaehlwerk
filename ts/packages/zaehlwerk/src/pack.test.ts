@@ -156,6 +156,8 @@ describe('packed package', () => {
     expect(paths).toContain(
       'spec/schema/postgres/0002_zw_access_log_outcome.sql',
     );
+    expect(paths).toContain('spec/schema/sqlite/0004_zw_annotations.sql');
+    expect(paths).toContain('spec/schema/postgres/0004_zw_annotations.sql');
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
     // The npm page and the licence come with every release.
@@ -258,7 +260,11 @@ describe('packed package', () => {
     expect(shipped).toMatchObject({
       bin: { 'zaehlwerk-next-manifest': './dist/next/cli.js' },
     });
-    const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
+    const all = [
+      '0001_zw_init',
+      '0002_zw_access_log_outcome',
+      '0004_zw_annotations',
+    ];
     expect(result.migrated).toEqual(all);
     expect(result.migrations).toEqual(all);
     expect(result.dashboard).toEqual([200, 200, true]);
