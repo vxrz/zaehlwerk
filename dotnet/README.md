@@ -3,9 +3,9 @@
 The C#/.NET SDK of Zählwerk: NuGet package `Zaehlwerk`, namespace
 `Zaehlwerk`, for .NET 10. It is being ported from the TypeScript SDK.
 Today it validates a configuration and describes it (profiles,
-configuration, the compliance description) and it records page views and
-events into the host's database. It has no jobs, query layer, collector or
-adapter yet. The ground rules are in
+configuration, the compliance description), it records page views and
+events into the host's database and it runs the jobs (rollup, day close,
+retention). It has no query layer, collector or adapter yet. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md) (addendum
 C#/.NET), and the status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -110,8 +110,62 @@ using (zw.WithRequest(new RequestContext { Headers = headers, RemoteAddress = ip
   step uses .NET's `IdnMapping`, which needs ICU, so run with
   globalization not set to invariant when referrers carry non-ASCII hosts.
 - Salts are in the database, shared by every process on it. Day close
-  (a later task) deletes them; a day that was closed has no salt, and an
-  event of that day with a person is not recorded.
+  deletes them; a day that was closed has no salt, and an event of that
+  day with a person is not recorded.
+
+## Jobs
+
+```csharp
+RunReport report = await zw.RunJobsAsync();          // or RunJobsAsync(nowMs)
+JobStatus status = await zw.StatusAsync();           // LastDayClose, DayCloseOverdue
+```
+
+- `RunJobsAsync` runs rollup, day close and retention in this order. Each
+  takes its own lease, the `meta` row `lease/rollup`, `lease/day_close` or
+  `lease/retention`, for ten minutes and clears it in a `finally`, so
+  several processes never run the same job at once; a job whose lease
+  another process holds is reported as not run (`JobResult.Ran` is false).
+  A lease whose release fails stays until it expires; the failure never
+  hides the job's result or error. A job that throws does not stop the
+  following ones; the first error is thrown after all three.
+- Rollup writes `rollup_hour` for every closed hour (its end plus five
+  minutes has passed) and moves the watermark `job/rollup_hour/last`.
+  Day close does the same for days: in one transaction per day it writes
+  `rollup_day` for every grouping of up to four members (module cells at
+  `Modules.Depth`, views only; events without a person count as events and
+  add no visitor), deletes the salts of that day and earlier, and purges
+  the day's raw events (`raw_retention: day_close`) or only their visitor
+  hashes (`hash_kept: until_day_close`), then moves `job/day_close/last`.
+  Salts and raw rows that arrive for a closed day are deleted by the next
+  run and are not counted.
+- Retention deletes rollups older than their months and raw events older
+  than `RawDays`, but keeps raw events that are not rolled up or not
+  closed yet: with a missing rollup watermark, or a missing or empty day
+  close marker, it deletes no raw event. Overrides of `Retention` can
+  only shorten the profile's values.
+- With `Jobs = JobsMode.Auto` (the default) the service runs the jobs once
+  when it is ready, then every hour five minutes after the hour, on a
+  `PeriodicTimer`. `DisposeAsync` stops the timer and waits for a run in
+  progress before it releases the connection lock. With `Jobs = Manual`
+  the host calls `RunJobsAsync` at least once a day, for example from a
+  hosted service's timer. A host that wants the `IHostedService` shape
+  starts the service in `StartAsync` and disposes it in `StopAsync`; the
+  library has no dependency on the hosting package.
+- Whatever `Jobs` says, `RecordAsync` and `TrackAsync` check `meta` at
+  most once a minute, and when day close is overdue (a UTC day ended more
+  than two hours ago and is not closed; before the first day close only if
+  an event of such a day exists) they warn once per overdue day with the
+  code `day_close_overdue` and start the jobs in the background, without
+  delaying the request. A background run that fails warns with
+  `job_failed`; `ZaehlwerkWarning.Error` holds the exception.
+- A warning goes to `OnWarning`, or to standard error when none is set.
+- With a `JobsDriver` the SDK starts no scheduler and no catch-up; the
+  interface has no members to hand jobs over yet, so the host calls
+  `RunJobsAsync` itself.
+- Background jobs share the one connection with recording, through the
+  same semaphore, so a host that reads the connection itself at the same
+  moment gets a "command in progress" error: give Zählwerk a connection
+  of its own, as before.
 
 ## Differences from TypeScript
 
@@ -130,9 +184,11 @@ using (zw.WithRequest(new RequestContext { Headers = headers, RemoteAddress = ip
 - Not ported yet, because they need the query layer or HTTP:
   `authorize`, `onAccess` and the collector's `rateLimitKey`. The
   collector, `basePath` and `dashboard` are validated but do nothing yet.
+- The Laufzettel integration (`zaehlwerk/laufzettel`) is not ported.
 - `database` is `Database` (a `DbConnection` and a dialect), not a driver
-  object; `onWarning` is `OnWarning` and has `forwarded_for_ignored`
-  today. `Identify` is synchronous.
+  object; `onWarning` is `OnWarning` and has `forwarded_for_ignored`,
+  `day_close_overdue` and `job_failed` today; without it warnings go to
+  standard error, as `console.warn` is TypeScript's default. `Identify` is synchronous.
 - `Headers` is any sequence of name and value pairs, so a repeated header
   is passed once per line; a dictionary works too. `RequestContext.Request`
   is the host's own object, which `Identify` receives. `routes.exclude` takes strings only, no regular
@@ -164,7 +220,11 @@ The tests compare every case in `spec/compliance` byte for byte and the
 annex with the snapshots under
 `ts/packages/zaehlwerk/src/compliance/__snapshots__/`. Ingestion has fixed
 hash, props, route, bot, device and referrer-host values that were computed
-with the TypeScript SDK's own functions.
+with the TypeScript SDK's own functions. The jobs test replays the events
+and job runs of `tests/Zaehlwerk.Tests/Fixtures/ts_jobs.json`, written by
+the TypeScript SDK, and compares the tables after every run: rows in full
+for `workforce`, their count and SHA-256 for the other cases.
+`Fixtures/regen-ts-jobs.sh` regenerates it (needs `npm ci` in `ts/`).
 
 The tests run on SQLite in memory, and on PostgreSQL when `ZW_TEST_PG_URL`
 is set to a `postgres://user:password@host:port/database` URL (each test
@@ -177,15 +237,18 @@ ZW_TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres dotnet test
 ### Conformance scenarios
 
 `tests/Zaehlwerk.Tests/Scenarios/` runs every file of `spec/scenarios`
-for each of its profiles and backends: `view` and `track` steps go
-through `ZaehlwerkService`, `expect` tables, `scan` and `configure` as
-the README of the scenarios defines them. `Z02`, `Z09`, `Z11-views` and
-both `Z12` files pass in full. The others need jobs (#165), queries (#166)
-or the HTTP handler (#167) and are on a named pending list in
-`ScenarioTests.cs` with their issue and the step they stop at. A pending
-file runs up to that step with every earlier step checked in full (a
-failure there fails the run), and a pending file that passes completely
-fails the run, so the list shrinks as the issues land. In `configure`
-steps, a setting the C# options cannot express (`trackEverything`) is
-reported as the invalid setting it names, since no such property can be
-written.
+for each of its profiles and backends: `view`, `track` and `run` steps go
+through `ZaehlwerkService` (a `run` step calls `RunJobsAsync`, which runs
+all three jobs), `expect` tables, `scan` and `configure` as the README of
+the scenarios defines them. After each step the runner waits for the
+background work a request started. `Z02`, `Z03`, `Z08`, `Z09`,
+`Z11-views` and both `Z12` files pass in full. The others need queries
+(#166) or the HTTP handler (#167) and are on a named pending list in
+`ScenarioTests.cs` with their issue and the step they stop at: the first
+`query` step, or for `Z13` the check of the meta endpoint, which the
+overdue day close before it already passes through. A pending file runs
+up to that step with every earlier step checked in full (a failure there
+fails the run), and a pending file that passes completely fails the run,
+so the list shrinks as the issues land. In `configure` steps, a setting
+the C# options cannot express (`trackEverything`) is reported as the
+invalid setting it names, since no such property can be written.
