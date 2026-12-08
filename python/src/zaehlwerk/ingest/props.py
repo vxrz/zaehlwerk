@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from .types import PropValue
 
-__all__ = ["filter_props", "js_number", "props_json"]
+__all__ = ["filter_props", "js_number", "props_json", "props_json_in_order"]
 
 MAX_STRING = 64
 _MAX_SAFE = 2**53 - 1
@@ -68,8 +68,14 @@ def _js_order(keys: Sequence[str]) -> list[str]:
 def props_json(props: Mapping[str, PropValue]) -> str:
     """The JSON text stored in the `props` column, as `JSON.stringify`
     writes the same object in the TypeScript SDK."""
+    return props_json_in_order(props, _js_order(list(props)))
+
+
+def props_json_in_order(props: Mapping[str, PropValue], keys: Sequence[str]) -> str:
+    """The JSON object of `props` with its keys written in exactly the order
+    of `keys`, without JavaScript's array-index reordering."""
     parts = []
-    for key in _js_order(list(props)):
+    for key in keys:
         v = props[key]
         text = (
             "true"

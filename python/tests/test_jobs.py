@@ -499,6 +499,25 @@ def test_a_jobs_driver_takes_the_jobs_over() -> None:
     h.zw.close()
 
 
+def test_integer_like_prop_keys_are_not_moved_to_the_front_in_rollups() -> None:
+    h = Harness(props={"report.exported": ["10", "9", "b"]})
+    h.zw.track(
+        "report.exported",
+        {"b": "x", "9": 2, "10": 1},
+        request=RequestContext(headers={"user-agent": UA}),
+    )
+    # Raw events keep JavaScript's order: array indexes first.
+    assert h.all("SELECT props FROM zw_events") == [{"props": '{"9":2,"10":1,"b":"x"}'}]
+    h.zw.run_jobs(T("2026-12-02T00:05:00+00:00"))
+    hour = h.all("SELECT props FROM zw_rollup_hour WHERE props <> ''")
+    assert hour == [{"props": '{"10":1,"9":2,"b":"x"}'}]
+    day = h.all(
+        "SELECT props FROM zw_rollup_day WHERE grouping = 'prop.10,prop.9,prop.b'"
+    )
+    assert day == [{"props": '{"10":"1","9":"2","b":"x"}'}]
+    h.zw.close()
+
+
 def test_prop_keys_are_in_utf16_order_in_both_rollups() -> None:
     # U+E000 is the UTF-16 unit 0xE000; U+10000 is D800 DC00. UTF-16 order puts
     # the astral key first, UTF-8 byte order puts it last.

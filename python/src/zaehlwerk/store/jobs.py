@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from ..db import Executor, Param
-from ..ingest.props import props_json
+from ..ingest.props import props_json_in_order
 
 __all__ = [
     "DayGroup",
@@ -89,15 +89,16 @@ def _utf16_key(s: str) -> bytes:
 
 
 def canonical_props(props: Any) -> str:
-    """Canonical JSON of stored props: keys sorted (by UTF-16 code unit, as
-    JavaScript sorts them), written as `JSON.stringify` writes the object;
-    `''` for none."""
+    """Canonical JSON of stored props, as the spec (#185) says: keys sorted by
+    UTF-16 code unit and written in exactly that order, so integer-like keys
+    are not moved to the front as `JSON.stringify` would (`props_json`, for
+    raw events, keeps the writer's order). `''` for none."""
     if props is None or props == "":
         return ""
     parsed = json.loads(props) if isinstance(props, str) else props
     if not isinstance(parsed, dict) or not parsed:
         return ""
-    return props_json({k: parsed[k] for k in sorted(parsed, key=_utf16_key)})
+    return props_json_in_order(parsed, sorted(parsed, key=_utf16_key))
 
 
 def _end_of(day: str) -> int:
