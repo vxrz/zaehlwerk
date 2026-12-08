@@ -2,6 +2,7 @@ import { ApiError, errorFromResponse } from './errors.js';
 import type {
   AccessLogPage,
   AccessLogParams,
+  Annotation,
   Meta,
   StatsAnswer,
   StatsQuestion,
@@ -48,6 +49,7 @@ export class ApiClient {
   readonly #fetch: ClientOptions['fetch'];
   #meta: Promise<Meta> | undefined;
   readonly #stats = new Map<string, Promise<StatsAnswer>>();
+  readonly #annotations = new Map<string, Promise<Annotation[]>>();
 
   constructor(options: ClientOptions) {
     this.#base = options.api.replace(/\/+$/, '');
@@ -73,6 +75,33 @@ export class ApiClient {
       this.#stats.set(query, answer);
     }
     return answer;
+  }
+
+  /**
+   * The operator's notes on the days of a period (inclusive), cached per
+   * period like a stats answer. A server without annotations answers 404:
+   * that is an error here, and the caller leaves the notes out.
+   */
+  annotations(period: { from: string; to: string }): Promise<Annotation[]> {
+    const query = new URLSearchParams({
+      from: period.from,
+      to: period.to,
+    }).toString();
+    let notes = this.#annotations.get(query);
+    if (notes === undefined) {
+      notes = this.#get<{ annotations: Annotation[] }>(
+        'annotations',
+        query,
+      ).then(
+        (body) => (Array.isArray(body.annotations) ? body.annotations : []),
+        (e: unknown) => {
+          this.#annotations.delete(query);
+          throw e;
+        },
+      );
+      this.#annotations.set(query, notes);
+    }
+    return notes;
   }
 
   /** All questions at once, in parallel; rejects with the first failure. */

@@ -12,6 +12,7 @@ import { roomFor } from '../api/members.js';
 import { ApiError } from '../api/errors.js';
 import {
   leavesOut,
+  type Annotation,
   type Meta,
   type Metric,
   type StatsAnswer,
@@ -384,6 +385,49 @@ export class Resource<T> implements ReactiveController {
   }
 }
 
+/**
+ * The operator's notes on the days of the screen's period, for its charts.
+ * They are an extra: while loading, after a failure and from a server that
+ * has no such endpoint the list is empty, and the charts are drawn without
+ * markers. Not statistics, so they are not tied to the questions' keys.
+ */
+export class Notes implements ReactiveController {
+  list: Annotation[] = [];
+  #key = '';
+  #client: ApiClient | undefined;
+  #seq = 0;
+
+  constructor(
+    private readonly host: ReactiveControllerHost,
+    private readonly period: () => DayRange | undefined,
+    private readonly client: () => ApiClient,
+  ) {
+    host.addController(this);
+  }
+
+  hostUpdate(): void {
+    const period = this.period();
+    if (period === undefined) return;
+    const client = this.client();
+    const key = `${period.from}..${period.to}`;
+    if (key === this.#key && client === this.#client) return;
+    this.#key = key;
+    this.#client = client;
+    const seq = ++this.#seq;
+    client
+      .annotations(periodOf(period))
+      .catch((): Annotation[] => [])
+      .then(
+        (list) => {
+          if (seq !== this.#seq) return;
+          this.list = list;
+          this.host.requestUpdate();
+        },
+        () => undefined,
+      );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The screen base.
 
@@ -578,6 +622,15 @@ export abstract class ScreenElement extends LitElement {
     );
     r.client = () => (this.ctx as ScreenContext).client;
     return r;
+  }
+
+  /** The notes on the days of the period, for a screen with a chart. */
+  protected notes(): Notes {
+    return new Notes(
+      this,
+      () => (this.ctx === undefined ? undefined : periodOfView(this.ctx)),
+      () => (this.ctx as ScreenContext).client,
+    );
   }
 
   /** Asks the dashboard to change the view (a filter, the section). */

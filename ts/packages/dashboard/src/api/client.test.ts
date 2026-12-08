@@ -97,6 +97,33 @@ describe('ApiClient', () => {
     await expect(c.stats(Q)).resolves.toEqual(ANSWER);
   });
 
+  it('reads the notes of a period, caches them and does not cache failures', async () => {
+    const note = {
+      id: 1,
+      day: '2026-11-03',
+      text: 'Release',
+      created_at: '2026-11-03T09:00:00.000Z',
+    };
+    let fail = true;
+    const f = fakeFetch(() =>
+      fail
+        ? jsonResponse({ error: 'forbidden' }, 403)
+        : jsonResponse({ annotations: [note] }),
+    );
+    const c = client(f);
+    const period = { from: '2026-11-01', to: '2026-11-30' };
+    await expect(c.annotations(period)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    fail = false;
+    expect(await c.annotations(period)).toEqual([note]);
+    await c.annotations(period);
+    expect(f.calls).toEqual([
+      '/zw/api/v1/annotations?from=2026-11-01&to=2026-11-30',
+      '/zw/api/v1/annotations?from=2026-11-01&to=2026-11-30',
+    ]);
+  });
+
   it('uses the host fetch it is given at request time', async () => {
     let current = fakeFetch(() => jsonResponse(META));
     const c = new ApiClient({ api: '/x', fetch: () => current });

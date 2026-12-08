@@ -377,7 +377,11 @@ describe.each(backends)('annotations on %s', (_label, mkDb, skip) => {
 
       it('takes only GET and POST, and does not touch the access log', async () => {
         const entries: unknown[] = [];
-        const zw = make(undefined, { onAccess: (e) => entries.push(e) });
+        const zw = make(undefined, {
+          onAccess: (e) => {
+            entries.push(e);
+          },
+        });
         for (const method of ['PUT', 'DELETE', 'PATCH', 'HEAD']) {
           const res = await zw.handler(new Request(BASE, { method }));
           expect(res.status, method).toBe(405);

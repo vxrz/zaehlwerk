@@ -63,6 +63,7 @@ export class ZwEvents extends ScreenElement {
 
   readonly list = this.resource<List>(() => this.#listPlan());
   readonly trend = this.resource<Trend>(() => this.#trendPlan());
+  readonly marks = this.notes();
   readonly props = this.resource<Props>(() => this.#propsPlan());
 
   get #c(): ScreenContext {
@@ -291,6 +292,7 @@ export class ZwEvents extends ScreenElement {
               unit=${this.tr('unit_events')}
               .series=${d.current}
               .comparison=${d.previous}
+              .annotations=${this.marks.list}
             ></zw-line-chart>`,
           (d) => d.shape,
         )}

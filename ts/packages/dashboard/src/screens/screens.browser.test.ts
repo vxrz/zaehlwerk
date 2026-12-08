@@ -3,7 +3,7 @@ import type { LitElement } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../index.js';
 import type { ZaehlwerkDashboard } from '../dashboard.js';
-import type { Meta, Metric } from '../api/types.js';
+import type { Annotation, Meta, Metric } from '../api/types.js';
 import type { ZwBarTable } from '../ui/bar-table.js';
 import type { ZwCard } from '../ui/card.js';
 import type { ZwLineChart } from '../ui/line-chart.js';
@@ -23,6 +23,7 @@ const NOW = Date.parse('2026-12-03T10:00:00Z');
 const mounted: Element[] = [];
 
 interface Options {
+  annotations?: Annotation[] | Response;
   meta?: Partial<Meta>;
   stats?: NonNullable<Parameters<typeof fakeApi>[0]>['stats'];
   attrs?: Record<string, string>;
@@ -35,6 +36,9 @@ async function mount(
 ): Promise<{ el: ZaehlwerkDashboard; api: FakeApi }> {
   const api = fakeApi({
     meta: options.meta ?? {},
+    ...(options.annotations === undefined
+      ? {}
+      : { annotations: options.annotations }),
     ...(options.stats === undefined ? {} : { stats: options.stats }),
   });
   window.history.replaceState(
@@ -254,6 +258,56 @@ describe('Overview', () => {
     expect(text(tile)).toContain('some days hidden');
     expect(text(tile)).toContain('–');
     expect(text(tile)).not.toContain('%');
+  });
+
+  it('marks the operator notes of the period on the trend chart', async () => {
+    const note = (id: number, day: string, text: string): Annotation => ({
+      id,
+      day,
+      text,
+      created_at: '2026-12-01T09:00:00.000Z',
+    });
+    const { el, api } = await mount({
+      annotations: [
+        note(1, '2026-11-20', 'Release 2.4'),
+        note(2, '2026-12-01', 'Outage'),
+      ],
+    });
+    const chart = inScreen<ZwLineChart>(el, 'zw-line-chart') as ZwLineChart;
+    await vi.waitFor(() => {
+      expect(chart.annotations?.map((n) => n.text)).toEqual([
+        'Release 2.4',
+        'Outage',
+      ]);
+    });
+    await chart.updateComplete;
+    expect(
+      [...(chart.shadowRoot?.querySelectorAll('g.note-group title') ?? [])].map(
+        (t) => t.textContent,
+      ),
+    ).toEqual(['Note on Nov 20: Release 2.4', 'Note on Dec 1: Outage']);
+    // The notes are asked for the period shown, like the series.
+    const urls = api.calls.filter((c) => c.includes('/annotations'));
+    expect(urls).toEqual([
+      '/zw/api/v1/annotations?from=2026-11-03&to=2026-12-02',
+    ]);
+    await expectNoAxeViolations(el);
+  });
+
+  it('draws the chart without markers when the notes cannot be loaded', async () => {
+    for (const annotations of [
+      jsonResponse({ error: 'not_found' }, 404),
+      jsonResponse({ error: 'forbidden' }, 403),
+      jsonResponse({ error: 'internal' }, 500),
+      jsonResponse({ annotations: 'nonsense' }),
+    ]) {
+      const { el } = await mount({ annotations });
+      const chart = inScreen<ZwLineChart>(el, 'zw-line-chart') as ZwLineChart;
+      expect(chart.series).toHaveLength(30);
+      await chart.updateComplete;
+      expect(chart.shadowRoot?.querySelector('g.note-group')).toBeNull();
+      expect(chart.annotations ?? []).toEqual([]);
+    }
   });
 
   it('draws the trend with the previous period, and a hidden day as hidden', async () => {
