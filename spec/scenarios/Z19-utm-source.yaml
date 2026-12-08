@@ -1,0 +1,85 @@
+id: Z19
+title: Where the host turns it on, the UTM source of a view is kept as a short code, never the URL, and answers respect k
+profiles: [public-site, product]
+config:
+  app: shop
+  k: 5
+  collector: { routes: ["/pricing"] }
+  utm_source: true
+defaults:
+  ip: 203.0.113.19
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z19-ua-41c7
+steps:
+  # Server views: only utm_source is read from the query, lower-cased.
+  - at: "2026-12-01T09:00:00Z"
+    view:
+      path: "/pricing?utm_source=Newsletter&ref=jane%40mail.example"
+      route: "/pricing"
+    as_users: { prefix: z19-n, count: 7 }
+  # A beacon sends the page's utm_source as it is; the collector
+  # normalises it the same way.
+  - at: "2026-12-01T09:10:00Z"
+    collect: { route: "/pricing", utm_source: " NewsLetter " }
+  - view: { path: "/pricing?utm_source=partner", route: "/pricing" }
+    as_users: { prefix: z19-p, count: 2 }
+  - view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z19-o, count: 5 }
+  # Not a short code: the view is kept, its source is not.
+  - view: { path: "/pricing?utm_source=jane%40mail.example", route: "/pricing" }
+    ip: 203.0.113.91
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: newsletter }
+          - { kind: view, name: "/pricing", utm_source: partner }
+          - { kind: view, name: "/pricing", utm_source: partner }
+          - { kind: view, name: "/pricing", utm_source: null }
+          - { kind: view, name: "/pricing", utm_source: null }
+          - { kind: view, name: "/pricing", utm_source: null }
+          - { kind: view, name: "/pricing", utm_source: null }
+          - { kind: view, name: "/pricing", utm_source: null }
+          - { kind: view, name: "/pricing", utm_source: null }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # No address, no other parameter and no value that is not a short code
+  # is stored anywhere.
+  - scan:
+      forbid: ["utm_source=", "ref=", "jane", "mail.example", "%40", "@", "Z19-ua-41c7"]
+  # newsletter 8; no source 6 (5 without, 1 dropped); partner 2 is below
+  # k, and the next smallest is suppressed with it.
+  - query:
+      actor: z19-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [utm_source]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { utm_source: newsletter, events: 8, visitors: 8 }
+          - { utm_source: "", events: null, visitors: null }
+          - { utm_source: partner, events: null, visitors: null }
+        suppressed:
+          - { cell: { utm_source: partner }, reason: below_k }
+          - { cell: { utm_source: "" }, reason: complementary }
+  # A filter on the source combines with the other dimensions.
+  - query:
+      actor: z19-admin
+      question:
+        metrics: [events]
+        dimensions: [route]
+        filters: { utm_source: [newsletter] }
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { route: "/pricing", events: 8 }

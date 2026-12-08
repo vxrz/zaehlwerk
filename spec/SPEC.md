@@ -398,6 +398,7 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 | Z14 | A beacon that carries a time | Dropped as `malformed`; the collector dates views by its own clock |
+| Z19 | Views and beacons with `utm_source` in the page URL, with `utmSource` on; and under `internal-betrvg` | Only the normalised short code is stored, never the URL or an invalid value; the `utm_source` dimension respects k; `internal-betrvg` refuses the setting and the dimension |
 
 Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 
