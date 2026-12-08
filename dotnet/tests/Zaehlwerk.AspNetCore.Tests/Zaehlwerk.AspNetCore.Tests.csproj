@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- The shared framework gives Kestrel, which the tests run in process:
+       no Microsoft.AspNetCore.Mvc.Testing or TestHost package is needed. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- The same versions as Zaehlwerk.Tests, for the same reasons. -->
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Zaehlwerk.AspNetCore/Zaehlwerk.AspNetCore.csproj" />
+    <Compile Include="../Zaehlwerk.Tests/TestDb.cs" Link="TestDb.cs" />
+  </ItemGroup>
+</Project>

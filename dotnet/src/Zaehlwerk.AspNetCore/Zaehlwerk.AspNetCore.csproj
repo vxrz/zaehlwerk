@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Zaehlwerk.AspNetCore</RootNamespace>
+    <PackageId>Zaehlwerk.AspNetCore</PackageId>
+    <Description>ASP.NET Core middleware for Zaehlwerk: serves the dashboard, the API and the collector, and records page views with the route template.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The shared framework of the host, not a NuGet package (decision 0010). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zaehlwerk.AspNetCore.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Zaehlwerk/Zaehlwerk.csproj" />
+  </ItemGroup>
+</Project>

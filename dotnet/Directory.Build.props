@@ -8,6 +8,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- One version for both packages; a release tag dotnet/vX.Y.Z publishes both. -->
+    <Version>0.1.0-dev</Version>
+    <Authors>Zählwerk contributors</Authors>
+    <RepositoryUrl>https://github.com/vxrz/zaehlwerk</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/vxrz/zaehlwerk</PackageProjectUrl>
     <Deterministic>true</Deterministic>
     <!-- Restores must match packages.lock.json; CI restores in locked mode. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

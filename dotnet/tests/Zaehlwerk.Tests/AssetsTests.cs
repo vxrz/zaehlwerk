@@ -8,9 +8,9 @@ namespace Zaehlwerk.Tests;
 public class AssetsTests
 {
     [Fact]
-    public void VersionMatchesTheProjectFile()
+    public void VersionMatchesTheBuildProps()
     {
-        var project = XDocument.Load(Path.Combine(RepoDir(), "dotnet", "src", "Zaehlwerk", "Zaehlwerk.csproj"));
+        var project = XDocument.Load(Path.Combine(RepoDir(), "dotnet", "Directory.Build.props"));
         var version = project.Descendants("Version").Single().Value;
         Assert.Equal(SdkInfo.Version, version);
     }

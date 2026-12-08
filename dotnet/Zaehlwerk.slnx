@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Zaehlwerk/Zaehlwerk.csproj" />
+    <Project Path="src/Zaehlwerk.AspNetCore/Zaehlwerk.AspNetCore.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Zaehlwerk.Tests/Zaehlwerk.Tests.csproj" />
+    <Project Path="tests/Zaehlwerk.AspNetCore.Tests/Zaehlwerk.AspNetCore.Tests.csproj" />
   </Folder>
 </Solution>

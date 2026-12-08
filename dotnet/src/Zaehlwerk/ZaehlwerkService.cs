@@ -204,6 +204,13 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     public Task Ready { get; }
 
     /// <summary>
+    /// The path the HTTP API, the collector and the dashboard are served under, as
+    /// configured (<c>/zw</c> by default, <c>/</c> or a path without a trailing slash).
+    /// An adapter passes requests at or below it to <see cref="HandleAsync"/>.
+    /// </summary>
+    public string BasePath => _cfg.BasePath;
+
+    /// <summary>
     /// Sets Zählwerk up. Throws <see cref="ZaehlwerkConfigException"/> for a
     /// setting that is wrong or that the profile forbids.
     /// </summary>
@@ -576,7 +583,7 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             userId);
     }
 
-    private void Warn(ZaehlwerkWarning warning)
+    internal void Warn(ZaehlwerkWarning warning)
     {
         try
         {
