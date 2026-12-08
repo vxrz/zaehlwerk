@@ -44,12 +44,14 @@ type dashboard struct {
 	theme  *asset
 	paths  map[string]dashboardFile
 
+	// read gets the bundle from the embedded assets.
+	read   func(name string) ([]byte, error)
 	mu     sync.Mutex
 	bundle *asset
 }
 
 func newDashboard(basePath string, cfg *Dashboard) *dashboard {
-	d := &dashboard{prefix: basePath}
+	d := &dashboard{prefix: basePath, read: assets.Read}
 	if basePath == "/" {
 		d.prefix = ""
 	}
@@ -137,7 +139,7 @@ func (d *dashboard) bundleAsset() *asset {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.bundle == nil {
-		b, err := assets.Read(bundleName)
+		b, err := d.read(bundleName)
 		if err != nil {
 			return nil
 		}
