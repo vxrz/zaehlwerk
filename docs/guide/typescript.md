@@ -118,9 +118,15 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   (1 to 64 characters) is kept; anything else, such as an email address,
   is dropped. The URL and every other parameter are never stored.
   `utmSource: { allow: ['newsletter', 'partner'] }` keeps only those
-  values. `track()` never records a source. Queries then offer the
+  values. A value made for one recipient (`mail-to-jane-doe`) would
+  count that person, so free values need k of at least 5: below that
+  (`public-site` has k 1 by default) `utmSource: true` is refused with
+  setting `utmSource.allow`, and the host lists its values instead.
+  The compliance description and annex list the allowed values. `track()` never records a source. Queries then offer the
   dimension `utm_source`, with k as for any other (decision 0014).
-  Prop keys that start with `$` are reserved and refused.
+  Prop keys that start with `$zw.` are reserved for the library and
+  refused. Turned off later, old rollup rows keep the source in their
+  props but are no longer asked for.
 - **Custom events.** `zw.track(name, props)` inside
   `zw.withRequest(ctx, fn)` uses that request for the visitor, as does
   `zw.track(name, props, { request: ctx })`; without one the event has

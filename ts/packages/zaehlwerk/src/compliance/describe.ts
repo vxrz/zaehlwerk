@@ -46,6 +46,8 @@ export interface ComplianceDescription {
     visitor_hash: true;
     referrer_host: boolean;
     utm_source: boolean;
+    /** Present only when the host keeps only these normalised values. */
+    utm_source_allow?: string[];
     country: boolean;
     device_class: true;
   };
@@ -186,6 +188,9 @@ export function describeConfiguration(
       visitor_hash: true,
       referrer_host: referrer,
       utm_source: utmSource,
+      ...(utmSource && c.utmSource !== false && c.utmSource.allow !== undefined
+        ? { utm_source_allow: sorted(c.utmSource.allow) }
+        : {}),
       country,
       device_class: true,
     },

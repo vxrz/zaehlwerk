@@ -59,6 +59,8 @@ export interface JobsContext {
   profile: Profile;
   props?: Record<string, readonly string[]>;
   retention?: RetentionOverrides;
+  /** Whether the host records the UTM source (decision 0014). */
+  utmSource?: boolean;
   /** The runner's `onWarning`; never throws. */
   warn: (warning: ZwWarning) => void;
 }
@@ -139,6 +141,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     profile,
     props: opts.props,
     retention: opts.retention,
+    ...(opts.utmSource === true ? { utmSource: true } : {}),
     warn: (w) => {
       warn(w);
     },
@@ -196,7 +199,9 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     if (handOver !== undefined) return handOver(now);
     const errors: unknown[] = [];
     const r = await settle(
-      leased(LEASE_ROLLUP, now, () => rollup(store, { now, profile })),
+      leased(LEASE_ROLLUP, now, () =>
+        rollup(store, { now, profile, utmSource: opts.utmSource }),
+      ),
       errors,
     );
     const d = await settle(

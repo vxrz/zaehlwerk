@@ -68,6 +68,7 @@ export interface JobStorage {
     watermark: string,
     now: number,
     app?: string,
+    utmSource?: boolean,
   ): Promise<number>;
   /** Adds `by` to a numeric meta value, starting from 0; one statement. */
   bumpMeta(name: string, by: number, now: number): Promise<void>;
@@ -141,29 +142,37 @@ export function canonicalProps(props: unknown): string {
   return JSON.stringify(out);
 }
 
-/** The rollup props key that holds the UTM source (decision 0014). */
-export const UTM_PROPS_KEY = '$utm_source';
+/**
+ * The rollup props key that holds the UTM source (decision 0014). Host
+ * prop keys may not start with `$zw.`, which the library reserves.
+ */
+export const UTM_PROPS_KEY = '$zw.utm_source';
 
 /**
- * Canonical rollup props: the stored props plus the UTM source under
- * `$utm_source` (a key no host prop may have), keys sorted; `''` for none.
+ * Canonical rollup props: the stored props, plus the UTM source under
+ * `$zw.utm_source` when `on` (the host records it), keys sorted; `''` for
+ * none.
  */
-export function rollupProps(props: unknown, utmSource: unknown): string {
+export function rollupProps(
+  props: unknown,
+  utmSource: unknown,
+  on: boolean,
+): string {
   const base = canonicalProps(props);
-  if (typeof utmSource !== 'string' || utmSource === '') return base;
+  if (!on || typeof utmSource !== 'string' || utmSource === '') return base;
   const obj = (base === '' ? {} : JSON.parse(base)) as Record<string, unknown>;
   return canonicalProps({ ...obj, [UTM_PROPS_KEY]: utmSource });
 }
 
 /** Merges aggregated raw groups by canonical key, sorted for stable lock order. */
-function mergeGroups(rows: Raw[]): HourRollupRow[] {
+function mergeGroups(rows: Raw[], utmSource: boolean): HourRollupRow[] {
   const merged = new Map<string, HourRollupRow>();
   for (const r of rows) {
     const row: HourRollupRow = {
       app: String(r.app),
       kind: String(r.kind),
       name: String(r.name),
-      props: rollupProps(r.props, r.utm_source),
+      props: rollupProps(r.props, r.utm_source, utmSource),
       referrer_host: String(r.referrer_host),
       country: String(r.country),
       device: String(r.device),
@@ -304,7 +313,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
       Promise.resolve(
         firstTs(db.get<Raw>(q.first(app), [from, ...appParam(app)])),
       ),
-    rollupHour(bucket, watermark, now, app) {
+    rollupHour(bucket, watermark, now, app, utmSource = false) {
       return Promise.resolve(
         db.tx(() => {
           const groups = db.all<Raw>(q.aggregate(app), [
@@ -312,7 +321,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
             bucket + HOUR_MS,
             ...appParam(app),
           ]);
-          const rows = mergeGroups(groups);
+          const rows = mergeGroups(groups, utmSource);
           for (const r of rows) db.run(q.upsertHour, hourParams(bucket, r));
           db.run(q.advance, [watermark, String(bucket), now]);
           return rows.length;
@@ -390,14 +399,14 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
     async firstEventAtOrAfter(from, app) {
       return firstTs(await db.get<Raw>(q.first(app), [from, ...appParam(app)]));
     },
-    rollupHour(bucket, watermark, now, app) {
+    rollupHour(bucket, watermark, now, app, utmSource = false) {
       return db.tx(async (tx) => {
         const groups = await tx.all<Raw>(q.aggregate(app), [
           bucket,
           bucket + HOUR_MS,
           ...appParam(app),
         ]);
-        const rows = mergeGroups(groups);
+        const rows = mergeGroups(groups, utmSource);
         for (const r of rows) await tx.run(q.upsertHour, hourParams(bucket, r));
         await tx.run(q.advance, [watermark, String(bucket), now]);
         return rows.length;

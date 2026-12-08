@@ -98,6 +98,24 @@ describe('renderCompliance', () => {
     );
   });
 
+  it.each(LOCALES)(
+    'lists the allowed campaign sources (%s, spec/compliance/utm-source-allow.product.json)',
+    async (locale) => {
+      const file = new URL(
+        '../../../../../spec/compliance/utm-source-allow.product.json',
+        import.meta.url,
+      );
+      const { config } = JSON.parse(readFileSync(file, 'utf8')) as {
+        config: DescribableConfig;
+      };
+      const md = renderCompliance(pinned(config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/utm-source-allow.product.${locale}.md`,
+      );
+      expect(md).toContain('`newsletter`, `partner`, `social.example`');
+    },
+  );
+
   it('renders product with the overrides it allows (de)', async () => {
     const md = renderCompliance(
       pinned({

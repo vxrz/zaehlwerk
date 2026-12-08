@@ -265,11 +265,17 @@ export interface ResolvedConfig {
 
 type Raw = Record<string, unknown>;
 
+/** Host prop keys may not start with this: the library's rollup keys do. */
+export const RESERVED_PROP_PREFIX = '$zw.';
+/** The lowest k for `utmSource: true` without an allow-list. */
+export const UTM_FREE_MIN_K = 5;
+
 /** `utmSource`: off, on, or on with an allow-list (decision 0014). */
 function utmSource(
   v: unknown,
   profile: Profile,
   id: string,
+  k: number,
 ): ResolvedConfig['utmSource'] {
   if (v === undefined || v === false) return false;
   if (v !== true && !isObject(v))
@@ -279,7 +285,16 @@ function utmSource(
     );
   if (!profile.utm_source)
     throw new ZaehlwerkConfigError('utmSource', `${id} keeps no UTM source`);
-  if (v === true) return {};
+  if (v === true) {
+    // A free value such as `mail-to-jane-doe` can name one recipient: with
+    // a low k it would show as a row of its own (decision 0014).
+    if (k < UTM_FREE_MIN_K)
+      throw new ZaehlwerkConfigError(
+        'utmSource.allow',
+        `free campaign values need k of at least ${String(UTM_FREE_MIN_K)}, since a value made for one recipient would name that person; with k ${String(k)}, list the values to keep in utmSource.allow`,
+      );
+    return {};
+  }
   const o = v;
   for (const key of Object.keys(o))
     if (key !== 'allow')
@@ -287,7 +302,7 @@ function utmSource(
         `utmSource.${key}`,
         'is not a setting of utmSource',
       );
-  if (o.allow === undefined) return {};
+  if (o.allow === undefined) return utmSource(true, profile, id, k);
   const allow = stringList(o.allow, 'utmSource.allow').map((value) => {
     const n = normalizeUtmSource(value);
     if (n === null)
@@ -541,11 +556,13 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       if (name === '')
         throw new ZaehlwerkConfigError('props', 'an event name is empty');
       props[name] = stringList(keys, `props.${name}`);
-      const reserved = props[name].find((k) => k.startsWith('$'));
+      const reserved = props[name].find((k) =>
+        k.startsWith(RESERVED_PROP_PREFIX),
+      );
       if (reserved !== undefined)
         throw new ZaehlwerkConfigError(
           `props.${name}`,
-          `the key ${reserved} starts with $, which is reserved`,
+          `the key ${reserved} starts with ${RESERVED_PROP_PREFIX}, which is reserved for the library`,
         );
     }
   }
@@ -625,7 +642,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     if (!profile.country.allowed)
       throw new ZaehlwerkConfigError('country', `${id} keeps no country`);
   }
-  const utm = utmSource(input.utmSource, profile, id);
+  const utm = utmSource(input.utmSource, profile, id, k);
 
   const jobs =
     typeof input.jobs === 'object' && input.jobs !== null

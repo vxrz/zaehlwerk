@@ -7,6 +7,12 @@ type D = ComplianceDescription;
 /** One recorded field: label, whether it is recorded, explanation. */
 type Field = [string, boolean, string];
 
+/** `, <label>: `a`, `b`` for an allow-listed UTM source, else nothing. */
+const allowList = (d: D, label: string): string =>
+  d.fields.utm_source_allow === undefined
+    ? ''
+    : `, ${label}: ${d.fields.utm_source_allow.map((v) => `\`${v}\``).join(', ')}`;
+
 /** Everything a locale says; each sentence reads one field of the description. */
 interface Words {
   title: string;
@@ -92,7 +98,7 @@ const EN: Words = {
           [
             'Campaign source',
             true,
-            'The `utm_source` parameter of a page address, in lower case and only when it is a short code (letters, digits, `.`, `_`, `-`); never the address or other parameters',
+            `The \`utm_source\` parameter of a page address, in lower case and only when it is a short code (letters, digits, \`.\`, \`_\`, \`-\`)${allowList(d, 'only these values')}; never the address or other parameters`,
           ] as Field,
         ]
       : []),
@@ -259,7 +265,7 @@ const DE: Words = {
           [
             'Kampagnenquelle',
             true,
-            'Der Parameter `utm_source` einer Seitenadresse, kleingeschrieben und nur als kurzer Code (Buchstaben, Ziffern, `.`, `_`, `-`); nie die Adresse oder andere Parameter',
+            `Der Parameter \`utm_source\` einer Seitenadresse, kleingeschrieben und nur als kurzer Code (Buchstaben, Ziffern, \`.\`, \`_\`, \`-\`)${allowList(d, 'nur diese Werte')}; nie die Adresse oder andere Parameter`,
           ] as Field,
         ]
       : []),
