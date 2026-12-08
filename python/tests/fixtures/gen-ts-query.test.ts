@@ -59,7 +59,7 @@ function events(): Ev[] {
         ev.name = 'report.exported';
         ev.user = `u${String(1 + next(10))}`;
         ev.props = {
-          format: ['pdf', 'csv', 'xlsx'][next(3)],
+          format: ['pdf', 'csv', 'übersicht'][next(3)],
           n: [1, 2.5, 3][next(3)],
         };
       } else {
@@ -69,13 +69,22 @@ function events(): Ev[] {
         ev.user = `u${String(1 + next(r?.[1] ?? 1))}`;
         const ref = next(10);
         if (ref < 2) ev.referrer = 'https://news.example/x';
-        else if (ref < 3) ev.referrer = 'https://search.example/?q=1';
+        else if (ref < 3) ev.referrer = 'https://bücher.example/?q=1';
       }
       if (ev.user !== undefined && next(10) < 3) ev.mobile = true;
       if (ev.user !== undefined && next(10) < 2) ev.ip = '203.0.113.9';
       out.push(ev);
     }
   }
+  // An exact tie: two routes of one module with the same visitors and
+  // events, and a third below k. The module line hides one of the two, by
+  // UTF-8 byte order: '/ties/～' (U+FF5E, EF BD 9E) before '/ties/😀'
+  // (F0 9F 98 80), the other way round in UTF-16 order.
+  for (let i = 1; i <= 6; i++)
+    for (const route of ['/ties/～', '/ties/😀'])
+      out.push({ at: '2026-12-02T10:00:00Z', route, user: `t${String(i)}` });
+  for (const user of ['t1', 't2'])
+    out.push({ at: '2026-12-02T10:30:00Z', route: '/ties/x', user });
   return out.sort((a, b) => T(a.at) - T(b.at));
 }
 
@@ -85,6 +94,7 @@ const D3 = { from: '2026-12-03', to: '2026-12-03' };
 const ALL = { from: '2026-12-01', to: '2026-12-03' };
 
 const QUESTIONS: unknown[] = [
+  { metrics: ['events', 'visitors'], dimensions: ['route'], period: D2 },
   { metrics: ['events', 'visitors'], dimensions: ['route'], period: D1 },
   {
     metrics: ['events', 'visitors'],
@@ -239,6 +249,17 @@ it.skipIf(!process.env.ZW_QUERY_FIXTURE)('writes the fixture', async () => {
       expect(log.map((r) => r.question)).toEqual(accessQuestions);
     }
     await zw.close();
+    // The fixture must exercise the tie-break and hide (see events()).
+    const ties = (answers[0] as { rows: { route: string }[] }).rows
+      .map((r) => r.route)
+      .filter((r) => r.startsWith('/ties/'));
+    if (c.profile === 'workforce') expect(ties).toEqual(['/ties/😀']);
+    if (c.label === 'product')
+      expect(
+        (answers[0] as { suppressed: { cell: { route: string } }[] }).suppressed
+          .map((s) => s.cell.route)
+          .filter((r) => r.startsWith('/ties/')),
+      ).toEqual(['/ties/x', '/ties/～']);
     out.push({ ...c, answers, outcomes: log.map((r) => r.outcome) });
   }
   writeFileSync(

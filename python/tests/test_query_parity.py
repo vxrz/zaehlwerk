@@ -3,7 +3,9 @@
 `fixtures/ts_query.json` was produced by the TypeScript SDK (see
 `fixtures/gen-ts-query.test.ts`, regenerated with
 `fixtures/regen-ts-query.sh`): about 200 events over three days, one job
-run, then thirty questions, answers and refusals, for four configurations.
+run, then 31 questions, answers and refusals, for four configurations. The
+events include non-ASCII values and an exact tie that UTF-8 and UTF-16
+order break differently, and the `workforce` case hides suppressed rows.
 Here the same events go through the Python SDK on SQLite and, with
 `ZW_TEST_PG_URL`, PostgreSQL, and every answer must be the same JSON, key
 order included, and so must the access log.
