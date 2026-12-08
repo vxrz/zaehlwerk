@@ -1,8 +1,9 @@
 """The core: configuration, store and ingestion behind one object.
 
-Port of the ingestion half of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`.
-The jobs, the query layer and the HTTP handler follow in later tasks, so
-`Zaehlwerk` has no `ask`, `run_jobs` or `handler` yet.
+Port of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`: ingestion and the
+jobs. The query layer and the HTTP handler follow in later tasks, so
+`Zaehlwerk` has no `ask` or `handler` yet; `ask` will call the overdue check
+(`_begin`) like `record` and `track` do.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from .ingest import (
     ViewInput,
     ingest,
 )
+from .jobs import JobRunner, JobStatus, RunReport
 from .request import (
     RecordInput,
     RequestContext,
@@ -96,8 +98,12 @@ class Zaehlwerk:
     """Sets Zählwerk up with one call. Validates the configuration (raising
     `ZaehlwerkConfigError` naming the setting) and runs the migrations.
 
-    `jobs` is validated but nothing runs yet: day close, rollup and
-    retention come with the jobs task.
+    With `jobs: "auto"` (the default) a background thread runs the jobs
+    (rollup, day close, retention) now and then; with `"manual"` the host
+    calls `run_jobs()`. `record` and `track` start day close in the
+    background when it is overdue, whatever `jobs` says. `close()` stops the
+    thread. A connection used by the thread must allow it: for `sqlite3`,
+    open it with `check_same_thread=False`.
     """
 
     def __init__(self, config: Mapping[str, Any]) -> None:
@@ -124,7 +130,34 @@ class Zaehlwerk:
         )
         self._warned_forwarded = False
         self._closed = False
+        self._runner = JobRunner(
+            store=self._store,
+            profile=cfg.profile,
+            clock=self._now,
+            warn=self._job_warning,
+            props=cfg.props,
+            modules_depth=cfg.modules_depth,
+            retention_overrides=cfg.retention,
+            jobs=cfg.jobs,
+        )
         self._store.migrate()
+        self._runner.start()
+
+    def _job_warning(
+        self,
+        code: Any,
+        message: str,
+        error: BaseException | None,
+        last_day_close: str | None,
+    ) -> None:
+        self.warn(
+            ZwWarning(
+                code=code,
+                message=message,
+                last_day_close=last_day_close,
+                error=error,
+            )
+        )
 
     @property
     def store(self) -> Store:
@@ -138,6 +171,7 @@ class Zaehlwerk:
     def _begin(self) -> None:
         if self._closed:
             raise RuntimeError("zaehlwerk: closed")
+        self._runner.nudge()
 
     def _identity(self, ctx: RequestContext | None) -> dict[str, str | None]:
         cfg = self._cfg
@@ -269,9 +303,31 @@ class Zaehlwerk:
         finally:
             self._current.reset(token)
 
+    def run_jobs(self, at: int | None = None) -> RunReport:
+        """Runs rollup, day close and retention in this order, each under its
+        own lease (`jobs: "manual"` hosts call this from their cron). A job
+        that raises releases its lease and the following jobs still run; the
+        first error is then raised. `at` is the time, integer ms UTC; default
+        now."""
+        if self._closed:
+            raise RuntimeError("zaehlwerk: closed")
+        return self._runner.run_jobs(at)
+
+    def status(self) -> JobStatus:
+        """The last closed day (`last_day_close`) and whether day close is
+        overdue (`day_close_overdue`)."""
+        return self._runner.status()
+
+    def idle(self, timeout: float | None = None) -> bool:
+        """Waits until no background job run is in flight (one started by the
+        scheduler or by the overdue check); False on timeout."""
+        return self._runner.idle(timeout)
+
     def close(self) -> None:
-        """Stops the core; the host's database stays open."""
+        """Stops the core and its scheduler, waiting for a job run in
+        flight; the host's database stays open."""
         self._closed = True
+        self._runner.close()
 
     def __enter__(self) -> Zaehlwerk:
         return self

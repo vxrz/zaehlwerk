@@ -24,7 +24,8 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0"
 
 class Harness:
     def __init__(self, **config: Any) -> None:
-        self.conn = sqlite3.connect(":memory:")
+        # The scheduler thread uses the connection.
+        self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.warnings: list[ZwWarning] = []
         self.clock = AT
         full: dict[str, Any] = {
