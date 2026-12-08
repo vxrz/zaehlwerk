@@ -100,6 +100,13 @@ internal sealed class JobStore(SqlExecutor db, string prefix)
     private string AdvanceSql =>
         $"INSERT INTO {prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN CAST({prefix}meta.value AS BIGINT) < CAST(excluded.value AS BIGINT) THEN excluded.value ELSE {prefix}meta.value END, updated_at = excluded.updated_at";
 
+    /// <summary>Adds <paramref name="by"/> to a numeric meta value, starting from 0; one statement.</summary>
+    public async Task BumpMetaAsync(string name, long by, long now, CancellationToken ct = default) =>
+        await db.RunAsync(
+            $"INSERT INTO {prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CAST(CAST({prefix}meta.value AS BIGINT) + CAST(excluded.value AS BIGINT) AS TEXT), updated_at = excluded.updated_at",
+            [name, by.ToString(CultureInfo.InvariantCulture), now],
+            ct).ConfigureAwait(false);
+
     /// <summary>Moves a numeric meta value forward only (<c>max</c>).</summary>
     public async Task AdvanceMetaAsync(string name, long value, long now, CancellationToken ct = default) =>
         await db.RunAsync(AdvanceSql, [name, value.ToString(CultureInfo.InvariantCulture), now], ct).ConfigureAwait(false);

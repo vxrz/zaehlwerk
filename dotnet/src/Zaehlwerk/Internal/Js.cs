@@ -302,6 +302,96 @@ internal static class Js
         return true;
     }
 
+    /// <summary>Whether <c>\s</c> and <c>trim()</c> count <paramref name="c"/> as white space.</summary>
+    public static bool IsSpace(char c) => c == '﻿' || (char.IsWhiteSpace(c) && c != '\u0085');
+
+    /// <summary>
+    /// <c>Number(text)</c> for text: the trimmed text as a decimal literal (with an
+    /// optional sign, <c>Infinity</c> and an exponent), <c>0x</c>, <c>0o</c> or <c>0b</c> digits,
+    /// or 0 when it is empty; NaN for anything else.
+    /// </summary>
+    public static double ToNumber(string text)
+    {
+        var s = TrimJs(text);
+        if (s.Length == 0)
+        {
+            return 0;
+        }
+        if (s.Length > 2 && s[0] == '0' && char.ToLowerInvariant(s[1]) is 'x' or 'o' or 'b')
+        {
+            var radix = char.ToLowerInvariant(s[1]) switch { 'x' => 16, 'o' => 8, _ => 2 };
+            double n = 0;
+            foreach (var c in s[2..])
+            {
+                var digit = c is >= '0' and <= '9' ? c - '0' : c is >= 'a' and <= 'f' ? c - 'a' + 10 : c is >= 'A' and <= 'F' ? c - 'A' + 10 : 99;
+                if (digit >= radix)
+                {
+                    return double.NaN;
+                }
+                n = (n * radix) + digit;
+            }
+            return n;
+        }
+        var sign = 1.0;
+        var body = s;
+        if (body[0] is '+' or '-')
+        {
+            sign = body[0] == '-' ? -1.0 : 1.0;
+            body = body[1..];
+        }
+        if (body == "Infinity")
+        {
+            return sign * double.PositiveInfinity;
+        }
+        return DecimalLiteral(body)
+            ? sign * double.Parse(body, NumberStyles.Float, CultureInfo.InvariantCulture)
+            : double.NaN;
+    }
+
+    /// <summary><c>digits[.digits][e[+-]digits]</c> or <c>.digits[...]</c>, ASCII only.</summary>
+    private static bool DecimalLiteral(string s)
+    {
+        var i = 0;
+        var digits = 0;
+        while (i < s.Length && s[i] is >= '0' and <= '9')
+        {
+            i++;
+            digits++;
+        }
+        if (i < s.Length && s[i] == '.')
+        {
+            i++;
+            while (i < s.Length && s[i] is >= '0' and <= '9')
+            {
+                i++;
+                digits++;
+            }
+        }
+        if (digits == 0)
+        {
+            return false;
+        }
+        if (i < s.Length && s[i] is 'e' or 'E')
+        {
+            i++;
+            if (i < s.Length && s[i] is '+' or '-')
+            {
+                i++;
+            }
+            var exp = 0;
+            while (i < s.Length && s[i] is >= '0' and <= '9')
+            {
+                i++;
+                exp++;
+            }
+            if (exp == 0)
+            {
+                return false;
+            }
+        }
+        return i == s.Length;
+    }
+
     /// <summary><c>String.prototype.trim()</c>.</summary>
     public static string TrimJs(string s)
     {

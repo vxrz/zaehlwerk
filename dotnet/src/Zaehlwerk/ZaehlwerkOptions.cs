@@ -131,6 +131,14 @@ public sealed class CollectorOptions
 
     /// <summary>Requests per address and minute when a rate-limit key is used; the default is ten times <see cref="RateLimit"/>.</summary>
     public int? RateLimitPerAddress { get; set; }
+
+    /// <summary>
+    /// A key the rate limit counts by instead of the client address alone, such as a
+    /// session id; it gets the framework's request or the <see cref="HttpRequest"/>. An
+    /// empty or null key, one over 256 characters, or an exception means no key: the address
+    /// alone limits. With a key the address only bounds one abusive client, at <see cref="RateLimitPerAddress"/>.
+    /// </summary>
+    public Func<object?, string?>? RateLimitKey { get; set; }
 }
 
 /// <summary>How the dashboard looks (<c>dashboard</c>).</summary>
@@ -218,6 +226,15 @@ public sealed class ZaehlwerkOptions
 
     /// <summary>What happens to bot requests (<c>bots</c>).</summary>
     public BotsMode? Bots { get; set; }
+
+    /// <summary>
+    /// Says whether a request may use the HTTP API: it is asked for <see cref="ZaehlwerkAction.View"/>
+    /// before <c>meta</c> and <c>stats</c> are answered, and for <see cref="ZaehlwerkAction.Audit"/>
+    /// or <see cref="ZaehlwerkAction.Admin"/> before the access log is. Only <c>true</c> allows;
+    /// without it every request is refused (<c>authorize</c>). The collector and the dashboard's files
+    /// are public. It gets the framework's request or the <see cref="HttpRequest"/>; an exception is a 500.
+    /// </summary>
+    public Func<object?, ZaehlwerkAction, bool>? Authorize { get; set; }
 
     /// <summary>Returns the user id behind a request (<c>identify</c>).</summary>
     public Func<object?, string?>? Identify { get; set; }

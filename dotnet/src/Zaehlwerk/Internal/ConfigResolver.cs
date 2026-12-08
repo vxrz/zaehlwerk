@@ -23,7 +23,9 @@ internal sealed record ResolvedConfig(
     string Jobs,
     bool AccessLog,
     bool HostClock,
-    int ModuleDepth);
+    int ModuleDepth,
+    string BasePath,
+    DashboardOptions? Dashboard);
 
 /// <summary>Validates a <see cref="ZaehlwerkOptions"/> in the order the TypeScript SDK checks its settings.</summary>
 internal static class ConfigResolver
@@ -277,7 +279,16 @@ internal static class ConfigResolver
             jobs,
             accessLog,
             input.Now is not null,
-            input.Modules?.Depth ?? 1);
+            input.Modules?.Depth ?? 1,
+            input.BasePath is { } path ? TrimBasePath(path) : "/zw",
+            input.Dashboard);
+    }
+
+    /// <summary>The base path without trailing slashes; <c>/</c> for the root.</summary>
+    private static string TrimBasePath(string path)
+    {
+        var trimmed = path.TrimEnd('/');
+        return trimmed.Length == 0 ? "/" : trimmed;
     }
 
     private static void CheckDashboard(DashboardOptions? d)

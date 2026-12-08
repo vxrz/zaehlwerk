@@ -23,6 +23,9 @@ internal sealed record RollupRead(
 /// <summary>One access-log entry to write.</summary>
 internal sealed record AccessRow(long At, string App, string Actor, string Action, string Question, string Outcome);
 
+/// <summary>An access-log entry as the HTTP API reads it.</summary>
+internal sealed record AccessRead(long Id, long At, string Actor, string Action, string Question, string Outcome);
+
 /// <summary>Migrations and the statements ingestion needs, over one connection.</summary>
 internal sealed partial class Store : ISaltSource
 {
@@ -184,6 +187,38 @@ internal sealed partial class Store : ISaltSource
             $"INSERT INTO {_prefix}access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)",
             [row.At, row.App, row.Actor, row.Action, row.Question, row.Outcome],
             ct);
+
+    /// <summary>
+    /// Access-log entries of one app, newest first, at most <paramref name="limit"/>; with
+    /// <paramref name="before"/> only those with a smaller id, with <paramref name="actor"/>
+    /// and <paramref name="outcome"/> only those that match exactly.
+    /// </summary>
+    public async Task<List<AccessRead>> ReadAccessAsync(string app, int limit, long? before, string? actor, string? outcome, CancellationToken ct = default)
+    {
+        var where = new List<string> { "app = ?" };
+        var args = new List<object?> { app };
+        if (before is { } id)
+        {
+            where.Add("id < ?");
+            args.Add(id);
+        }
+        if (actor is not null)
+        {
+            where.Add("actor = ?");
+            args.Add(actor);
+        }
+        if (outcome is not null)
+        {
+            where.Add("outcome = ?");
+            args.Add(outcome);
+        }
+        args.Add((long)limit);
+        var rows = await _db.AllAsync(
+            $"SELECT id, at, app, actor, action, question, outcome FROM {_prefix}access_log WHERE {string.Join(" AND ", where)} ORDER BY id DESC LIMIT ?",
+            args,
+            ct).ConfigureAwait(false);
+        return [.. rows.Select(r => new AccessRead(Num(r, "id"), Num(r, "at"), Text(r, "actor"), Text(r, "action"), Text(r, "question"), Text(r, "outcome")))];
+    }
 
     private static RollupRead Read(SqlRow r, string day, long bucket, long? visitors) =>
         new(day, bucket, Text(r, "kind"), Text(r, "name"), Text(r, "props"), Text(r, "referrer_host"), Text(r, "country"), Text(r, "device"), Num(r, "events"), visitors);

@@ -15,7 +15,25 @@ internal static class UrlHost
     private static readonly string[] Special = ["http", "https", "ws", "wss", "ftp", "file"];
 
     /// <summary>The lower-case hostname, or null if the URL does not parse, has no host or an empty one.</summary>
-    public static string? Parse(string input)
+    public static string? Parse(string input) => Parse(input, forOrigin: false);
+
+    /// <summary>
+    /// <c>new URL(input).host.toLowerCase()</c>: the host with its port, which is left
+    /// out when it is the scheme's default (<c>:443</c> for https). An empty host is
+    /// the empty string; null if the URL does not parse.
+    /// </summary>
+    public static string? HostWithPort(string input) => Parse(input, forOrigin: true);
+
+    /// <summary>The scheme's default port, as the URL standard lists them; null for none.</summary>
+    public static string? DefaultPort(string scheme) => scheme switch
+    {
+        "http" or "ws" => "80",
+        "https" or "wss" => "443",
+        "ftp" => "21",
+        _ => null,
+    };
+
+    private static string? Parse(string input, bool forOrigin)
     {
         // Leading and trailing C0 controls and spaces go, tabs and line breaks everywhere.
         var s = input.Trim(Enumerable.Range(0, 0x21).Select(i => (char)i).ToArray());
@@ -57,7 +75,8 @@ internal static class UrlHost
         {
             if (!rest.StartsWith("//", StringComparison.Ordinal))
             {
-                return null;
+                // No authority: the host is empty.
+                return forOrigin ? string.Empty : null;
             }
             rest = rest[2..];
         }
@@ -69,6 +88,7 @@ internal static class UrlHost
         {
             authority = authority[(at + 1)..];
         }
+        var credentials = at >= 0;
         if (!SplitHostPort(authority, out var host, out var hasPort, out var port))
         {
             return null;
@@ -80,7 +100,11 @@ internal static class UrlHost
         if (host.Length == 0)
         {
             // An empty host is no host; with a port or credentials it is also refused.
-            return null;
+            if (!forOrigin || (isSpecial && scheme != "file") || credentials || (hasPort && port.Length > 0))
+            {
+                return null;
+            }
+            return string.Empty;
         }
         var parsed = isSpecial ? ParseSpecialHost(host) : ParseOpaqueHost(host);
         if (parsed is null)
@@ -89,10 +113,23 @@ internal static class UrlHost
         }
         if (scheme == "file" && parsed == "localhost")
         {
-            return null;
+            return forOrigin ? string.Empty : null;
         }
         parsed = Ingestor.AsciiLower(parsed);
-        return parsed.Length == 0 ? null : parsed;
+        if (!forOrigin)
+        {
+            return parsed.Length == 0 ? null : parsed;
+        }
+        if (hasPort && port.Length > 0)
+        {
+            var number = port.TrimStart('0');
+            number = number.Length == 0 ? "0" : number;
+            if (DefaultPort(scheme) != number)
+            {
+                return $"{parsed}:{number}";
+            }
+        }
+        return parsed;
     }
 
     private static bool IsSlash(char c, bool special) => c == '/' || (special && c == '\\');

@@ -1,4 +1,6 @@
+using System.Globalization;
 using Zaehlwerk.Internal;
+using Zaehlwerk.Internal.Http;
 using Zaehlwerk.Internal.Query;
 
 namespace Zaehlwerk;
@@ -91,13 +93,15 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     private readonly IngestContext _ingest;
     private readonly JobRunner _runner;
     private readonly QueryEngine _query;
+    private readonly HttpApi _http;
+    private readonly string _rejectedKey;
     private readonly HashSet<string> _withoutPerson;
     private readonly AsyncLocal<RequestContext?> _current = new();
     private int _warnedForwarded;
     private readonly object _gate = new();
     private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _inFlight;
-    private bool _closed;
+    private volatile bool _closed;
 
     private ZaehlwerkService(ZaehlwerkOptions options)
     {
@@ -141,6 +145,51 @@ public sealed class ZaehlwerkService : IAsyncDisposable
             _cfg.AccessLog,
             options.OnAccess,
             _now));
+        _rejectedKey = $"collector_rejected/{_cfg.App}";
+        var collector = _cfg.Collector is { } collectorOptions
+            ? new Collector(new CollectorDeps(
+                collectorOptions,
+                _trustProxy is not null,
+                // The page's own Referer header is the raw URL of the page: only the
+                // beacon's referrer field (the external referrer) is used.
+                (route, referrer, request, ctx, ct) => ViewAsync(
+                    route,
+                    new RequestContext
+                    {
+                        Headers = HttpText.MergeHeaders(request.Headers),
+                        RemoteAddress = ctx.RemoteAddress,
+                        Request = ctx.Request ?? request,
+                    },
+                    referrer,
+                    _now(),
+                    ct),
+                (_, ct) => _store.Jobs.BumpMetaAsync(_rejectedKey, 1, _now(), ct),
+                (request, ctx) => RequestRules.ClientIp(request.Header("x-forwarded-for"), ctx.RemoteAddress, _trustProxy) ?? string.Empty,
+                error => Warn(new ZaehlwerkWarning(
+                    "record_failed",
+                    $"Zählwerk: a beacon could not be recorded: {error.Message}")
+                { Error = error }),
+                _now))
+            : null;
+        _http = new HttpApi(new HttpDeps(
+            _cfg,
+            _query,
+            _store,
+            _runner.StatusAsync,
+            async () =>
+            {
+                if (_closed)
+                {
+                    throw new InvalidOperationException("zaehlwerk: closed");
+                }
+                await BeginAsync().ConfigureAwait(false);
+            },
+            () => _closed,
+            collector,
+            RejectedAsync,
+            _now,
+            options.Authorize,
+            options.Identify));
         Ready = Task.Run(async () =>
         {
             await _store.MigrateAsync().ConfigureAwait(false);
@@ -199,21 +248,27 @@ public sealed class ZaehlwerkService : IAsyncDisposable
         {
             return new RecordResult(false, RecordSkip.Excluded);
         }
-        if (RequestRules.IsBot(RequestRules.Header(input.Headers, "user-agent")))
+        return await ViewAsync(route, input, input.Headers is null ? null : RequestRules.Header(input.Headers, "referer"), input.At ?? _now(), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The rules after the view rules: bot, identity, ingestion. The collector comes in here, as it has no response to read.</summary>
+    private async Task<RecordResult> ViewAsync(string route, RequestContext ctx, string? referrer, long at, CancellationToken ct)
+    {
+        if (RequestRules.IsBot(RequestRules.Header(ctx.Headers, "user-agent")))
         {
             return new RecordResult(false, RecordSkip.Bot);
         }
-        var who = Identity(input);
+        var who = Identity(ctx);
         var row = await TryIngestAsync(
             new IngestInput
             {
                 IsView = true,
                 Route = route,
-                Referrer = RequestRules.Header(input.Headers, "referer"),
+                Referrer = referrer,
                 Ip = who.Ip,
                 UserAgent = who.UserAgent,
                 UserId = who.UserId,
-                At = input.At ?? _now(),
+                At = at,
             },
             ct).ConfigureAwait(false);
         if (row is DayClosedMarker)
@@ -305,8 +360,8 @@ public sealed class ZaehlwerkService : IAsyncDisposable
     /// its answer) and handed to <see cref="ZaehlwerkOptions.OnAccess"/> before it
     /// is answered; if either fails, the error is thrown and nothing is answered.
     /// A question the format or the profile does not allow returns a <see cref="Refusal"/>.
-    /// There is no cap on the period here yet; the HTTP API's <c>maxPeriodDays</c>
-    /// arrives with the HTTP handler.
+    /// There is no cap on the period here; <see cref="ZaehlwerkOptions.MaxPeriodDays"/>
+    /// belongs to the HTTP API (<see cref="HandleAsync"/>).
     /// </summary>
     /// <param name="actor">Who asks, as the access log records it; not empty.</param>
     /// <param name="question">The question.</param>
@@ -345,6 +400,44 @@ public sealed class ZaehlwerkService : IAsyncDisposable
         {
             Exit();
         }
+    }
+
+    /// <summary>
+    /// Answers one HTTP request with no framework behind it: the API under <c>BasePath</c>
+    /// (<c>/api/v1/meta</c>, <c>/stats</c>, <c>/access-log</c>), the collector (<c>POST /collect</c>)
+    /// and the dashboard's files (spec "Query layer and API", "Collector", "Dashboard"). An adapter
+    /// turns the server's request into an <see cref="HttpRequest"/> and writes the answer back. A failure
+    /// of the request is a 500 and a disposed service answers 503; only a cancelled
+    /// <paramref name="ct"/> throws. Every use of the database goes through the service's one
+    /// statement at a time, like recording does.
+    /// </summary>
+    /// <param name="request">The request; the path as sent, matched exactly.</param>
+    /// <param name="context">The framework's request, the actor and the connection's address.</param>
+    /// <param name="ct">Cancels the reads of the body and of the database.</param>
+    public async Task<HttpResponse> HandleAsync(HttpRequest request, HandlerContext? context = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // A disposed service still answers, with 404, 405 or 503, and touches no database.
+        var entered = TryEnter();
+        try
+        {
+            return await _http.HandleAsync(request, context ?? new HandlerContext(), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (entered)
+            {
+                Exit();
+            }
+        }
+    }
+
+    /// <summary>The number of beacons the collector dropped (<c>collector_rejected</c> in meta).</summary>
+    private async Task<double> RejectedAsync(CancellationToken ct)
+    {
+        var raw = await _store.Jobs.GetMetaAsync(_rejectedKey, ct).ConfigureAwait(false);
+        var n = raw is null ? 0 : Js.ToNumber(raw);
+        return double.IsFinite(n) ? n : 0;
     }
 
     /// <summary>The query layer, for the HTTP handler: its k and the dimensions a question may use.</summary>
@@ -414,6 +507,19 @@ public sealed class ZaehlwerkService : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             _inFlight++;
+        }
+    }
+
+    private bool TryEnter()
+    {
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return false;
+            }
+            _inFlight++;
+            return true;
         }
     }
 
