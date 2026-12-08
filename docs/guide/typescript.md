@@ -564,12 +564,13 @@ const d = await retention(store, {
   (`job/day_close/last`), also for days without events, and never
   recomputes a closed day. No salt is ever created for a closed day, so
   an event dated on one that needs a visitor hash is not recorded. The
-  day's state is also checked for events without a visitor (names in
-  `eventsWithoutPerson`), on every path: an event dated on a closed day
-  is never inserted (`record` answers `{ recorded: false, reason:
-  'day_closed' }`; `track` and the collector drop it). The check reads
-  the marker once per event, and skips the read for days at or before
-  the last closed day this process has seen.
+  day's state is checked for events without a visitor (a name in
+  `eventsWithoutPerson`, or no identity), which need no salt: on every
+  path an event dated on a closed day is never inserted (`record`
+  answers `{ recorded: false, reason: 'day_closed' }`; `track` and the
+  collector drop it). The marker is read once for each event without a
+  visitor, and not for days at or before the last closed day this
+  process has seen; events with a visitor cost no extra read.
 - An event that arrives for an hour at or below the watermark is dropped from the hourly rollup (it still counts in the daily rollup if day close has not run yet).
 - `rollup` and `retention` take an optional `app` to act on one app
   only, with its own watermark. `dayClose` always closes all apps.

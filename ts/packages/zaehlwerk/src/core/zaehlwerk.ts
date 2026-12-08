@@ -225,14 +225,18 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
   async function ingestOpen(
     input: ViewInput | TrackInput,
   ): Promise<EventRow | null | 'day_closed'> {
-    // One check per event, whether or not it has a visitor.
-    if (await isDayClosed(input.at)) return 'day_closed';
+    let row: EventRow | null;
     try {
-      return await ingest(input, ingestCtx);
+      row = await ingest(input, ingestCtx);
     } catch (error) {
+      // An event with a visitor hash meets the salt rule.
       if (error instanceof DayClosedError) return 'day_closed';
       throw error;
     }
+    // An event without a visitor needs no salt, so the marker decides.
+    if (row !== null && row.visitor === null && (await isDayClosed(input.at)))
+      return 'day_closed';
+    return row;
   }
 
   async function insert(row: EventRow | null): Promise<boolean> {

@@ -538,3 +538,28 @@ describe('createZaehlwerk startup', () => {
     }
   });
 });
+
+describe('the hot path (#228)', () => {
+  it('reads no day-close marker for an event with a visitor on an open day', async () => {
+    const database = new DatabaseSync(':memory:');
+    const zw = createZaehlwerk({
+      profile: 'product',
+      database,
+      app: 'steward',
+      jobs: 'manual',
+      now: () => T('2026-12-01T10:00:00Z'),
+    });
+    open.push(zw);
+    await zw.record(view()); // warms anything that reads once
+    const statements: string[] = [];
+    const prepare = database.prepare.bind(database);
+    database.prepare = (sql: string) => {
+      statements.push(sql);
+      return prepare(sql);
+    };
+    for (let i = 0; i < 5; i++) {
+      expect(await zw.record(view())).toEqual({ recorded: true });
+    }
+    expect(statements.filter((s) => /FROM zw_meta/.test(s))).toEqual([]);
+  });
+});
