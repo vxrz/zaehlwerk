@@ -539,4 +539,21 @@ public class JobsTests
         // The grouping lists its members in byte order, the props JSON in UTF-16 order.
         Assert.Contains(days, r => (string)r["props"]! == want && (string)r["grouping"]! == $"prop.{bmp},prop.{astral}");
     }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task IntegerLikePropKeysStayInUtf16OrderInBothRollups(string backend)
+    {
+        await using var db = await TestDb.OpenAsync(backend);
+        var clock = new Clock("2026-12-01T09:05:00Z");
+        await using var zw = ZaehlwerkService.Create(Options(db, clock, tweak: o => o.Props = new Dictionary<string, IReadOnlyList<string>> { ["e"] = ["b", "9", "10"] }));
+        await zw.TrackAsync("e", new Dictionary<string, object?> { ["b"] = "x", ["9"] = "y", ["10"] = "z" }, Person("u1"), Ct);
+        await zw.RunJobsAsync(T("2026-12-02T00:10:00Z"), Ct);
+        await zw.IdleAsync();
+
+        const string want = "{\"10\":\"z\",\"9\":\"y\",\"b\":\"x\"}";
+        Assert.Equal(want, (string)Assert.Single(await db.AllAsync("SELECT props FROM zw_rollup_hour"))["props"]!);
+        var days = await db.AllAsync("SELECT grouping, props FROM zw_rollup_day WHERE props <> ''");
+        Assert.Contains(days, r => (string)r["props"]! == want);
+    }
 }

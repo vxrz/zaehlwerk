@@ -278,7 +278,7 @@ internal static partial class DayCloseJob
                     }
                 }
                 // Members are in UTF-8 byte order; prop keys are written in UTF-16 order.
-                var propsText = propOut.Keys.Count > 0 ? Js.Stringify(Sorted(propOut)) : string.Empty;
+                var propsText = propOut.Keys.Count > 0 ? JobStore.WriteSorted(propOut) : string.Empty;
                 var key = Js.Stringify(new List<object?> { g.App, grouping, kind, name, propsText, referrerHost, country, device });
                 if (!cells.TryGetValue(key, out var cell))
                 {
@@ -296,17 +296,6 @@ internal static partial class DayCloseJob
         var ordered = cells.Keys.ToList();
         ordered.Sort(CompareBytes);
         return [.. ordered.Select(k => cells[k].ToRow(hashed))];
-    }
-
-    /// <summary>The object with its keys inserted in UTF-16 code-unit order (JavaScript writes integer-like keys first anyway).</summary>
-    private static JObject Sorted(JObject o)
-    {
-        var sorted = new JObject();
-        foreach (var key in o.Keys.Order(StringComparer.Ordinal))
-        {
-            sorted[key] = o[key];
-        }
-        return sorted;
     }
 
     /// <summary>The base members the profile allows, before prop keys.</summary>

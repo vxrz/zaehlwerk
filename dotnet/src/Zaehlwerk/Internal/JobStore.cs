@@ -237,13 +237,15 @@ internal sealed class JobStore(SqlExecutor db, string prefix)
         {
             return string.Empty;
         }
-        var sorted = new JObject();
-        foreach (var key in obj.Keys.Order(StringComparer.Ordinal))
-        {
-            sorted[key] = obj[key];
-        }
-        return Js.Stringify(sorted);
+        return WriteSorted(obj);
     }
+
+    /// <summary>
+    /// The object as JSON with its keys in UTF-16 code-unit order, written pair by pair:
+    /// <c>Js.Stringify</c> would move integer-like keys (<c>10</c>, <c>9</c>) to the front.
+    /// </summary>
+    public static string WriteSorted(JObject obj) =>
+        "{" + string.Join(',', obj.Keys.Order(StringComparer.Ordinal).Select(k => Js.Stringify(k) + ":" + Js.Stringify(obj[k]))) + "}";
 
     /// <summary>Merges aggregated raw groups by canonical key, sorted for a stable lock order.</summary>
     private static List<HourRollupRow> MergeGroups(List<SqlRow> rows)
