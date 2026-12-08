@@ -284,6 +284,18 @@ An hour cell is hidden when its day-cell is hidden, and complementary
 suppression is applied again within each hour. Where k is 1 nothing is
 hidden.
 
+## Today, before day close
+
+A day that is not closed yet has no daily rollup. It is counted from its
+raw events instead, with the same day-cells and the same suppression,
+but only up to the start of the current hour (`product`, `public-site`)
+or day (`internal-betrvg`). Asking twice within an hour gives the same
+answer, so comparing answers never shows more than what changed in a
+whole hour; under `internal-betrvg` today has no numbers until it has
+ended. Hour buckets of today are checked against the day so far. The
+answer names the day and the time it was counted to in `partial_day`
+(decision 0013).
+
 ## Modules
 
 A module is the leading segments of a route template, at the depth set
