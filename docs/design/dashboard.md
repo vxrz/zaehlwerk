@@ -64,7 +64,8 @@ Steward's four acceptance questions map to screens:
   below). Until then, by route.
 - **How runs start:** Events, `process.run_started` broken down by its
   `trigger` prop.
-- **How far set-up gets:** Goals, the getting-started steps as a funnel.
+- **How far set-up gets:** Events, the getting-started names as a funnel
+  (planned, see Events; configured funnels are on Goals).
 - **Never used:** Unused.
 
 ## Structure
@@ -82,7 +83,7 @@ flowchart TD
     N --> U["Unused***"]
     N --> A["Access log**"]
     P --> PD["Route detail: trend, devices"]
-    E --> ED["Event detail: trend, props"]
+    E --> ED["Event detail: trend, props, funnel (planned)"]
 ```
 
 \* Only where the profile allows the dimension. \*\* Only where the
@@ -235,8 +236,16 @@ are formatted for the locale; the examples use English. Symbols:
 - **The list** has the same layout as Pages, by event name.
 - **The event detail** adds a breakdown by each allow-listed prop of that
   event, as a ranked bar table.
-- **Funnels** are not part of Events: they have their own screen (see
-  [Goals](#goals)).
+- **Funnel:** a host can name an ordered list of events in the `funnel`
+  attribute, for example Steward's getting-started steps.
+  - The detail then shows those events in that order as ordinal bars in
+    one hue, getting darker with each step.
+  - It is labelled "events per step", not conversion, because people are
+    not linked across days, and no step-to-step ratio is shown.
+  - A hidden step shows `< 5` or "hidden" like any other cell.
+  - Planned: the attribute is declared, but no screen reads it yet. The
+    funnels of decision 0015 are on the Goals screen (see
+    [Goals](#goals)) and use `funnels`.
 
 **Decisions for Overview, Pages and Events**
 - **One question per number.** Each tile, each series, each table and each
@@ -287,7 +296,7 @@ are formatted for the locale; the examples use English. Symbols:
 ### Goals
 
 The conversions of the goals the host configured, and one funnel per id
-the host names in the `funnel` attribute (decision 0015). The screen is
+the host names in the `funnels` attribute (decision 0015). The screen is
 offered only where meta lists the `goal` dimension. It takes no filters
 and follows the period.
 
@@ -318,9 +327,9 @@ and follows the period.
   that the API calls `conversion`. The screen never divides or adds.
   The steps are people who did all steps so far on the same day, which a
   help text says, with the fact that the order inside a day is not checked.
-- **The `funnel` attribute** holds space-separated ids of configured
+- **The `funnels` attribute** holds space-separated ids of configured
   funnels. The API does not list them, so the host names them. With no
-  `funnel` the screen shows goals only.
+  `funnels` the screen shows goals only.
 - **Hidden steps** show `< k` or "hidden" and the shared explaining
   button, with a hatched stub in place of a bar. Their share is a dash
   with a hidden text for screen readers, never a number. A shown step the
@@ -823,7 +832,8 @@ host and are never translated.
   heading="Steward analytics"
   sections="overview pages events devices unused access-log"
   period="30d"
-  funnel="setup checkout"
+  funnel="setup.unlocked setup.sso_configured setup.platform_added process.created"
+  funnels="checkout"
   sync-url
 ></zaehlwerk-dashboard>
 ```
@@ -837,7 +847,8 @@ host and are never translated.
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
 | `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `goals`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
 | `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
-| `funnel` | none | Space-separated ids of configured funnels (`funnels` in the host's configuration) to chart on the Goals screen |
+| `funnel` | none | Ordered event names for the funnel view (planned; not read yet) |
+| `funnels` | none | Space-separated ids of configured funnels (`funnels` in the host's configuration) to chart on the Goals screen |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 
 **Period menu.** Presets as rows: Last 7 days, Last 30 days, Last 90 days,

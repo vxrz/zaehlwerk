@@ -1393,7 +1393,7 @@ and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
 and the states for loading, error with retry, no rights and a new install.
 It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
-`heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
+`heading`, `no-heading`, `sections`, `period`, `funnel`, `funnels` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
 `status`, `filters`, `sections`, `card`, `banner` and `dialog`. The core serves it at
 `<basePath>/` (#54, see [Dashboard page](#dashboard-page)). The sections
@@ -1419,8 +1419,8 @@ nothing changes.
 ```
 
 The Goals section (#114) appears where `goals` are configured. It lists each
-goal's visitors, and draws one table per funnel id in the `funnel` attribute
-(space-separated, for example `funnel="checkout signup"`), because the API
+goal's visitors, and draws one table per funnel id in the `funnels` attribute
+(space-separated, for example `funnels="checkout signup"`), because the API
 does not list the configured funnels. Each step shows the people who reached it
 and the share of the first step, exactly as the API answers; a hidden step
 reads `< k` or "hidden" with the usual explanation, and its share is a dash.
