@@ -5,7 +5,7 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` validates configuration and writes the compliance description; no ingestion or queries yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL; no jobs, queries or adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
@@ -106,7 +106,7 @@ today" below says what exists so far.
 | Directory | `python/` | `go/` |
 | Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
 | Minimum | Python 3.11 | Go 1.26 |
-| Database (planned) | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
+| Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
 | Runtime dependencies | None; psycopg only through the optional extra | None |
 | Version | Its own number; now `0.1.0.dev0`, first release 0.1.0 | Its own number; now `0.1.0-dev`, first release 0.1.0 |
 
@@ -122,9 +122,11 @@ pending.
 
 **What is there today.** Go holds a scaffold: a version, access to the
 generated files and a test that they are present. Python also has
-profiles, configuration validation and the compliance description (see
-[`python/README.md`](../../python/README.md)); it has no ingestion,
-storage or queries yet. `make check` builds the generated files and runs
+profiles, configuration validation, the compliance description,
+ingestion (views, `track()`, the visitor hash and daily salts) and the
+store with the migrator for `sqlite3` and psycopg 3 (see
+[`python/README.md`](../../python/README.md)); it has no jobs, queries or
+HTTP handler yet. `make check` builds the generated files and runs
 ruff, mypy and pytest for `python/` and gofmt, `go vet` and `go test` for
 `go/` when `uv` and `go` are installed; CI installs both. The minimum
 versions are declared (`requires-python`, the `go` line in `go.mod`) but
@@ -132,7 +134,7 @@ CI tests the newer releases that `uv` and the Go toolchain line pick.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
-| Python | None yet | All 7, byte for byte; the annex in English and German matches the TypeScript text |
+| Python | Z02, Z09, Z11 (`views`) and Z12 on SQLite and PostgreSQL; the other scenarios are on its pending list (#136 jobs, #137 queries, #138 HTTP) | All 7, byte for byte; the annex in English and German matches the TypeScript text |
 | Go | None yet | None yet |
 
 ## Adding an SDK
