@@ -319,7 +319,7 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
       expect(await json(back)).toMatchObject({ error: 'invalid_question' });
     });
 
-    it('caps the period at maxPeriodDays for the API only', async () => {
+    it('caps the period at maxPeriodDays for the API and ask()', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(T('2026-12-03T10:00:00Z'));
       const { zw } = make('product', undefined, { maxPeriodDays: 7 });
@@ -340,7 +340,8 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
         metrics: ['events'],
         period: { from: '2026-01-01', to: '2026-12-01' },
       });
-      expect('error' in a).toBe(false);
+      expect(a).toMatchObject({ error: 'invalid_question' });
+      expect((a as { detail: string }).detail).toContain('maxPeriodDays');
     });
 
     it('serves the access log newest first with paging, and logs the read', async () => {

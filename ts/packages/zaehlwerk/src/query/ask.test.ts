@@ -6,7 +6,7 @@ import { sqliteAsync } from '../db/sqlite-async.fixture.js';
 import { sqliteSync } from '../db/sqlite.js';
 import type { Param } from '../db/types.js';
 import pg from 'pg';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { loadProfiles } from '../profiles.js';
 import type { ProfileId } from '../profiles.js';
 import {
@@ -1121,6 +1121,93 @@ describe('createQuery', () => {
       'not_allowed_by_profile',
       'not_allowed_by_profile',
     ]);
+  });
+
+  describe('period cap', () => {
+    const emptyStore = {
+      insertAccess: () => Promise.resolve(),
+      readRollupDay: () => Promise.resolve([]),
+    } as unknown as Store;
+    const capped = (extra: Partial<QueryConfig> = {}) =>
+      make('public-site', { store: emptyStore, ...extra });
+    const period = (from: string, to: string): Question => ({
+      metrics: ['events'],
+      dimensions: ['route'],
+      period: { from, to },
+    });
+
+    it('answers a period of exactly 366 days and refuses 367 by default', async () => {
+      const ask = capped();
+      expect(
+        await ask.ask('admin', period('2025-01-01', '2025-12-31')),
+      ).not.toHaveProperty('error');
+      expect(
+        await ask.ask('admin', period('2024-01-01', '2024-12-31')),
+      ).not.toHaveProperty('error');
+      const r = await ask.ask('admin', period('2024-01-01', '2025-01-01'));
+      expect(r).toMatchObject({ error: 'invalid_question' });
+      expect((r as Refusal).detail).toMatch(/367 days.*366.*maxPeriodDays/);
+    });
+
+    it('applies the configured maxPeriodDays at its exact boundary', async () => {
+      const ask = capped({ maxPeriodDays: 10 });
+      expect(
+        await ask.ask('admin', period('2026-01-01', '2026-01-10')),
+      ).not.toHaveProperty('error');
+      expect(
+        await ask.ask('admin', period('2026-01-01', '2026-01-11')),
+      ).toMatchObject({ error: 'invalid_question' });
+    });
+
+    it('allows longer periods once maxPeriodDays is raised', async () => {
+      const long = period('2020-01-01', '2026-12-31');
+      expect(await capped().ask('admin', long)).toMatchObject({
+        error: 'invalid_question',
+      });
+      expect(
+        await capped({ maxPeriodDays: 3000 }).ask('admin', long),
+      ).not.toHaveProperty('error');
+    });
+
+    it('refuses year 0 to 9999 at once, without reading or expanding', async () => {
+      const readRollupDay = vi.fn(() => Promise.resolve([]));
+      const ask = capped({
+        store: {
+          insertAccess: () => Promise.resolve(),
+          readRollupDay,
+        } as unknown as Store,
+      });
+      const r = await ask.ask('admin', period('0000-01-01', '9999-12-31'));
+      expect(r).toMatchObject({ error: 'invalid_question' });
+      expect((r as Refusal).detail).toMatch(/maxPeriodDays/);
+      expect(readRollupDay).not.toHaveBeenCalled();
+    });
+
+    it('checks the period shape first, then the cap, then later rules', async () => {
+      const ask = capped();
+      const detail = async (q: unknown) =>
+        ((await ask.ask('admin', q as Question)) as Refusal).detail;
+      expect(
+        await detail({ metrics: ['events'], period: { from: '2020-01-01' } }),
+      ).toMatch(/period needs from and to/);
+      expect(await detail(period('9999-12-31', '0000-01-01'))).toMatch(
+        /on or before/,
+      );
+      // Oversize and also visitors over several days: the cap is reported.
+      expect(
+        await detail({
+          metrics: ['visitors'],
+          period: { from: '0000-01-01', to: '9999-12-31' },
+        }),
+      ).toMatch(/maxPeriodDays/);
+    });
+
+    it('refuses a maxPeriodDays that is not a positive integer', () => {
+      for (const bad of [Number.NaN, 0, -1, 1.5])
+        expect(() => capped({ maxPeriodDays: bad })).toThrow(
+          /maxPeriodDays must be a positive integer/,
+        );
+    });
   });
 
   it('requires an actor', async () => {

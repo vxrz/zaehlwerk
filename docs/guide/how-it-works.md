@@ -345,9 +345,10 @@ answer. Refused questions are recorded too.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,
   only visitor-days.
-- **Period length is capped only in the HTTP API.** `GET /stats`
-  refuses a period longer than `maxPeriodDays` (default 366); `ask()`
-  called from host code has no cap.
+- **Period length is capped.** `ask()` and `GET /stats` refuse a period
+  longer than `maxPeriodDays` (default 366) as `invalid_question`,
+  before any day is expanded. A host that needs longer periods raises
+  `maxPeriodDays`, which raises the HTTP cap too.
 - **Closed hours of a day that has not closed yet are reported as
   `below_k`.** The hour cell has no day-cell to check, so it is hidden
   until day close has run.

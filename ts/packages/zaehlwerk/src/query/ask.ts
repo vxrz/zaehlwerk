@@ -48,11 +48,15 @@ export function createQuery(config: QueryConfig): Query {
     throw new Error(
       `k must be an integer of at least ${String(profile.k.min)} for ${profileId}`,
     );
+  const cap = config.maxPeriodDays;
+  if (cap !== undefined && (!Number.isInteger(cap) || cap < 1))
+    throw new Error('maxPeriodDays must be a positive integer');
   const accessLog = config.accessLog ?? profile.access_log.enabled;
   if (!accessLog && profile.access_log.required)
     throw new Error(`${profileId} requires the access log`);
   const rules = {
     moduleDepth: config.modules?.depth ?? 1,
+    maxPeriodDays: config.maxPeriodDays,
     profile,
     propKeys: new Set(Object.values(config.props ?? {}).flat()),
     country:
