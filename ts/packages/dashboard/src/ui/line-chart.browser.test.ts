@@ -866,8 +866,8 @@ describe('annotations', () => {
     const marks = [...root(el).querySelectorAll('g.note-group')];
     expect(marks).toHaveLength(2);
     expect(marks.map((m) => m.querySelector('title')?.textContent)).toEqual([
-      'Note on Nov 3: Release 2.4 Note on Nov 3: Cache cleared',
-      'Note on Nov 8: Outage',
+      'Note (Nov 3): Release 2.4 Note (Nov 3): Cache cleared',
+      'Note (Nov 8): Outage',
     ]);
     // A shape (diamond) and a line, not colour alone.
     for (const m of marks) {
@@ -884,9 +884,9 @@ describe('annotations', () => {
     const el = await chart({ annotations: NOTES });
     const items = [...root(el).querySelectorAll('ul.notes li')];
     expect(items.map((li) => li.textContent.replace('◆', ''))).toEqual([
-      'Note on Nov 3: Release 2.4',
-      'Note on Nov 3: Cache cleared',
-      'Note on Nov 8: Outage',
+      'Note (Nov 3): Release 2.4',
+      'Note (Nov 3): Cache cleared',
+      'Note (Nov 8): Outage',
     ]);
     expect(q(el, 'ul.notes')?.getAttribute('aria-label')).toBe('Notes');
     expect(q(el, '.group')?.getAttribute('aria-label')).toContain('Notes: 3');
@@ -950,7 +950,7 @@ describe('annotations', () => {
   it('speaks and labels the notes in another language', async () => {
     const el = await chart({ annotations: NOTES, locale: 'de' });
     expect(q(el, 'ul.notes')?.getAttribute('aria-label')).toBe('Anmerkungen');
-    expect(text(el, 'ul.notes li')).toContain('Anmerkung am');
+    expect(text(el, 'ul.notes li')).toContain('Anmerkung (');
   });
 
   it('finds no axe violations with notes, in either view', async () => {

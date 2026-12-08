@@ -805,8 +805,9 @@ footer says "Days in UTC".
   served by the host.
 - A host that needs headers (a bearer token, a CSRF header) sets the
   `fetch` property to its own function with the signature of `fetch`.
-- The API only reads, so it needs no CSRF token unless the host's
-  middleware demands one.
+- The dashboard only reads. The one write, `POST /annotations`, is not
+  made by the dashboard; it refuses cross-site requests itself (spec
+  "Annotations"), and a host's CSRF middleware may still demand a token.
 
 **Events.** It fires `zw-error` (with the error) and `zw-view` (with the
 section and filters) as DOM events, so a host can log them or react.

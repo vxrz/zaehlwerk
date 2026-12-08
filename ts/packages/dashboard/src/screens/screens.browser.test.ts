@@ -285,7 +285,7 @@ describe('Overview', () => {
       [...(chart.shadowRoot?.querySelectorAll('g.note-group title') ?? [])].map(
         (t) => t.textContent,
       ),
-    ).toEqual(['Note on Nov 20: Release 2.4', 'Note on Dec 1: Outage']);
+    ).toEqual(['Note (Nov 20): Release 2.4', 'Note (Dec 1): Outage']);
     // The notes are asked for the period shown, like the series.
     const urls = api.calls.filter((c) => c.includes('/annotations'));
     expect(urls).toEqual([

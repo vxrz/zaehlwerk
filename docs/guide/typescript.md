@@ -843,15 +843,20 @@ Over HTTP there is a read and a write, both on `<basePath>/api/v1/annotations`:
 | Request | Right | Answer |
 |---|---|---|
 | `GET ...?period=30d` (or `period=<from>..<to>`, or `from` and `to`; at most `maxPeriodDays`) | `view` | `{ annotations: [{ id, day, text, created_at }] }`, oldest day first |
-| `POST` with `content-type: application/json` and `{ "day": "2026-12-01", "text": "Release 2.4" }` (at most 4,096 bytes) | `admin` | `201` and the annotation; `400 invalid_annotation`, `413` or `415` |
+| `POST` with `content-type: application/json` and `{ "day": "2026-12-01", "text": "Release 2.4" }` (at most 4,096 bytes) | `admin` | `201` and the annotation; `400 invalid_annotation`, `403 forbidden_origin`, `413` or `415` |
 
 There is no delete or edit over HTTP, and the dashboard only shows
 annotations; it has no form to write them. The listing is its own endpoint
 and not part of `/meta` because meta is the same for every period and is
 read on each load, while annotations grow and depend on the period shown.
-Reads and writes are not written to the access log (they hold no
-statistics). A page of another origin cannot post with a visitor's
-cookies, because the JSON content type needs a CORS preflight.
+Reads and writes are deliberately not written to the access log (they hold
+no statistics). Everyone with `view` reads every annotation, so never put
+personal data in one. `POST` applies the collector's origin rules without
+an allow-list, so a page of another site cannot write with a visitor's
+cookies: `Sec-Fetch-Site: cross-site`, an `Origin` that is `null` or not
+your own host, and any other cross-origin request get `403
+forbidden_origin`. A script that sends neither header (curl, a deploy
+step) passes, still needing `admin`.
 
 On the dashboard each noted day of a trend chart (overview, and the route
 and event detail) has a diamond and a dashed line, with the note as its

@@ -382,7 +382,7 @@ export class ZwLineChart extends UiElement {
       }
     | undefined;
 
-  /** "Note on 14 Nov: Release 2.4": the label of a marker. */
+  /** "Note (14 Nov): Release 2.4": the label of a marker. */
   #noteText(n: ChartNote) {
     return this.tr('note_marker', {
       date: formatShortDate(this.locale, n.day),

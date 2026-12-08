@@ -322,6 +322,40 @@ describe.each(backends)('annotations on %s', (_label, mkDb, skip) => {
         expect(withCharset.status).toBe(201);
       });
 
+      it('refuses a cross-site or foreign-origin write, and stores nothing', async () => {
+        const zw = make();
+        const send = (headers: object) =>
+          zw.handler(
+            new Request(BASE, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                ...(headers as Record<string, string>),
+              },
+              body: JSON.stringify({ day: '2026-12-01', text: 'x' }),
+            }),
+          );
+        for (const h of [
+          { 'sec-fetch-site': 'cross-site' },
+          { 'sec-fetch-site': 'same-site' },
+          { origin: 'https://evil.example' },
+          { origin: 'null' },
+          { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+        ]) {
+          const res = await send(h);
+          expect(res.status, JSON.stringify(h)).toBe(403);
+          expect(await json(res)).toEqual({ error: 'forbidden_origin' });
+        }
+        expect(await zw.annotations(period)).toEqual([]);
+        for (const h of [
+          { 'sec-fetch-site': 'same-origin' },
+          { origin: 'http://localhost' },
+          { 'sec-fetch-site': 'none' },
+          {},
+        ])
+          expect((await send(h)).status, JSON.stringify(h)).toBe(201);
+      });
+
       it('refuses bad bodies, wrong types and big bodies', async () => {
         const zw = make();
         const bad = [

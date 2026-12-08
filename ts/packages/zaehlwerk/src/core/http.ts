@@ -5,7 +5,7 @@ import type { Store } from '../store/index.js';
 import type { Action, ResolvedConfig } from './config.js';
 import { AnnotationError } from './annotations.js';
 import type { Annotation, AnnotationInput } from './annotations.js';
-import { readLimited } from './collect.js';
+import { originOf, ownHosts, readLimited } from './collect.js';
 import { createDashboard } from './dashboard.js';
 
 /** What an adapter hands the handler besides the web `Request`. */
@@ -285,6 +285,13 @@ export function createHandler(deps: HttpDeps) {
   }
 
   async function addAnnotation(request: Request) {
+    // The same origin rules as the collector, with no allow-list: a page
+    // of another site cannot write, whatever its content type.
+    if (
+      request.headers.get('origin') === 'null' ||
+      !originOf(request, [], ownHosts(request, cfg.trustProxy !== false)).ok
+    )
+      return json({ error: 'forbidden_origin' }, 403);
     const type = (request.headers.get('content-type') ?? '').toLowerCase();
     if (!/^application\/json\s*(;|$)/.test(type))
       return json({ error: 'unsupported_media_type' }, 415);
