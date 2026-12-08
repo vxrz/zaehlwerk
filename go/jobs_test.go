@@ -473,3 +473,32 @@ func TestCanonicalPropsSortsKeysInUTF16Order(t *testing.T) {
 		t.Error("an empty or non-object value is no props")
 	}
 }
+
+// Day close writes the keys of a cell's props in UTF-16 order, while the
+// grouping stays in byte order: U+FFFF sorts before U+1F600 in UTF-8 and
+// after it in UTF-16.
+func TestDayCloseWritesPropKeysInUTF16Order(t *testing.T) {
+	eachBackend(t, func(t *testing.T, db *testDB) {
+		now := mustParse("2026-12-02T01:00:00Z")
+		hi, astral := "￿", "\U0001F600"
+		z := newManual(t, db, Config{Profile: "product", Props: map[string][]string{"e": {hi, astral}}}, func() int64 { return now })
+		defer z.Close()
+		ctx := context.Background()
+		v := "v"
+		props := "{" + jsString(hi) + ":\"a\"," + jsString(astral) + ":\"b\"}"
+		if err := z.store.InsertEvent(ctx, EventRow{TS: mustParse("2026-12-01T09:00:00Z"), App: "steward", Kind: "event", Name: "e", Props: props, Visitor: &v, Device: "desktop"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := z.RunJobs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := z.store.db.Query(ctx, "SELECT grouping, props FROM zw_rollup_day WHERE grouping = ?", "prop."+hi+",prop."+astral)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%v %v", rows, err)
+		}
+		want := "{" + jsString(astral) + ":\"b\"," + jsString(hi) + ":\"a\"}"
+		if got := asString(rows[0]["props"]); got != want {
+			t.Errorf("props %s, want %s", got, want)
+		}
+	})
+}

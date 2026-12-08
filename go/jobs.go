@@ -293,7 +293,10 @@ func buildDayRows(groups []dayGroup, base []string, extraPropKeys map[string]boo
 				}
 			}
 			if len(propKeys) > 0 {
-				// Members are sorted, so the keys are in canonical order.
+				// Members are sorted in UTF-8 byte order, but the props keys are
+				// in UTF-16 code-unit order (spec, issue #185); the two differ
+				// for U+E000..U+FFFF against astral characters.
+				sort.SliceStable(propKeys, func(a, b int) bool { return lessUTF16(propKeys[a], propKeys[b]) })
 				var b strings.Builder
 				b.WriteByte('{')
 				for n, k := range propKeys {
