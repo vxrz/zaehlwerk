@@ -27,6 +27,8 @@ import type {
 
 const profiles = loadProfiles();
 const APP = 'steward';
+// After every day these tests ask about, so none of them is today.
+const NOW = Date.parse('2027-01-01T00:00:00Z');
 const D1 = '2026-12-01';
 const D2 = '2026-12-02';
 const H = (day: string, hour: number) =>
@@ -200,7 +202,7 @@ function query(db: Db, profileId: ProfileId, extra: Partial<QueryConfig> = {}) {
     app: APP,
     store: db.store,
     props: { 'process.run_started': ['trigger'] },
-    now: () => 1_000,
+    now: () => NOW,
     ...extra,
   });
 }
@@ -887,7 +889,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
       expect(refused).toMatchObject({ error: 'not_allowed_by_profile' });
       expect(seen).toEqual([
         {
-          at: 1_000,
+          at: NOW,
           app: APP,
           actor: 'z05-admin',
           action: 'stats',
@@ -895,7 +897,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
           outcome: 'answered',
         },
         {
-          at: 1_000,
+          at: NOW,
           app: APP,
           actor: 'z05-admin',
           action: 'stats',
@@ -914,7 +916,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
         })),
       ).toEqual([
         {
-          at: 1_000,
+          at: NOW,
           app: APP,
           actor: 'z05-admin',
           action: 'stats',
@@ -922,7 +924,7 @@ describe.each(backends)('query on %s', (_label, fresh, skip) => {
           outcome: 'answered',
         },
         {
-          at: 1_000,
+          at: NOW,
           app: APP,
           actor: 'z05-admin',
           action: 'stats',

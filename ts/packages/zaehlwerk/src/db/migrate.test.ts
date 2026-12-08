@@ -288,6 +288,10 @@ describe('a hand-written executor of Laufzettel shape', () => {
       "INSERT INTO zw_rollup_day (day, app, grouping, kind, name, events, visitors) VALUES (?, ?, 'kind,name', 'view', ?, ?, ?)",
       ['2026-12-01', 'demo', '/home', 9, 9],
     );
+    // The day is closed, as day close marks it when it writes the rollup.
+    ex.run(
+      "INSERT INTO zw_meta (name, value, updated_at) VALUES ('job/day_close/last', '2026-12-01', 0) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+    );
     const profile = loadProfiles()['internal-betrvg'];
     const answer = await createQuery({
       profileId: 'internal-betrvg',
