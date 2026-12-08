@@ -12,6 +12,7 @@ import {
   loadProfiles,
 } from '../profiles.js';
 import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
+import type { DigestConfig, DigestLocale } from '../digest/index.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
 import type { HandlerContext } from './http.js';
@@ -101,6 +102,8 @@ export interface ZaehlwerkConfig {
   trustProxy?: false | number | readonly string[];
   collector?: boolean | CollectorConfig;
   jobs?: 'auto' | 'manual' | JobsDriver;
+  /** The weekly digest: `weekly` is called once per ISO week. */
+  digest?: DigestConfig;
   authorize?: (request: unknown, action: Action) => boolean | Promise<boolean>;
   accessLog?: boolean;
   onAccess?: (entry: AccessEntry) => void | Promise<void>;
@@ -139,6 +142,7 @@ export const CONFIG_SETTINGS = [
   'trustProxy',
   'collector',
   'jobs',
+  'digest',
   'authorize',
   'accessLog',
   'onAccess',
@@ -240,6 +244,7 @@ export interface ResolvedConfig {
   trustProxy: false | number | string[];
   collector: false | CollectorConfig;
   jobs: 'auto' | 'manual' | JobsDriver;
+  digest: { weekly: DigestConfig['weekly']; locale: DigestLocale } | undefined;
   authorize: NonNullable<ZaehlwerkConfig['authorize']>;
   accessLog: boolean;
   onAccess: ZaehlwerkConfig['onAccess'];
@@ -576,6 +581,24 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       ? driverOf(input.jobs)
       : oneOf(input.jobs, 'jobs', ['auto', 'manual'], 'auto');
 
+  let digest: ResolvedConfig['digest'];
+  if (input.digest !== undefined) {
+    if (!isObject(input.digest))
+      throw new ZaehlwerkConfigError('digest', 'must be an object');
+    for (const key of Object.keys(input.digest))
+      if (!['weekly', 'locale'].includes(key))
+        throw new ZaehlwerkConfigError(`digest.${key}`, 'is not a setting');
+    if (!isFn(input.digest.weekly))
+      throw new ZaehlwerkConfigError(
+        'digest.weekly',
+        'must be a function (digest) => void | Promise<void>',
+      );
+    digest = {
+      weekly: input.digest.weekly as DigestConfig['weekly'],
+      locale: oneOf(input.digest.locale, 'digest.locale', ['de', 'en'], 'en'),
+    };
+  }
+
   if (input.authorize !== undefined && !isFn(input.authorize))
     throw new ZaehlwerkConfigError(
       'authorize',
@@ -652,6 +675,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     trustProxy: trustProxy(input.trustProxy),
     collector: collector(input.collector, profile),
     jobs,
+    digest,
     authorize:
       (input.authorize as ResolvedConfig['authorize'] | undefined) ??
       (() => false),

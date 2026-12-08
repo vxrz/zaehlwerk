@@ -3,6 +3,7 @@ import { toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
+import { buildDigest } from '../digest/index.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
@@ -133,6 +134,18 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     props: cfg.props,
     modules: cfg.modules,
     retention: cfg.retention,
+    digest:
+      cfg.digest === undefined
+        ? undefined
+        : async (week) => {
+            const { weekly, locale } = cfg.digest as NonNullable<
+              typeof cfg.digest
+            >;
+            // Every number is an answer of the query layer, as the actor `digest`.
+            await weekly(
+              await buildDigest((a, q) => query.ask(a, q), week, locale),
+            );
+          },
     jobs: cfg.jobs,
     onWarning: cfg.onWarning,
     now,
