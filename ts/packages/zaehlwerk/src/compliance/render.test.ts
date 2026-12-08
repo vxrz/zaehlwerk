@@ -118,6 +118,52 @@ describe('renderCompliance', () => {
   );
 
   it.each(LOCALES)(
+    'states how entry pages are counted, within one day only (%s)',
+    async (locale) => {
+      const file = new URL(
+        '../../../../../spec/compliance/entry-pages.product.json',
+        import.meta.url,
+      );
+      const { config } = JSON.parse(readFileSync(file, 'utf8')) as {
+        config: DescribableConfig;
+      };
+      const md = renderCompliance(pinned(config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/entry-pages.product.${locale}.md`,
+      );
+      expect(md).toMatch(/first hour|ersten Stunde/);
+    },
+  );
+
+  it.each(LOCALES)(
+    'states a custom profile that allows entry pages internal-betrvg refuses (%s)',
+    async (locale) => {
+      const file = new URL(
+        '../../../../../spec/compliance/entry-pages.works-agreement.json',
+        import.meta.url,
+      );
+      const { config } = JSON.parse(readFileSync(file, 'utf8')) as {
+        config: DescribableConfig;
+      };
+      const md = renderCompliance(pinned(config), { locale });
+      await expect(md).toMatchFileSnapshot(
+        `./__snapshots__/entry-pages.works-agreement.${locale}.md`,
+      );
+      expect(md).toMatch(
+        /does not allow entry pages|erlaubt keine Einstiegsseiten/,
+      );
+    },
+  );
+
+  it.each(LOCALES)(
+    'says nothing about entry pages when they are not configured (%s)',
+    (locale) => {
+      const md = renderCompliance(pinned(stewardConfig()), { locale });
+      expect(md).not.toMatch(/Entry pages|Einstiegsseiten/);
+    },
+  );
+
+  it.each(LOCALES)(
     'says nothing about goals or funnels when none are configured (%s)',
     (locale) => {
       const md = renderCompliance(pinned(stewardConfig()), { locale });
