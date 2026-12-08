@@ -13,7 +13,9 @@ from adapter_support import (
     Reply,
     check_collector,
     check_dashboard,
+    check_encoded_path,
     check_forwarded,
+    check_repeated_forwarded,
     check_stats,
     check_views,
     host,
@@ -43,6 +45,9 @@ class Adapter:
 
     def post(self, path: str, body: bytes, headers: dict[str, str]) -> Reply:
         return self._reply(self.tc.post(path, content=body, headers=headers))
+
+    def post_lines(self, path: str, body: bytes, lines: list[tuple[str, str]]) -> Reply:
+        return self._reply(self.tc.post(path, content=body, headers=lines))
 
 
 def fastapi_app(zw: Zaehlwerk) -> FastAPI:
@@ -129,6 +134,15 @@ def test_the_collector(make: Callable[[Host], Client]) -> None:
 
 def test_forwarded_headers(make: Callable[[Host], Client]) -> None:
     check_forwarded(make)
+
+
+def test_repeated_forwarded_for_lines(make: Callable[[Host], Client]) -> None:
+    check_repeated_forwarded(make)
+
+
+def test_an_encoded_slash_is_not_a_slash(make: Callable[[Host], Client]) -> None:
+    with host() as h:
+        check_encoded_path(make(h))
 
 
 def test_views_use_route_templates_and_track_finds_its_request(

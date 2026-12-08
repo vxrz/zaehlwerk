@@ -12,10 +12,13 @@ from adapter_support import (
     Reply,
     check_collector,
     check_dashboard,
+    check_encoded_path,
     check_forwarded,
+    check_repeated_forwarded,
     check_stats,
     check_views,
     host,
+    join_lines,
 )
 from flask import Flask, Request, jsonify
 
@@ -32,12 +35,18 @@ class Adapter:
         return Reply(r.status_code, {k.lower(): v for k, v in r.headers}, r.data)
 
     def get(self, path: str, headers: dict[str, str] | None = None) -> Reply:
-        return self._reply(self.tc.get(path, headers=headers))
+        # A server such as gunicorn passes the path as sent as `RAW_URI`.
+        return self._reply(
+            self.tc.get(path, headers=headers, environ_overrides={"RAW_URI": path})
+        )
 
     def post(self, path: str, body: bytes, headers: dict[str, str]) -> Reply:
         return self._reply(
             self.tc.post(path, data=body, headers=headers, content_type=None)
         )
+
+    def post_lines(self, path: str, body: bytes, lines: list[tuple[str, str]]) -> Reply:
+        return self.post(path, body, join_lines(lines))
 
 
 def make_app(zw: Zaehlwerk) -> Flask:
@@ -86,6 +95,15 @@ def test_the_collector() -> None:
 
 def test_forwarded_headers() -> None:
     check_forwarded(make)
+
+
+def test_repeated_forwarded_for_lines() -> None:
+    check_repeated_forwarded(make)
+
+
+def test_an_encoded_slash_is_not_a_slash() -> None:
+    with host() as h:
+        check_encoded_path(make(h))
 
 
 def test_views_use_route_templates_and_track_finds_its_request() -> None:

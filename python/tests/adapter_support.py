@@ -35,6 +35,11 @@ class Client(Protocol):
 
     def post(self, path: str, body: bytes, headers: dict[str, str]) -> Reply: ...
 
+    def post_lines(self, path: str, body: bytes, lines: list[tuple[str, str]]) -> Reply:
+        """A POST whose header lines may repeat. A WSGI server joins repeated
+        lines with `, ` before the app sees them; its clients do the same."""
+        ...
+
 
 @dataclass
 class Host:
@@ -91,6 +96,14 @@ def host(**extra: Any) -> Iterator[Host]:
     finally:
         h.zw.close()
         conn.close()
+
+
+def join_lines(lines: list[tuple[str, str]]) -> dict[str, str]:
+    """Repeated header lines as a WSGI server delivers them: one value."""
+    out: dict[str, str] = {}
+    for name, value in lines:
+        out[name] = f"{out[name]}, {value}" if name in out else value
+    return out
 
 
 def check_dashboard(client: Client) -> None:
@@ -153,6 +166,40 @@ def check_forwarded(make: Callable[[Host], Client]) -> None:
                 for i in range(4)
             ]
             assert got == statuses
+
+
+def check_repeated_forwarded(make: Callable[[Host], Client]) -> None:
+    """`X-Forwarded-For` sent as two lines is one list, `client, proxy`: with
+    `trustProxy: 1` the client is the last entry (the one the proxy added),
+    whatever the first line claims. Four beacons that all start with the
+    same forged entry are four clients; without `trustProxy` they are one."""
+    for trust, statuses in ((False, [204, 204, 429, 429]), (1, [204] * 4)):
+        with host(
+            trustProxy=trust, collector={"routes": ["/monitors"], "rateLimit": 2}
+        ) as h:
+            client = make(h)
+            got = [
+                client.post_lines(
+                    "/zw/collect",
+                    BEACON,
+                    [
+                        *BEACON_HEADERS.items(),
+                        ("X-Forwarded-For", "198.51.100.250"),
+                        ("X-Forwarded-For", f"203.0.113.{i}"),
+                    ],
+                ).status
+                for i in range(4)
+            ]
+            assert got == statuses
+
+
+def check_encoded_path(client: Client) -> None:
+    """A path is matched as sent: `%2F` is not a slash, so it names no
+    endpoint, where the plain path does."""
+    admin = {"X-Admin": "yes"}
+    assert client.get("/zw/api/v1/meta", admin).status == 200
+    assert client.get("/zw/api%2Fv1/meta", admin).status == 404
+    assert client.get("/zw/api/v1%2Fmeta", admin).status == 404
 
 
 def check_views(client: Client, h: Host) -> None:

@@ -13,10 +13,13 @@ from adapter_support import (
     Reply,
     check_collector,
     check_dashboard,
+    check_encoded_path,
     check_forwarded,
+    check_repeated_forwarded,
     check_stats,
     check_views,
     host,
+    join_lines,
 )
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -85,7 +88,8 @@ class Adapter:
         )
 
     def get(self, path: str, headers: dict[str, str] | None = None) -> Reply:
-        return self._reply(self.tc.get(path, headers=headers))
+        # A server such as gunicorn passes the path as sent as `RAW_URI`.
+        return self._reply(self.tc.get(path, headers=headers, RAW_URI=path))
 
     def post(self, path: str, body: bytes, headers: dict[str, str]) -> Reply:
         extra = {k.lower(): v for k, v in headers.items()}
@@ -93,6 +97,9 @@ class Adapter:
         return self._reply(
             self.tc.post(path, data=body, content_type=content_type, headers=extra)
         )
+
+    def post_lines(self, path: str, body: bytes, lines: list[tuple[str, str]]) -> Reply:
+        return self.post(path, body, join_lines(lines))
 
 
 def make(h: Host) -> Client:
@@ -117,6 +124,15 @@ def test_the_collector() -> None:
 
 def test_forwarded_headers() -> None:
     check_forwarded(make)
+
+
+def test_repeated_forwarded_for_lines() -> None:
+    check_repeated_forwarded(make)
+
+
+def test_an_encoded_slash_is_not_a_slash() -> None:
+    with host() as h:
+        check_encoded_path(make(h))
 
 
 def test_views_use_route_templates_and_track_finds_its_request() -> None:
