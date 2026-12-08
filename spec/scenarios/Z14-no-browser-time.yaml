@@ -1,6 +1,6 @@
 id: Z14
 title: A beacon that carries a time is dropped; the collector dates every view by its own clock
-profiles: [public-site, product, internal-betrvg]
+profiles: [public-site, product, workforce]
 config:
   app: steward
   collector: { routes: ["/processes/:id"] }

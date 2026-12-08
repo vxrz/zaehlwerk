@@ -52,9 +52,11 @@ An event is a named, timestamped fact about how the product was used, recorded o
 
 ## Privacy profiles and legal framing
 
-A host picks one profile per app; the profile fixes what is collected, how long raw data lives and what the query layer will answer. `internal-betrvg` is built so that a works agreement can state that per-person evaluation is technically impossible.
+A host picks one profile per app; the profile fixes what is collected, how long raw data lives and what the query layer will answer. The built-in profiles are named by who they are for. `workforce`, for tools used by employees, is built so that a works agreement can state that per-person evaluation is technically impossible.
 
-| Setting | `public-site` | `product` | `internal-betrvg` |
+**Earlier names** (decision 0011). `spec/profiles.yaml` lists under `aliases` the earlier names of a built-in profile: `internal-betrvg` is the earlier name of `workforce`. An alias is accepted wherever a built-in id is (`profile`, a custom profile's `extends`), means exactly that profile, and is never the id of a custom profile. The compliance description shows the name the host wrote, so a host that keeps the earlier name keeps its fingerprint.
+
+| Setting | `public-site` | `product` | `workforce` |
 | --- | --- | --- | --- |
 | For | Public websites | Customer-facing apps | Tools used by employees |
 | Cookies, local storage | None | None | None |
@@ -72,8 +74,8 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 
 **Custom profiles** (decision 0009). The three profiles above are examples for a quick start; a host may define its own. `profile` is then an object `{ id, for, extends?, ...fields }` with the fields of `spec/profiles.yaml`:
 
-- `id`: lowercase letters, digits and `-`, at most 32, not a built-in id; it appears in meta, answers and the compliance documents. `for`: who the profile is meant for, in the operator's words: one line without control characters, at most 120 characters, because the annex quotes it.
-- `extends`: a built-in profile that fills in every field not given; nested fields merge key by key, lists replace. Without `extends` every field is required. Unknown fields, and keys such as `__proto__`, are refused.
+- `id`: lowercase letters, digits and `-`, at most 32, not a built-in id or an earlier name; it appears in meta, answers and the compliance documents. `for`: who the profile is meant for, in the operator's words: one line without control characters, at most 120 characters, because the annex quotes it.
+- `extends`: a built-in profile (or an earlier name of one) that fills in every field not given; nested fields merge key by key, lists replace. Without `extends` every field is required. Unknown fields, and keys such as `__proto__`, are refused.
 - A custom profile may set any field in either direction. `device_storage` is always `none` and `per_person_views` always `false` (technical guarantees); another value is refused.
 - Every profile, built-in or custom, must agree with itself: `k.default` ≥ `k.min` ≥ 1; `visitor.identity` is not empty and has no repeats; daily rollups are on; hourly rollups need `time_resolution: hour` and raw events kept for days, not only until `day_close` (day close would delete raw events the hourly rollup may not have read); an enabled rollup keeps at least one month, and raw events at least one day or until `day_close`; `country.default` needs `country.allowed`; a required or exportable access log is enabled. A violation stops startup with `invalid_config`, naming the field (`profile.k.default`).
 - Settings may not weaken a custom profile either; it sets the floor in one place.
@@ -84,8 +86,9 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 - **Custom profiles.** The framing below describes the built-in profiles. For a custom profile the assessment is the operator's; the generated documents state its rules as configured.
 - **TDDDG § 25.** Storing or reading information on a user's device needs consent unless it is strictly necessary. No profile stores anything on the device. The optional beacon sends only the route template and the referrer, which every request carries anyway; whether reading even that counts as access is debated, so server-side tracking is the default.
 - **GDPR.** IP addresses and user agents are personal data. They are processed only in memory at ingestion, to compute the daily hash and the country, and never stored. The intended basis is legitimate interest (Art. 6(1)(f)), with the retention limits above.
-- **BetrVG § 87(1) No. 6.** A system that could monitor employees' behaviour or performance needs the works council's co-determination. `internal-betrvg` stores no user id, shows nothing below five users, and answers per day only, so working hours or individual habits cannot be read from it.
-- **Generated documents.** For each installation Zählwerk can produce an entry for the record of processing activities, a description of the technical and organisational measures, and a draft annex for a works agreement, all from the active profile. All three are built on the compliance description below; the annex comes first.
+- **BetrVG § 87(1) No. 6.** A system that could monitor employees' behaviour or performance needs the works council's co-determination. `workforce` stores no user id, shows nothing below five users, and answers per day only, so working hours or individual habits cannot be read from it.
+- **Visitor page.** A host can publish a transparency page for its visitors, rendered from the same description ("Privacy page" under SDK integration). It states what the software does, not the legal position.
+- **Generated documents.** For each installation Zählwerk renders documents from the compliance description below, grouped in legal packs per jurisdiction (decision 0012): an entry for the record of processing activities with a general description of the technical and organisational measures, a section for the privacy policy, and a draft annex for a works agreement.
 
 ### Compliance description
 
@@ -106,7 +109,18 @@ A host picks one profile per app; the profile fixes what is collected, how long 
   - `clock`: present only when the host sets `now`, with the value `host`: times come from the application's clock, which is meant for demo and test instances. Without `now` the key is absent.
   - `software` (`name`, `version`) and `fingerprint`: `sha256:` and the hex digest of the canonical JSON (keys sorted, no white space) of the description without `software` and `fingerprint`. Two configurations with the same fingerprint have the same description, whatever version they run; a document can name the fingerprint it was made for. Settings the description does not cover (such as `tablePrefix`, `trustProxy` or the collector's limits) do not change it.
 - **Conformance.** `spec/compliance/` holds configurations with their expected descriptions; every SDK produces them byte for byte, except `software`.
-- **Annex.** `renderCompliance(description, { locale })` renders a description as Markdown, in English or German (formal register), with fixed headings: purpose and limits (the purpose a placeholder for the operator), data recorded, data never recorded, retention and deletion (including that a day's salt, and under `day_close` its raw events, stay until day close has run, and what `jobs: 'manual'` requires), evaluation and k-anonymity (including, when `events.without_person` is present, that those events are counted exactly, also below k), access and logging, and the configuration with version and fingerprint. Every statement is read from the description. It describes the software and says that the legal assessment stays with the parties. The wording may differ between SDKs; the headings and facts may not.
+- **Annex.** `renderCompliance(description, { locale })` (or with `pack: 'de', document: 'works-agreement-annex'`) renders a description as Markdown, in English or German (formal register), with fixed headings: purpose and limits (the purpose a placeholder for the operator), data recorded, data never recorded, retention and deletion (including that a day's salt, and under `day_close` its raw events, stay until day close has run, and what `jobs: 'manual'` requires), evaluation and k-anonymity (including, when `events.without_person` is present, that those events are counted exactly, also below k), access and logging, and the configuration with version and fingerprint. Every statement is read from the description. It describes the software and says that the legal assessment stays with the parties. The wording may differ between SDKs; the headings and facts may not.
+- **Legal packs** (decision 0012). `renderCompliance(description, { locale, pack, document })` renders one document of a pack, as Markdown, in English or German (formal register). A pack is a named set of documents for one jurisdiction; it reads only the description, takes no configuration, and never changes what is recorded or the fingerprint. `pack` and `document` are given together; without both the call renders the annex above. An unknown pack, a document the pack does not have, a locale the document is not written in, or only one of `pack` and `document` is refused with an error naming the accepted values. `COMPLIANCE_PACKS` lists each pack's documents and their locales.
+
+  | Pack | Documents |
+  | --- | --- |
+  | `eu` (GDPR) | `record-of-processing`, `privacy-policy` |
+  | `de` | `record-of-processing`, `privacy-policy` (as in `eu`), `works-agreement-annex` |
+
+  - `record-of-processing`: an entry for the record of processing activities under the headings of Art. 30(1) GDPR: controller, purposes, categories of data subjects and of personal data, recipients, transfers to third countries, time limits for erasure, technical and organisational measures, and the configuration with version and fingerprint. The data subjects are the visitors and, when the access log is on, the people who ask for figures (their id as the host passes it). The data: what is stored per event (from `fields`, `events` and `visitor`), and what is read only in memory and never stored (the IP address and user agent, and the user id when `identify` is used). Recipients: Zählwerk stores only in the application's own database and sends data to no one; figures reach whoever `authorize` lets through. Erasure: as in the annex's retention and deletion. Measures: the daily-salted hash and its deletion, what is never recorded, no device storage, k and the handling of rows below k, no per-person views, `authorize`, the access log, and that a setting which would weaken the profile is refused.
+  - `privacy-policy`: a section on usage analytics for the operator's privacy policy, addressed to the visitor: what is recorded, the visitor hash and that it cannot link visits across days, what is never recorded, that nothing is stored on the device, that figures are shown only for groups of at least k (or that k is 1), the storage periods, and that data goes to no third party through Zählwerk.
+  - **Known issue** (#187): for a custom profile that keeps raw events for days but deletes their hashes at day close (`hash_kept: until_day_close`), the annex still says the single events keep their visitor hash for those days. The record-of-processing entry and the privacy-policy section state it correctly; the annex keeps its 0.2 text until #187 changes it in every SDK.
+  - In both, the controller, purpose, legal basis (with the legitimate interest pursued, if that is the basis), other recipients, transfers to third countries, the operator's further measures and the visitors' rights are placeholders for the operator. Both say that they describe the software and that the legal assessment stays with the parties (the operator, for the privacy-policy section). As for the annex, the wording may differ between SDKs; the headings and facts may not.
 
 ## Storage, rollups and retention
 
@@ -116,7 +130,7 @@ Raw events are short-lived; what stays are hourly and daily aggregates, computed
 | --- | --- | --- |
 | `zw_events` | Raw events after ingestion rules | Per profile: 30 days, or until day close |
 | `zw_salt` | The current day's salt | Deleted at day close |
-| `zw_rollup_hour` | Counts per hour by name, route, referrer host, country, device | Not in `internal-betrvg`; configurable, default 13 months |
+| `zw_rollup_hour` | Counts per hour by name, route, referrer host, country, device | Not in `workforce`; configurable, default 13 months |
 | `zw_rollup_day` | The same per day, plus distinct visitors of that day | Configurable, default 25 months |
 | `zw_access_log` | Who asked which question, when, and with which outcome | Per host policy |
 
@@ -132,7 +146,7 @@ How they run is configuration (`jobs`):
 - `'manual'`: the host calls `zw.runJobs()` from its own cron or scheduled function, for serverless hosts.
 - `laufzettel(lz)` from `zaehlwerk/laufzettel`: the jobs run as Laufzettel workflows with policy `retry`, for hosts that already run Laufzettel. The workflows are `zw.rollup`, `zw.day-close` and `zw.retention`, each one retried step that runs the job. Zählwerk keeps the timer and the overdue check as in `'auto'`; each round only starts the three runs, with the idempotency keys `hour/2026-12-02T10` (the last closed hour), `day/2026-12-01` (the last day that must be closed) and `day/2026-12-02` (retention), so any number of processes start a round once. The host's Laufzettel worker executes them, and `runJobs()` reports each job as `queued` with its run id. The leases are not used: the idempotency keys and the idempotent jobs take their place.
 
-**Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `internal-betrvg`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed; before the first day close, only once an event of such a day exists, so a fresh install is not overdue. Whatever `jobs` says:
+**Day close must run.** Privacy depends on it: until a day is closed, its salt and, under `workforce`, its raw events with their visitor hashes are still in the database. Day close is *overdue* when a UTC day ended more than two hours ago and has not been closed; before the first day close, only once an event of such a day exists, so a fresh install is not overdue. Whatever `jobs` says:
 
 - Ingestion and questions check `{{prefix}}meta`, at most once a minute per process, and when day close is overdue they start `runJobs()` under the job leases without delaying the request. Any traffic therefore closes the previous day, also with `jobs: 'manual'` or a stopped scheduler.
 - An overdue day close is reported through `onWarning` (default `console.warn`; once per overdue day), in the meta endpoint (`last_day_close`, `day_close_overdue`) and in the dashboard. The meta endpoint needs `view` rights, so everyone who can read the dashboard can see when day close last ran.
@@ -156,7 +170,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - **k-anonymity:** a cell with fewer than k distinct visitors is suppressed: the answer gives no value for it and lists it as suppressed, and displays show it as `< k`. When one cell in a breakdown is suppressed, the next smallest is suppressed too, so the hidden value cannot be recovered by subtracting the others from the total.
 - Time buckets never go below the profile's resolution.
 - Each answer carries the profile name, `suppressed_rows` and the list of suppressed cells, so a consumer can say why a number is missing.
-- **Rows below k** (profile field `query.suppressed_rows`, decision 0007). With `show`, a suppressed cell is a row whose metrics are `null`, listed in `suppressed`, and a multi-day cell missing some days is listed in `partial`. With `hide` (`internal-betrvg`), suppression is computed the same way, but every fully suppressed row (`below_k` and `complementary`) is left out of `rows`, and `suppressed` and `partial` are always empty: no single answer tells which rows were hidden or how many. A consumer must then read a missing row or bucket as "none, or fewer than k", never as 0, and explain every number once ("groups and days with fewer than k people are left out").
+- **Rows below k** (profile field `query.suppressed_rows`, decision 0007). With `show`, a suppressed cell is a row whose metrics are `null`, listed in `suppressed`, and a multi-day cell missing some days is listed in `partial`. With `hide` (`workforce`), suppression is computed the same way, but every fully suppressed row (`below_k` and `complementary`) is left out of `rows`, and `suppressed` and `partial` are always empty: no single answer tells which rows were hidden or how many. A consumer must then read a missing row or bucket as "none, or fewer than k", never as 0, and explain every number once ("groups and days with fewer than k people are left out").
 
 **`kind` and `route`.** `kind` (`view` or `event`) is a dimension and a filter like any other and counts among the four grouped members. `name` stays the name of any event, views included; `route` stands for `kind` = `view` and `name`. A question that has `route` and `kind` (each as a dimension or as a filter) is refused with `invalid_question`, because `route` already means `kind` = `view`. Questions with `kind` are answered with the same day-cell suppression. Hour buckets work with `kind` the same way: the hourly rollups store `kind`, and an hour cell is suppressed when its day-cell is. Day close writes `kind` also without `name` (every subset of up to four members); days closed before that change have no `kind`-only cells, and a question that groups by `kind` without `name` answers those days as empty, and asked by hour it reports their hours as suppressed (`below_k`, failing closed), because no day-cell exists to check (pre-release: no backfill). Writing `kind`-only subsets adds about a third more grouping rows per closed day.
 
@@ -215,7 +229,7 @@ import { createZaehlwerk } from 'zaehlwerk';
 import { zaehlwerk } from 'zaehlwerk/fastify';
 
 const zw = createZaehlwerk({
-  profile: 'internal-betrvg',
+  profile: 'workforce',
   database: new DatabaseSync('app.db'), // or a pg Pool, better-sqlite3, an executor
   basePath: '/admin/analytics', // API, collector and dashboard; default '/zw'
   props: { 'process.run_started': ['trigger'] }, // allow-list per event
@@ -262,15 +276,24 @@ A page must be counted either by the server or by the beacon, not both, or it co
 **Collector.** `POST <basePath>/collect` takes `{ route, referrer }` from the beacon. Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
 
 - `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content. These checks cannot catch every identifier (a user name as a segment, such as `/u/jdoe`, looks like a template), so `collector.routes` is recommended for every profile.
-- `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` (`collector.routes_required` in `spec/profiles.yaml`) the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
+- `collector.routes`, a list of templates or a function, accepts only known routes. Under `workforce` (`collector.routes_required` in `spec/profiles.yaml`) the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
 - `routes.exclude` applies to beacon views as to server views.
-- `referrer` is reduced to its host, and only where the profile keeps referrers; under `internal-betrvg` it is dropped unread.
+- `referrer` is reduced to its host, and only where the profile keeps referrers; under `workforce` it is dropped unread.
 - Body limit (1 kB), a rate limit per client IP within each process (see "Rate-limit key" below; behind a reverse proxy without `trustProxy`, all clients share the proxy's IP and therefore one limit), same-origin unless a CORS allow-list is set, and bot filtering as configured. Same-origin means `Sec-Fetch-Site: same-origin`, or, where a browser does not send it, an `Origin` whose host is the request's host (its URL, the `Host` header, or `X-Forwarded-Host` behind a trusted proxy); requests without either header are not from a browser and pass. The rate limit keeps client addresses in memory only, for at most a minute and at most 10,000 at once (the oldest gives way); they are never stored. The host must pass the connection's address (`ctx.remoteAddress`): without it, and without a trusted `X-Forwarded-For`, all clients share one limit.
 - **Rate-limit key.** Behind an office NAT all clients share one address and one bucket. `collector.rateLimitKey(request, ctx)` (same `request` as `identify`; may be async) returns a host-chosen string, for example a session id. When it returns a non-empty string, the request counts in the bucket of that key (limit `rateLimit`) and in the address bucket with the higher limit `rateLimitPerAddress`, default 10 times `rateLimit`; the key bucket is checked first and a request it refuses (`429`) is not counted in the address bucket, so one noisy key cannot use up the address ceiling for others; a request the key bucket allows is refused (`429`) when the address bucket is exhausted. A client can rotate its key, so the address ceiling still bounds one abusive client. A key longer than 256 characters counts as no key, and so does a throwing `rateLimitKey` (silently, no warning). When the callback is not set, or the key is `undefined`, `null`, `""` or too long, the request counts only in the address bucket with `rateLimit`, as before. The key is held in memory like an address (at most a minute; the bound of 10,000 at once holds for each bucket map, the address map and the key map); it is never stored, never part of the visitor identity and never logged or passed to `onWarning`. The callback runs for every beacon before the limit is checked, so it must be cheap and must not do I/O per request (read the key from the request, for example a signed cookie or header). A `rateLimitKey` that is not a function and a `rateLimitPerAddress` that is not a positive integer are refused at startup.
 - The page's own `Referer` header is the raw URL of the page and is never read; only the beacon's `referrer` field counts.
 - The beacon carries no time, and a body with any field other than `route` and `referrer` is malformed: the collector dates every view by the clock (`now`).
 - Answers, in this order: `405` (`Allow: POST`, plus `OPTIONS` with an allow-list) for another method; `403 forbidden_origin` for a browser request from another origin not on `collector.origins` (an allowed origin gets `Access-Control-Allow-Origin` and preflight answers); `429 rate_limited` with `Retry-After`; `415` for a body that is not `text/plain` or `application/json`; `413` above the body limit; `400 { "error": "invalid_beacon", "reason" }` for a dropped beacon (`malformed`, `invalid_route`, `unknown_route`; counted); `204` otherwise, including beacons not recorded by the view rules (excluded, catch-all, bot; not counted); `500` and `onWarning` (`record_failed`) when recording fails.
 - `zaehlwerk/browser` exports `pageview(route, { endpoint?, respectGpc? })`: it sends `{ route, referrer }` with `sendBeacon` (falling back to `fetch` with `keepalive`), the referrer only on the first view of a page load, only when it is another origin, and only its origin; it stores nothing on the device and, with `respectGpc`, sends nothing while `navigator.globalPrivacyControl` is set. Under 1 kB.
+
+**Privacy page** (opt-in). With `privacy` set, `GET <basePath>/privacy` serves a plain-language page for the visitors of the application: what its analytics records, what it never records, how long it keeps it, and that no one is linked across days. It is off unless the host sets `privacy`; without it the path is a `404` like any unknown path.
+
+- **From the description only.** The page is rendered from the compliance description (`describeConfiguration`) of the running configuration, by `renderPrivacyPage(description, { locale, controller?, contact? })`, which returns HTML in English or German (formal register). Every fact comes from a field of the description, never from the profile id, so a custom profile reads like a built-in one. It shows what the configuration records (`fields`, `events`, `visitor`), what it never records (`never_recorded`), the retention (`retention`) and how figures are shown (`answers`). It carries no figures and reads no database.
+- **Words.** The visitor hash is called a pseudonymous code and explained in plain language: within one day the same code stands for the same visitor, the random value that goes into it is replaced every day, so it cannot link visits across days and a returning visitor counts as a new one. The page never calls the data anonymous.
+- **Retention.** When raw events are kept for days but `visitor.hash_kept` is `until_day_close`, the page states the events' retention and the deletion of their hash at day close as two separate statements. It also states the daily salt's deletion and the retention of the rollups.
+- **Operator.** What the software cannot know is the host's to state. The host may pass `controller` (a name) and `contact` (a URL); the page shows them under a heading for the operator when given and leaves the heading out otherwise. The page names no legal basis, makes no legal assessment and says so: it describes the software, not the operator's other processing. Every value, from the description or the host, is HTML-escaped; `contact` becomes a link only when it is an `https:`, `http:` or `mailto:` URL.
+- **Delivery.** The page holds no data and is served without `authorize`, like the dashboard page, with the same headers (`Content-Security-Policy` as the dashboard page, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-cache`). It uses no script, no inline style and no external file. Only `GET` is served, as for the dashboard (`405` with `Allow: GET` for any other method, `HEAD` included, as for every other route of the core), and `503` after `close()`. It is never recorded as a view.
+- `renderPrivacyPage` throws a `TypeError` for an unknown locale or an invalid `controller` or `contact`.
 
 **React Router.** `<Pageview />` from `zaehlwerk/react-router` (React 18 or later and React Router 7 or 8, both optional peer dependencies of this entry point only; the main entry and `zaehlwerk/browser` never import them). Render it once inside the router; it renders nothing and calls `pageview()` from `zaehlwerk/browser`, so the beacon, the referrer rule and `respectGpc` are the same. Props: `routes`, `route`, `endpoint` (default `/zw/collect`, set it when `basePath` is not `/zw`), `respectGpc`.
 
@@ -298,7 +321,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `profile` | required | `public-site`, `product` or `internal-betrvg`, or a custom profile `{ id, for, extends?, ...fields }` (see "Custom profiles") |
+| `profile` | required | `public-site`, `product` or `workforce` (or its earlier name `internal-betrvg`), or a custom profile `{ id, for, extends?, ...fields }` (see "Custom profiles") |
 | `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |
@@ -316,13 +339,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `identify` | none | `(request) => userId`; refused at startup under `public-site`, which uses no user ids |
 | `country` | off | A local lookup function, where the profile allows country |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
-| `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit, rateLimitKey, rateLimitPerAddress }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60; `rateLimitKey` a function; `rateLimitPerAddress` a positive integer, default 10 times `rateLimit`); under `internal-betrvg` only with `routes` |
+| `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit, rateLimitKey, rateLimitPerAddress }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60; `rateLimitKey` a function; `rateLimitPerAddress` a positive integer, default 10 times `rateLimit`); under `workforce` only with `routes` |
 | `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
 | `authorize` | deny | `(request, action)` for `view`, `admin` and `audit` |
 | `accessLog`, `onAccess` | per profile | As described under the query layer |
 | `onWarning` | `console.warn` | Receives `{ code, message }` for an overdue day close (`day_close_overdue`), an ignored `X-Forwarded-For` (`forwarded_for_ignored`), a failed background job (`job_failed`) and a view or beacon that could not be recorded (`record_failed`) |
 | `now` | `Date.now` | The clock, `() => number` in integer milliseconds UTC. It dates events, the collector and its rate limit, jobs, question periods and the access log; only the internal creation time of a salt row stays on the system clock. Meant for demo and test instances: a host loads invented history by setting the clock to each past day in turn, sending events and running `runJobs()` (with `jobs: 'manual'`), so day close, salts and k work as in production. It must not go backwards; events dated on a closed day are not recorded (see "Closed days"). No profile refuses it, because a demo of an internal tool needs the same profile as the tool; the compliance description names it instead |
 | `dashboard` | – | `title` (default `Analytics`), `locale` (`de`, `en`; default `en`), `theme` (`--zw-*` CSS variables, served as `<basePath>/theme.css`) |
+| `privacy` | off | `true` or `{ locale, controller, contact }`: serves the privacy page at `<basePath>/privacy` (see "Privacy page"). `locale` is `en` (default) or `de`; `controller` is the operator's name, one line of at most 200 characters; `contact` is an `https:`, `http:` or `mailto:` URL of at most 300 characters. Anything else is refused at startup |
 
 **Adapter layer.** Zählwerk defines synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and asynchronous (`pg`, Go `database/sql`) executors with the same statement format, `?` placeholders, no stored procedures and additive named migrations, recorded in `{{prefix}}meta`. In TypeScript:
 
@@ -381,22 +405,22 @@ Every SDK passes the same scenario files: fixed events go in, and the expected s
 | --- | --- | --- |
 | Z01 | Same events through each SDK | Identical rollups and answers |
 | Z02 | Request to `/processes/4711` | Stored as `/processes/:id` |
-| Z03 | `internal-betrvg`, then scan every table | No IP, user agent, user id or raw URL anywhere |
-| Z04 | Hourly question under `internal-betrvg` | Refused `not_allowed_by_profile` |
-| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension; under `internal-betrvg` both rows are left out and cannot be derived from the total |
+| Z03 | `workforce`, then scan every table | No IP, user agent, user id or raw URL anywhere |
+| Z04 | Hourly question under `workforce` | Refused `not_allowed_by_profile` |
+| Z05 | Breakdown with one group of 3 users, k = 5; and a question with `kind` | That cell and the next smallest suppressed, for `kind` as for any dimension; under `workforce` both rows are left out and cannot be derived from the total |
 | Z06 | Same visitor on two days | Counted as 2 visitor-days, not linkable |
 | Z07 | Day close | Salt deleted, raw events purged as the profile says |
 | Z08 | Rollup job crashes and repeats | Same rows, no double counts |
 | Z09 | Prop not on the allow-list | Dropped at ingestion |
-| Z10 | Beacon with a raw path, an id, an email or a route not on the allow-list, under `internal-betrvg`; then scan every table | Rejected and counted; nothing of it stored |
+| Z10 | Beacon with a raw path, an id, an email or a route not on the allow-list, under `workforce`; then scan every table | Rejected and counted; nothing of it stored |
 | Z11 | API call, prefetch, `HEAD`, 404, catch-all route and an HTML page; and `views: 'none'` | Only the HTML page is a view, and none with `'none'` |
-| Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `internal-betrvg`) | Startup stops naming the setting |
+| Z12 | Configuration that weakens the profile (k below its floor, `identify` under `public-site`, collector without `routes` under `workforce`) | Startup stops naming the setting |
 | Z13 | Day close missed with `jobs: 'manual'`, then one request | Day close runs, `onWarning` is called, meta reports it |
 | Z14 | A beacon that carries a time | Dropped as `malformed`; the collector dates views by its own clock |
 
 Z11 has two files: `Z11-views.yaml` (the default `views: 'html'`) and `Z11-views-none.yaml` (`views: 'none'`, where the beacon records the page). Its `view` steps may set a response `content_type` and `prefetch`; the Fastify adapter's test serves each step from a real Fastify route with `fastify.inject`.
 
-**Steward acceptance.** Steward runs Zählwerk under `internal-betrvg` and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
+**Steward acceptance.** Steward runs Zählwerk under `workforce` (configured by its earlier name `internal-betrvg`) and can answer these questions for its maintainers and administrators, with server-side events and, for its single-page app, `views: 'none'` and the React Router `<Pageview />`, with its routes listed in `collector.routes`:
 
 - Which modules are used: views by route template, grouped by module.
 - How runs start: `process.run_started` by trigger (manual, schedule, webhook, MCP).
@@ -417,8 +441,8 @@ Steward gets analytics in M1, Python dashboards follow in M2. Gates are test res
 
 **Open questions**
 
-- [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
-- [x] Where does `internal-betrvg` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
+- [ ] k = 5 as the floor for `workforce`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
+- [x] Where does `workforce` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
 - [x] Which k rule applies to a cell that spans several days? Decided (#5): every day on its own; see "Day-cells" under the query layer.
 - [ ] The profiles keep the UTM source, but the event model has no field for it.
 - [x] Browser script in M1 for single-page apps such as Steward, or server-side only until M3? Decided (#23): in M1, limited to the cookieless beacon (decision 0005).

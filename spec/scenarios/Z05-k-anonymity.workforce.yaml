@@ -1,6 +1,6 @@
 id: Z05
-title: Under internal-betrvg, a group below k and the next smallest are left out entirely
-profiles: [internal-betrvg]
+title: Under workforce, a group below k and the next smallest are left out entirely
+profiles: [workforce]
 config: { app: steward }
 defaults:
   user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0

@@ -4,6 +4,7 @@ import type { Answer, Question, Refusal } from '../query/types.js';
 import type { Store } from '../store/index.js';
 import type { Action, ResolvedConfig } from './config.js';
 import { createDashboard } from './dashboard.js';
+import { createPrivacyPage } from './privacy.js';
 
 /** What an adapter hands the handler besides the web `Request`. */
 export interface HandlerContext {
@@ -201,6 +202,7 @@ export function createHandler(deps: HttpDeps) {
     ENDPOINTS.map((e) => [`${prefix}/api/v1/${e}`, e]),
   );
   const dashboard = createDashboard(cfg);
+  const privacy = createPrivacyPage(cfg);
 
   const can = async (req: unknown, action: Action) => {
     const verdict: unknown = await cfg.authorize(req, action);
@@ -332,6 +334,12 @@ export function createHandler(deps: HttpDeps) {
         if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
         await deps.begin();
         return await deps.collect(request, ctx);
+      }
+      if (privacy !== undefined && path === privacy.path) {
+        if (request.method !== 'GET')
+          return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
+        if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
+        return privacy.serve();
       }
       const file = dashboard.match(path);
       if (file !== undefined) {

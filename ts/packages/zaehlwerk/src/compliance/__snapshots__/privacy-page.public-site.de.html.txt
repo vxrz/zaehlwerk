@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nutzungsanalyse: was gemessen wird</title>
+</head>
+<body>
+<main>
+<h1>Nutzungsanalyse: was gemessen wird</h1>
+<p>Diese Seite beschreibt, was die Software Zählwerk zur Nutzungsanalyse in dieser Anwendung tut. Sie wird aus der Konfiguration der Anwendung erzeugt. Sie beschreibt nur die Software: Zur Rechtsgrundlage oder zu anderen Verarbeitungen des Betreibers sagt sie nichts.</p>
+<h2>Was erfasst wird</h2>
+<ul>
+<li>Der Zeitpunkt, abgerundet auf die Stunde (UTC).</li>
+<li>Die Seite, die Sie öffnen, als Vorlage ohne Einzelheiten (zum Beispiel /items/:id), nie die Adresse selbst.</li>
+<li>Der Name eines Ereignisses, das die Anwendung meldet.</li>
+<li>Ein Besuchercode, um Besucher zu zählen (siehe „Der Besuchercode“ unten).</li>
+<li>Die Website, von der Sie kommen: nur der Hostname, nie der Pfad.</li>
+<li>Die Geräteklasse: Desktop, Mobilgerät oder Tablet.</li>
+</ul>
+<h2>Der Besuchercode</h2>
+<p>Um zu zählen, wie viele verschiedene Besucher es gab, berechnet die Software einen Code aus Ihrer IP-Adresse und den Angaben Ihres Browsers, zusammen mit einem Zufallswert, der jeden Tag ersetzt wird.</p>
+<p>Der Code ist ein Pseudonym: Er enthält keinen Namen und keine Adresse, aber innerhalb eines Tages steht derselbe Code für denselben Besucher.</p>
+<p>Weil sich der Zufallswert jeden Tag ändert, kann der Code Besuche nicht über Tage hinweg verknüpfen. Niemand wird von einem Tag zum nächsten verfolgt; wer an einem anderen Tag wiederkommt, zählt als neuer Besucher.</p>
+<p>Während eine Anfrage bearbeitet wird, liest die Software Ihre IP-Adresse und die Angaben Ihres Browsers nur im Arbeitsspeicher, um den Code zu berechnen. Nichts davon wird gespeichert.</p>
+<h2>Was nie erfasst wird</h2>
+<ul>
+<li>Vollständige Adressen (URLs) von Seiten</li>
+<li>Abfrageparameter (Query-Strings)</li>
+<li>IP-Adressen</li>
+<li>User-Agents (Angaben zu Browser und System)</li>
+<li>Benutzerkennungen oder Namen von Besuchern (eine Benutzerkennung dient nur dem täglichen Hashwert)</li>
+<li>Cookies oder andere auf dem Gerät gespeicherte Daten</li>
+<li>Kampagnenparameter (UTM)</li>
+<li>Land</li>
+</ul>
+<h2>Wie lange es gespeichert wird</h2>
+<ul>
+<li>Einzelne Datensätze mit dem Code: 30 Tage.</li>
+<li>Der Zufallswert hinter dem Code: wird gelöscht, wenn der Tag vorbei ist, kurz nach Mitternacht UTC.</li>
+<li>Stundensummen: 13 Monate.</li>
+<li>Tagessummen: 25 Monate.</li>
+</ul>
+<h2>Wer die Zahlen sieht</h2>
+<ul>
+<li>Zahlen sind nur für Personen abrufbar, die die Anwendung dazu berechtigt.</li>
+<li>Zahlen werden als Summen angezeigt, unabhängig von der Zahl der Besucher dahinter.</li>
+<li>Keine Ansicht zeigt Daten zu einer einzelnen Person.</li>
+<li>Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.</li>
+<li>Die Software speichert diese Daten nur in der eigenen Datenbank dieser Anwendung und gibt sie an niemanden weiter.</li>
+</ul>
+<h2>Konfiguration</h2>
+<p>Zählwerk 0.0.0-test, Konfiguration <code>sha256:79157c735cfa62da9fe6f5fb115677b66a199a13701ce530d3f1fad8b74081fc</code>.</p>
+</main>
+</body>
+</html>

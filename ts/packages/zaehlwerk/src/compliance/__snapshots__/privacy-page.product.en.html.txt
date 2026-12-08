@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Usage analytics: what is measured</title>
+</head>
+<body>
+<main>
+<h1>Usage analytics: what is measured</h1>
+<p>This page describes what the usage analytics software Zählwerk does in this application. It is generated from the application’s configuration. It describes the software only: it makes no statement about the legal basis or about any other processing by the operator.</p>
+<h2>What is recorded</h2>
+<ul>
+<li>The time, rounded down to the hour (UTC).</li>
+<li>The page you open, as a template without its details (for example /items/:id), never the address itself.</li>
+<li>The name of an event the application reports.</li>
+<li>Event <code>export.created</code>: only these details, <code>format</code>.</li>
+<li>A visitor code, to count visitors (see “The visitor code” below).</li>
+<li>The website you came from: its host name only, never the path.</li>
+<li>Your country, looked up from your IP address, which is not stored.</li>
+<li>The class of your device: desktop, mobile or tablet.</li>
+</ul>
+<h2>The visitor code</h2>
+<p>To count how many different visitors there were, the software computes a code from your IP address and browser details, combined with a random value that is replaced every day.</p>
+<p>The code is a pseudonym: it contains no name and no address, but within one day the same code stands for the same visitor.</p>
+<p>Because the random value changes every day, the code cannot link visits across days. No one is tracked from one day to the next; someone who returns on another day counts as a new visitor.</p>
+<p>While a request is handled, the software reads your IP address and your browser details only in memory, to compute the code and look up the country. It stores none of this.</p>
+<h2>What is never recorded</h2>
+<ul>
+<li>Full addresses (URLs) of pages</li>
+<li>Query strings</li>
+<li>IP addresses</li>
+<li>User agents (browser and system details)</li>
+<li>User ids or names of visitors (a user id is only used for the daily hash)</li>
+<li>Cookies or anything else stored on the device</li>
+<li>Campaign parameters (UTM)</li>
+</ul>
+<h2>How long it is kept</h2>
+<ul>
+<li>Single records with the code: 30 days.</li>
+<li>The random value behind the code: deleted when the day ends, shortly after midnight UTC.</li>
+<li>Hourly totals: 13 months.</li>
+<li>Daily totals: 25 months.</li>
+</ul>
+<h2>Who sees the figures</h2>
+<ul>
+<li>Figures are available only to people whom the application authorises.</li>
+<li>Figures are shown only for groups of at least 5 visitors.</li>
+<li>No view shows data for one person.</li>
+<li>Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.</li>
+<li>The software stores this data only in this application’s own database and sends it to no one.</li>
+</ul>
+<h2>Configuration</h2>
+<p>Zählwerk 0.0.0-test, configuration <code>sha256:874858eaacdb8ce31fe34691d44bc33c60ca8ef0285ea8ea8d95c8308242d21b</code>.</p>
+</main>
+</body>
+</html>

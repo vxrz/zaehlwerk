@@ -1,6 +1,6 @@
 id: Z10
-title: Under internal-betrvg the collector drops beacons with a raw path, an id, an email or an unknown route, counts them and stores nothing of them
-profiles: [internal-betrvg]
+title: Under workforce the collector drops beacons with a raw path, an id, an email or an unknown route, counts them and stores nothing of them
+profiles: [workforce]
 config:
   app: steward
   collector: { routes: ["/processes", "/processes/:id"] }

@@ -10,9 +10,10 @@ agreements in Germany, and administrators get a built-in dashboard.
 - **Server-side.** Framework adapters record page views on the server
   by route template, not URL. Single-page apps can add a cookieless
   beacon. No cookies, nothing stored on the user's device.
-- **Privacy by profile.** `public-site`, `product` and `internal-betrvg`
-  are data (`spec/profiles.yaml`), enforced in ingestion and in one query
-  layer that every consumer goes through.
+- **Privacy by profile.** `public-site`, `product` and `workforce`
+  (earlier name `internal-betrvg`, still accepted) are data
+  (`spec/profiles.yaml`), enforced in ingestion and in one query layer
+  that every consumer goes through.
 - **Same numbers everywhere.** One spec and shared conformance scenarios
   keep every SDK's behaviour alike. TypeScript comes first (Steward is
   the acceptance case), then Python, Go and Rust.
@@ -45,8 +46,8 @@ released as `0.x`.
 | HTTP API, collector and page-view beacon | Done | `src/core/`, `src/browser/` |
 | Framework adapters | Fastify, Express, Hono, Next.js, React Router, plain Node.js and web-standard handlers | `src/fastify/`, `src/express/`, `src/hono/`, `src/next/`, `src/react-router/`, `src/node/`, `src/web/` |
 | Dashboard web component | Done: overview, pages, events, sources, devices, countries, unused and access log, served at `<basePath>/` | `ts/packages/dashboard/` |
-| Compliance description and works-agreement annex (English, German) | Done | `ts/packages/zaehlwerk/src/compliance/` |
-| MCP server, other compliance documents | Planned, after M1 | `spec/SPEC.md` |
+| Compliance description and legal packs `eu` and `de`: record of processing, privacy-policy section, works-agreement annex (English, German) | Done | `ts/packages/zaehlwerk/src/compliance/` |
+| MCP server, legal packs for other jurisdictions | Planned | `spec/SPEC.md` |
 
 | SDK | Status |
 |---|---|
