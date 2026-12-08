@@ -40,7 +40,7 @@ An event is a named, timestamped fact about how the product was used, recorded o
 | `ts` | integer ms | Truncated to the profile's time resolution before it is stored |
 | `app` | text | Application or site id, for hosts with several |
 | `kind`, `name` | text | `view` uses the route template as its name |
-| `props` | JSON | Only allow-listed keys with low-cardinality values; anything else is dropped at ingestion |
+| `props` | JSON | Only allow-listed keys with low-cardinality values; anything else is dropped at ingestion; the stored JSON text keeps the keys in the order the SDK wrote them (no canonical order; rollups canonicalise) |
 | `visitor` | text | Daily-salted hash, or absent, depending on the profile |
 | `referrer_host` | text | Host only, no path; only where the profile allows it |
 | `country` | text | ISO code from a local database lookup; off by default |
@@ -92,7 +92,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 `describeConfiguration(config)` returns what one configuration records, keeps, shows and refuses, as plain data. It is the single source for the generated documents, so a host never restates Zählwerk's behaviour in its own words.
 
 - **Derived, never restated.** It validates `config` exactly as `createZaehlwerk` does (a configuration that would be refused is refused here too) and reads only the profile data and the resolved configuration: every default applied and every override the profile allows. A change to `spec/profiles.yaml` or to a default changes the description. `database` may be left out; nothing is opened, and no callback is called.
-- **Deterministic.** The same configuration gives byte-identical JSON, whatever the key order of the input. Lists without meaningful order (event names, property keys, routes) are sorted. Host functions appear only as `host_rule` or `host_callback`, never as their source.
+- **Deterministic.** The same configuration gives byte-identical JSON, whatever the key order of the input. The byte-identical form is the canonical JSON of the fingerprint (keys sorted by UTF-16 code unit, also integer-like ones); the order of keys in the description as an in-memory object is not defined, because a JavaScript object lists integer-like keys first. Lists without meaningful order (event names, property keys, routes) are sorted. Host functions appear only as `host_rule` or `host_callback`, never as their source.
 - **Contents** (field names as in the description; values follow `spec/profiles.yaml` where the field exists there):
   - `profile`: `id`, `for`, for a custom profile `custom: true` and `extends` (when given), and that a setting which would weaken it is refused at start-up. The annex names a custom profile with its `for` text as given and says that the operator defined it.
   - `page_views`: always the route template, never the path or query string; server views (`views`: `html`, `all`, `none` or `host_rule`), excluded routes, bots excluded, and the collector (`enabled`; `routes`: the list, `host_rule`, or `any` when it is on without one; `routes_required`; `origins`).
@@ -174,7 +174,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 - Answers cover closed hours (hourly rollups) and closed days (daily rollups); the current day appears after day close.
 - Known limit: suppression is consistent within one grouping. Across groupings (a total, a breakdown and its margins, or a breakdown and the same breakdown with a filter added) a reader can still learn the sum of the hidden cells, and in some cases a hidden cell exactly. Under `suppressed_rows: hide` the same comparison shows that some hidden use existed on a day, and the hidden sum bounds how many rows were hidden. k is the main protection; a host that needs more raises it.
 
-**Access log.** Every question is recorded with the actor, the time, its outcome (`answered` or the refusal code) and its shape (not its answer) in `zw_access_log`, and handed to a host hook, so Steward can write it into its own audit chain.
+**Access log.** Every question is recorded with the actor, the time, its outcome (`answered` or the refusal code) and its shape (not its answer) in `zw_access_log` (the shape as asked, as JSON text with the keys in the order the question gave them, not canonical), and handed to a host hook, so Steward can write it into its own audit chain.
 
 **HTTP API** (served under `basePath`, default `/zw`)
 

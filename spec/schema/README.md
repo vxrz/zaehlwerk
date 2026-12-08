@@ -37,8 +37,10 @@ Names below omit the prefix.
 Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
 `device`) are `NOT NULL DEFAULT ''`: an empty string means "none", so
 the dimensions form the primary key and rollups can be written as
-upserts. `props` holds canonical JSON (keys sorted) of the allow-listed
-props, or `''`.
+upserts. `props` holds canonical JSON of the allow-listed
+props, or `''`: no white space, every key sorted by UTF-16 code unit
+(`10` before `9` before `b`, so integer-like keys are not listed first),
+each key and value written as JSON text.
 
 `rollup_day.grouping` names the dimensions a row groups by, sorted in
 byte order and joined with `,` (for example `device,kind,name`); `''` is the day's

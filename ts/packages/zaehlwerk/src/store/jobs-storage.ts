@@ -131,12 +131,20 @@ export function canonicalProps(props: unknown): string {
   const parsed: unknown = typeof props === 'string' ? JSON.parse(props) : props;
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     return '';
-  const obj = parsed as Record<string, unknown>;
+  return sortedObjectJson(parsed as Record<string, unknown>);
+}
+
+/**
+ * JSON of one object with its keys sorted by UTF-16 code unit, built by
+ * hand: a plain object would list integer-like keys first. `''` for none.
+ */
+export function sortedObjectJson(obj: Record<string, unknown>): string {
   const keys = Object.keys(obj).sort();
   if (keys.length === 0) return '';
-  const out: Record<string, unknown> = {};
-  for (const k of keys) out[k] = obj[k];
-  return JSON.stringify(out);
+  const parts = keys.map(
+    (k) => `${JSON.stringify(k)}:${JSON.stringify(obj[k])}`,
+  );
+  return `{${parts.join(',')}}`;
 }
 
 /** Merges aggregated raw groups by canonical key, sorted for stable lock order. */
