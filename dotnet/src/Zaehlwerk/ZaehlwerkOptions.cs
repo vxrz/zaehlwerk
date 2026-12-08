@@ -150,10 +150,9 @@ public sealed record ZaehlwerkWarning(string Code, string Message);
 
 /// <summary>
 /// What a host passes to configure Zählwerk, as far as it is ported: the
-/// settings that validation and the compliance description need. A property
-/// left <c>null</c> is "not set" and takes the spec's default. Settings that
-/// only matter with a database (the database itself, the access callbacks,
-/// the warning hook) arrive with the ingestion and query tasks.
+/// settings that validation, the compliance description and ingestion need.
+/// A property left <c>null</c> is "not set" and takes the spec's default.
+/// The access callbacks arrive with the query task.
 /// </summary>
 public sealed class ZaehlwerkOptions
 {

@@ -7,7 +7,7 @@
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
-| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration and the compliance description; no ingestion or storage yet | ASP.NET Core middleware in a separate package | Web component | M3 |
+| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration, the compliance description, ingestion and storage; no jobs, queries or HTTP yet | ASP.NET Core middleware in a separate package | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
@@ -137,15 +137,15 @@ releases that `uv` and the Go toolchain line pick.
 ## C#/.NET
 
 The addendum to [decision 0010](../decisions/0010-sdk-ground-rules.md)
-applies the same rules to .NET. Most of this table is the plan; the
-scaffold is what exists so far.
+applies the same rules to .NET. The ASP.NET Core adapter in this table
+is still the plan; the library below it exists.
 
 | | C#/.NET |
 |---|---|
 | Directory | `dotnet/`, solution `Zaehlwerk.slnx` |
 | Package | `Zaehlwerk` on NuGet; the ASP.NET Core adapter as `Zaehlwerk.AspNetCore` (planned); tags `dotnet/vX.Y.Z` |
 | Minimum | .NET 10 (`net10.0`), the only target framework |
-| Database (planned) | ADO.NET `DbConnection` with any provider; tested with `Microsoft.Data.Sqlite` and Npgsql |
+| Database | ADO.NET `DbConnection` with any provider; tested with `Microsoft.Data.Sqlite` and Npgsql |
 | Runtime dependencies | None |
 | Version | Its own number; now `0.1.0-dev`, first release 0.1.0 |
 
@@ -159,9 +159,29 @@ validation of the configuration with the TypeScript SDK's setting names
 in its errors, `Compliance.DescribeConfiguration` and
 `Compliance.RenderCompliance`. All 8 `spec/compliance` cases match byte
 for byte, except `software`, and the annex matches the TypeScript
-snapshots in English and German. There is no ingestion, storage, query
-layer or adapter, so no scenario passes yet. The API and the differences
-from TypeScript are in [`dotnet/README.md`](../../dotnet/README.md).
+snapshots in English and German.
+
+Since CS2 `ZaehlwerkService` records views and events (`RecordAsync`,
+`TrackAsync`) over any ADO.NET `DbConnection`: the ingestion rules, the
+daily visitor hash and salts with the closed-day rule, the migrations
+from the embedded `schema/` and the table prefix. The rows are the same
+as TypeScript's; the test project checks fixed hash, props, route, bot
+and referrer-host values computed with the TypeScript SDK, on SQLite and
+(with `ZW_TEST_PG_URL`) PostgreSQL. There are no jobs, queries, collector
+or adapter yet.
+
+| | Scenarios |
+|---|---|
+| Pass in full (5 of 29 files) | `Z02`, `Z09`, `Z11-views`, both `Z12` files |
+| Pass up to a pinned step, then wait for jobs (#165) | `Z01`, `Z03` to `Z08`, `Z15`, `Z16` (20 files) |
+| Pass up to a pinned step, then wait for the HTTP handler (#167) | `Z10`, `Z11-views-none`, `Z13` (which also needs jobs), `Z14` (4 files) |
+
+The runner in `dotnet/tests` lists each waiting file with its issue and
+the step it stops at. Every step before that step is checked in full,
+tables included; a file that passes completely, or fails before its step,
+fails the run. Queries (#166) come after jobs in every file that asks
+one. The API and the differences from TypeScript are in
+[`dotnet/README.md`](../../dotnet/README.md).
 
 `make check` restores in locked mode and runs
 `dotnet format --verify-no-changes`, the build (warnings are errors) and
