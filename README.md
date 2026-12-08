@@ -52,7 +52,7 @@ released as `0.x`.
 | SDK | Status |
 |---|---|
 | TypeScript | Available (`zaehlwerk` on npm) |
-| Python | Planned (M2) |
+| Python | In progress for v0.3 (`python/`): the same core, and adapters for FastAPI, Starlette, Django and Flask; not yet published to PyPI, see [the guide](docs/guide/python.md) |
 | Go | Planned (M3) |
 | Rust | Planned (M3) |
 

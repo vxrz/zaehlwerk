@@ -5,8 +5,8 @@ Today it validates configuration, writes the compliance description and
 records views and events into SQLite or PostgreSQL, runs the jobs
 (rollup, day close, retention), answers questions and serves the HTTP API,
 the collector and the dashboard, with the same rows, answers and responses
-as TypeScript. It has no framework adapters yet (a plain handler and tiny
-WSGI and ASGI wrappers only). The ground rules are in
+as TypeScript, and has thin adapters for FastAPI and Starlette, Django and
+Flask ([Framework adapters](#framework-adapters)). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -281,12 +281,49 @@ res.status, res.headers, res.body  # int, [(name, value)], bytes
 and back, with no dependency and no behaviour of their own:
 `wsgi_app(zw)` and `asgi_app(zw)` (which runs the synchronous handler in a
 worker thread). They pass the full path, `basePath` included, so mount them
-where the server sends it unchanged (usually the root). Framework
-adapters that also record views are a separate task (#139).
+where the server sends it unchanged (usually the root). They serve the
+dashboard, the API and the collector only; the adapters below also record
+views.
 Paths are matched as sent, so `%2F` must stay encoded: the WSGI wrapper uses
 `RAW_URI` or `REQUEST_URI` when the server sets one, else the decoded
 `PATH_INFO` (a difference from TypeScript); the ASGI wrapper uses `raw_path`
 with `root_path` in front.
+
+## Framework adapters
+
+Each adapter is one entry point over `Zaehlwerk.handle` and `record`, and
+holds no behaviour ([decision 0005](../docs/decisions/0005-framework-agnostic-core.md)):
+it serves `basePath` (the API, the collector and the dashboard), records
+every other request once the host's handler has answered, with the
+router's route template, and lets `track()` find its request. `authorize`,
+`identify` and `collector.rateLimitKey` get the framework's own request
+object. The guide page [Using the Python SDK](../docs/guide/python.md) has
+the set-up for each.
+
+| Extra | Module | Wiring | Template from |
+|---|---|---|---|
+| `zaehlwerk[fastapi]`, `zaehlwerk[starlette]` | `zaehlwerk.starlette` | `app.add_middleware(ZaehlwerkMiddleware, zw=zw)` | The route (and the mounts above it) that answered, read from the router |
+| `zaehlwerk[django]` | `zaehlwerk.django` | `"zaehlwerk.django.ZaehlwerkMiddleware"` in `MIDDLEWARE`, `ZAEHLWERK = zw` (or its dotted path) in the settings | `request.resolver_match.route` |
+| `zaehlwerk[flask]` | `zaehlwerk.flask` | `init_app(app, zw)` | `request.url_rule.rule` |
+
+- A framework is never a dependency of `zaehlwerk`: the extra installs it,
+  and an adapter imports it when it is used. Without it the adapter raises
+  `ImportError` naming the extra.
+- Templates: `{id:int}`, `<int:id>` and `<id>` become `:id`; a `path`
+  converter (`{rest:path}`, `<path:rest>`) becomes `*`. A Django `re_path`
+  is a template only when it is literal text and named groups. A request no
+  route answered has no template and is not recorded.
+- The Starlette adapter runs `handle` and `record` in a worker thread. The
+  framework's request given to `authorize` is built on the ASGI scope
+  without a body, so it can be read for headers, the user and the session
+  but not for its body.
+- `track()` finds the request through `with_request`, which the adapter
+  sets for the time of the request (a context variable, so it also holds in
+  a threaded endpoint).
+- Tests: `tests/test_adapter_*.py` run each adapter through its framework's
+  test client (the dashboard, a stats query behind `authorize`, the
+  collector, the forwarded headers, templates and `track()`), with the
+  checks shared in `tests/adapter_support.py`.
 
 `tests/fixtures/ts_http.json` is generated: run
 `tests/fixtures/regen-ts-http.sh` (after `cd ts && npm ci`), which builds
@@ -321,6 +358,7 @@ uv sync
 uv run ruff check && uv run ruff format --check
 uv run mypy
 uv run pytest
+../scripts/python-dist.sh  # builds and checks the sdist and the wheel
 ```
 
 Set `ZW_TEST_PG_URL` (for example `postgres://postgres@localhost/postgres`)
@@ -328,6 +366,10 @@ to run the storage tests and the scenarios on PostgreSQL as well; each run
 uses its own schema and drops it.
 
 `make check` at the repository root runs these steps when `uv` is installed.
+`make check` also builds the sdist and the wheel and checks them
+(`scripts/python-dist.sh`): they carry the generated files and the licence,
+declare no required dependency and work in an empty environment. Releasing
+is described in [Releasing](../docs/RELEASING.md#python-package).
 The tests run every case in `spec/compliance/` and compare the annex with
 the TypeScript snapshots, and run `spec/scenarios/` (below).
 

@@ -5,14 +5,15 @@
 | SDK | Status | Hooks into | Dashboard | Milestone |
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
-| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL, runs the jobs (rollup, day close, retention) and answers questions through `ask`, and serves the HTTP API, the collector and the dashboard through a framework-neutral handler (`handle`, with tiny WSGI and ASGI wrappers); no framework adapters yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
+| Python | **In progress** for v0.3: `python/` validates configuration, writes the compliance description and records views and events into SQLite and PostgreSQL, runs the jobs (rollup, day close, retention) and answers questions through `ask`, and serves the HTTP API, the collector and the dashboard through a framework-neutral handler (`handle`, with tiny WSGI and ASGI wrappers); adapters for FastAPI and Starlette, Django and Flask; release workflow, nothing published yet | ASGI middleware for FastAPI and Starlette, Django middleware and Flask hooks (available); NiceGUI, `track()` and a page hook for Streamlit (planned) | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
-[Using the TypeScript SDK](typescript.md). The Python and Go ports
+[Using the TypeScript SDK](typescript.md), for Python
+[Using the Python SDK](python.md). The Python and Go ports
 follow [Python and Go](#python-and-go) below; issues #134 to #145 track
 them. Rust is described only in the spec; `rust/` does not exist yet.
 
@@ -104,7 +105,7 @@ today" below says what exists so far.
 | | Python | Go |
 |---|---|---|
 | Directory | `python/` | `go/` |
-| Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
+| Package | `zaehlwerk` on PyPI (not yet published), tags `python/vX.Y.Z` | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
 | Minimum | Python 3.11 | Go 1.26 |
 | Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
 | Runtime dependencies | None; psycopg only through the optional extra | None |
@@ -131,12 +132,17 @@ suppression and the access log, and the HTTP handler: `meta`, `stats`,
 `access-log` (JSON and CSV), the collector with its validation and rate
 limits and the bundled dashboard, behind `authorize` and as a plain
 function with WSGI and ASGI wrappers (see
-[`python/README.md`](../../python/README.md)); it has no framework
-adapters yet. `make check` builds the generated files and runs ruff,
+[`python/README.md`](../../python/README.md)), and the adapters for
+FastAPI and Starlette, Django and Flask, each tested through its framework's
+test client. `make check` builds the generated files and runs ruff,
 mypy and pytest for `python/` and gofmt, `go vet` and `go test` for `go/`
 when `uv` and `go` are installed; CI installs both. The
 minimum versions are declared (`requires-python`, the `go` line in `go.mod`) but
 CI tests the newer releases that `uv` and the Go toolchain line pick.
+`make check` also builds the Python sdist and wheel and checks their
+contents; a tag `python/vX.Y.Z` publishes to PyPI by trusted publishing
+([Releasing](../RELEASING.md#python-package)), and no version has been
+published yet.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|

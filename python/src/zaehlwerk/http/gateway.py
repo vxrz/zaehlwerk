@@ -2,8 +2,9 @@
 
 They hold no behaviour and need no dependency: they translate the server's
 request into the arguments of `handle` and its answer back. They pass the
-full path, `basePath` included. Framework adapters, which also record
-views, are a separate task.
+full path, `basePath` included. The framework adapters (`zaehlwerk.starlette`,
+`zaehlwerk.django`, `zaehlwerk.flask`), which also record views, reuse the
+helpers here.
 
 Paths: `handle` matches the path as sent, so `%2F` must stay encoded. The
 WSGI wrapper uses `RAW_URI` or `REQUEST_URI` when the server sets one (as
