@@ -81,7 +81,9 @@ that into a Markdown annex for a works agreement, in English or German.
 With `pack: 'eu'` it renders a record-of-processing entry
 (`document: 'record-of-processing'`) or a privacy-policy section
 (`document: 'privacy-policy'`) instead. Generate them at build time and
-keep them next to your privacy documents.
+keep them next to your privacy documents. With `privacy: true`, the
+handler also serves a plain-language page for your visitors at
+`<basePath>/privacy`, made from the same description; see the guide.
 Events no person causes (`eventsWithoutPerson`, for example scheduled
 runs) are recorded without a visitor, counted without the minimum of k,
 and named in the annex.

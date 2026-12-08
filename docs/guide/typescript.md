@@ -20,6 +20,7 @@
 | Plain Node.js and web-standard handlers, `zaehlwerk/node` and `zaehlwerk/web` | Available; see [Plain Node and fetch runtimes](#plain-node-and-fetch-runtimes) |
 | Express and Hono, `zaehlwerk/express` and `zaehlwerk/hono` (#34) | Available; see [Express](#express) and [Hono](#hono) |
 | Dashboard web component (Z08) | Available; see [Dashboard page](#dashboard-page) and [Dashboard web component](#dashboard-web-component) |
+| Privacy page for visitors, `privacy` and `renderPrivacyPage` (#130) | Available; see [Privacy page](#privacy-page) |
 
 `createZaehlwerk` is the way in for applications. The sections after
 it describe the parts it is built from, for hosts and tests that need
@@ -1501,6 +1502,68 @@ const record = renderCompliance(description, {
   only one of `pack` and `document` throws a `RangeError` that names
   the accepted values. An unknown locale without a pack throws a
   `TypeError`, as in 0.2.
+
+## Privacy page
+
+A host can publish a plain-language page for the visitors of its
+application. It says what the analytics records, what it never records,
+how long it keeps it, and that no one is linked across days. It is off
+until you set `privacy`:
+
+```ts
+createZaehlwerk({
+  // ...
+  privacy: {
+    locale: 'de', // 'en' (default) or 'de'
+    controller: 'Invented Example AG', // optional: who is responsible
+    contact: 'https://example.org/privacy-contact', // optional: https:, http: or mailto: URL
+  },
+});
+```
+
+`privacy: true` turns the page on in English without operator details.
+The page is served at `<basePath>/privacy` (`/zw/privacy` by default).
+
+- **Configuration only.** The page is rendered from the compliance
+  description of the running configuration (`describeConfiguration`). It
+  shows no figures, reads no database and is served without `authorize`,
+  like the dashboard page, with the same headers and content security
+  policy. It has no script, inline style or external file. Only `GET` is
+  answered by the handler (`405` for other methods, `HEAD` included, as
+  for every other route), and `503` after `close()`.
+- **Plain words.** The visitor hash is called a pseudonymous code: the
+  same visitor has the same code within one day, and the random value
+  behind it changes every day, so no one is linked from one day to the
+  next. The page never calls the data anonymous.
+- **Retention.** When raw events are kept for days but their visitor hash
+  is deleted at day close (`hash_kept: 'until_day_close'` in a custom
+  profile), the page says so in two lines: the records' days, and the
+  deletion of the code when the day ends.
+- **What only you know.** The software states nothing about the legal
+  basis and says so. `controller` and `contact` appear under a heading
+  "Operator" when you give them; `controller` is one line of at most 200
+  characters, `contact` an `https:`, `http:` or `mailto:` URL of at most
+  300 characters, and a value that does not fit stops startup with
+  `invalid_config` (`privacy.controller`, `privacy.contact`). Everything
+  on the page is HTML-escaped.
+- `privacy` does not change the compliance description or its
+  fingerprint.
+
+To render the page yourself, for example at build time or under your own
+route, use the same function:
+
+```ts
+import { describeConfiguration, renderPrivacyPage } from 'zaehlwerk';
+
+const html = renderPrivacyPage(describeConfiguration(config), {
+  locale: 'en',
+  controller: 'Invented Example AG',
+});
+```
+
+It throws a `TypeError` for an unknown locale or an invalid `controller`
+or `contact`. If you serve the HTML yourself, send a content security
+policy such as the dashboard page's (`default-src 'none'`).
 
 ## Planned
 
