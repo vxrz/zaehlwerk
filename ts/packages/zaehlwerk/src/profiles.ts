@@ -30,6 +30,8 @@ export interface Profile {
   collector: { routes_required: boolean };
   /** May the host configure same-day funnels, and from which k (decision 0015). */
   funnels: { allowed: boolean; min_k: number };
+  /** May the host count entry pages and single-page visitors (decision 0016). */
+  entry_pages: { allowed: boolean; min_k: number };
   query: { suppressed_rows: SuppressedRows };
 }
 
@@ -80,6 +82,7 @@ export const PROFILE_FIELDS = [
   'events_without_person',
   'collector',
   'funnels',
+  'entry_pages',
   'query',
 ] as const;
 
@@ -139,6 +142,7 @@ function profile(v: unknown, p: string): Profile {
   );
   const collector = obj(o.collector, `${p}.collector`);
   const funnels = obj(o.funnels, `${p}.funnels`);
+  const entryPages = obj(o.entry_pages, `${p}.entry_pages`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
   const out: Profile = {
@@ -200,6 +204,10 @@ function profile(v: unknown, p: string): Profile {
       allowed: bool(funnels.allowed, `${p}.funnels.allowed`),
       min_k: int(funnels.min_k, `${p}.funnels.min_k`),
     },
+    entry_pages: {
+      allowed: bool(entryPages.allowed, `${p}.entry_pages.allowed`),
+      min_k: int(entryPages.min_k, `${p}.entry_pages.min_k`),
+    },
     query: {
       suppressed_rows: oneOf(
         query.suppressed_rows,
@@ -221,6 +229,7 @@ const NESTED: Record<string, readonly string[]> = {
   events_without_person: ['allowed'],
   collector: ['routes_required'],
   funnels: ['allowed', 'min_k'],
+  entry_pages: ['allowed', 'min_k'],
   query: ['suppressed_rows'],
 };
 
@@ -259,6 +268,8 @@ function consistent(out: Profile, o: Obj, p: string): void {
     fail(`${p}.rollups.hour.enabled`, 'false when raw_retention is day_close');
   // At k 1 a funnel step can be one person's actions on one day.
   if (out.funnels.min_k < 2) fail(`${p}.funnels.min_k`, 'at least 2');
+  // Likewise an entry page or a single-page count.
+  if (out.entry_pages.min_k < 2) fail(`${p}.entry_pages.min_k`, 'at least 2');
   if (out.country.default && !out.country.allowed)
     fail(`${p}.country.default`, 'false when country.allowed is false');
   if (
@@ -293,6 +304,7 @@ export interface CustomProfile {
   events_without_person?: Partial<Profile['events_without_person']>;
   collector?: Partial<Profile['collector']>;
   funnels?: Partial<Profile['funnels']>;
+  entry_pages?: Partial<Profile['entry_pages']>;
   query?: Partial<Profile['query']>;
 }
 

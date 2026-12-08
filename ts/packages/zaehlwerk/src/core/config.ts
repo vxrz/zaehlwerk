@@ -96,6 +96,8 @@ export interface ZaehlwerkConfig {
   goals?: Record<string, Goal>;
   /** Funnel id to 2 to 6 goal ids, linked within one UTC day. */
   funnels?: Record<string, readonly string[]>;
+  /** Count entry pages and single-page visitors at day close (decision 0016). */
+  entryPages?: boolean;
   routes?: { exclude?: readonly (string | RegExp)[] };
   views?: 'html' | 'all' | 'none' | ((request: RecordInput) => boolean);
   bots?: 'exclude' | 'separate';
@@ -138,6 +140,7 @@ export const CONFIG_SETTINGS = [
   'modules',
   'goals',
   'funnels',
+  'entryPages',
   'routes',
   'views',
   'bots',
@@ -242,6 +245,7 @@ export interface ResolvedConfig {
   modules: { depth: number };
   goals: Record<string, Goal>;
   funnels: Record<string, string[]>;
+  entryPages: boolean;
   exclude: (string | RegExp)[];
   views: NonNullable<ZaehlwerkConfig['views']>;
   identify: ZaehlwerkConfig['identify'];
@@ -421,6 +425,38 @@ function funnelsOf(
     out[id] = [...(steps as string[])];
   }
   return out;
+}
+
+function entryPagesOf(
+  v: unknown,
+  ctx: { id: string; profile: Profile; k: number; identified: boolean },
+): boolean {
+  if (v === undefined || v === false) return false;
+  if (v !== true)
+    throw new ZaehlwerkConfigError('entryPages', 'must be true or false');
+  const { allowed, min_k } = ctx.profile.entry_pages;
+  if (!allowed)
+    throw new ZaehlwerkConfigError(
+      'entryPages',
+      `${ctx.id} does not allow entry pages`,
+    );
+  if (ctx.k < min_k)
+    throw new ZaehlwerkConfigError(
+      'entryPages',
+      `need k of at least ${String(min_k)} under ${ctx.id}`,
+    );
+  if (!ctx.identified)
+    throw new ZaehlwerkConfigError(
+      'entryPages',
+      `${ctx.id} hashes only user ids, so without identify no visitor hash links the views`,
+    );
+  // All views of a day share one bucket: no entry page can be told apart.
+  if (ctx.profile.time_resolution !== 'hour')
+    throw new ZaehlwerkConfigError(
+      'entryPages',
+      `${ctx.id} stores times per day, so no view comes first`,
+    );
+  return true;
 }
 
 function stringList(v: unknown, setting: string): string[] {
@@ -684,15 +720,22 @@ export function resolveConfig(input: unknown): ResolvedConfig {
   }
 
   const goals = goalsOf(input.goals, props, events);
+  // As in the compliance description: user_id counts only with identify.
+  const identified = profile.visitor.identity.some(
+    (s) => s !== 'user_id' || input.identify !== undefined,
+  );
   const funnels = funnelsOf(input.funnels, goals, {
     id,
     profile,
     k,
     withoutPerson,
-    // As in the compliance description: user_id counts only with identify.
-    identified: profile.visitor.identity.some(
-      (s) => s !== 'user_id' || input.identify !== undefined,
-    ),
+    identified,
+  });
+  const entryPages = entryPagesOf(input.entryPages, {
+    id,
+    profile,
+    k,
+    identified,
   });
 
   let exclude: (string | RegExp)[] = [];
@@ -819,6 +862,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     modules,
     goals,
     funnels,
+    entryPages,
     exclude,
     views,
     identify: input.identify as ZaehlwerkConfig['identify'],
