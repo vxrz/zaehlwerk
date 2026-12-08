@@ -75,12 +75,18 @@ export function world(a: Asked): StatsAnswer {
   const value = (metric: string, n: number): number | null => {
     if (metric === 'events') return n * perDay;
     if (metric === 'visitors') return PER_DAY.people;
+    if (metric === 'single_page_visitors') return n * 4;
+    if (metric === 'single_page_share') return 0.3333;
     return n * PER_DAY.people;
   };
   const put = (cell: Record<string, string>, share: number, hidden = false) => {
     const row: Row = { ...cell };
     for (const m of a.metrics)
-      row[m] = hidden ? null : Math.round((value(m, days) ?? 0) * share);
+      row[m] = hidden
+        ? null
+        : m === 'single_page_share'
+          ? 0.3333
+          : Math.round((value(m, days) ?? 0) * share);
     out.rows.push(row);
     if (hidden) out.suppressed.push({ cell, reason: 'below_k' });
   };
@@ -108,6 +114,11 @@ export function world(a: Asked): StatsAnswer {
       ['process.run_started', 0.55, false],
       ['settings.saved', 0.3, false],
       ['sso.configured', 0, true],
+    ],
+    entry_route: [
+      ['/processes', 0.5, false],
+      ['', 0.25, false],
+      ['/monitors', 0, true],
     ],
     device: [
       ['desktop', 0.6, false],

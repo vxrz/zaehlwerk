@@ -127,6 +127,13 @@ const en = {
   search_events: 'Search events',
   col_route: 'Route',
   list_routes: 'Routes',
+  entry_pages: 'Entry pages',
+  col_entry_route: 'Entry page',
+  entry_unknown: 'Several pages in the first hour',
+  single_page: 'Single-page visitors',
+  single_page_share: 'Share of visitors with a view',
+  single_page_hint:
+    'Visitors who viewed one page only that day, per day; days are not linked.',
   too_many_filters:
     'Not shown: too many filters for this breakdown. Remove a filter to see it.',
   filter_limit:
@@ -393,6 +400,13 @@ const de: Record<keyof typeof en, Message> = {
   search_events: 'Ereignisse suchen',
   col_route: 'Seite',
   list_routes: 'Routen',
+  entry_pages: 'Einstiegsseiten',
+  col_entry_route: 'Einstiegsseite',
+  entry_unknown: 'Mehrere Seiten in der ersten Stunde',
+  single_page: 'Besuche mit nur einer Seite',
+  single_page_share: 'Anteil der Besucher mit Seitenaufruf',
+  single_page_hint:
+    'Besucher, die an dem Tag nur eine Seite aufgerufen haben, je Tag; Tage werden nicht verknüpft.',
   too_many_filters:
     'Nicht angezeigt: zu viele Filter für diese Aufschlüsselung. Entfernen Sie einen Filter, um sie zu sehen.',
   filter_limit:

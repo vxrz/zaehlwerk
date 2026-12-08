@@ -457,6 +457,55 @@ describe('Pages', () => {
     });
   });
 
+  it('shows entry pages and the single-page share only where meta lists entry_route, as questions of their own', async () => {
+    const without = await mount({ hash: '#section=pages' });
+    expect(
+      allInScreen<ZwBarTable>(without.el, 'zw-bar-table').map((t) => t.caption),
+    ).not.toContain('Entry pages');
+    expect(
+      without.api.asked.some((a) => a.dimensions.includes('entry_route')),
+    ).toBe(false);
+    without.el.remove();
+    const { el, api } = await mount({
+      hash: '#section=pages',
+      meta: { dimensions: ['route', 'name', 'device', 'entry_route'] },
+    });
+    const t = table(el, 'Entry pages');
+    expect(t.rows.map((r) => r.label)).toEqual([
+      '/processes',
+      'Several pages in the first hour',
+      '/monitors',
+    ]);
+    expect(t.rows[2]?.values['visitor_days']).toMatchObject({ hidden: true });
+    expect(t.total).toEqual({ hidden: false, value: 360 });
+    const tile = inScreen<ZwStatTile>(el, 'zw-stat-tile');
+    expect(tile?.value).toEqual({ hidden: false, value: 120 });
+    expect(text(screen(el) as Element)).toContain(
+      'Share of visitors with a view: 33.3%',
+    );
+    // Neither question has a filter or a second dimension, or hours.
+    const entry = api.asked.filter(
+      (a) =>
+        a.dimensions.includes('entry_route') ||
+        a.metrics.includes('single_page_visitors'),
+    );
+    expect(entry.map(shape).sort()).toEqual([
+      `single_page_visitors+single_page_share||||${THIS}`,
+      `visitor_days|entry_route|||${THIS}`,
+    ]);
+  });
+
+  it('does not ask for entry pages under a filter', async () => {
+    const { el, api } = await mount({
+      hash: '#section=pages&filter.device=mobile',
+      meta: { dimensions: ['route', 'name', 'device', 'entry_route'] },
+    });
+    expect(api.asked.some((a) => a.dimensions.includes('entry_route'))).toBe(
+      false,
+    );
+    expect(allInScreen(el, 'zw-stat-tile')).toHaveLength(0);
+  });
+
   it('opens a route detail as a filter: chip, trend, devices; Esc removes it', async () => {
     const { el, api } = await mount({ hash: '#section=pages' });
     const row = table(el, 'Pages').shadowRoot?.querySelector<HTMLButtonElement>(

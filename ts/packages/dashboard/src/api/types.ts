@@ -1,6 +1,11 @@
 /** Shapes of the HTTP API (spec "Query layer and API"). */
 
-export type Metric = 'events' | 'visitors' | 'visitor_days';
+export type Metric =
+  | 'events'
+  | 'visitors'
+  | 'visitor_days'
+  | 'single_page_visitors'
+  | 'single_page_share';
 export type Granularity = 'day' | 'hour';
 
 export interface Meta {
