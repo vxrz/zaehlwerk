@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { toExecutor } from '../db/index.js';
+import { isMysql2, toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
@@ -93,9 +93,11 @@ function openStore(cfg: ResolvedConfig): Store {
   const sync =
     'sync' in db ||
     (typeof db.prepare === 'function' && typeof db.exec === 'function');
-  // The default dialect follows the kind: sync is SQLite, async PostgreSQL.
+  // The default dialect follows the driver: a mysql2 object is MySQL;
+  // otherwise sync is SQLite and async PostgreSQL.
   const dialect =
-    (db.dialect as Dialect | undefined) ?? (sync ? 'sqlite' : 'postgres');
+    (db.dialect as Dialect | undefined) ??
+    (sync ? 'sqlite' : isMysql2(db) ? 'mysql' : 'postgres');
   const opts = { prefix: cfg.tablePrefix };
   try {
     return sync

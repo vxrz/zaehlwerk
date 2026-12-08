@@ -1,6 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { splitStatements } from '../db/migrate.js';
+import {
+  dropMysqlTables,
+  endMysqlPools,
+  mysqlExecutor,
+  mysqlServers,
+} from '../db/mysql.fixture.js';
 import { pgAsync } from '../db/pg.js';
 import { pgSyncBridge } from '../db/pg-sync.fixture.js';
 import { sqliteAsync } from '../db/sqlite-async.fixture.js';
@@ -15,11 +21,13 @@ import { loadProfiles } from '../profiles.js';
 import {
   asyncStore,
   loadMigrations,
+  mysqlStore,
   postgresStore,
   sqliteStore,
   syncStore,
 } from './index.js';
 import type { Dialect, Store } from './index.js';
+import { mysqlCollation } from './store.js';
 
 const TABLES = [
   'events',
@@ -44,6 +52,8 @@ interface Handle {
   run(sql: string): Promise<void>;
   /** Names of the tables this handle's prefix family created. */
   tables(): Promise<string[]>;
+  /** Values for placeholders besides `{{prefix}}` (MySQL's collation). */
+  vars?(): Promise<Record<string, string>>;
   /** Drops those tables. */
   cleanup(): Promise<void>;
 }
@@ -125,6 +135,7 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await pool?.end();
+  await endMysqlPools();
 });
 
 function postgresBackend(): Backend {
@@ -197,6 +208,37 @@ function postgresSyncBackend(): Backend {
   };
 }
 
+/** MySQL or MariaDB through mysql2, `dialect: 'mysql'`. */
+function mysqlBackend(url: string | undefined): Backend {
+  return {
+    dialect: 'mysql',
+    fresh() {
+      if (url === undefined) throw new Error('no MySQL URL is set');
+      const ex = mysqlExecutor(url);
+      const prefix = `t${randomBytes(6).toString('hex')}_`;
+      const root = prefix.slice(0, 10);
+      const handle: Handle = {
+        prefix,
+        open: (p) => mysqlStore(ex, { prefix: p ?? prefix }),
+        all: (sql) => ex.all(sql),
+        run: async (sql) => {
+          await ex.run(sql);
+        },
+        tables: async () => {
+          const rows = await ex.all<{ t: string }>(
+            `SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND LEFT(table_name, ${String(root.length)}) = '${root}'`,
+          );
+          return rows.map((r) => r.t);
+        },
+        vars: async () => ({ collation: await mysqlCollation(ex) }),
+        cleanup: () => dropMysqlTables(ex, root),
+      };
+      handles.push(handle);
+      return handle;
+    },
+  };
+}
+
 const AT = Date.UTC(2026, 11, 1, 9, 15, 42, 123);
 
 function row(extra: Partial<EventRow> = {}): EventRow {
@@ -215,7 +257,13 @@ function row(extra: Partial<EventRow> = {}): EventRow {
 }
 
 describe('migration files', () => {
-  it.each(['sqlite', 'postgres'] as const)(
+  it('every dialect has the same migrations', () => {
+    const names = (d: Dialect) => loadMigrations(d).map((m) => m.name);
+    expect(names('postgres')).toEqual(names('sqlite'));
+    expect(names('mysql')).toEqual(names('sqlite'));
+  });
+
+  it.each(['sqlite', 'postgres', 'mysql'] as const)(
     '%s: split into statements without stray semicolons',
     (dialect) => {
       const all = loadMigrations(dialect);
@@ -238,6 +286,11 @@ const backends: [string, Backend, boolean][] = [
   ['postgres', postgresBackend(), pgUrl === undefined],
   ['sqlite (async executor)', sqliteAsyncBackend(), false],
   ['postgres (sync executor)', postgresSyncBackend(), pgUrl === undefined],
+  ...mysqlServers.map(({ label, url }): [string, Backend, boolean] => [
+    label,
+    mysqlBackend(url),
+    url === undefined,
+  ]),
 ];
 
 describe.each(backends)('store on %s', (_label, backend, skip) => {
@@ -273,9 +326,10 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
     it('running the raw SQL file twice is harmless', async () => {
       const h = backend.fresh();
       const [m] = loadMigrations(backend.dialect);
-      const stmts = splitStatements(
-        (m?.sql ?? '').replaceAll('{{prefix}}', h.prefix),
-      );
+      let sql = (m?.sql ?? '').replaceAll('{{prefix}}', h.prefix);
+      for (const [k, v] of Object.entries((await h.vars?.()) ?? {}))
+        sql = sql.replaceAll(`{{${k}}}`, v);
+      const stmts = splitStatements(sql);
       for (let i = 0; i < 2; i++) for (const s of stmts) await h.run(s);
       const meta = await h.all(`SELECT name FROM ${h.prefix}meta`);
       expect(meta).toHaveLength(1);
@@ -391,7 +445,9 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       await store.migrate();
       const hex = 'ab'.repeat(32);
       const literal =
-        backend.dialect === 'sqlite' ? `X'${hex}'` : `decode('${hex}', 'hex')`;
+        backend.dialect === 'postgres'
+          ? `decode('${hex}', 'hex')`
+          : `X'${hex}'`;
       await h.run(
         `INSERT INTO ${h.prefix}salt (day, salt, created_at) VALUES ('2026-12-01', ${literal}, 1)`,
       );

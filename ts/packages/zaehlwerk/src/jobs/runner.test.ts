@@ -561,7 +561,7 @@ describe.each(backends)('job runner on %s', (_label, fresh, skip) => {
       const events = await db.all(`SELECT name FROM ${db.prefix}events`);
       expect(events.map((e) => e.name)).toEqual(['/processes']);
       const total = await db.all(
-        `SELECT day, events, visitors FROM ${db.prefix}rollup_day WHERE grouping = ''`,
+        `SELECT day, events, visitors FROM ${db.prefix}rollup_day WHERE ${db.grouping} = ''`,
       );
       expect(
         total.map((r) => [r.day, Number(r.events), Number(r.visitors)]),
