@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | **In progress** for v0.3: `go/` has profiles, configuration validation and the compliance description; no ingestion or queries yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| Go | **In progress** for v0.3: `go/` has profiles, configuration validation, the compliance description, and ingestion into SQLite and PostgreSQL; no jobs, queries or HTTP yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
@@ -106,7 +106,7 @@ below are what exists so far.
 | Directory | `python/` | `go/` |
 | Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
 | Minimum | Python 3.11 | Go 1.26 |
-| Database (planned) | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) | `database/sql` with any driver |
+| Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) (planned) | `database/sql` with any driver; `?` is rewritten to `$n` for PostgreSQL |
 | Runtime dependencies | None; psycopg only through the optional extra | None |
 | Version | Its own number; now `0.1.0.dev0`, first release 0.1.0 | Its own number; now `0.1.0-dev`, first release 0.1.0 |
 
@@ -129,8 +129,15 @@ settings as TypeScript with the same setting names, and
 `DescribeConfiguration` and `RenderCompliance` give the compliance
 description and its English and German annex. Go's JSON output matches
 `JSON.stringify` byte for byte, and its annex text equals the TypeScript
-snapshots. Go's `RoutesExclude` takes strings only, no regular
-expressions; the ingestion task decides how matching works. Go does not yet ingest, store or query anything. `make
+snapshots. Go also ingests: `zaehlwerk.New` migrates the host's
+`*sql.DB` (SQLite or PostgreSQL, table prefix honoured) and `Record`
+and `Track` apply the ingestion rules (views, bots, route templates,
+props allow-list, events without a person, the visitor hash with daily
+salts and the closed-day rule) and write the same rows as TypeScript;
+fixed values in its tests were computed with the TypeScript SDK. Go's
+`RoutesExclude` takes strings only (templates and prefixes ending in
+`*`), no regular expressions. Go does not yet run jobs, answer queries
+or serve HTTP, so its runner lists those scenarios as pending. `make
 check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
 are installed; CI installs both. The minimum versions are declared
@@ -140,7 +147,7 @@ releases that `uv` and the Go toolchain line pick.
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
 | Python | None yet | None yet |
-| Go | None yet | All 7 (the description without `software`, byte for byte) |
+| Go | 5 of 30 files (Z02, Z09, Z11-views, both Z12), on SQLite and PostgreSQL; the other 25 are pending on jobs (#142), queries (#143) or HTTP (#144) | All 7 (the description without `software`, byte for byte) |
 
 ## Adding an SDK
 

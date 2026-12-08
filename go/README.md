@@ -1,9 +1,10 @@
 # zaehlwerk (Go)
 
 The Go SDK of Zählwerk, module `github.com/vxrz/zaehlwerk/go`. It is
-being ported from the TypeScript SDK. Today it validates configuration
-and produces the compliance description; it does not yet ingest, store
-or query events. The ground rules are in
+being ported from the TypeScript SDK. Today it validates configuration,
+produces the compliance description and records views and events into
+SQLite or PostgreSQL; it does not yet run jobs, answer queries or serve
+HTTP. The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -63,10 +64,52 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
   not a function, a list that is not a list), so those errors do not
   exist.
 - `RoutesExclude` takes strings (templates and prefixes ending in `*`),
-  not regular expressions. Only the description reads it today; the
-  ingestion task decides how matching works.
-- `database`, `onAccess`, `onWarning` and `authorize` arrive with the
-  ingestion and query tasks.
+  not regular expressions.
+- The host passes its `*sql.DB` and the `Dialect` in `Config.Database`
+  and `Config.Dialect`. Request context is a `Request` carried by
+  `WithRequest(ctx, ...)` instead of AsyncLocalStorage.
+- `onAccess` and `authorize` arrive with the query task.
+- A referrer's host is read with `net/url` plus punycode for non-ASCII
+  names; the rarer WHATWG host rules (IPv4 in hex or octal, full UTS #46
+  mapping) are not applied.
+
+## Recording
+
+```go
+db, _ := sql.Open("pgx", url) // or "sqlite"; any database/sql driver
+z, err := zaehlwerk.New(ctx, zaehlwerk.Config{
+    Profile: "product", App: "steward",
+    Database: db, Dialect: zaehlwerk.Postgres, // or zaehlwerk.SQLite
+    Props:   map[string][]string{"report.exported": {"format"}},
+})
+// New validates the configuration and applies pending migrations.
+
+res, err := z.Record(ctx, zaehlwerk.RecordInput{
+    Method: "GET", Route: "/processes/:id", Status: 200,
+    ContentType: "text/html", Headers: r.Header, RemoteAddress: r.RemoteAddr,
+})
+// res.Recorded, or res.Reason: not_a_view, no_route, catch_all,
+// excluded, bot, day_closed.
+
+ctx = zaehlwerk.WithRequest(ctx, zaehlwerk.Request{Headers: r.Header, RemoteAddress: r.RemoteAddr})
+err = z.Track(ctx, "report.exported", map[string]any{"format": "pdf"})
+```
+
+- `Record` and `Track` read the IP address, user agent and user id only
+  to compute the daily visitor hash (spec "Visitor hash") and the
+  device class; the stored row holds none of them and no raw path.
+  `Ingest`, `VisitorHash`, `FilterProps` and `ReferrerHost` are the
+  building blocks.
+- Salts live in the database (`Store.SaltFor`), are created only for a
+  day that is not closed, and are shared by every process.
+- `NewExecutor` wraps a `*sql.DB`; for PostgreSQL it rewrites `?` to
+  `$1…$n`. The drivers are the host's choice: the module imports none,
+  and its tests use `modernc.org/sqlite` and pgx's `stdlib`.
+- `Migrate` and `Store` work with a table prefix (`[a-z0-9_]{1,16}`).
+- The scenario runner (`scenarios_test.go`) runs `spec/scenarios` on
+  SQLite, and on PostgreSQL when `ZW_TEST_PG_URL` is set. Scenarios that
+  need jobs (#142), queries (#143) or HTTP (#144) are on its pending
+  list; a listed scenario that passes fails the run.
 
 ## Develop
 
@@ -74,7 +117,8 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
 ../scripts/sdk-assets.sh   # profiles.json, migrations, dashboard bundle
 gofmt -l .
 go vet ./...
-go test ./...
+go test ./...                                   # SQLite only
+ZW_TEST_PG_URL=postgres://… go test ./...       # and PostgreSQL
 ```
 
 `make check` at the repository root runs these steps when `go` is installed.
