@@ -37,6 +37,7 @@ function dimensionName(locale: Locale, dim: string): string {
     'country',
     'device',
     'module',
+    'goal',
   ].includes(dim)
     ? t(locale, key as Key)
     : dim;
@@ -92,7 +93,9 @@ export function describeQuestion(
         ? t(locale, 'visitors')
         : m === 'visitor_days'
           ? t(locale, 'visitor_days')
-          : m,
+          : m === 'conversion'
+            ? t(locale, 'q_metric_conversion')
+            : m,
   );
   const what = formatList(locale, metrics);
   const parts = [
@@ -106,6 +109,8 @@ export function describeQuestion(
           ),
         }),
   ];
+  if (typeof shape['funnel'] === 'string')
+    parts.push(t(locale, 'q_funnel', { id: shape['funnel'] }));
   const n = periodDays(shape['period']);
   if (n !== undefined) parts.push(t(locale, 'q_days', { n }));
   if (shape['granularity'] === 'day') parts.push(t(locale, 'q_per_day'));

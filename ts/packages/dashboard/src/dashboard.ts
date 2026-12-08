@@ -100,6 +100,7 @@ export class ZaehlwerkDashboard extends LitElement {
     sections: { type: String },
     period: { type: String },
     funnel: { type: String },
+    funnels: { type: String },
     syncUrl: { type: Boolean, attribute: 'sync-url' },
     fetch: { attribute: false },
     view: { state: true },
@@ -126,6 +127,8 @@ export class ZaehlwerkDashboard extends LitElement {
   declare sections: string;
   declare period: string;
   declare funnel: string;
+  /** Ids of configured funnels for the Goals screen. */
+  declare funnels: string;
   declare syncUrl: boolean;
   /** The host's own `fetch`, for bearer tokens or CSRF headers. */
   declare fetch: FetchLike | undefined;
@@ -162,6 +165,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.sections = '';
     this.period = '30d';
     this.funnel = '';
+    this.funnels = '';
     this.syncUrl = false;
     this.fetch = undefined;
     this.view = defaultView();
@@ -834,7 +838,7 @@ export class ZaehlwerkDashboard extends LitElement {
           .client=${this.client}
           .meta=${meta}
           .range=${this.#range()}
-          .funnel=${this.funnel}
+          .funnels=${this.funnels}
           .locale=${this.#loc}
           .k=${meta.k}
           @zw-explain=${this.#onExplain53}

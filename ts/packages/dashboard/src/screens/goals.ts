@@ -36,7 +36,7 @@ export interface GoalsData {
   funnels: FunnelResult[];
 }
 
-/** The configured funnel ids the host named in the `funnel` attribute. */
+/** The configured funnel ids the host named in the `funnels` attribute. */
 export const funnelIds = (attribute: string): string[] => [
   ...new Set(attribute.split(/\s+/).filter((id) => id !== '')),
 ];
@@ -44,7 +44,7 @@ export const funnelIds = (attribute: string): string[] => [
 /**
  * Goals and funnels (decision 0015). Each goal is one row of the goal
  * question, as the API answers it; each funnel the host names in the
- * `funnel` attribute is its own question. Only what the API answers is shown:
+ * `funnels` attribute is its own question. Only what the API answers is shown:
  * a step that is hidden has no number, and its share is hidden with it.
  * Nothing is added up or divided here, and a goal is never compared with
  * another number on screen.
@@ -56,10 +56,10 @@ export const funnelIds = (attribute: string): string[] => [
 export class ZwGoalsScreen extends Screen53<GoalsData> {
   static override properties = {
     ...Screen53.properties,
-    funnel: { type: String },
+    funnels: { type: String },
   };
   /** Space-separated ids of the configured funnels to show. */
-  declare funnel: string;
+  declare funnels: string;
 
   static override styles = [
     baseStyles,
@@ -123,7 +123,7 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
 
   constructor() {
     super();
-    this.funnel = '';
+    this.funnels = '';
   }
 
   protected heading() {
@@ -143,8 +143,8 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
     // The base class asks again for a new client, meta, range or filters;
     // a changed list of funnels needs its own questions.
     if (
-      changed.has('funnel') &&
-      changed.get('funnel') !== undefined &&
+      changed.has('funnels') &&
+      changed.get('funnels') !== undefined &&
       !changed.has('client') &&
       !changed.has('meta') &&
       !changed.has('range') &&
@@ -185,7 +185,7 @@ export class ZwGoalsScreen extends Screen53<GoalsData> {
       : Promise.resolve(undefined);
     const [goals, ...funnels] = await Promise.all([
       goalAnswer,
-      ...funnelIds(this.funnel).map(ask),
+      ...funnelIds(this.funnels).map(ask),
     ]);
     return {
       metric,

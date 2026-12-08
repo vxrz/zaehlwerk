@@ -84,6 +84,30 @@ describe('describeQuestion', () => {
       'Aufrufe nach Seite, 30 Tage',
     );
   });
+  it('words goal and funnel questions in the locale', () => {
+    const goal = stats({
+      metrics: ['visitors'],
+      dimensions: ['goal'],
+      period,
+    });
+    const funnel = stats({
+      metrics: ['visitors', 'conversion'],
+      funnel: 'checkout',
+      period,
+    });
+    expect(describeQuestion('en', 'stats', goal)).toBe(
+      'Visitors by goal, 30 days',
+    );
+    expect(describeQuestion('de', 'stats', goal)).toBe(
+      'Personen nach Ziel, 30 Tage',
+    );
+    expect(describeQuestion('en', 'stats', funnel)).toBe(
+      'Visitors and Conversion, funnel checkout, 30 days',
+    );
+    expect(describeQuestion('nl', 'stats', funnel)).toContain(
+      'trechter checkout',
+    );
+  });
   it('says events, not views, when no route is involved', () => {
     expect(
       describeQuestion(

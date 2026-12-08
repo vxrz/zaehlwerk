@@ -115,7 +115,7 @@ describe('Goals', () => {
   });
 
   it('asks one goal question and one question per named funnel', async () => {
-    const { fetch } = await mount(api(), { funnel: 'checkout' });
+    const { fetch } = await mount(api(), { funnels: 'checkout' });
     const asked = fetch.calls.filter((c) => c.includes('/stats')).sort();
     expect(asked).toEqual([
       '/zw/api/v1/stats?metrics=visitor_days%2Cconversion&funnel=checkout&from=2026-11-03&to=2026-12-02',
@@ -126,7 +126,7 @@ describe('Goals', () => {
   it('asks for visitors, not visitor-days, over one day', async () => {
     const { fetch } = await mount(
       api(),
-      { funnel: 'checkout' },
+      { funnels: 'checkout' },
       '#section=goals&period=2026-12-02..2026-12-02',
     );
     expect(
@@ -152,7 +152,7 @@ describe('Goals', () => {
   });
 
   it('draws a funnel in the API order, a suppressed step with no number and no share', async () => {
-    const { el } = await mount(api(), { funnel: 'checkout' });
+    const { el } = await mount(api(), { funnels: 'checkout' });
     const root = el.shadowRoot as ShadowRoot;
     const heading = deep(root, 'h4')[0];
     expect(heading?.textContent).toBe('Funnel checkout');
@@ -175,7 +175,7 @@ describe('Goals', () => {
   });
 
   it('explains hidden steps with the shared explanation dialog', async () => {
-    const { el } = await mount(api(), { funnel: 'checkout' });
+    const { el } = await mount(api(), { funnels: 'checkout' });
     const screen = deep(el.shadowRoot as ShadowRoot, 'zw-goals-screen')[0];
     const info =
       screen?.shadowRoot?.querySelector<HTMLButtonElement>('table button.info');
@@ -209,7 +209,7 @@ describe('Goals', () => {
             : answer([]);
         },
       },
-      { funnel: 'checkout' },
+      { funnels: 'checkout' },
     );
     const body = text(el.shadowRoot as ShadowRoot);
     expect(body).toContain(
@@ -238,7 +238,7 @@ describe('Goals', () => {
           return { ...a, suppressed_rows: 'hide' as const };
         },
       },
-      { funnel: 'checkout' },
+      { funnels: 'checkout' },
     );
     const body = text(el.shadowRoot as ShadowRoot);
     expect(body).toContain('fewer than 5 people are left out');
@@ -257,7 +257,7 @@ describe('Goals', () => {
             ? answer([{ step: 'pricing', visitor_days: 400, conversion: null }])
             : answer([{ goal: 'pricing', visitor_days: 400 }]),
       },
-      { funnel: 'checkout' },
+      { funnels: 'checkout' },
     );
     expect(text(el.shadowRoot as ShadowRoot)).toContain('No share shown');
   });
@@ -290,7 +290,7 @@ describe('Goals', () => {
             return api().stats?.(dims, url) ?? answer([]);
           },
         },
-        { funnel: 'checkout other', theme },
+        { funnels: 'checkout other', theme },
       );
       await expectNoAxeViolations(el);
     },
