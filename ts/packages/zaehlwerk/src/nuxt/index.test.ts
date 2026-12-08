@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -22,7 +22,6 @@ import {
   setPageRoute,
   zaehlwerkNuxt,
 } from './index.js';
-import type { NuxtEventLike } from './index.js';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Firefox/121.0';
 const open: Zaehlwerk[] = [];
@@ -243,8 +242,9 @@ describe('zaehlwerk/nuxt', () => {
     );
     await get(`${await base()}/a`);
     expect(await events()).toContain('event page.seen');
-    // identify() got the h3 event of the request.
-    expect((identified[0] as NuxtEventLike).node.req.url).toBe('/a');
+    // identify() gets the node request, as on the view path.
+    expect((identified[0] as IncomingMessage).url).toBe('/a');
+    expect(identified[1]).toBe(identified[0]);
   });
 
   it('rejects a missing core', () => {

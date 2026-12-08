@@ -1171,6 +1171,7 @@ page. Send the beacon for those from the root layout:
 ```
 
 It sends the template of `navigation.to.route.id` for every navigation
+(a navigation that changes only the hash is counted too)
 except the first load (`type: 'enter'`), which the server counted. Set
 `enter: true` when pages are not rendered on the server (`ssr = false`) or
 `views` is `'none'`. The collector must be enabled, with the templates in
@@ -1181,6 +1182,10 @@ Notes:
 - Tested with SvelteKit 3.4. The hook is tested with SvelteKit's types and
   real `Request` objects, not through a built SvelteKit app.
 - If SvelteKit's `paths.base` is set, `basePath` includes it.
+- Behind a reverse proxy, set either the core's `trustProxy` or the platform adapter's own proxy-header handling (adapter-node's
+  `ADDRESS_HEADER` and `XFF_DEPTH`, which feed `getClientAddress()`),
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
 - `handle` is where `event.route.id` is known; a `handleFetch` or endpoint
   called by the page is not a page view.
 
@@ -1221,7 +1226,8 @@ route Nitro's router matched (`/api/processes/:id`, `**` as `*`). A request
 with neither, a catch-all alone and a 404 are not recorded.
 
 On the client a navigation renders in the browser. Send the beacon from a
-client plugin, skipping the first load, which the server counted:
+client plugin, skipping the first load, which the server counted and
+navigations that change only the hash or query:
 
 ```ts
 // plugins/zaehlwerk.client.ts
@@ -1230,22 +1236,28 @@ import { pageviewForRoute } from 'zaehlwerk/nuxt';
 
 export default defineNuxtPlugin(() => {
   useRouter().afterEach((to, from) => {
-    if (from !== START_LOCATION) pageviewForRoute(to, { endpoint: '/zw/collect' });
+    if (from === START_LOCATION || from.path === to.path) return;
+    pageviewForRoute(to, { endpoint: '/zw/collect' });
   });
 });
 ```
 
 Notes:
 
-- Tested with Nuxt 4.7's Nitro 2 and h3 1.15 (a real h3 server with the
-  middleware and a router), not through a built Nuxt app.
+- Tested on h3 1.15, which Nitro 2 builds on (a real h3 server with the
+  middleware and a router), not through a built Nuxt app or Nitro itself.
 - Node presets only: the middleware uses `event.node.req` and `res`.
 - A Nitro middleware cannot wrap the handlers that run after it, so
   `zw.track()` does not find its request by itself here, unlike the other
   adapters. Pass it: `zw.track('name', props, { request:
   zwNuxt.requestContext(event) })`.
 - `zaehlwerkNuxt` returns `{ handler, requestContext }`; keep the object if
-  you use `requestContext`.
+  you use `requestContext`. `identify(request)` gets the Node request
+  (`event.node.req`) on both paths, as with `zaehlwerk/node`.
+- Behind a reverse proxy, set either the core's `trustProxy` or the proxy handling of your Nitro
+  preset, which changes the address the core reads from the socket,
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
 
 ## Astro
 
@@ -1288,7 +1300,8 @@ layout script:
 </html>
 ```
 
-It listens to `astro:page-load` and sends for every load except the first,
+It listens to `astro:page-load` and sends for every load except the first
+(a navigation that changes only the hash is counted too),
 which the server counted (`enter: true` sends that too, for prerendered
 pages or `views: 'none'`). It returns a function that removes the listener.
 Without `<ClientRouter />` every navigation is a full page load, and the
@@ -1298,6 +1311,15 @@ Notes:
 
 - Tested with Astro 7.4. The middleware is tested with Astro's types and
   real `Request` objects, not through a built Astro app.
+- Behind a reverse proxy, set either the core's `trustProxy` or the proxy handling of your Astro adapter (for
+  example `@astrojs/node`'s forwarded-header settings, which feed
+  `clientAddress`),
+  never both: with both, the forwarded header is applied twice and the
+  address is wrong.
+- `context.url` is the request's URL, so its pathname includes Astro's
+  `base`: with `base: '/docs'`, `basePath` must include it
+  (`'/docs/zw'`). `routePattern` is the file route and has no `base`, so
+  templates are the same with or without it.
 - `data-zw-route` holds the template pattern, never the URL; only
   `routePattern` should be put there.
 

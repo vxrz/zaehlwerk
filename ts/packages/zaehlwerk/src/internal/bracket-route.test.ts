@@ -25,6 +25,10 @@ describe('bracketTemplate', () => {
     '/[...rest]/more',
     '/[bad name]',
     '/[id',
+    '/[[id]',
+    '/[id]]',
+    '/[[...rest]',
+    '/[...rest]]',
   ])('has no template for %s', (id) => {
     expect(bracketTemplate(id)).toBeNull();
   });

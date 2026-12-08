@@ -6,7 +6,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const GROUP = /^\([^()]*\)$/;
 // One whole-segment parameter: [id], [id=matcher], [[id]], [...rest],
 // [[...rest]].
-const PARAM = /^\[\[?(\.\.\.)?([^\]=[]+)(?:=[^\]]*)?\]\]?$/;
+const PARAM = /^(\[\[?)(\.\.\.)?([^\]=[]+)(?:=[^\]]*)?(\]\]?)$/;
 
 /**
  * The spec's template for a bracket route id, or null when the id is not
@@ -29,9 +29,11 @@ export function bracketTemplate(id: string | null | undefined): string | null {
       continue;
     }
     const m = PARAM.exec(segment);
-    const name = m?.[2];
+    const name = m?.[3];
+    // The brackets must pair up: `[[id]` and `[id]]` are not parameters.
     if (m === null || name === undefined || !NAME.test(name)) return null;
-    out.push(m[1] === undefined ? `:${name}` : '*');
+    if (m[1]?.length !== m[4]?.length) return null;
+    out.push(m[2] === undefined ? `:${name}` : '*');
   }
   const star = out.indexOf('*');
   if (star >= 0 && star !== out.length - 1) return null;

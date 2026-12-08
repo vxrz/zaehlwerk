@@ -112,7 +112,7 @@ export function zaehlwerkNuxt(zw: Zaehlwerk): ZaehlwerkNuxt {
       return {
         headers: req.headers,
         remoteAddress: req.socket.remoteAddress,
-        request: event,
+        request: req,
       };
     },
   };
