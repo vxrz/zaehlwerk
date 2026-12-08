@@ -4,7 +4,7 @@ Status: draft v0 · 2026-12-02 · Arvid
 
 ## Purpose and scope
 
-Zählwerk adds usage analytics to an existing application as a library: events are stored in the application's own SQLite or PostgreSQL database and shown to its administrators in a built-in dashboard. Privacy is a configuration profile enforced in the query layer, so one setting decides what can be collected and what can be seen. TypeScript comes first, with Steward as the acceptance case; Python, Go and Rust follow from the same spec.
+Zählwerk adds usage analytics to an existing application as a library: events are stored in the application's own SQLite, PostgreSQL or MySQL database and shown to its administrators in a built-in dashboard. Privacy is a configuration profile enforced in the query layer, so one setting decides what can be collected and what can be seen. TypeScript comes first, with Steward as the acceptance case; Python, Go and Rust follow from the same spec.
 
 **Goals**
 
@@ -142,7 +142,7 @@ How they run is configuration (`jobs`):
 
 **Distinct visitors** are exact within one day only. Across days the dashboard shows *visitor-days* (the sum of daily distinct visitors) and labels it that way, because the daily salt makes people unlinkable on purpose.
 
-SQLite is the default store and PostgreSQL the shared one, both through Zählwerk's own executor interface, which has the same shape as Laufzettel's so a host running both configures its database once; DuckDB is an option for large volumes later.
+SQLite is the default store and PostgreSQL the shared one; MySQL 8.0.17 or later (8.4 LTS included) and MariaDB 10.6 or later are a third dialect for hosts that already run them (see "MySQL and MariaDB"). All go through Zählwerk's own executor interface, which has the same shape as Laufzettel's so a host running both configures its database once; DuckDB is an option for large volumes later.
 
 ## Query layer and API
 
@@ -292,14 +292,14 @@ A page must be counted either by the server or by the beacon, not both, or it co
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
 - `ask(actor, question)`, `runJobs()`, `handler(request, { request?, actor?, remoteAddress? })` (the web-standard handler for the HTTP API, see above) and `close()`, which stops the job runner and leaves the host's database open.
 
-`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, and `{ async }` or a `pg` driver is PostgreSQL; a custom executor states its own dialect with `dialect`.
+`record` and `track` reject when they fail (a failed migration, a throwing `identify`, after `close()`); adapters catch that and pass it to `onWarning`, so an analytics failure never fails the host's request. The schema follows the dialect of the database (see "Adapter layer"): by default a database given as `{ sync }` or as a SQLite driver is SQLite, `{ async }` or a `pg` driver is PostgreSQL, and a `mysql2` Pool or Connection is MySQL; a custom executor states its own dialect with `dialect`.
 
 `record`, `track` and `ask` check whether day close is overdue (see "Day close must run"). The order of the rules in `record`: not a view (`views`), no route, a catch-all route, `routes.exclude`, a known bot. Identity comes from the request: the client IP (through `trustProxy`), the `User-Agent` header and `identify(request)` where the profile uses user ids.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
 | `profile` | required | `public-site`, `product` or `internal-betrvg`, or a custom profile `{ id, for, extends?, ...fields }` (see "Custom profiles") |
-| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'` or `'postgres'` and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
+| `database` | required | `node:sqlite` `DatabaseSync`, better-sqlite3, `pg` `Pool` or `Client`, `mysql2` Pool or Connection, or an executor as `{ sync, dialect? }` or `{ async, dialect? }`; `dialect` is `'sqlite'`, `'postgres'` or `'mysql'` (async only) and defaults to `'sqlite'` for `sync` and `'postgres'` for `async` |
 | `app` | `'default'` | Application id, for hosts with several |
 | `tablePrefix` | `'zw_'` | |
 | `basePath` | `'/zw'` | API under `<basePath>/api/v1`, collector, dashboard |
@@ -324,7 +324,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `now` | `Date.now` | The clock, `() => number` in integer milliseconds UTC. It dates events, the collector and its rate limit, jobs, question periods and the access log; only the internal creation time of a salt row stays on the system clock. Meant for demo and test instances: a host loads invented history by setting the clock to each past day in turn, sending events and running `runJobs()` (with `jobs: 'manual'`), so day close, salts and k work as in production. It must not go backwards; events dated on a closed day are not recorded (see "Closed days"). No profile refuses it, because a demo of an internal tool needs the same profile as the tool; the compliance description names it instead |
 | `dashboard` | – | `title` (default `Analytics`), `locale` (`de`, `en`; default `en`), `theme` (`--zw-*` CSS variables, served as `<basePath>/theme.css`) |
 
-**Adapter layer.** Zählwerk defines synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and asynchronous (`pg`, Go `database/sql`) executors with the same statement format, `?` placeholders, no stored procedures and additive named migrations, recorded in `{{prefix}}meta`. In TypeScript:
+**Adapter layer.** Zählwerk defines synchronous (`node:sqlite`, better-sqlite3, Steward's `db()`) and asynchronous (`pg`, `mysql2`, Go `database/sql`) executors with the same statement format, `?` placeholders, no stored procedures and additive named migrations, recorded in `{{prefix}}meta`. In TypeScript:
 
 ```ts
 type Param = string | number | bigint | null | Uint8Array;
@@ -343,7 +343,7 @@ interface AsyncExecutor {
 
 The interfaces have the same shape as Laufzettel's, checked by a compile-time test, so a Laufzettel executor works unchanged. Because a synchronous and an asynchronous executor cannot be told apart by shape, a host passes its own as `database: { sync: e }` or `database: { async: e }`; driver objects are recognised directly.
 
-**Dialect.** Whether an executor is synchronous or asynchronous says how it is called; the dialect says which SQL it speaks and so which schema is installed (`schema/<dialect>/`). They are independent. Statements are the same for both dialects (portable SQL, `?` placeholders), and only the migrations differ. A custom executor may state its dialect: `database: { sync: e, dialect: 'postgres' }` or `database: { async: e, dialect: 'sqlite' }`. Without `dialect` the default is `sqlite` for `sync` and `postgres` for `async`, and driver objects (`node:sqlite`, better-sqlite3, `pg`) are detected as before. `dialect` is `'sqlite'` or `'postgres'`; any other value, and a `dialect` given with a driver object (which has its own), is refused at startup with `invalid_config` and `setting: 'database'`.
+**Dialect.** Whether an executor is synchronous or asynchronous says how it is called; the dialect says which SQL it speaks and so which schema is installed (`schema/<dialect>/`). For SQLite and PostgreSQL they are independent. Statements are the same for SQLite and PostgreSQL (portable SQL, `?` placeholders), and only the migrations differ; MySQL needs a few statements in another form (see "MySQL and MariaDB"). A custom executor may state its dialect: `database: { sync: e, dialect: 'postgres' }`, `database: { async: e, dialect: 'sqlite' }` or `database: { async: e, dialect: 'mysql' }`. Without `dialect` the default is `sqlite` for `sync` and `postgres` for `async`, and driver objects (`node:sqlite`, better-sqlite3, `pg`, `mysql2`) are detected by their shape. `dialect` is `'sqlite'`, `'postgres'` or `'mysql'`; any other value, `'mysql'` with `{ sync }`, and a `dialect` given with a driver object (which has its own), are refused at startup with `invalid_config` and `setting: 'database'`.
 
 A synchronous PostgreSQL executor (for example a host's bridge over a blocking client) behaves like the asynchronous one, minus the promises:
 
@@ -355,6 +355,22 @@ A synchronous PostgreSQL executor (for example a host's bridge over a blocking c
 - parameters are numbers, strings, `null`, bigints and `Uint8Array`; a `Uint8Array` goes in as `bytea` (with node-postgres, convert it to a `Buffer` first).
 
 A synchronous executor blocks the host's thread for every statement, including the jobs that `jobs: 'auto'` runs; that is the host's trade-off to make.
+
+**MySQL and MariaDB.** Supported are MySQL 8.0.17 or later (8.4 LTS included) and MariaDB 10.6 or later, with InnoDB, over an asynchronous executor only (decision 0019). The schema lives in `schema/mysql/` and uses `utf8mb4` with a binary collation that does not pad: `utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB, chosen at migration time. So `'a'` and `'a '` stay two values, as in SQLite and PostgreSQL, and comparisons are byte-exact. An executor for MySQL must:
+
+- accept `?` placeholders and bind parameters on the server (prepared statements), never by splicing values into SQL text; a `Uint8Array` goes in as binary, a bigint as its decimal string;
+- run `run` and return `{ changes }` counting the rows an UPDATE *matched*, also those it left unchanged, as SQLite and PostgreSQL do (MySQL reports changed rows unless asked otherwise); for INSERT and DELETE, the rows affected;
+- return rows as objects keyed by column name, BIGINT as a number or a numeric string, binary columns as a `Uint8Array` or `Buffer`;
+- run `tx(fn)` on one connection in one transaction with isolation `READ COMMITTED` (as PostgreSQL's default), nested calls as savepoints; a statement outside `tx` may run on any connection;
+- throw on a failed statement with the server's error number as `errno` (a missing table is 1146), which the migrator relies on.
+
+The `mysql2` driver is an optional peer dependency; Zählwerk detects its Pool and Connection (promise or callback API) and wraps them itself.
+
+The statements that differ: an upsert is `INSERT … ON DUPLICATE KEY UPDATE`, which both servers accept, instead of `ON CONFLICT`; casts use `SIGNED` and `CHAR`; `grouping`, a reserved word in MySQL, is quoted. The rollup tables keep their dimensions as unbounded `TEXT` and are unique on `(app, bucket or day, dims_key)`, where `dims_key` is a stored SHA-256 of the dimensions (each prefixed with its length), because an index over the text columns themselves would exceed the server's key length. A lease is taken in two statements: the row is created if missing, then taken over by a conditional update that only one concurrent caller can win.
+
+MySQL commits each DDL statement at once, so a migration is not one transaction there. The migrator therefore runs on one connection under the named lock `zaehlwerk/<prefix>migrate` (`GET_LOCK`), so concurrent migrators wait for each other, and it treats a statement that fails with error 1060 (duplicate column) or 1061 (duplicate key name) as applied by an earlier run that stopped before recording the migration. Every MySQL migration is written so that running it again is harmless.
+
+Laufzettel stores its runs in SQLite or PostgreSQL only, so `jobs: laufzettel(lz)` cannot share a MySQL database; a host on MySQL uses `'auto'` or `'manual'`, or a Laufzettel with a database of its own.
 
 | SDK | Hooks into | Dashboard | Order |
 | --- | --- | --- | --- |

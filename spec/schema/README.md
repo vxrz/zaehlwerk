@@ -15,11 +15,15 @@ from Laufzettel's) and record themselves in `{{prefix}}meta` as
 Migrations are additive and each is applied once, in name order, in one
 transaction, so a statement such as `ALTER TABLE ... ADD COLUMN` needs no
 guard: `0002_zw_access_log_outcome` adds the nullable `access_log.outcome`
-column and leaves existing rows at `NULL`.
+column and leaves existing rows at `NULL`. MySQL is the exception; see
+below.
+
+Every dialect has the same migrations, by name: `sqlite/`, `postgres/`
+and `mysql/`.
 
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
-`BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
-foreign keys.
+`BIGINT` in Postgres and MySQL); JSON is `TEXT`; no `CHECK` constraints
+and no foreign keys.
 
 ## Tables
 
@@ -61,3 +65,32 @@ distinct visitors for any question (spec section "Query layer and API",
 The `pg` driver returns `BIGINT` columns (`ts`, `bucket`, `events`,
 `visitors`, `at`, `id`, ...) as strings. Readers of the Postgres store
 (the query layer and the jobs) must convert them to numbers.
+
+## MySQL and MariaDB
+
+`mysql/` serves MySQL 8.0.17+ and MariaDB 10.6+ (decision 0019).
+Differences from the other two:
+
+- A second placeholder, `{{collation}}`, is filled at migration time
+  with `utf8mb4_0900_bin` (MySQL) or `utf8mb4_nopad_bin` (MariaDB), a
+  binary collation that does not pad. Every table is `ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4 COLLATE={{collation}}`.
+- MySQL commits DDL at once, so a migration is not one transaction.
+  Every statement must be safe to run again: `CREATE TABLE IF NOT
+  EXISTS` with its indexes inline, and the marker row written with `ON
+  DUPLICATE KEY UPDATE name = name`. An `ALTER TABLE ... ADD COLUMN` or
+  `ADD INDEX` needs no guard: the migrator takes errors 1060 (duplicate
+  column) and 1061 (duplicate key name) as already applied.
+- Keys are at most 3072 bytes, so no key may cover a `TEXT` column.
+  `app` is `VARCHAR(64)`, `day` `VARCHAR(10)`, `meta.name`
+  `VARCHAR(255)`. The rollup tables have an `id` primary key and are
+  unique on `(app, bucket or day, dims_key)`, where `dims_key` is a
+  stored generated SHA-256 of the dimensions, each prefixed with its
+  length.
+- A `TEXT` default is an expression: `DEFAULT ('')`.
+- `grouping` is a reserved word in MySQL and is written `` `grouping` ``.
+- The migration stamp is `TIMESTAMPDIFF(MICROSECOND, '1970-01-01
+  00:00:00', UTC_TIMESTAMP(3)) DIV 1000`.
+
+`mysql2` returns `BIGINT` as numbers by default and binary columns as a
+`Buffer`.
