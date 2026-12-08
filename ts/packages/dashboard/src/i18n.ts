@@ -405,7 +405,7 @@ const de: Record<keyof typeof en, Message> = {
   entry_pages: 'Einstiegsseiten',
   col_entry_route: 'Einstiegsseite',
   entry_unknown: 'Mehrere Seiten in der ersten Stunde',
-  single_page: 'Besuche mit nur einer Seite',
+  single_page: 'Besucher mit nur einer Seite',
   single_page_share: 'Anteil der Besucher mit Seitenaufruf',
   single_page_hint:
     'Besucher, die an dem Tag nur eine Seite aufgerufen haben, je Tag; Tage werden nicht verknüpft.',
@@ -679,6 +679,13 @@ const fr: Record<keyof typeof en, Message> = {
   search_events: 'Rechercher des événements',
   col_route: 'Page',
   list_routes: 'Pages',
+  entry_pages: 'Pages d’entrée',
+  col_entry_route: 'Page d’entrée',
+  entry_unknown: 'Plusieurs pages dans la première heure',
+  single_page: 'Visiteurs d’une seule page',
+  single_page_share: 'Part des visiteurs ayant vu une page',
+  single_page_hint:
+    'Visiteurs qui n’ont vu qu’une seule page ce jour-là, par jour ; les jours ne sont pas reliés.',
   too_many_filters:
     'Non affiché : trop de filtres pour cette ventilation. Retirez un filtre pour l’afficher.',
   filter_limit:
@@ -948,6 +955,13 @@ const es: Record<keyof typeof en, Message> = {
   search_events: 'Buscar eventos',
   col_route: 'Página',
   list_routes: 'Páginas',
+  entry_pages: 'Páginas de entrada',
+  col_entry_route: 'Página de entrada',
+  entry_unknown: 'Varias páginas en la primera hora',
+  single_page: 'Visitantes de una sola página',
+  single_page_share: 'Proporción de visitantes con una vista',
+  single_page_hint:
+    'Visitantes que vieron una sola página ese día, por día; los días no se vinculan.',
   too_many_filters:
     'No se muestra: hay demasiados filtros para este desglose. Quite un filtro para verlo.',
   filter_limit:
@@ -1217,6 +1231,13 @@ const it: Record<keyof typeof en, Message> = {
   search_events: 'Cerca eventi',
   col_route: 'Pagina',
   list_routes: 'Pagine',
+  entry_pages: 'Pagine di ingresso',
+  col_entry_route: 'Pagina di ingresso',
+  entry_unknown: 'Più pagine nella prima ora',
+  single_page: 'Visitatori di una sola pagina',
+  single_page_share: 'Quota di visitatori con una visualizzazione',
+  single_page_hint:
+    'Visitatori che hanno visto una sola pagina in quel giorno, per giorno; i giorni non sono collegati.',
   too_many_filters:
     'Non mostrato: troppi filtri per questa suddivisione. Rimuova un filtro per vederla.',
   filter_limit:
@@ -1488,6 +1509,13 @@ const nl: Record<keyof typeof en, Message> = {
   search_events: 'Gebeurtenissen zoeken',
   col_route: 'Pagina',
   list_routes: 'Pagina’s',
+  entry_pages: 'Landingspagina’s',
+  col_entry_route: 'Landingspagina',
+  entry_unknown: 'Meerdere pagina’s in het eerste uur',
+  single_page: 'Bezoekers van één pagina',
+  single_page_share: 'Aandeel van de bezoekers met een paginaweergave',
+  single_page_hint:
+    'Bezoekers die die dag maar één pagina bekeken, per dag; dagen worden niet aan elkaar gekoppeld.',
   too_many_filters:
     'Niet getoond: te veel filters voor deze uitsplitsing. Verwijder een filter om hem te zien.',
   filter_limit:
