@@ -5,8 +5,9 @@ The C#/.NET SDK of Zählwerk: NuGet package `Zaehlwerk`, namespace
 Today it validates a configuration and describes it (profiles,
 configuration, the compliance description), it records page views and
 events into the host's database, it runs the jobs (rollup, day close,
-retention) and it answers questions through the query layer. It has no
-HTTP handler, collector or adapter yet. The ground rules are in
+retention) and it answers questions through the query layer, and it serves the HTTP
+API, the collector and the dashboard through a framework-neutral handler. It
+has no framework adapter yet (ASP.NET Core is #168). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md) (addendum
 C#/.NET), and the status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -195,10 +196,90 @@ string json = result.ToJson();   // as the TypeScript SDK's JSON.stringify
   log is on (its shape and outcome, never the answer) and then handed to
   `OnAccess` (a `Func<AccessEntry, Task>`), also when the log is off. If
   either throws, the exception propagates and nothing is answered.
-- There is no cap on the period yet: `maxPeriodDays` belongs to the HTTP
-  API and arrives with the HTTP handler (#167).
+- `AskAsync` has no cap on the period: `MaxPeriodDays` belongs to the HTTP
+  API and the handler enforces it.
 - Questions run on the service's semaphore like recording does, so they
   wait for each other and for writes on the shared connection.
+
+## HTTP
+
+```csharp
+var options = new ZaehlwerkOptions
+{
+    Profile = "product",
+    Database = new DatabaseOptions { Connection = db },
+    Authorize = (request, action) => HostRights.Allows(request, action),   // View, Audit, Admin
+    Identify = request => (request as MyRequest)?.UserId,
+    TrustProxy = TrustProxyOptions.FromHops(1),
+    Collector = new CollectorOptions { Routes = ["/", "/items/:id"], Origins = ["https://app.example"] },
+    Dashboard = new DashboardOptions { Title = "Shop analytics", Locale = Locale.De },
+};
+await using var zw = ZaehlwerkService.Create(options);
+
+// An adapter turns the server's request into this and writes the answer back:
+HttpResponse res = await zw.HandleAsync(
+    new HttpRequest
+    {
+        Method = "GET", Path = "/zw/api/v1/stats", Query = "metrics=events&period=7d",
+        Headers = headers, Body = bodyStream,
+    },
+    new HandlerContext { Request = myRequest, RemoteAddress = "203.0.113.7" });
+// res.Status, res.Headers (lower-case names, in the order set), res.Body
+```
+
+- `HandleAsync` is the TypeScript `handler` with no web `Request` and no
+  ASP.NET dependency. `Path` is the path as sent, `BasePath` included,
+  percent-encoded and without the query; the handler matches it exactly, so
+  `//`, a trailing slash, `..` and `%2F` find nothing (404), and the only
+  file it ever reads is the bundle, by its own fixed name. It never throws
+  for a failure of the request: that is a 500, and a disposed service answers
+  503 where it would have answered. Only a cancelled token throws.
+- **Endpoints** under `BasePath`: `api/v1/meta`, `api/v1/stats` (parameters
+  `metrics`, `dimension`, `granularity`, `period` or `from` and `to`,
+  `filter.<dimension>`), `api/v1/access-log` (`limit`, `before`, `format`
+  `json` or `csv`, `actor`, `outcome`; a CSV cell that starts with
+  `= + - @` tab or CR gets a `'` in front), `collect`, and the dashboard's
+  page, `dashboard.js`, `theme.css` (only with a theme) and the redirect from
+  `BasePath` to `BasePath/`. Status, error bodies and headers are
+  TypeScript's, down to `Retry-After`, the CSP, `nosniff` and the ETag with
+  `If-None-Match` for the bundle and the theme. `MaxPeriodDays` is enforced
+  here with the same message.
+- **`Authorize`** gets the framework's request (`HandlerContext.Request`), or
+  the `HttpRequest`, and `View` for `meta` and `stats`, `Audit` or then `Admin`
+  for the access log; `meta` also reports the `Admin` and `Audit` rights. Only
+  `true` allows; without `Authorize` everything is refused (403). The
+  collector and the dashboard's files are public. An exception is a 500.
+  The actor of the access log is `HandlerContext.Actor`, else what `Identify`
+  returns, else `anonymous`.
+- **Collector** (`POST BasePath/collect`): the answers and their order are
+  the spec's (405, 403 `forbidden_origin`, 429 with `Retry-After`, 415, 413,
+  400 `invalid_beacon` with its reason, 204). A browser request is the page's
+  own when `Sec-Fetch-Site` says `same-origin`, or when its `Origin` has the
+  host of the request: the `Host` header and, behind `TrustProxy`,
+  `X-Forwarded-Host`, each read as a URL host (lower case, the scheme's
+  default port dropped, ports in ASCII digits only), so a proxy that ends TLS
+  does not make the page look foreign. `Origins` allows others and sets CORS.
+  A request with neither header is not from a browser and passes. The body is
+  read up to the limit and one byte more, never further: a longer body, or a
+  `Content-Length` above the limit, is a 413 at once. The rate limit is one
+  minute per client address, in memory and per process; with a
+  `RateLimitKey` the key has its own bucket and the address a higher ceiling
+  (`RateLimitPerAddress`). A beacon is recorded like a server view, with the
+  beacon's own `referrer` and never the page's `Referer`. A dropped beacon is
+  counted in `collector_rejected` without its content.
+- **Forwarded headers** are read only with `TrustProxy`: the client address
+  from `X-Forwarded-For` (lines joined with ", ", as Node does), and the page's
+  host from `X-Forwarded-Host`.
+- **No header carries a line break.** The 308 redirect of the dashboard puts
+  the query in `Location` with tab, CR and LF removed and everything but
+  unreserved ASCII percent-encoded, and the handler refuses to send any header
+  with a line break in its name or value (500).
+- **Dashboard files** come from the bundle embedded in the assembly
+  (`_assets/zaehlwerk-dashboard.js`, by `scripts/sdk-assets.sh`); a package
+  built without it answers 500 `dashboard_missing` for `dashboard.js`.
+- Every statement of the handler (the questions, the access log, the status,
+  the beacons and their count) runs on the service's semaphore like recording
+  does, so a request waits for a write on the shared connection.
 
 ## Differences from TypeScript
 
@@ -214,9 +295,15 @@ string json = result.ToJson();   // as the TypeScript SDK's JSON.stringify
   are `RollupHour` and `RollupDay`. Typos in field names cannot occur, but
   a profile document read by `ProfileCatalog.Parse` still refuses unknown
   fields.
-- Not ported yet, because they need HTTP: `authorize`, `maxPeriodDays`
-  and the collector's `rateLimitKey`. The
-  collector, `basePath` and `dashboard` are validated but do nothing yet.
+- `authorize` and the collector's `rateLimitKey` are synchronous
+  functions, as `Identify` is: `Authorize` gets a `ZaehlwerkAction` (`View`,
+  `Audit`, `Admin`) where TypeScript passes a string. `HandleAsync` takes an
+  `HttpRequest` with the path as sent and no URL, so the page's own host is
+  the `Host` header, not the request URL's; and where TypeScript's `URL`
+  resolves `..` and `.` in a path before matching, the handler matches the
+  raw path and answers 404.
+- No framework adapter yet: the ASP.NET Core one is #168. Nothing in the
+  handler depends on ASP.NET.
 - The Laufzettel integration (`zaehlwerk/laufzettel`) is not ported.
 - `database` is `Database` (a `DbConnection` and a dialect), not a driver
   object; `onWarning` is `OnWarning` and has `forwarded_for_ignored`,
@@ -266,6 +353,15 @@ order decides the refusal. Every answer must be the same JSON, key order
 included, and so must the access log. `Fixtures/regen-ts-query.sh` and
 `Fixtures/regen-ts-query-order.sh` regenerate them.
 
+The HTTP test replays `Fixtures/ts_http.json`, a byte-identical copy of the
+Python port's fixture: 16 events, a job run and about 220 requests for three
+configurations, with status, headers and body of every answer written by the
+TypeScript handler (the bundle by its SHA-256). `Fixtures/regen-ts-http.sh`
+regenerates it; keep it equal to `python/tests/fixtures/ts_http.json`.
+`HttpTests.cs` adds what the fixture cannot: exact routing, the redirect's
+`Location`, the origin check, a body that never ends, `Authorize`, and a
+closed service.
+
 The tests run on SQLite in memory, and on PostgreSQL when `ZW_TEST_PG_URL`
 is set to a `postgres://user:password@host:port/database` URL (each test
 uses a schema of its own, dropped afterwards):
@@ -283,14 +379,9 @@ which runs all three jobs), `expect` tables, `scan` and `configure` as the
 README of the scenarios defines them. A query step compares a refusal by
 its code, and an answer by the scalars it names and its rows, suppressed
 and partial cells as multisets. After each step the runner waits for the
-background work a request started. 25 of the 29 files pass in full. The
-other four need the HTTP handler (#167) and are on a named pending list in
-`ScenarioTests.cs` with the step they stop at: the first `collect` step
-(`Z10-collector.workforce`, `Z11-views-none`, `Z14`), or for `Z13` the
-check of the meta endpoint, which the overdue day close before it already
-passes through. A pending file runs
-up to that step with every earlier step checked in full (a failure there
-fails the run), and a pending file that passes completely fails the run,
-so the list shrinks as the issues land. In `configure` steps, a setting
+background work a request started. All 29 files pass in full. A `collect` step
+posts the beacon to `/zw/collect` through `HandleAsync`, from the page's own
+origin or the one the step names; the `meta` check reads `/zw/api/v1/meta`.
+In `configure` steps, a setting
 the C# options cannot express (`trackEverything`) is reported as the
 invalid setting it names, since no such property can be written.
