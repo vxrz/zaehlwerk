@@ -65,9 +65,43 @@ internal sealed class KestrelHost : IAsyncDisposable
         }
         text.Append("\r\n").Append(body);
         await stream.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()));
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        return Parse(buffer.ToArray());
+        // Read until the answer is complete by its Content-Length (or the chunked end, or EOF): the server
+        // may keep the connection open while work after the response, such as recording, still runs.
+        var buffer = new List<byte>();
+        var chunk = new byte[8192];
+        while (!Complete(buffer))
+        {
+            var n = await stream.ReadAsync(chunk);
+            if (n == 0)
+            {
+                break;
+            }
+            buffer.AddRange(chunk.AsSpan(0, n).ToArray());
+        }
+        return Parse([.. buffer]);
+    }
+
+    private static bool Complete(List<byte> buffer)
+    {
+        var text = Encoding.UTF8.GetString([.. buffer]);
+        var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        if (split < 0)
+        {
+            return false;
+        }
+        var head = text[..split];
+        var bodyBytes = buffer.Count - Encoding.UTF8.GetByteCount(head) - 4;
+        var m = System.Text.RegularExpressions.Regex.Match(head, @"(?im)^content-length: (\d+)");
+        if (m.Success)
+        {
+            return bodyBytes >= int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (head.Contains("transfer-encoding: chunked", StringComparison.OrdinalIgnoreCase))
+        {
+            return text.EndsWith("0\r\n\r\n", StringComparison.Ordinal);
+        }
+        // 204, 304, 308 and the like carry no body.
+        return !head.StartsWith("HTTP/1.1 200", StringComparison.Ordinal);
     }
 
     public Task<Raw> GetAsync(string target, params string[] headers) => SendAsync("GET", target, headers);
@@ -99,6 +133,9 @@ internal sealed class KestrelHost : IAsyncDisposable
         }
         return new Raw(status, headers, body);
     }
+
+    /// <summary>Graceful stop: waits for the requests in flight, including what runs after their response.</summary>
+    public Task StopAsync() => _app.StopAsync();
 
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }

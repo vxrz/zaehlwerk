@@ -22,6 +22,10 @@ public class RouteTemplateTests
     [InlineData("/export/{name}.{ext}", "/export/:name.:ext")]
     [InlineData("/v{version}/items", "/v:version/items")]
     [InlineData("/odd/{{braces}}", "/odd/{braces}")]
+    // As in the Fastify adapter: a literal colon is `::`, a literal `*` stays.
+    [InlineData("/a:b", "/a::b")]
+    [InlineData("/a:b/{id}", "/a::b/:id")]
+    [InlineData("/x*", "/x*")]
     public void APatternBecomesTheSpecsTemplate(string pattern, string expected)
     {
         Assert.Equal(expected, RouteTemplate.Of(RoutePatternFactory.Parse(pattern), null));

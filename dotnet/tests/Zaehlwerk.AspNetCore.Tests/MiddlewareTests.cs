@@ -55,8 +55,10 @@ public class MiddlewareTests
         return (host, zw);
     }
 
-    private static async Task<List<Dictionary<string, object?>>> EventsAsync(TestDb db, ZaehlwerkService zw)
+    /// <summary>The stored events once every request is finished: recording runs after the response, so the host stops first.</summary>
+    private static async Task<List<Dictionary<string, object?>>> EventsAsync(KestrelHost host, TestDb db, ZaehlwerkService zw)
     {
+        await host.StopAsync();
         await zw.Ready;
         await zw.IdleAsync();
         return await db.AllAsync("SELECT * FROM zw_events ORDER BY id");
@@ -77,8 +79,9 @@ public class MiddlewareTests
         Assert.Equal(200, (await host.GetAsync("/files/a/b/c.txt", "User-Agent: Mozilla/5.0")).Status);
         Assert.Equal(200, (await host.GetAsync("/", "User-Agent: Mozilla/5.0")).Status);
 
-        var rows = await EventsAsync(db, zw);
-        Assert.Equal(["/orders/:id", "/files/*", "/"], rows.Select(r => (string)r["name"]!));
+        var rows = await EventsAsync(host, db, zw);
+        // Recording runs after each response, so the order of the rows is not the order of the requests.
+        Assert.Equal(["/", "/files/*", "/orders/:id"], rows.Select(r => (string)r["name"]!).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(rows, r => ((string)r["name"]!).Contains("4711", StringComparison.Ordinal));
     }
 
@@ -96,7 +99,7 @@ public class MiddlewareTests
         Assert.Equal(200, (await host.GetAsync("/data")).Status);
         Assert.Equal(500, (await host.GetAsync("/boom")).Status);
 
-        Assert.Empty(await EventsAsync(db, zw));
+        Assert.Empty(await EventsAsync(host, db, zw));
     }
 
     [Theory]
@@ -116,7 +119,7 @@ public class MiddlewareTests
         var answer = await host.GetAsync("/track", "User-Agent: Mozilla/5.0");
         Assert.Equal("tracked", answer.Body);
 
-        var row = Assert.Single(await EventsAsync(db, zw));
+        var row = Assert.Single(await EventsAsync(host, db, zw));
         Assert.Equal("order.placed", row["name"]);
         Assert.NotNull(row["visitor"]);
         Assert.IsAssignableFrom<HttpContext>(seen);
@@ -138,9 +141,57 @@ public class MiddlewareTests
         await using var __ = zw;
 
         Assert.Equal(200, (await host.GetAsync("/", "User-Agent: Mozilla/5.0")).Status);
+        await host.StopAsync();
         var warning = Assert.Single(warnings);
         Assert.Equal("record_failed", warning.Code);
         Assert.IsType<InvalidOperationException>(warning.Error);
+    }
+
+    [Fact]
+    public async Task ASlowRecordDoesNotDelayTheResponse()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        using var gate = new ManualResetEventSlim();
+        using var entered = new ManualResetEventSlim();
+        var (host, zw) = await StartAsync(db, o => o.ViewsRule = _ =>
+        {
+            entered.Set();
+            gate.Wait(TimeSpan.FromSeconds(30));
+            return true;
+        });
+        await using var _ = host;
+        await using var __ = zw;
+
+        // The answer is complete while the record is still inside the views rule.
+        var answer = await host.GetAsync("/", "User-Agent: Mozilla/5.0");
+        Assert.Equal(200, answer.Status);
+        Assert.Equal("<p>home</p>", answer.Body);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.False(gate.IsSet);
+
+        gate.Set();
+        Assert.Equal("/", (string)(await EventsAsync(host, db, zw)).Single()["name"]!);
+    }
+
+    [Fact]
+    public async Task ZaehlwerkBeforeUsePathBaseStillServesButRecordsWithoutThePathBase()
+    {
+        await using var db = await TestDb.OpenAsync("sqlite");
+        var zw = ZaehlwerkService.Create(Options(db, o => o.BasePath = "/app/zw"));
+        await using var __ = zw;
+        await using var host = await KestrelHost.StartAsync(_ => { }, app =>
+        {
+            app.UseZaehlwerk(zw);
+            app.UsePathBase("/app");
+            app.UseRouting();
+            Endpoints(app, zw);
+        });
+
+        // Serving matches the raw target, so the order does not matter for it ...
+        Assert.Equal(200, (await host.GetAsync("/app/zw/api/v1/meta", "X-Admin: yes")).Status);
+        // ... but the middleware ran before the path base was split off, so the template lacks it.
+        Assert.Equal(200, (await host.GetAsync("/app/orders/7", "User-Agent: Mozilla/5.0")).Status);
+        Assert.Equal("/orders/:id", (string)(await EventsAsync(host, db, zw)).Single()["name"]!);
     }
 
     // ---- serving -----------------------------------------------------------------------
@@ -178,7 +229,7 @@ public class MiddlewareTests
             ["Content-Type: text/plain", "Sec-Fetch-Site: same-origin", "User-Agent: Mozilla/5.0"],
             """{"route":"/orders/:id"}""");
         Assert.Equal(204, beacon.Status);
-        Assert.Equal("/orders/:id", (string)(await EventsAsync(db, zw)).Single()["name"]!);
+        Assert.Equal("/orders/:id", (string)(await EventsAsync(host, db, zw)).Single()["name"]!);
     }
 
     [Theory]
@@ -192,7 +243,7 @@ public class MiddlewareTests
 
         await host.GetAsync("/zw/", "User-Agent: Mozilla/5.0");
         await host.GetAsync("/zw/dashboard.js", "User-Agent: Mozilla/5.0");
-        Assert.Empty(await EventsAsync(db, zw));
+        Assert.Empty(await EventsAsync(host, db, zw));
     }
 
     [Fact]
@@ -255,7 +306,7 @@ public class MiddlewareTests
         var answer = await host.GetAsync(target, "X-Admin: yes");
         Assert.Equal(200, answer.Status);
         Assert.Equal($"app saw {seenByTheApp}", answer.Body);
-        Assert.Empty(await EventsAsync(db, zw));
+        Assert.Empty(await EventsAsync(host, db, zw));
     }
 
     [Fact]
@@ -288,7 +339,7 @@ public class MiddlewareTests
 
         Assert.Equal(200, (await host.GetAsync("/app/zw/api/v1/meta", "X-Admin: yes")).Status);
         Assert.Equal(200, (await host.GetAsync("/app/orders/7", "User-Agent: Mozilla/5.0")).Status);
-        Assert.Equal("/app/orders/:id", (string)(await EventsAsync(db, zw)).Single()["name"]!);
+        Assert.Equal("/app/orders/:id", (string)(await EventsAsync(host, db, zw)).Single()["name"]!);
     }
 
     [Fact]

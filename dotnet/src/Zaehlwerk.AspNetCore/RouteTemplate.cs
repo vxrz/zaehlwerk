@@ -24,7 +24,7 @@ internal static class RouteTemplate
     /// <summary>
     /// A parameter becomes <c>:name</c> and a catch-all parameter <c>*</c>; constraints, defaults
     /// and optional marks are dropped, and a literal is the pattern's own text (<c>{{</c> is
-    /// <c>{</c>). It is built from the parsed pattern, the same one that <c>RawText</c> was parsed to.
+    /// <c>{</c>, a colon is <c>::</c>). It is built from the parsed pattern, the same one that <c>RawText</c> was parsed to.
     /// The request's own path is never read.
     /// </summary>
     public static string Of(RoutePattern pattern, string? pathBase)
@@ -38,7 +38,8 @@ internal static class RouteTemplate
                 switch (part)
                 {
                     case RoutePatternLiteralPart literal:
-                        sb.Append(literal.Content);
+                        // A literal colon is written `::`, as in the Fastify adapter; `*` stays, as there.
+                        sb.Append(literal.Content.Replace(":", "::", StringComparison.Ordinal));
                         break;
                     case RoutePatternParameterPart { IsCatchAll: true }:
                         sb.Append('*');

@@ -10,7 +10,7 @@ namespace Zaehlwerk.AspNetCore;
 /// The ASP.NET Core adapter (decision 0005). It holds no behaviour: it passes requests at or below
 /// <see cref="ZaehlwerkService.BasePath"/> to <see cref="ZaehlwerkService.HandleAsync"/>, makes
 /// <see cref="ZaehlwerkService.TrackAsync"/> find its request, and after the rest of the pipeline has
-/// answered any other request it calls <see cref="ZaehlwerkService.RecordAsync"/> with the route
+/// answered any other request it calls <see cref="ZaehlwerkService.RecordAsync"/>, once the response has completed, with the route
 /// template of the endpoint that matched. Add it with <c>app.UseZaehlwerk(zw)</c>.
 /// </summary>
 public sealed class ZaehlwerkMiddleware
@@ -45,20 +45,27 @@ public sealed class ZaehlwerkMiddleware
         {
             await _next(context).ConfigureAwait(false);
         }
+        // Read now: UsePathBase puts the path base back once this middleware returns.
+        var view = new RecordRequest
+        {
+            Method = context.Request.Method,
+            Route = RouteTemplate.Of(context),
+            Status = context.Response.StatusCode,
+            ContentType = context.Response.ContentType,
+            Headers = headers,
+            RemoteAddress = address,
+            Request = context,
+        };
+        // Recorded after the response has gone out, so analytics never delay it (spec, "Adapters"). The
+        // server keeps the HttpContext valid until the callback has finished, which Identify may need.
+        context.Response.OnCompleted(() => RecordAsync(view));
+    }
+
+    private async Task RecordAsync(RecordRequest view)
+    {
         try
         {
-            // The client may be gone by now; the view still happened.
-            await _zw.RecordAsync(
-                new RecordRequest
-                {
-                    Method = context.Request.Method,
-                    Route = RouteTemplate.Of(context),
-                    Status = context.Response.StatusCode,
-                    ContentType = context.Response.ContentType,
-                    Headers = headers,
-                    RemoteAddress = address,
-                    Request = context,
-                }).ConfigureAwait(false);
+            await _zw.RecordAsync(view).ConfigureAwait(false);
         }
         catch (Exception e)
         {
