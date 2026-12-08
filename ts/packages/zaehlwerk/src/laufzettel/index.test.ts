@@ -9,9 +9,11 @@ import { loadProfiles } from '../profiles.js';
 import {
   MAX_RESTARTS,
   WORKFLOW_DAY_CLOSE,
+  WORKFLOW_DIGEST,
   WORKFLOW_RETENTION,
   WORKFLOW_ROLLUP,
   dayCloseKey,
+  digestKey,
   laufzettel,
   retentionKey,
   rollupKey,
@@ -159,6 +161,41 @@ describe('laufzettel(lz)', () => {
     expect(retention).toMatchObject({ events: 0 });
     expect(f.steps.map((s) => s.key)).toEqual(['run', 'run', 'run']);
     expect(f.steps[0]?.opts).toMatchObject({ policy: 'retry' });
+  });
+
+  it('runs the weekly digest as a fourth workflow, once per week key', async () => {
+    const f = fake();
+    const delivered: string[] = [];
+    const zw = createZaehlwerk({
+      profile: 'product',
+      database: new DatabaseSync(':memory:'),
+      jobs: laufzettel(f.lz),
+      onWarning: () => undefined,
+      digest: { weekly: (d) => void delivered.push(d.week) },
+    });
+    open.push(zw);
+    expect([...f.defs.keys()]).toEqual([
+      WORKFLOW_ROLLUP,
+      WORKFLOW_DAY_CLOSE,
+      WORKFLOW_RETENTION,
+      WORKFLOW_DIGEST,
+    ]);
+    // Nothing is queued until day close has closed a day.
+    const before = await zw.runJobs(T('2026-12-07T03:00:00Z'));
+    expect(before.digest).toBeUndefined();
+    await f.exec(WORKFLOW_DAY_CLOSE, { now: T('2026-12-07T03:00:00Z') });
+    const report = await zw.runJobs(T('2026-12-07T03:30:00Z'));
+    expect(digestKey('2026-12-06')).toBe('week/2026-12-06');
+    expect(report.digest).toEqual({
+      ran: false,
+      reason: 'queued',
+      runId: 'zw.digest:week/2026-12-06',
+    });
+    // The workflow hands the week out once, however often it runs.
+    const input = { now: T('2026-12-07T03:30:00Z') };
+    await f.exec(WORKFLOW_DIGEST, input);
+    await f.exec(WORKFLOW_DIGEST, input);
+    expect(delivered).toEqual(['2026-W49']);
   });
 
   it('marks a failing job retryable so Laufzettel runs it again', async () => {
