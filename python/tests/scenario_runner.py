@@ -2,13 +2,13 @@
 and `scenario.schema.json`) through the Python core.
 
 Port of `ts/packages/zaehlwerk/src/scenarios/harness.fixture.ts` for the
-steps that need only ingestion, storage and the jobs: `view` (through
-`record`), `track`, `run` (through `run_jobs`), `configure`, `scan` and
-`expect` of tables and warnings. Work the jobs start in the background (the
-overdue check) is awaited after every step, as the TypeScript harness does.
-A step the SDK cannot run yet (`query`, `collect`, `expect.meta`) raises
-`Unsupported` naming the issue that adds it; `test_scenarios.py` keeps a
-pending list of the scenarios that hit one.
+steps that need ingestion, storage, the jobs and the query layer: `view`
+(through `record`), `track`, `run` (through `run_jobs`), `query` (through
+`ask`), `configure`, `scan` and `expect` of tables and warnings. Work the
+jobs start in the background (the overdue check) is awaited after every
+step, as the TypeScript harness does. A step the SDK cannot run yet
+(`collect`, `expect.meta`) raises `Unsupported` naming the issue that adds
+it; `test_scenarios.py` keeps a pending list of the scenarios that hit one.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from zaehlwerk.profiles import custom_profile
 SCENARIOS = Path(__file__).resolve().parents[2] / "spec" / "scenarios"
 
 #: The issue that adds the step, by action.
-STEP_ISSUES = {"query": "#137", "collect": "#138", "meta": "#138"}
+STEP_ISSUES = {"collect": "#138", "meta": "#138"}
 
 Row = dict[str, Any]
 
@@ -576,11 +576,50 @@ def _view(st: dict[str, Any], env: _Env) -> None:
         )
 
 
+def _multiset(xs: list[Any]) -> list[str]:
+    """Multiset equality is comparing these sorted canonical forms."""
+    return sorted(canon(x) for x in xs)
+
+
+def _check_query(st: dict[str, Any], env: _Env) -> None:
+    q, exp = st["query"], st["expect"]
+    got = env.zw.ask(q["actor"], q["question"])
+    env.checks += 1
+    if "error" in got:
+        if exp.get("error") != got["error"]:
+            raise ScenarioFailure(
+                "query",
+                f"expected {exp.get('error')}, got refusal {got['error']} "
+                f"({got['detail']})",
+            )
+        return
+    if "error" in exp:
+        raise ScenarioFailure("query", f"expected refusal {exp['error']}, got an answer")
+    answer: dict[str, Any] = dict(got)
+    e = exp.get("answer") or {}
+
+    def diff(name: str, x: Any, y: Any) -> None:
+        if canon(x) != canon(y):
+            raise ScenarioFailure(
+                "answer", f"answer {name}: expected {canon(y)}, got {canon(x)}"
+            )
+        env.checks += 1
+
+    # Scalars (profile, k, suppressed_rows, ...) compare exactly.
+    for key, want in e.items():
+        if key not in ("rows", "suppressed", "partial"):
+            diff(key, answer.get(key), want)
+    for key in ("rows", "suppressed", "partial"):
+        if key in e:
+            diff(key, _multiset(answer[key]), _multiset(e[key]))
+
+
 def _run_step(st: dict[str, Any], env: _Env) -> None:
-    for action in ("query", "collect"):
-        if action in st:
-            raise Unsupported(action)
-    if "run" in st:
+    if "collect" in st:
+        raise Unsupported("collect")
+    if "query" in st:
+        _check_query(st, env)
+    elif "run" in st:
         # The core has no per-job entry point: `run_jobs` runs rollup, day
         # close and retention in that order, each under its lease.
         env.zw.run_jobs()
