@@ -1,0 +1,92 @@
+id: Z30
+title: Three funnels whose steps form a cycle of goals; the last of their sets in byte order is hidden
+profiles: [product]
+config:
+  app: shop
+  events: [team.invited, team.joined, report.shared]
+  goals:
+    invited: { event: team.invited }
+    joined: { event: team.joined }
+    shared: { event: report.shared }
+  funnels:
+    onboarding: [invited, joined]
+    sharing: [joined, shared]
+    loop: [shared, invited]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z30-ua-7c2d
+steps:
+  # 70 people, in groups of 10: invited and joined; joined and shared;
+  # invited and shared; all three; each goal alone.
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: team.invited }
+    as_users: { prefix: z30c-ij, count: 10 }
+  - track: { name: team.invited }
+    as_users: { prefix: z30c-is, count: 10 }
+  - track: { name: team.invited }
+    as_users: { prefix: z30c-ijs, count: 10 }
+  - track: { name: team.invited }
+    as_users: { prefix: z30c-i, count: 10 }
+  - track: { name: team.joined }
+    as_users: { prefix: z30c-ij, count: 10 }
+  - track: { name: team.joined }
+    as_users: { prefix: z30c-js, count: 10 }
+  - track: { name: team.joined }
+    as_users: { prefix: z30c-ijs, count: 10 }
+  - track: { name: team.joined }
+    as_users: { prefix: z30c-j, count: 10 }
+  - track: { name: report.shared }
+    as_users: { prefix: z30c-js, count: 10 }
+  - track: { name: report.shared }
+    as_users: { prefix: z30c-is, count: 10 }
+  - track: { name: report.shared }
+    as_users: { prefix: z30c-ijs, count: 10 }
+  - track: { name: report.shared }
+    as_users: { prefix: z30c-s, count: 10 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # The sets {invited, joined}, {joined, shared} and {invited, shared}
+  # form a cycle: no goal's sets form a chain. The last of them in
+  # canonical order, {joined, shared}, is hidden; every number is 10 or
+  # more people apart.
+  - query:
+      actor: z30-admin
+      question:
+        funnel: sharing
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: joined, visitors: 40 }
+          - { step: shared, visitors: null }
+        suppressed:
+          - { cell: { step: shared }, reason: complementary }
+        partial: []
+  - query:
+      actor: z30-admin
+      question:
+        funnel: onboarding
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { step: invited, visitors: 40 }
+          - { step: joined, visitors: 20 }
+        suppressed: []
+        partial: []
+  - query:
+      actor: z30-admin
+      question:
+        funnel: loop
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { step: shared, visitors: 40 }
+          - { step: invited, visitors: 20 }
+        suppressed: []
+        partial: []

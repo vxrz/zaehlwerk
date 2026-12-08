@@ -1,0 +1,277 @@
+{
+  "description": "Goal-set suppression cases for every SDK (spec \"Goals and funnels\", decisions 0015 and 0020). Each case is one day: the goal sets with their visitors (ids [] is the day's total; hidden is the state of a goal's own day-cell), k and, where given, the search budget (default 200000). hidden lists every suppressed set with its reason, ids in byte order, sets in canonical order; the order of the input sets must not matter.",
+  "cases": [
+    {
+      "name": "gap: a step one person below the step before",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 40},
+        {"ids": ["a", "b"], "visitors": 39}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "gap: compares with shown subsets only",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 20},
+        {"ids": ["a", "b"], "visitors": 18},
+        {"ids": ["a", "b", "c"], "visitors": 12}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "gap: across funnels [a, b, c] and [a, c]",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 30},
+        {"ids": ["b"], "visitors": 30},
+        {"ids": ["c"], "visitors": 30},
+        {"ids": ["a", "b"], "visitors": 20},
+        {"ids": ["a", "b", "c"], "visitors": 8},
+        {"ids": ["a", "c"], "visitors": 9}
+      ],
+      "hidden": [
+        {"ids": ["a", "b", "c"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "below k",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 12},
+        {"ids": ["a", "b"], "visitors": 4}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "below_k"}
+      ]
+    },
+    {
+      "name": "a goal's own state carries over",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 9, "hidden": "complementary"},
+        {"ids": ["b"], "visitors": 8},
+        {"ids": ["a", "b"], "visitors": 8}
+      ],
+      "hidden": [
+        {"ids": ["a"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "one set, two counts: hidden",
+      "k": 5,
+      "sets": [
+        {"ids": ["a"], "visitors": 40},
+        {"ids": ["b"], "visitors": 40},
+        {"ids": ["a", "b"], "visitors": 20},
+        {"ids": ["b", "a"], "visitors": 21}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "block: the day total tells who reached neither goal (20 - 12 - 11 + 6 = 3)",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 20},
+        {"ids": ["a"], "visitors": 12},
+        {"ids": ["b"], "visitors": 11},
+        {"ids": ["a", "b"], "visitors": 6}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "block: the day total, 8 reached neither",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 25},
+        {"ids": ["a"], "visitors": 12},
+        {"ids": ["b"], "visitors": 11},
+        {"ids": ["a", "b"], "visitors": 6}
+      ],
+      "hidden": []
+    },
+    {
+      "name": "block: four numbers tell who reached a only (22 - 15 - 15 + 10 = 2)",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 22},
+        {"ids": ["b"], "visitors": 50},
+        {"ids": ["c"], "visitors": 50},
+        {"ids": ["a", "b"], "visitors": 15},
+        {"ids": ["a", "c"], "visitors": 15},
+        {"ids": ["a", "b", "c"], "visitors": 10}
+      ],
+      "hidden": [
+        {"ids": ["a", "b", "c"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "block: four numbers, 6 reached a only",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 26},
+        {"ids": ["b"], "visitors": 50},
+        {"ids": ["c"], "visitors": 50},
+        {"ids": ["a", "b"], "visitors": 15},
+        {"ids": ["a", "c"], "visitors": 15},
+        {"ids": ["a", "b", "c"], "visitors": 10}
+      ],
+      "hidden": []
+    },
+    {
+      "name": "block: a set nobody is in counts as known",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 24},
+        {"ids": ["b"], "visitors": 30},
+        {"ids": ["c"], "visitors": 30},
+        {"ids": ["a", "b"], "visitors": 12},
+        {"ids": ["a", "c"], "visitors": 10},
+        {"ids": ["a", "b", "c"], "visitors": 0}
+      ],
+      "hidden": [
+        {"ids": ["a", "c"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "a set nobody is in is never hidden",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 20},
+        {"ids": ["a"], "visitors": 12},
+        {"ids": ["b"], "visitors": 7},
+        {"ids": ["a", "b"], "visitors": 0}
+      ],
+      "hidden": []
+    },
+    {
+      "name": "meet: [a, s, t] and [b, s, t] without {s, t}",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 40},
+        {"ids": ["b"], "visitors": 40},
+        {"ids": ["s"], "visitors": 60},
+        {"ids": ["t"], "visitors": 50},
+        {"ids": ["a", "s"], "visitors": 30},
+        {"ids": ["a", "s", "t"], "visitors": 20},
+        {"ids": ["b", "s"], "visitors": 30},
+        {"ids": ["b", "s", "t"], "visitors": 20}
+      ],
+      "hidden": [
+        {"ids": ["b", "s", "t"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "meet: the same sets in reverse order give the same result",
+      "k": 5,
+      "sets": [
+        {"ids": ["b", "s", "t"], "visitors": 20},
+        {"ids": ["b", "s"], "visitors": 30},
+        {"ids": ["a", "s", "t"], "visitors": 20},
+        {"ids": ["a", "s"], "visitors": 30},
+        {"ids": ["t"], "visitors": 50},
+        {"ids": ["s"], "visitors": 60},
+        {"ids": ["b"], "visitors": 40},
+        {"ids": ["a"], "visitors": 40},
+        {"ids": [], "visitors": 100}
+      ],
+      "hidden": [
+        {"ids": ["b", "s", "t"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "meet: renamed so that the other funnel is later in byte order",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["z"], "visitors": 40},
+        {"ids": ["b"], "visitors": 40},
+        {"ids": ["s"], "visitors": 60},
+        {"ids": ["t"], "visitors": 50},
+        {"ids": ["z", "s"], "visitors": 30},
+        {"ids": ["z", "s", "t"], "visitors": 20},
+        {"ids": ["b", "s"], "visitors": 30},
+        {"ids": ["b", "s", "t"], "visitors": 20}
+      ],
+      "hidden": [
+        {"ids": ["s", "t", "z"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "meet: a funnel [s, t] shows the shared goals",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 40},
+        {"ids": ["b"], "visitors": 40},
+        {"ids": ["s"], "visitors": 60},
+        {"ids": ["t"], "visitors": 50},
+        {"ids": ["a", "s"], "visitors": 30},
+        {"ids": ["a", "s", "t"], "visitors": 20},
+        {"ids": ["b", "s"], "visitors": 30},
+        {"ids": ["b", "s", "t"], "visitors": 20},
+        {"ids": ["s", "t"], "visitors": 40}
+      ],
+      "hidden": []
+    },
+    {
+      "name": "cycle: [a, b], [b, c] and [c, a]",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 50},
+        {"ids": ["b"], "visitors": 50},
+        {"ids": ["c"], "visitors": 50},
+        {"ids": ["a", "b"], "visitors": 25},
+        {"ids": ["b", "c"], "visitors": 25},
+        {"ids": ["a", "c"], "visitors": 25}
+      ],
+      "hidden": [
+        {"ids": ["b", "c"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "budget: a search of one step hides every set it can",
+      "k": 5,
+      "budget": 1,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 50},
+        {"ids": ["b"], "visitors": 50},
+        {"ids": ["a", "b"], "visitors": 25},
+        {"ids": ["a", "b", "c"], "visitors": 10},
+        {"ids": ["c"], "visitors": 40}
+      ],
+      "hidden": [
+        {"ids": ["a", "b"], "reason": "complementary"},
+        {"ids": ["a", "b", "c"], "reason": "complementary"}
+      ]
+    },
+    {
+      "name": "budget: the same sets within the budget",
+      "k": 5,
+      "sets": [
+        {"ids": [], "visitors": 100},
+        {"ids": ["a"], "visitors": 50},
+        {"ids": ["b"], "visitors": 50},
+        {"ids": ["a", "b"], "visitors": 25},
+        {"ids": ["a", "b", "c"], "visitors": 10},
+        {"ids": ["c"], "visitors": 40}
+      ],
+      "hidden": []
+    }
+  ]
+}
