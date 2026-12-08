@@ -203,6 +203,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.addEventListener('zw-explain', this.#onExplain);
     this.addEventListener('zw-room', this.#onRoom);
     this.addEventListener('zw-rows', this.#onRows);
+    this.addEventListener('zw-apply-view', this.#onApplyView);
   }
 
   override disconnectedCallback(): void {
@@ -214,6 +215,7 @@ export class ZaehlwerkDashboard extends LitElement {
     this.removeEventListener('zw-explain', this.#onExplain);
     this.removeEventListener('zw-room', this.#onRoom);
     this.removeEventListener('zw-rows', this.#onRows);
+    this.removeEventListener('zw-apply-view', this.#onApplyView);
     super.disconnectedCallback();
   }
 
@@ -226,6 +228,11 @@ export class ZaehlwerkDashboard extends LitElement {
   readonly #onSetView = (e: Event) => {
     const change = (e as CustomEvent<ViewChange>).detail;
     this.setView({ ...change });
+  };
+
+  /** A saved view the person opened: it replaces the whole view. */
+  readonly #onApplyView = (e: Event) => {
+    this.setView((e as CustomEvent<ViewState>).detail);
   };
 
   readonly #onExplain = (e: Event) => {
@@ -589,7 +596,9 @@ export class ZaehlwerkDashboard extends LitElement {
           type="checkbox"
           .checked=${cmp.on && this.view.compare}
           ?disabled=${!cmp.on}
-          aria-describedby=${ifDefined(hint === undefined ? undefined : 'compare-hint')}
+          aria-describedby=${ifDefined(
+            hint === undefined ? undefined : 'compare-hint',
+          )}
           @change=${(e: Event) => {
             this.setView({ compare: (e.target as HTMLInputElement).checked });
           }}
@@ -610,6 +619,11 @@ export class ZaehlwerkDashboard extends LitElement {
               .room=${this.#filterRoom(meta)}
             ></zw-filter-bar>`
       }
+      <zw-saved-views
+        .view=${this.view}
+        .locale=${loc}
+        .namespace=${this.api}
+      ></zw-saved-views>
       ${
         isEmpty(range)
           ? nothing

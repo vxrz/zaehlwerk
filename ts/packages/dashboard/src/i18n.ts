@@ -264,6 +264,31 @@ const en = {
   al_actor_hint: 'Exact name',
   outcome_not_allowed: 'Not allowed by the profile',
   outcome_invalid: 'Invalid question',
+  views_button: 'Saved views',
+  views_title: 'Saved views',
+  views_name: 'Name for this view',
+  views_save: 'Save current view',
+  views_empty: 'No saved views yet.',
+  views_list: 'Your saved views',
+  views_open: 'Open',
+  views_rename: 'Rename',
+  views_delete: 'Delete',
+  views_new_name: 'New name',
+  views_saved: 'Saved view “{name}”.',
+  views_renamed: 'Renamed to “{name}”.',
+  views_deleted: 'Deleted view “{name}”.',
+  views_opened: 'Opened view “{name}”.',
+  views_name_invalid:
+    'Enter a name of 1 to {max} characters, without control characters.',
+  views_taken: 'A view named “{name}” already exists.',
+  views_full: 'You can keep up to {n} views. Delete one first.',
+  views_unavailable:
+    'Saved views need browser storage, which is not available here. Nothing can be saved.',
+  views_write_failed:
+    'Could not save: the browser refused to store it (storage may be full or blocked).',
+  views_missing: 'That view no longer exists.',
+  views_note:
+    'Views are stored in this browser only and are not shared with anyone.',
 } satisfies Catalog;
 
 const de: Record<keyof typeof en, Message> = {
@@ -534,6 +559,32 @@ const de: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Genauer Name',
   outcome_not_allowed: 'Vom Profil nicht erlaubt',
   outcome_invalid: 'Ungültige Frage',
+  views_button: 'Gespeicherte Ansichten',
+  views_title: 'Gespeicherte Ansichten',
+  views_name: 'Name für diese Ansicht',
+  views_save: 'Aktuelle Ansicht speichern',
+  views_empty: 'Noch keine gespeicherten Ansichten.',
+  views_list: 'Ihre gespeicherten Ansichten',
+  views_open: 'Öffnen',
+  views_rename: 'Umbenennen',
+  views_delete: 'Löschen',
+  views_new_name: 'Neuer Name',
+  views_saved: 'Ansicht „{name}“ gespeichert.',
+  views_renamed: 'Umbenannt in „{name}“.',
+  views_deleted: 'Ansicht „{name}“ gelöscht.',
+  views_opened: 'Ansicht „{name}“ geöffnet.',
+  views_name_invalid:
+    'Geben Sie einen Namen mit 1 bis {max} Zeichen ein, ohne Steuerzeichen.',
+  views_taken: 'Eine Ansicht namens „{name}“ gibt es schon.',
+  views_full:
+    'Sie können bis zu {n} Ansichten behalten. Löschen Sie zuerst eine.',
+  views_unavailable:
+    'Gespeicherte Ansichten brauchen den Speicher des Browsers, der hier nicht verfügbar ist. Es kann nichts gespeichert werden.',
+  views_write_failed:
+    'Speichern nicht möglich: Der Browser hat das Speichern verweigert (Speicher voll oder gesperrt).',
+  views_missing: 'Diese Ansicht gibt es nicht mehr.',
+  views_note:
+    'Ansichten werden nur in diesem Browser gespeichert und mit niemandem geteilt.',
 };
 
 const fr: Record<keyof typeof en, Message> = {
@@ -805,6 +856,31 @@ const fr: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nom exact',
   outcome_not_allowed: 'Non autorisée par le profil',
   outcome_invalid: 'Question non valide',
+  views_button: 'Vues enregistrées',
+  views_title: 'Vues enregistrées',
+  views_name: 'Nom de cette vue',
+  views_save: 'Enregistrer la vue actuelle',
+  views_empty: 'Aucune vue enregistrée pour l’instant.',
+  views_list: 'Vos vues enregistrées',
+  views_open: 'Ouvrir',
+  views_rename: 'Renommer',
+  views_delete: 'Supprimer',
+  views_new_name: 'Nouveau nom',
+  views_saved: 'Vue « {name} » enregistrée.',
+  views_renamed: 'Renommée en « {name} ».',
+  views_deleted: 'Vue « {name} » supprimée.',
+  views_opened: 'Vue « {name} » ouverte.',
+  views_name_invalid:
+    'Saisissez un nom de 1 à {max} caractères, sans caractères de contrôle.',
+  views_taken: 'Une vue nommée « {name} » existe déjà.',
+  views_full: 'Vous pouvez garder jusqu’à {n} vues. Supprimez-en une d’abord.',
+  views_unavailable:
+    'Les vues enregistrées utilisent le stockage du navigateur, qui n’est pas disponible ici. Rien ne peut être enregistré.',
+  views_write_failed:
+    'Enregistrement impossible : le navigateur a refusé de stocker la vue (stockage plein ou bloqué).',
+  views_missing: 'Cette vue n’existe plus.',
+  views_note:
+    'Les vues sont stockées dans ce navigateur uniquement et ne sont partagées avec personne.',
 };
 
 const es: Record<keyof typeof en, Message> = {
@@ -1071,6 +1147,31 @@ const es: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nombre exacto',
   outcome_not_allowed: 'No permitido por el perfil',
   outcome_invalid: 'Pregunta no válida',
+  views_button: 'Vistas guardadas',
+  views_title: 'Vistas guardadas',
+  views_name: 'Nombre de esta vista',
+  views_save: 'Guardar la vista actual',
+  views_empty: 'Todavía no hay vistas guardadas.',
+  views_list: 'Sus vistas guardadas',
+  views_open: 'Abrir',
+  views_rename: 'Renombrar',
+  views_delete: 'Eliminar',
+  views_new_name: 'Nombre nuevo',
+  views_saved: 'Vista «{name}» guardada.',
+  views_renamed: 'Renombrada a «{name}».',
+  views_deleted: 'Vista «{name}» eliminada.',
+  views_opened: 'Vista «{name}» abierta.',
+  views_name_invalid:
+    'Introduzca un nombre de 1 a {max} caracteres, sin caracteres de control.',
+  views_taken: 'Ya existe una vista llamada «{name}».',
+  views_full: 'Puede conservar hasta {n} vistas. Elimine una primero.',
+  views_unavailable:
+    'Las vistas guardadas necesitan el almacenamiento del navegador, que no está disponible aquí. No se puede guardar nada.',
+  views_write_failed:
+    'No se pudo guardar: el navegador rechazó el almacenamiento (puede estar lleno o bloqueado).',
+  views_missing: 'Esa vista ya no existe.',
+  views_note:
+    'Las vistas se guardan solo en este navegador y no se comparten con nadie.',
 };
 
 const it: Record<keyof typeof en, Message> = {
@@ -1343,6 +1444,32 @@ const it: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Nome esatto',
   outcome_not_allowed: 'Non consentito dal profilo',
   outcome_invalid: 'Domanda non valida',
+  views_button: 'Visualizzazioni salvate',
+  views_title: 'Visualizzazioni salvate',
+  views_name: 'Nome di questa visualizzazione',
+  views_save: 'Salva la visualizzazione attuale',
+  views_empty: 'Nessuna visualizzazione salvata finora.',
+  views_list: 'Le tue visualizzazioni salvate',
+  views_open: 'Apri',
+  views_rename: 'Rinomina',
+  views_delete: 'Elimina',
+  views_new_name: 'Nuovo nome',
+  views_saved: 'Visualizzazione «{name}» salvata.',
+  views_renamed: 'Rinominata in «{name}».',
+  views_deleted: 'Visualizzazione «{name}» eliminata.',
+  views_opened: 'Visualizzazione «{name}» aperta.',
+  views_name_invalid:
+    'Inserisci un nome da 1 a {max} caratteri, senza caratteri di controllo.',
+  views_taken: 'Esiste già una visualizzazione chiamata «{name}».',
+  views_full:
+    'Puoi conservare fino a {n} visualizzazioni. Eliminane prima una.',
+  views_unavailable:
+    'Le visualizzazioni salvate richiedono la memoria del browser, che qui non è disponibile. Non si può salvare nulla.',
+  views_write_failed:
+    'Salvataggio non riuscito: il browser ha rifiutato di memorizzare la visualizzazione (memoria piena o bloccata).',
+  views_missing: 'Questa visualizzazione non esiste più.',
+  views_note:
+    'Le visualizzazioni sono memorizzate solo in questo browser e non sono condivise con nessuno.',
 };
 
 const nl: Record<keyof typeof en, Message> = {
@@ -1611,6 +1738,32 @@ const nl: Record<keyof typeof en, Message> = {
   al_actor_hint: 'Exacte naam',
   outcome_not_allowed: 'Niet toegestaan door het profiel',
   outcome_invalid: 'Ongeldige vraag',
+  views_button: 'Opgeslagen weergaven',
+  views_title: 'Opgeslagen weergaven',
+  views_name: 'Naam van deze weergave',
+  views_save: 'Huidige weergave opslaan',
+  views_empty: 'Nog geen opgeslagen weergaven.',
+  views_list: 'Uw opgeslagen weergaven',
+  views_open: 'Openen',
+  views_rename: 'Hernoemen',
+  views_delete: 'Verwijderen',
+  views_new_name: 'Nieuwe naam',
+  views_saved: 'Weergave “{name}” opgeslagen.',
+  views_renamed: 'Hernoemd naar “{name}”.',
+  views_deleted: 'Weergave “{name}” verwijderd.',
+  views_opened: 'Weergave “{name}” geopend.',
+  views_name_invalid:
+    'Voer een naam van 1 tot {max} tekens in, zonder stuurtekens.',
+  views_taken: 'Er bestaat al een weergave met de naam “{name}”.',
+  views_full:
+    'U kunt maximaal {n} weergaven bewaren. Verwijder eerst een weergave.',
+  views_unavailable:
+    'Opgeslagen weergaven hebben de opslag van de browser nodig, die hier niet beschikbaar is. Er kan niets worden opgeslagen.',
+  views_write_failed:
+    'Opslaan mislukt: de browser weigerde de opslag (vol of geblokkeerd).',
+  views_missing: 'Die weergave bestaat niet meer.',
+  views_note:
+    'Weergaven worden alleen in deze browser opgeslagen en met niemand gedeeld.',
 };
 
 export type Key = keyof typeof en;
