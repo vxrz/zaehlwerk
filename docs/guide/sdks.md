@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | **In progress** for v0.3: `go/` has profiles, configuration validation, the compliance description, ingestion and the jobs (rollup, day close, retention) on SQLite and PostgreSQL; no queries or HTTP yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| Go | **In progress** for v0.3: `go/` has profiles, configuration validation, the compliance description, ingestion, the jobs (rollup, day close, retention) and the query layer on SQLite and PostgreSQL; no HTTP yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
@@ -142,9 +142,14 @@ in-process scheduler for `Jobs: "auto"` (a goroutine with a timer, stopped
 by `Close` or by cancelling the context given to `New`), and `Record` and
 `Track` start the jobs in the background when day close is overdue. The
 rows are those of TypeScript; a test compares them with a fixture the
-TypeScript SDK produced. Go does not yet answer queries or serve HTTP, so
-its runner lists the scenarios that need them as pending, each pinned at
-its first query, collector or meta step; every step before it runs. `make
+TypeScript SDK produced. Go answers questions: `Ask` applies the same
+checks, suppression (k, complementary cells, module lines, cells with no
+person behind them, `hide`, hour buckets, multi-day cells) and access
+log as TypeScript, and a test compares its answers and refusals with the
+text the TypeScript SDK wrote for the same events. Go does not yet serve
+HTTP, so its runner lists the scenarios that need the collector or the
+meta endpoint as pending, each pinned at its first such step; every step
+before it runs. `make
 check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
 are installed; CI installs both. The minimum versions are declared
@@ -154,7 +159,7 @@ releases that `uv` and the Go toolchain line pick.
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
 | Python | None yet | None yet |
-| Go | 7 of 29 files (Z02, Z03, Z08, Z09, Z11-views, both Z12), on SQLite and PostgreSQL; the other 22 are pending on queries (#143) or HTTP (#144), and run up to their first such step | All 7 (the description without `software`, byte for byte) |
+| Go | 25 of 29 files, on SQLite and PostgreSQL; Z10, Z11-views-none, Z13 and Z14 are pending on HTTP (#144), and run up to their first collector or meta step | All 7 (the description without `software`, byte for byte) |
 
 ## Adding an SDK
 

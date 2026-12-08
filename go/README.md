@@ -3,8 +3,9 @@
 The Go SDK of Zählwerk, module `github.com/vxrz/zaehlwerk/go`. It is
 being ported from the TypeScript SDK. Today it validates configuration,
 produces the compliance description, records views and events into
-SQLite or PostgreSQL and runs the jobs (rollup, day close, retention); it
-does not yet answer queries or serve HTTP. The ground rules are in
+SQLite or PostgreSQL, runs the jobs (rollup, day close, retention) and
+answers questions through the query layer; it does not yet serve HTTP
+(the API, the collector and the dashboard). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md), and the
 status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -68,7 +69,14 @@ annex := zaehlwerk.RenderCompliance(d, zaehlwerk.German) // Markdown; English or
 - The host passes its `*sql.DB` and the `Dialect` in `Config.Database`
   and `Config.Dialect`. Request context is a `Request` carried by
   `WithRequest(ctx, ...)` instead of AsyncLocalStorage.
-- `onAccess` and `authorize` arrive with the query task.
+- `OnAccess` takes the request's `context.Context` and returns an error
+  instead of throwing. `authorize` arrives with the HTTP handler.
+- `Ask` returns the refusal as its error, a `*Refusal` (`Code`,
+  `Detail`), instead of a `{ error, detail }` value. `Question` is typed,
+  so the refusals TypeScript gives for values of the wrong type (a
+  dimension that is not a string) do not exist. `Filters` is a map, so
+  a question with several bad filters is refused for the first in byte
+  order of the dimension; TypeScript takes the order the caller wrote.
 - A referrer's host is read with `net/url` plus punycode for non-ASCII
   names and follows the URL standard for IPv4 numbers, IPv6, percent
   escapes and ports; of UTS #46 only lower case, full-width ASCII and
@@ -150,16 +158,60 @@ defer z.Close()          // stops the scheduler, waits for background work
   cancelled; pass a context that lives as long as the instance, not a
   request's. It uses no dependency beyond the standard library. With
   `Jobs: "manual"` the host calls `RunJobs` at least once a day.
-- **Overdue check.** `Record` and `Track` (and `ask` once queries exist)
-  check, at most once a minute per instance, whether a UTC day ended more
+- **Overdue check.** `Record`, `Track` and `Ask` check, at most once a minute per instance, whether a UTC day ended more
   than two hours ago and is not closed. If so they call
   `OnWarning` once per overdue day (`day_close_overdue`, with
   `LastDayClose`) and start `RunJobs` in the background; the call itself
   does not wait. A failing background run is reported as `job_failed`.
-  After `Close`, `Record`, `Track` and `RunJobs` return `ErrClosed`.
+  After `Close`, `Record`, `Track`, `Ask` and `RunJobs` return `ErrClosed`.
 - **Job drivers.** Go has no hand-over to a `Config.JobsDriver` yet. With
   one set the instance runs no scheduler of its own, but `RunJobs` and the
   overdue check still run the jobs in-process, under the same leases.
+
+## Questions
+
+```go
+a, err := z.Ask(ctx, "admin-1", zaehlwerk.Question{
+    Metrics:    []string{"events", "visitors"},
+    Dimensions: []string{"route"},
+    Period:     zaehlwerk.Period{From: "2026-12-01", To: "2026-12-01"},
+})
+var ref *zaehlwerk.Refusal
+if errors.As(err, &ref) {
+    // ref.Code is "not_allowed_by_profile" or "invalid_question".
+}
+for _, row := range a.Rows {
+    route, _ := row.Get("route")   // string
+    events, _ := row.Get("events") // int64, or nil when suppressed
+    fmt.Println(route, events)
+}
+```
+
+- **Same answers as TypeScript.** `Ask` is a port of
+  `ts/packages/zaehlwerk/src/query`: the plan with the same checks in
+  the same order and the same refusal texts, day-cells of every grouped
+  member read from `rollup_day`, suppression below k with complementary
+  cells along every line and module line, cells with no person behind
+  them, `suppressed_rows: hide`, hour buckets from `rollup_hour` checked
+  against their day-cells, and multi-day cells with `Partial`. An answer
+  encodes as JSON in the key order `JSON.stringify` gives (a `Cell` is
+  an ordered list of `Field`s). `query_test.go` replays one set of raw
+  events through five configurations (`product` with k 5 and with k 3
+  and module depth 2, `workforce`, `public-site` with k 1 and k 2) and
+  compares 47 answers and refusals each with the text the TypeScript SDK
+  wrote, and the access log with its SHA-256
+  (`testdata/query_parity.json`; `testdata/regen-query-parity.sh`
+  regenerates it from `testdata/gen-query-parity.test.ts`).
+- **Access log and `OnAccess`.** Every question, refused ones too, is
+  written to `<prefix>access_log` when the access log is on (actor,
+  time, outcome and the question as JSON, never the answer) and handed
+  to `Config.OnAccess` before it is answered. An error from either stops
+  the question and `Ask` returns it.
+- `Dimensions()` lists the dimensions a question may use and `K()` the
+  k every answer applies. `Ask` with an empty actor returns
+  `ErrNoActor`; after `Close` it returns `ErrClosed`.
+- `MaxPeriodDays` bounds the period only in the HTTP API, as in
+  TypeScript today; `Ask` itself takes any period.
 
 ## Develop
 
