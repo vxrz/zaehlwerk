@@ -22,3 +22,19 @@ func Read(name string) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// List returns the names of the files directly inside a directory of
+// files/, such as "schema/sqlite", in name order.
+func List(dir string) ([]string, error) {
+	entries, err := fs.ReadDir(files, "files/"+dir)
+	if err != nil {
+		return nil, fmt.Errorf("zaehlwerk: generated directory %q is missing; run scripts/sdk-assets.sh: %w", dir, err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
