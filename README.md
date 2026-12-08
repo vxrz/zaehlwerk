@@ -53,7 +53,7 @@ released as `0.x`.
 |---|---|
 | TypeScript | Available (`zaehlwerk` on npm) |
 | Python | Planned (M2) |
-| Go | Planned (M3) |
+| Go | In progress for v0.3 (`go/`): the same core, an `http.Handler` and a `net/http` middleware (chi and echo go through it); not yet released, see [the guide](docs/guide/go.md) |
 | Rust | Planned (M3) |
 
 Details and the task list: [docs/plan/m1.md](docs/plan/m1.md).

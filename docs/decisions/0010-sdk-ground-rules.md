@@ -21,8 +21,11 @@ before it is called done.
   - Python: the PyPI distribution and the import package are both
     `zaehlwerk`. Source layout: `python/src/zaehlwerk/`.
   - Go: the module path is `github.com/vxrz/zaehlwerk/go`. Its root
-    package is named `zaehlwerk`. Framework adapters are subpackages,
-    for example `github.com/vxrz/zaehlwerk/go/chi`. Release tags are
+    package is named `zaehlwerk`. The `net/http` adapter is in the
+    root package (`Middleware`), because it needs no dependency; chi and
+    echo use it. An adapter that would need a third-party router goes
+    into its own nested module, so that the core module never requires a
+    framework. Release tags are
     `go/vX.Y.Z`, as Go requires for a module in a subdirectory.
 - **Versions.** Each SDK has its own version number. Python and Go start
   at 0.1.0. `docs/guide/sdks.md` says which scenarios each SDK passes,
@@ -106,4 +109,4 @@ before it is called done.
   `zaehlwerk`. Go tools then write an explicit import name; the
   documentation shows it.
 - Releasing Go needs one scripted step: commit the assets off-branch and
-  tag that commit. GO6 writes it.
+  tag that commit. It is `scripts/go-release.sh`.

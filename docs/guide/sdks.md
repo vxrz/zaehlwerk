@@ -6,13 +6,14 @@
 |---|---|---|---|---|
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
-| Go | **In progress** for v0.3: `go/` has profiles, configuration validation, the compliance description, ingestion, the jobs (rollup, day close, retention), the query layer, and the HTTP API, collector and dashboard as an `http.Handler`, on SQLite and PostgreSQL | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
+| Go | **In progress** for v0.3: `go/` has profiles, configuration validation, the compliance description, ingestion, the jobs (rollup, day close, retention), the query layer, and the HTTP API, collector and dashboard as an `http.Handler`, on SQLite and PostgreSQL; a `net/http` middleware; a release workflow, nothing published yet | `net/http` middleware, which chi and echo use too (available); gin (not covered) | Web component | M3 |
 | Rust | Planned. No code yet | `tower` layer for Axum and Loco | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
 acceptance case for TypeScript. For the TypeScript SDK see
-[Using the TypeScript SDK](typescript.md). The Python and Go ports
+[Using the TypeScript SDK](typescript.md), for Go [Using the Go SDK](go.md).
+The Python and Go ports
 follow [Python and Go](#python-and-go) below; issues #134 to #145 track
 them. Rust is described only in the spec; `rust/` does not exist yet.
 
@@ -31,7 +32,7 @@ flowchart LR
     subgraph sdks["SDKs"]
         ts["TypeScript<br/>(available)"]
         py["Python (planned)"]
-        go["Go (planned)"]
+        go["Go (in progress)"]
         rs["Rust (planned)"]
     end
     shared -->|"implement and must pass"| sdks
@@ -104,7 +105,7 @@ below are what exists so far.
 | | Python | Go |
 |---|---|---|
 | Directory | `python/` | `go/` |
-| Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go`, package `zaehlwerk`, tags `go/vX.Y.Z` |
+| Package | `zaehlwerk` on PyPI | module `github.com/vxrz/zaehlwerk/go` (not yet released), package `zaehlwerk`, tags `go/vX.Y.Z` |
 | Minimum | Python 3.11 | Go 1.26 |
 | Database | DB-API 2: `sqlite3`, psycopg 3 (extra `zaehlwerk[postgres]`) (planned) | `database/sql` with any driver; `?` is rewritten to `$n` for PostgreSQL |
 | Runtime dependencies | None; psycopg only through the optional extra | None |
@@ -115,7 +116,8 @@ migrations and the dashboard bundle. [`scripts/sdk-assets.sh`](../../scripts/sdk
 builds them from `spec/` and `ts/packages/dashboard` and copies them
 into `python/src/zaehlwerk/_assets/` and `go/internal/assets/files/`.
 They are not committed. The Python wheel includes them; a Go release
-will tag a commit that carries them (decision 0010). A port is complete
+tags a commit that carries them, on no branch (decision 0010,
+`scripts/go-release.sh`). A port is complete
 when it passes every scenario and every compliance case in
 `spec/compliance/`; until then its runner names the scenarios still
 pending.
@@ -155,7 +157,13 @@ check` builds the generated files and runs ruff, mypy and pytest for
 `python/` and gofmt, `go vet` and `go test` for `go/` when `uv` and `go`
 are installed; CI installs both. The minimum versions are declared
 (`requires-python`, the `go` line in `go.mod`) but CI tests the newer
-releases that `uv` and the Go toolchain line pick.
+releases that `uv` and the Go toolchain line pick. Go has a `net/http`
+middleware (`Middleware`) that mounts the handler, lets `Track` find its
+request and records views with the route template, and chi and echo go
+through it (see [Using the Go SDK](go.md)); a tag `go/vX.Y.Z` is the Go
+release, checked by a workflow that publishes nothing
+([Releasing](../RELEASING.md#go-module)), and no version has been
+released yet.
 
 | SDK | Scenarios passing | Compliance cases passing |
 |---|---|---|
