@@ -118,8 +118,9 @@ The rules above apply to .NET as well, with these specifics:
   namespace are `Zaehlwerk`. Tests are in `dotnet/tests/`. The ASP.NET
   Core adapter (CS6) is a second package, `Zaehlwerk.AspNetCore`, so a
   host that does not use ASP.NET Core never references it.
-- **Version.** Its own, starting at 0.1.0, in `Zaehlwerk.csproj`; release
-  tags are `dotnet/vX.Y.Z`.
+- **Version.** Its own, starting at 0.1.0, in `dotnet/Directory.Build.props`,
+  one number for both packages; release tags are `dotnet/vX.Y.Z` and
+  publish both.
 - **Minimum runtime.** `net10.0`, the current LTS. It is the only target
   framework: .NET 8 reached end of support in November 2026.
   `dotnet/global.json` pins the SDK feature band (`rollForward:

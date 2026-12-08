@@ -7,7 +7,7 @@
 | TypeScript | **Available**, the only SDK today: `zaehlwerk` on npm | One core with Fastify, Express, Hono, Next.js, React Router, Node and web adapters, and a cookieless page-view beacon | Web component under `basePath` | M1 |
 | Python | **In progress** for v0.3: `python/` holds a scaffold with no API yet | ASGI middleware for NiceGUI and FastAPI; `track()` and a page hook for Streamlit | Native NiceGUI charts and a Streamlit component | M2 |
 | Go | **In progress** for v0.3: `go/` holds a scaffold with no API yet | `net/http` middleware; chi, echo and gin adapters | Web component | M3 |
-| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration, the compliance description, ingestion, storage, the jobs, the query layer, and the HTTP handler with the collector and the dashboard; no framework adapter yet | ASP.NET Core middleware in a separate package | Web component | M3 |
+| C#/.NET | **In progress** for v0.3: `dotnet/` has profiles, configuration, the compliance description, ingestion, storage, the jobs, the query layer, the HTTP handler with the collector and the dashboard, and the ASP.NET Core middleware in the separate package `Zaehlwerk.AspNetCore`; no version published to NuGet yet | ASP.NET Core middleware | Web component | M3 |
 
 The planned order and the gate between milestones are in the spec,
 "Milestones and open questions". Steward is the first user and the
@@ -137,13 +137,13 @@ releases that `uv` and the Go toolchain line pick.
 ## C#/.NET
 
 The addendum to [decision 0010](../decisions/0010-sdk-ground-rules.md)
-applies the same rules to .NET. The ASP.NET Core adapter in this table
-is still the plan; the library below it, with the HTTP handler, exists.
+applies the same rules to .NET. [Using the C# SDK](dotnet.md) is the way
+in; this section is the status.
 
 | | C#/.NET |
 |---|---|
 | Directory | `dotnet/`, solution `Zaehlwerk.slnx` |
-| Package | `Zaehlwerk` on NuGet; the ASP.NET Core adapter as `Zaehlwerk.AspNetCore` (planned); tags `dotnet/vX.Y.Z` |
+| Package | `Zaehlwerk` on NuGet; the ASP.NET Core adapter as `Zaehlwerk.AspNetCore`; tags `dotnet/vX.Y.Z` |
 | Minimum | .NET 10 (`net10.0`), the only target framework |
 | Database | ADO.NET `DbConnection` with any provider; tested with `Microsoft.Data.Sqlite` and Npgsql |
 | Runtime dependencies | None |
@@ -199,8 +199,17 @@ from the assembly's embedded resources (page, bundle, theme, redirect, with
 the same CSP, ETag and caching). The test project replays one fixture of
 about 220 requests, written by the TypeScript SDK (a byte-identical copy of
 the Python port's), and compares status, headers and body of every answer on
-both backends. The ASP.NET Core adapter that wraps the handler is CS6
-(#168).
+both backends.
+
+Since CS6 `Zaehlwerk.AspNetCore` is the ASP.NET Core adapter, a second
+package that depends on `Zaehlwerk` at the same version and on the shared
+framework `Microsoft.AspNetCore.App` (a framework reference, no NuGet
+package). `app.UseZaehlwerk(zw)` serves the base path through
+`HandleAsync` and records every other request with the route template of
+the matched endpoint; `Track` finds its request through `WithRequest`. The
+adapter holds no behaviour (decision 0005). Tests run a real Kestrel server
+on both backends. The release is `.github/workflows/release-dotnet.yml`, on
+a `dotnet/v<version>` tag ([Releasing](../RELEASING.md#nuget-packages)).
 
 All 29 scenario files pass on both backends, `Z10`, `Z11-views-none`,
 `Z13` and `Z14` among them through the handler. The API and the
@@ -208,8 +217,9 @@ differences from TypeScript are in
 [`dotnet/README.md`](../../dotnet/README.md).
 
 `make check` restores in locked mode and runs
-`dotnet format --verify-no-changes`, the build (warnings are errors) and
-the tests when `dotnet` is installed, with the SDK's and the test
+`dotnet format --verify-no-changes`, the build (warnings are errors), the
+tests and `scripts/dotnet-pack.sh`, which builds both packages and checks
+their contents, when `dotnet` is installed, with the SDK's and the test
 platform's telemetry off. CI installs the SDK named in
 `dotnet/global.json`.
 

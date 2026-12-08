@@ -7,7 +7,8 @@ configuration, the compliance description), it records page views and
 events into the host's database, it runs the jobs (rollup, day close,
 retention) and it answers questions through the query layer, and it serves the HTTP
 API, the collector and the dashboard through a framework-neutral handler. It
-has no framework adapter yet (ASP.NET Core is #168). The ground rules are in
+has no framework in it; the ASP.NET Core adapter is the separate package
+`Zaehlwerk.AspNetCore` ([below](#aspnet-core)). The ground rules are in
 [decision 0010](../docs/decisions/0010-sdk-ground-rules.md) (addendum
 C#/.NET), and the status is in [SDKs and conformance](../docs/guide/sdks.md).
 
@@ -286,6 +287,96 @@ HttpResponse res = await zw.HandleAsync(
   the beacons and their count) runs on the service's semaphore like recording
   does, so a request waits for a write on the shared connection.
 
+## ASP.NET Core
+
+`Zaehlwerk.AspNetCore` is a second NuGet package for .NET 10. It depends on
+`Zaehlwerk` (the same version) and on the shared framework
+`Microsoft.AspNetCore.App`, which the host already has; it adds no package.
+
+```csharp
+using Zaehlwerk;
+using Zaehlwerk.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddZaehlwerk(sp => new ZaehlwerkOptions
+{
+    Profile = "product",
+    Database = new DatabaseOptions { Connection = new SqliteConnection("Data Source=zw.db") },
+    // `request` is the HttpContext:
+    Authorize = (request, action) =>
+        ValueTask.FromResult(request is HttpContext c && c.User.IsInRole("Admin")),
+    Identify = request => (request as HttpContext)?.User.Identity?.Name,
+    TrustProxy = TrustProxyOptions.FromHops(1),
+});
+
+var app = builder.Build();
+app.UseZaehlwerk();                       // or app.UseZaehlwerk(zw) for a service you created
+app.MapGet("/orders/{id:int}", async (int id, ZaehlwerkService zw) =>
+{
+    await zw.TrackAsync("order.viewed");  // finds the request, no argument
+    return Results.Content("...", "text/html");
+});
+app.Run();
+```
+
+- `AddZaehlwerk` registers one `ZaehlwerkService` as a singleton, from
+  options or from a function of the service provider. It is created when
+  `UseZaehlwerk()` resolves it, at start-up, so a wrong setting stops the
+  application there; the host disposes it on shutdown. A service you made
+  with `ZaehlwerkService.Create` goes to `UseZaehlwerk(zw)` and you dispose it.
+- The middleware does two things and nothing else (decision 0005). A
+  request at or below `BasePath` goes to `HandleAsync`, and its answer is
+  written back. Any other request runs the rest of the pipeline inside
+  `WithRequest`, so `TrackAsync` reads the visitor from it with no
+  argument, also in a background task started from the request; then
+  `RecordAsync` gets the method, status, content type, header lines, the
+  connection's address and the route template.
+- **The route template** comes from endpoint routing: the matched
+  `RouteEndpoint`'s `RoutePattern`, with `PathBase` in front. A parameter
+  is `:name`, a catch-all (`{*path}`, `{**path}`) is `*`, and constraints,
+  defaults and `?` are dropped: `/orders/{id:int}` is `/orders/:id`,
+  `/files/{**path}` is `/files/*`. It is built from the parsed pattern
+  rather than from `RawText`, so `{{`, and regular expressions with braces
+  inside a constraint, need no parsing of our own. A request that no route
+  matched has no template and is not recorded; neither is one whose pattern
+  is only a catch-all. The raw path is never recorded.
+- `Authorize`, `Identify` and `RateLimitKey` receive the `HttpContext`
+  (`HandlerContext.Request`, `RequestContext.Request`), so the host's
+  login, claims and policies are available. For policies, call
+  `IAuthorizationService` from `Authorize`; the package ships no helper
+  for it.
+- **The path the handler sees.** The middleware matches the request target
+  as the client sent it (`IHttpRequestFeature.RawTarget`, path part), not
+  `Request.Path`. Checked on Kestrel: `Request.Path` keeps `//` and `%2F`
+  but removes dot segments (also `%2e%2e`) and decodes other escapes, so
+  `/x/../zw/api/v1/meta` reaches the app as `/zw/api/v1/meta`. The handler
+  never sees that: a target that is not `BasePath` or below it, as sent, is
+  an ordinary request for the app (`/ZW/...`, `//zw/...`, `/zw%2Fapi/...`
+  and `/x/../zw/...` serve nothing of Zählwerk), and one below it that has
+  `//`, a trailing slash, `..`, `.` or `%2F` is the handler's 404. Another
+  server may pre-normalise the target; behind IIS or a proxy that rewrites
+  paths, `BasePath` must be the path the app receives. A target that is not
+  in origin form (`GET http://host/...`) falls back to `PathBase` and `Path`.
+- `BasePath` is the path as the client sees it, so with `UsePathBase("/app")`
+  set `BasePath = "/app/zw"`; recorded routes then start with `/app`. With
+  `UsePathBase`, call `UseRouting()` after it, as ASP.NET requires.
+- The answer's headers are appended one per line, the body is written with
+  its `Content-Length`; a request aborted by the client ends quietly.
+  Header lines and the address are copied when the request starts, and
+  `Request` on the contexts is the live `HttpContext`, which the server
+  reuses after the request: read it inside the request.
+- A view that cannot be stored never fails the response: it warns with the
+  code `record_failed` (to `OnWarning`) and the answer is already sent. A
+  request that throws is not recorded.
+- Put the middleware after what must change the request first (forwarded
+  headers, if you use ASP.NET's own instead of `TrustProxy`; then leave
+  `TrustProxy` off, or the header is read twice) and before the endpoints.
+  It works before or after an explicit `UseRouting()`.
+- The package's tests run a real Kestrel server in the test process (no
+  `TestHost` or `Mvc.Testing` package) and check recording, `Track`, serving,
+  odd paths, `UsePathBase`, registration and a failing record, on SQLite and,
+  with `ZW_TEST_PG_URL`, PostgreSQL.
+
 ## Differences from TypeScript
 
 - A choice of a name or a function is two properties: `Profile` or
@@ -310,8 +401,7 @@ HttpResponse res = await zw.HandleAsync(
   the `Host` header, not the request URL's; and where TypeScript's `URL`
   resolves `..` and `.` in a path before matching, the handler matches the
   raw path and answers 404.
-- No framework adapter yet: the ASP.NET Core one is #168. Nothing in the
-  handler depends on ASP.NET.
+- Nothing in the core depends on ASP.NET; the adapter is `Zaehlwerk.AspNetCore`.
 - The Laufzettel integration (`zaehlwerk/laufzettel`) is not ported.
 - `database` is `Database` (a `DbConnection` and a dialect), not a driver
   object; `onWarning` is `OnWarning` and has `forwarded_for_ignored`,
@@ -369,6 +459,12 @@ regenerates it; keep it equal to `python/tests/fixtures/ts_http.json`.
 `HttpTests.cs` adds what the fixture cannot: exact routing, the redirect's
 `Location`, the origin check, a body that never ends, `Authorize`, and a
 closed service.
+
+`scripts/dotnet-pack.sh` (also run by `make check`) builds both packages and
+fails unless the core has no dependency and carries the embedded files, and
+the adapter depends only on `Zaehlwerk` at the same version and on the
+framework reference. Releases are described in
+[RELEASING.md](../docs/RELEASING.md#nuget-packages).
 
 The tests run on SQLite in memory, and on PostgreSQL when `ZW_TEST_PG_URL`
 is set to a `postgres://user:password@host:port/database` URL (each test

@@ -1,5 +1,8 @@
 # Releasing
 
+This page covers the npm package (below) and, after it, the
+[NuGet packages](#nuget-packages).
+
 The npm package `zaehlwerk` (`ts/packages/zaehlwerk`) is published by
 `.github/workflows/release.yml` when a version tag `v<version>` is
 pushed. The workflow runs the full check, then builds and publishes the
@@ -167,3 +170,126 @@ published by the workflow with provenance.
 Steward installs only releases at least 14 days old. Its integration can
 depend on a version 14 days after that version is published, not
 before.
+
+## NuGet packages
+
+The NuGet packages `Zaehlwerk` and `Zaehlwerk.AspNetCore` (`dotnet/`) are
+published together by `.github/workflows/release-dotnet.yml` when a tag
+`dotnet/v<version>` is pushed (for example `dotnet/v0.1.0`). The workflow
+runs the full check, builds the generated files from a clean install, builds
+both packages, checks them, and pushes them with NuGet trusted publishing: no
+API key is stored anywhere. Nobody publishes a version from a laptop. The tag
+is the only trigger, and the environment `nuget` can add an approval step, as
+`npm` does.
+
+### Versions
+
+- Semantic versioning; `0.2.0-rc.1` is a pre-release, which NuGet does not
+  pick unless asked. Before 1.0, a breaking change raises the minor version.
+- One number for both packages, in `dotnet/Directory.Build.props` and in
+  `SdkInfo.Version` (`dotnet/src/Zaehlwerk/SdkInfo.cs`); a test compares the
+  two, and the workflow refuses a tag that does not match the props. The
+  adapter depends on exactly that version of the core.
+- The version appears in the compliance description's `software` field; the
+  tests replace it before they compare.
+
+### What the build checks
+
+`scripts/dotnet-pack.sh` (run by `make check` and by the workflow) builds
+both packages and fails unless:
+
+- `Zaehlwerk` has no dependency and no framework reference, and its assembly
+  carries the embedded generated files (profiles, migrations for both
+  databases, the dashboard bundle);
+- `Zaehlwerk.AspNetCore` depends on `Zaehlwerk` at the same version and on
+  nothing else, has the framework reference `Microsoft.AspNetCore.App`, and
+  holds its assembly.
+
+To look at the files yourself: `scripts/sdk-assets.sh`, then
+`scripts/dotnet-pack.sh dist/nuget` (the directory is not committed).
+
+### One-time set-up
+
+Done once by a maintainer, after the GitHub steps under _One-time set-up_
+above (public repository, protected `main`).
+
+1. **Protect the .NET tags.** Add `dotnet/v*` to the tag ruleset.
+2. **Create the environment `nuget`** (Settings → Environments → New
+   environment): deployment tags `dotnet/v*`, and yourself as required
+   reviewer if you want an approval before each release. Add the variable
+   `NUGET_USER` (a variable, not a secret): your nuget.org profile name.
+3. **nuget.org account:** sign in with two-factor authentication. Check that
+   the ids `Zaehlwerk` and `Zaehlwerk.AspNetCore` are free
+   (`https://www.nuget.org/packages/Zaehlwerk` answers `404`), and reserve
+   the prefix `Zaehlwerk.` if nuget.org offers it for your account.
+4. **Trusted publishing policy** (nuget.org → your account → Trusted
+   Publishing). Add one policy naming: repository owner `vxrz`, repository
+   `zaehlwerk`, workflow file `release-dotnet.yml`, environment `nuget`.
+   The workflow exchanges its OIDC token for an API key that expires within
+   about an hour (`NuGet/login`).
+5. **Pin the login action.** The workflow uses `NuGet/login@v1`, which could
+   not be pinned to a commit SHA when the workflow was written (no network
+   access to look it up). Before the first release, replace `@v1` with the
+   SHA of the release you reviewed, as the other actions are, and delete the
+   `TODO(release)` comment.
+
+**Not verified when this was written.** That nuget.org accepts a trusted
+publishing policy for a package id that does not exist yet, and the exact
+fields of the policy form, could not be checked from the session that wrote
+this page. If the policy form needs an existing package, publish a
+placeholder `0.0.0` of each id by hand first (as for npm above), then add
+the policy. If trusted publishing is not available for your account, fall back
+to an API key: create it on nuget.org limited to these two ids and to the
+push scope with a short expiry, store it as a secret **of the environment
+`nuget`** only (never of the repository, never in a file), and replace the
+login step by `NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}` in the publish
+step. Rotate it before it expires and remove it once a policy works.
+
+### Each release
+
+1. On a branch, set the new version in `dotnet/Directory.Build.props` and in
+   `SdkInfo.Version`, and run `make check`. Open a pull request and merge it
+   once `check` is green.
+2. Tag the merge commit on `main` and push the tag:
+
+   ```sh
+   git fetch origin main
+   git tag -a dotnet/v0.1.0 -m "Zaehlwerk (.NET) 0.1.0" origin/main
+   git push origin dotnet/v0.1.0
+   ```
+
+3. Approve the `nuget` deployment in the workflow run, if a reviewer is
+   required.
+4. Check the result. nuget.org indexes a new version after a few minutes.
+   In an empty directory:
+
+   ```sh
+   dotnet new web -n zwcheck && cd zwcheck
+   dotnet add package Zaehlwerk.AspNetCore --version 0.1.0
+   dotnet build
+   ```
+
+   It must restore both packages and build. Then check the repository
+   commit: `dotnet nuget verify` is not enough for unsigned packages, so open
+   each package page on nuget.org and read its _Source repository_ commit
+   (the packages carry it in their metadata): it must be the tagged commit.
+   A version that nuget.org shows with a different commit, or that has no
+   workflow run behind it, did not go through the workflow: treat it as
+   broken and unlist it.
+5. Write the release notes on GitHub (Releases → Draft a new release, pick
+   the tag).
+
+### When something goes wrong
+
+- **The workflow failed before publishing** (check, tag mismatch, tag not on
+  `main`, build check): nothing was pushed, so the version is still free. Fix
+  the cause on `main`, delete the tag (needs your bypass) and tag the fixed
+  commit with the same version.
+- **The login or the push failed with an authorization error:** nuget.org
+  does not trust the workflow. Check that the policy names exactly this
+  repository, `release-dotnet.yml` and `nuget`, and that `NUGET_USER` is
+  right. Once fixed, re-run the failed job of the same run.
+- **Only the core was pushed:** re-run the failed job; `--skip-duplicate`
+  skips what is already there and pushes the adapter.
+- **A broken version was pushed:** nuget.org never allows a version to be
+  used again, even after a delete. Unlist it and release a fixed one.
