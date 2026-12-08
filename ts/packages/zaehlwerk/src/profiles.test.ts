@@ -24,18 +24,19 @@ describe('parseProfiles', () => {
     expect(Object.keys(p)).toEqual([
       'public-site',
       'product',
+      'workforce',
       'internal-betrvg',
     ]);
     expect(p['public-site'].visitor.identity).toEqual(['ip_ua']);
     expect(p['product'].visitor.identity).toEqual(['user_id', 'ip_ua']);
-    expect(p['internal-betrvg'].time_resolution).toBe('day');
-    expect(p['internal-betrvg'].raw_retention).toBe('day_close');
-    expect(p['internal-betrvg'].k.min).toBe(5);
+    expect(p['workforce'].time_resolution).toBe('day');
+    expect(p['workforce'].raw_retention).toBe('day_close');
+    expect(p['workforce'].k.min).toBe(5);
     expect(p['public-site'].raw_retention).toBe(30);
-    // Decision 0007: only internal-betrvg leaves rows below k out.
+    // Decision 0007: only workforce leaves rows below k out.
     expect(p['public-site'].query.suppressed_rows).toBe('show');
     expect(p['product'].query.suppressed_rows).toBe('show');
-    expect(p['internal-betrvg'].query.suppressed_rows).toBe('hide');
+    expect(p['workforce'].query.suppressed_rows).toBe('hide');
   });
 
   it('rejects an unknown or missing suppressed_rows', () => {
@@ -45,12 +46,10 @@ describe('parseProfiles', () => {
       'query: { suppressed_rows: blur }',
     );
     expect(() => parseProfiles(parse(wrong))).toThrow(
-      /internal-betrvg\.query\.suppressed_rows/,
+      /workforce\.query\.suppressed_rows/,
     );
     const missing = text.replace('    query: { suppressed_rows: hide }\n', '');
-    expect(() => parseProfiles(parse(missing))).toThrow(
-      /internal-betrvg\.query/,
-    );
+    expect(() => parseProfiles(parse(missing))).toThrow(/workforce\.query/);
   });
 
   it('keeps spec/profiles.json identical to spec/profiles.yaml', () => {
@@ -91,7 +90,7 @@ describe('parseProfiles', () => {
     const text = readFileSync(repoYaml, 'utf8');
     const broken = text.replace('    time_resolution: day\n', '');
     expect(() => parseProfiles(parse(broken))).toThrow(
-      /profiles\.internal-betrvg\.time_resolution/,
+      /profiles\.workforce\.time_resolution/,
     );
   });
 
@@ -126,16 +125,16 @@ describe('customProfile', () => {
     const c = customProfile(
       {
         ...base,
-        extends: 'internal-betrvg',
+        extends: 'workforce',
         k: { default: 3, min: 3 },
         query: { suppressed_rows: 'show' },
       },
       builtIn,
     );
     expect(c.id).toBe('ops');
-    expect(c.extends).toBe('internal-betrvg');
+    expect(c.extends).toBe('workforce');
     expect(c.profile).toEqual({
-      ...builtIn['internal-betrvg'],
+      ...builtIn['workforce'],
       for: 'Operations console',
       k: { default: 3, min: 3 },
       query: { suppressed_rows: 'show' },
@@ -242,7 +241,7 @@ describe('customProfile', () => {
   it('refuses hourly figures when day close deletes the raw events', () => {
     const hourly = {
       ...base,
-      extends: 'internal-betrvg',
+      extends: 'workforce',
       time_resolution: 'hour',
       rollups: { hour: { enabled: true, retention_months: 3 } },
     };

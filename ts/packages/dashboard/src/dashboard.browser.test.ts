@@ -43,7 +43,7 @@ describe('<zaehlwerk-dashboard>', () => {
     const root = el.shadowRoot;
     expect(root?.querySelector('h2')?.textContent).toBe('Steward analytics');
     expect(root?.querySelector('[part=profile]')?.textContent).toContain(
-      'internal-betrvg · k 5',
+      'workforce · k 5',
     );
     expect(f.calls.filter((c) => c.includes('/meta'))).toEqual([
       '/zw/api/v1/meta',
@@ -173,7 +173,7 @@ describe('<zaehlwerk-dashboard>', () => {
     await settled(el);
     expect(
       el.shadowRoot?.querySelector('[part=profile]')?.textContent,
-    ).toContain('internal-betrvg');
+    ).toContain('workforce');
   });
 
   it('keeps the view in the URL fragment with sync-url and fires zw-view', async () => {
