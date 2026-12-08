@@ -5,7 +5,6 @@ import {
   MAX_NAME,
   MAX_VIEWS,
   SavedViews,
-  viewOf,
   type SavedView,
   type StoreError,
   type StoreResult,
@@ -198,7 +197,12 @@ export class ZwSavedViews extends LitElement {
 
   #delete(name: string): void {
     const at = this.#indexOf(name);
-    if (!this.#done(this.#store.remove(name), 'views_deleted', name)) return;
+    if (!this.#done(this.#store.remove(name), 'views_deleted', name)) {
+      // Nothing was deleted, or the row is gone: focus must not be lost.
+      const row = Math.min(at < 0 ? 0 : at, this.views.length - 1);
+      this.#focus(row < 0 ? '#view-name' : `[data-delete="${String(row)}"]`);
+      return;
+    }
     // Focus moves to the next row, else the previous, else the name field.
     const to = Math.min(at, this.views.length - 1);
     this.#focus(to < 0 ? '#view-name' : `[data-open="${String(to)}"]`);
@@ -209,7 +213,7 @@ export class ZwSavedViews extends LitElement {
     this.outside = this.#t('views_opened', { name: view.name });
     this.dispatchEvent(
       new CustomEvent('zw-apply-view', {
-        detail: viewOf(view.fragment),
+        detail: view.fragment,
         bubbles: true,
         composed: true,
       }),

@@ -230,9 +230,14 @@ export class ZaehlwerkDashboard extends LitElement {
     this.setView({ ...change });
   };
 
-  /** A saved view the person opened: it replaces the whole view. */
+  /**
+   * A saved view the person opened: it replaces the whole view. Only a
+   * fragment string is accepted, and it is parsed like a URL fragment.
+   */
   readonly #onApplyView = (e: Event) => {
-    this.setView((e as CustomEvent<ViewState>).detail);
+    const fragment = (e as CustomEvent<unknown>).detail;
+    if (typeof fragment !== 'string') return;
+    this.setView(parseFragment(fragment, defaultView()));
   };
 
   readonly #onExplain = (e: Event) => {
@@ -596,9 +601,7 @@ export class ZaehlwerkDashboard extends LitElement {
           type="checkbox"
           .checked=${cmp.on && this.view.compare}
           ?disabled=${!cmp.on}
-          aria-describedby=${ifDefined(
-            hint === undefined ? undefined : 'compare-hint',
-          )}
+          aria-describedby=${ifDefined(hint === undefined ? undefined : 'compare-hint')}
           @change=${(e: Event) => {
             this.setView({ compare: (e.target as HTMLInputElement).checked });
           }}
