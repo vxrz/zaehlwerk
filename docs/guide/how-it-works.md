@@ -392,7 +392,9 @@ answer. Refused questions are recorded too.
   own are not hidden: this is the limit above. And in rare combinations
   of steps whose union is not shown (three pairs of goals in a chain
   inside a shown four-goal step whose three-goal step is hidden that
-  day), a small count can remain. The host fixes goals and funnels, and
+  day), a small count can remain. That this is the only such shape is
+  shown by exhaustive search up to four goals and random search at
+  five, and not proved beyond. The host fixes goals and funnels, and
   the compliance documents list them.
 - **Distinct visitors are exact per day only.** The daily salt makes
   people unlinkable on purpose, so there is no multi-day distinct count,

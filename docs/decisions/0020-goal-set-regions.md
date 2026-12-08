@@ -47,16 +47,17 @@ known sets. Its size is then that combination of known counts.
 - **Not every region is made of blocks.** Regions are closed under
   difference, and a difference of two blocks is a block union only for
   some families. A brute force over every family of known sets of up
-  to four goals (all 32 768) and over 150 random funnel-shaped families
-  of five goals found no region outside the block unions when all of
-  these hold:
+  to four goals (all 32 768) and over 2 000 random funnel-shaped
+  families of five goals found no region outside the block unions when
+  all of these hold:
   - *meet*: the shared goals of two known sets are a known set;
   - *cycle*: removing, one at a time, a goal whose known sets form a
     chain under inclusion removes all goals (the family is β-acyclic);
   - *join*: no known set contains two known sets of two or more goals
     whose union is not known.
 
-  There is no proof for more goals. Families that break meet or cycle
+  This is shown by exhaustive search up to four goals and random
+  search at five, and not proved beyond. Families that break meet or cycle
   usually have such regions: in two funnels `[x, s, t]` and
   `[y, s, t]`, without `{s, t}` known; in three funnels `[a, b]`,
   `[b, c]`, `[c, a]`; and when `{a, b}` is hidden between steps
@@ -115,9 +116,17 @@ caps never reach it.
 ### Cost under the caps
 At most 50 goals and 20 funnels of up to 6 steps give at most 171 sets
 per day, the total included. Rules 1 to 3 are polynomial. Rule 4 is
-exponential in the worst case, which is why it has a budget. A day
-under the caps, with 20 funnels that share many goals and 40 to 4 000
-people, took 5 to 70 ms in TypeScript, restarts included.
+exponential in the worst case, which is why it has a budget. The
+budget is per pass of the search, and a pass runs after every hidden
+set, so one day can take several passes. A day under the caps, with 20
+funnels that share many goals and 40 to 4 000 people, took 5 to 70 ms
+in TypeScript, restarts included.
+
+The rules run for every funnel question and every day of its period,
+with no cache: a question over 366 days at the caps can take 20 s or
+more. The query yields to the event loop between days, so other
+requests are served meanwhile, and a test asks for a year. A cache per
+day would remove the repeat cost; that is left for a later change.
 
 ### How much it hides
 Measured on seeded populations of 400 and 4 000 people a day, where
@@ -147,20 +156,29 @@ Hiding is per day and is shown as `complementary`, as for the gap rule.
   gap). With four goals, every such family after rules 2 and 3 (48 of
   the 32 768; 12 when all four goals are known) has three goal pairs
   that form a path, inside a known set of all four, and no set of three
-  goals known. A four-goal step always comes
-  with its three-goal step, so this needs that step hidden on the day.
+  goals known. A four-goal step always comes with its three-goal step,
+  so this needs that step hidden on the day. Up to four goals this is
+  exhaustive; at five, random search found no other shape; beyond that
+  it is not proved.
   Enforcing *join* would close this too. But it would hide a step every
   day in common configurations, such as `[a, b, c, d]` next to
   `[b, d]`, that have no such region.
 
-`regions.brute.test.ts` enumerates every derivable region:
+`regions.brute.test.ts` enumerates every derivable region, in exact
+integers:
 - for every family of up to three goals;
-- for every family of four goals with all four goals known, where it
-  pins the 12 families;
-- for 1 000 random populations and funnel sets of four goals.
+- for every family of four goals (32 768), where it pins the 48
+  families and their shape;
+- for 2 000 random funnel-shaped families of five goals that pass rules
+  2 and 3, where every one without a join gap is made of blocks;
+- for 1 000 random populations and funnel sets of four goals, where
+  every small region is told by what cannot be hidden, or is a join
+  gap.
 
-Every small region there is told by what cannot be hidden, or it is a
-join gap.
+`spec/conformance/goal-sets.json` holds cases for every rule with their
+expected result, which every SDK runs; the Z30 scenarios check the
+rules end to end, including that the order of the configuration does
+not matter.
 
 ## Alternatives considered
 - **Enumerating every derivable region exactly.** The 0/1 vectors in
@@ -184,4 +202,7 @@ join gap.
 - The day's total is read for every funnel question: one more
   `rollup_day` read per question.
 - SDKs implement the four rules, the canonical order, the search and
-  its budget. Z30 and the brute-force tests check them.
+  its budget as the spec states them. The shared cases, the Z30
+  scenarios and the brute-force tests check them.
+- Which of two overlapping funnels loses a step depends on the byte
+  order of the goal ids, not on the order of the configuration.
