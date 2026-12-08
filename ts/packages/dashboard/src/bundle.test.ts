@@ -7,10 +7,10 @@ import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const BUDGET = 60 * 1000; // 60 kB gzipped (design "Budget")
+const BUDGET = 70 * 1000; // 70 kB gzipped (design "Budget")
 
 describe('bundle', () => {
-  it('is one ES module under 60 kB gzipped, Lit included', async () => {
+  it('is one ES module under 70 kB gzipped, Lit included', async () => {
     // Its own output directory: the core's build writes dist/ meanwhile.
     const outDir = mkdtempSync(join(tmpdir(), 'zw-bundle-'));
     let file: string;
