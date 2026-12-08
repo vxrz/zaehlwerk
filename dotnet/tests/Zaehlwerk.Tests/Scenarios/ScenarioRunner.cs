@@ -14,20 +14,12 @@ internal sealed class ScenarioFailure(int step, string kind, string message)
     public string Kind { get; } = kind;
 }
 
-/// <summary>The scenario reached the step it is listed as pending at.</summary>
-internal sealed class ScenarioPending(int step, string why) : Exception($"pending at step {step.ToString(CultureInfo.InvariantCulture)}: {why}")
-{
-    public int Step { get; } = step;
-}
-
 /// <summary>
 /// Runs a conformance scenario (spec/scenarios/README.md) against a database
-/// through <see cref="ZaehlwerkService"/>. A step needing queries, the meta
-/// check or the HTTP handler is not ported yet: when a scenario is listed as pending, the
-/// runner stops at the pinned step with <see cref="ScenarioPending"/> after
-/// every earlier step was checked in full.
+/// through <see cref="ZaehlwerkService"/>: views and events through the
+/// service, beacons and the meta endpoint through its HTTP handler.
 /// </summary>
-internal sealed partial class ScenarioRunner(JObject scenario, object profile, TestDb db, int? pendingStep = null, string pendingWhy = "")
+internal sealed partial class ScenarioRunner(JObject scenario, object profile, TestDb db)
 {
     private static readonly string[] StepKeys = ["at", "ip", "user_agent", "user_id", "as_users", "expect", "view", "track", "collect", "run", "query", "scan", "configure"];
     private static readonly string[] Actions = ["view", "track", "collect", "run", "query", "scan", "configure"];
@@ -57,10 +49,6 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             var number = i + 1;
             var step = steps[i] as JObject ?? throw new InvalidDataException($"{Id} step {number}: not an object");
             CheckShape(step, number);
-            if (number == pendingStep)
-            {
-                throw new ScenarioPending(number, pendingWhy);
-            }
             try
             {
                 if (step["at"] is string at)
@@ -75,7 +63,7 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             {
                 throw;
             }
-            catch (Exception e) when (e is not ScenarioPending)
+            catch (Exception e)
             {
                 throw new ScenarioFailure(number, "error", $"{e.GetType().Name}: {e.Message}");
             }
@@ -121,6 +109,8 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
             App = c["app"] as string ?? "test",
             Database = db.Options,
             Now = () => _now,
+            // The meta endpoint is read as the scenario's own host would allow.
+            Authorize = (_, _) => true,
             OnWarning = w =>
             {
                 if (extra is null)
@@ -329,6 +319,10 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
                     ct);
             }
         }
+        else if (step["collect"] is JObject collect)
+        {
+            await CollectAsync(step, collect, zw, number, ct);
+        }
         else if (step["track"] is JObject track)
         {
             var props = track["props"] is JObject p ? p.Keys.ToDictionary(k => k, k => Plain(p[k]), StringComparer.Ordinal) : null;
@@ -356,7 +350,82 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
         }
         else
         {
-            await ExpectAsync((JObject)step["expect"]!, number);
+            await ExpectAsync((JObject)step["expect"]!, zw, number, ct);
+        }
+    }
+
+    private const string PageOrigin = "https://scenario.example";
+
+    private static readonly string[] BeaconKeys = ["route", "referrer", "at"];
+
+    /// <summary>
+    /// A beacon posted to <c>&lt;basePath&gt;/collect</c> from the page's own origin, or
+    /// from the one the step names. Without <c>expect.rejected</c> it must be accepted
+    /// (204); with it, dropped for that reason before anything is stored.
+    /// </summary>
+    private async Task CollectAsync(JObject step, JObject collect, ZaehlwerkService zw, int number, CancellationToken ct)
+    {
+        var body = new JObject();
+        foreach (var key in BeaconKeys.Where(collect.Has))
+        {
+            body[key] = collect[key];
+        }
+        var rejected = (step["expect"] as JObject)?["rejected"] as string;
+        foreach (var w in WhoList(step))
+        {
+            var headers = new List<KeyValuePair<string, string>>
+            {
+                new("content-type", "text/plain;charset=UTF-8"),
+                new("origin", collect["origin"] as string ?? PageOrigin),
+                new("sec-fetch-site", collect.Has("origin") ? "cross-site" : "same-origin"),
+            };
+            if (w.UserAgent is not null)
+            {
+                headers.Add(new("user-agent", w.UserAgent));
+            }
+            var res = await zw.HandleAsync(
+                new HttpRequest
+                {
+                    Method = "POST",
+                    Path = "/zw/collect",
+                    Headers = headers,
+                    Body = new MemoryStream(Encoding.UTF8.GetBytes(Js.Stringify(body))),
+                },
+                new HandlerContext { Request = w.UserId, RemoteAddress = w.Ip },
+                ct);
+            _checks++;
+            if (rejected is null)
+            {
+                if (res.Status != 204)
+                {
+                    throw new ScenarioFailure(number, "collect", $"beacon refused with {res.Status}");
+                }
+                continue;
+            }
+            var got = res.Body.Length == 0 ? new JObject() : (JObject)JsonTree.Parse(res.Body)!;
+            if (res.Status == 204 || got["error"] as string != "invalid_beacon" || got["reason"] as string != rejected)
+            {
+                throw new ScenarioFailure(number, "collect", $"expected rejected {rejected}, got {res.Status} {Canon(got)}");
+            }
+        }
+    }
+
+    /// <summary>The meta endpoint's answer holds the listed keys with the listed values.</summary>
+    private async Task CheckMetaAsync(JObject want, ZaehlwerkService zw, int number, CancellationToken ct)
+    {
+        var res = await zw.HandleAsync(new HttpRequest { Method = "GET", Path = "/zw/api/v1/meta" }, null, ct);
+        var got = (JObject)JsonTree.Parse(res.Body)!;
+        foreach (var key in want.Keys)
+        {
+            _checks++;
+            if (!got.Has(key))
+            {
+                throw new ScenarioFailure(number, "meta", $"meta has no key {key}");
+            }
+            if (Canon(got[key]) != Canon(want[key]))
+            {
+                throw new ScenarioFailure(number, "meta", $"meta.{key}: expected {Canon(want[key])}, got {Canon(got[key])}");
+            }
         }
     }
 
@@ -446,11 +515,11 @@ internal sealed partial class ScenarioRunner(JObject scenario, object profile, T
         }
     }
 
-    private async Task ExpectAsync(JObject expect, int number)
+    private async Task ExpectAsync(JObject expect, ZaehlwerkService zw, int number, CancellationToken ct)
     {
-        if (expect.Has("meta"))
+        if (expect["meta"] is JObject meta)
         {
-            throw new ScenarioFailure(number, "unsupported", "the meta check is not ported and the scenario is not listed as pending at this step");
+            await CheckMetaAsync(meta, zw, number, ct);
         }
         if (expect["tables"] is JObject tables)
         {
