@@ -45,7 +45,14 @@ if [ -f python/pyproject.toml ]; then
       uv run --locked mypy
       uv run --locked pytest -q
       # The sdist and the wheel build and carry the generated files.
-      ../scripts/python-dist.sh
+      # Building needs the pinned backend from PyPI or uv's cache, so offline
+      # it is skipped with a notice. CI (CI is set) always runs it.
+      if [ -z "${CI:-}" ] &&
+        ! curl -fsS -m 5 -o /dev/null https://pypi.org/simple/hatchling/ 2>/dev/null; then
+        echo "check: skipping the Python sdist and wheel check (PyPI not reachable; CI runs it)"
+      else
+        ../scripts/python-dist.sh
+      fi
     )
   fi
 fi

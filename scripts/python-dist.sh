@@ -28,6 +28,16 @@ cp LICENSE python/LICENSE
 (
   cd python
   rm -f "$out"/*.whl "$out"/*.tar.gz
-  uv build --quiet --out-dir "$out"
+  # The isolated build environment needs the pinned backend from the index
+  # or from uv's cache; say so when it cannot get it.
+  if ! log="$(uv build --quiet --out-dir "$out" 2>&1)"; then
+    echo "python-dist: the build failed." >&2
+    echo "$log" >&2
+    echo "python-dist: if you are offline, the build backend pinned in" >&2
+    echo "python-dist: python/pyproject.toml (build-system.requires) is not in" >&2
+    echo "python-dist: uv's cache. Run once with network access, or skip this" >&2
+    echo "python-dist: step; CI always runs it." >&2
+    exit 1
+  fi
 )
 uv run --quiet --no-project python -I scripts/python-dist-check.py "$out"
