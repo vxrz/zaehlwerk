@@ -1322,6 +1322,14 @@ A filter row ("+ Filter") narrows every section except Unused and the
 access log. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
 
+A reader can save the current view (section, period, comparison and
+filters) under a name with the "Saved views" button, then open, rename or
+delete it. Views are kept in that browser's `localStorage`, under a key that
+includes the `api` value, so two embeds do not share them. They are stored
+per browser: they are not shared with other readers or browsers, and
+nothing is sent to a server. A browser without usable storage (for example
+private mode) shows a message and saves nothing. At most 20 views are kept.
+
 A host page with its own title sets `no-heading`: the component then draws
 no heading, and its landmark takes its accessible name from the host's
 `aria-labelledby` (the text of the elements it names) or `aria-label`, else
