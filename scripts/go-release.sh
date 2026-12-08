@@ -11,12 +11,11 @@
 # the subdirectory go/, so its tags carry that prefix. It pushes nothing.
 # `verify` checks, from the tag alone, that the tag is what `prepare` makes.
 #
-# ZW_RELEASE_MAIN (default origin/main) names the ref that a release must
-# be built on; only the tests of this script set it.
+# go/release_script_test.go runs both steps on a small repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-main_ref="${ZW_RELEASE_MAIN:-origin/main}"
+main_ref=origin/main
 assets=go/internal/assets/files
 module=github.com/vxrz/zaehlwerk/go
 semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
@@ -107,10 +106,12 @@ verify)
   git archive HEAD go | tar -x -C "$work"
   mkdir "$work/consumer"
   cp go/go.sum "$work/consumer/go.sum"
+  go_line="$(sed -n 's/^go \(.*\)$/\1/p' go/go.mod)"
+  [ -n "$go_line" ] || die "go/go.mod has no go line"
   cat >"$work/consumer/go.mod" <<EOF
 module consumer.example
 
-go 1.26.0
+go $go_line
 
 require $module v0.0.0
 
