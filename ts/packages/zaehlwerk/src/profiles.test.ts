@@ -101,6 +101,23 @@ describe('parseProfiles', () => {
     expect(() => parseProfiles(parse(broken))).toThrow(/identity\[0\]/);
   });
 
+  it('reads the Web Vitals rule and refuses a floor below 2', () => {
+    const text = readFileSync(repoYaml, 'utf8');
+    const p = parseProfiles(parse(text));
+    expect(p['public-site'].collector.web_vitals).toEqual({
+      allowed: true,
+      min_k: 5,
+    });
+    expect(p['internal-betrvg'].collector.web_vitals.allowed).toBe(false);
+    const low = text.replace(
+      'web_vitals: { allowed: true, min_k: 5 }',
+      'web_vitals: { allowed: true, min_k: 1 }',
+    );
+    expect(() => parseProfiles(parse(low))).toThrow(
+      /profiles\.public-site\.collector\.web_vitals\.min_k/,
+    );
+  });
+
   it('rejects a missing profile and a non-mapping document', () => {
     expect(() => parseProfiles(parse('profiles: {}'))).toThrow(
       /profiles\.public-site/,

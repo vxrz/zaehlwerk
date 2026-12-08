@@ -150,6 +150,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     props: cfg.props,
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
+    vitals: cfg.collector !== false && cfg.collector.vitals === true,
     modules: cfg.modules,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,

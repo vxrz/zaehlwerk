@@ -216,8 +216,6 @@ function sqls(prefix: string) {
     deleteSeen: `DELETE FROM ${prefix}vitals_seen WHERE day <= ?`,
     deleteVitals: (app?: string) =>
       `DELETE FROM ${prefix}vitals WHERE day < ?${appClause(app)}`,
-    deleteVitalsVisitors: (app?: string) =>
-      `DELETE FROM ${prefix}vitals_visitors WHERE day < ?${appClause(app)}`,
     // Only a free (NULL) or expired lease is taken over; `changes` is 0 else.
     acquireLease: `INSERT INTO ${prefix}meta (name, value, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, updated_at = excluded.updated_at WHERE ${prefix}meta.expires_at IS NULL OR ${prefix}meta.expires_at <= ?`,
     releaseLease: `UPDATE ${prefix}meta SET expires_at = NULL, updated_at = ? WHERE name = ? AND value = ?`,
@@ -329,7 +327,6 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
     deleteRollupDayBefore(day, app) {
       const params = [day, ...appParam(app)];
       db.run(q.deleteVitals(app), params);
-      db.run(q.deleteVitalsVisitors(app), params);
       return Promise.resolve(db.run(q.deleteDay(app), params).changes);
     },
     deleteEventsBefore: (ms, app) =>
@@ -414,7 +411,6 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
     async deleteRollupDayBefore(day, app) {
       const params = [day, ...appParam(app)];
       await db.run(q.deleteVitals(app), params);
-      await db.run(q.deleteVitalsVisitors(app), params);
       return (await db.run(q.deleteDay(app), params)).changes;
     },
     async deleteEventsBefore(ms, app) {

@@ -100,9 +100,11 @@ export function createQuery(config: QueryConfig): Query {
       let answer: () => Promise<Body>;
       try {
         if (isVitalsQuestion(question)) {
-          const v = planVitals(question, profile);
+          const v = planVitals(question, profile, config.vitals === true);
           dimensions = v.dimensions;
-          answer = () => answerVitals(v, k, app, store);
+          // A floor for vitals from the profile (decision 0018).
+          const vk = Math.max(k, profile.collector.web_vitals.min_k);
+          answer = () => answerVitals(v, vk, app, store);
         } else {
           const p = plan(question, rules);
           dimensions = p.dimensions;

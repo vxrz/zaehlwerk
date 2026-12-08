@@ -70,6 +70,8 @@ export interface QueryConfig {
   props?: Record<string, string[]>;
   /** Event names with no person behind them, counted without k. */
   eventsWithoutPerson?: readonly string[];
+  /** Whether the host turned on Web Vitals (`collector.vitals`). */
+  vitals?: boolean;
   /** Whether the host enabled the country lookup (if the profile allows it). */
   country?: boolean;
   /** Route segments that form a module (`module` dimension); default 1. */

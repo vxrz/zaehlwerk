@@ -46,19 +46,21 @@ export interface Store {
     filter?: AccessFilter,
   ): Promise<StoredAccessRow[]>;
   /**
-   * Records one Web Vitals sample (decision 0018): adds 1 to the bucket of
-   * each value, notes `visitor` for the cell and counts it once. Only while
-   * `day` is not closed, under the day-close marker lock; returns `false`
-   * when it is closed and nothing was written.
+   * Records one Web Vitals sample (decision 0018): for each value whose
+   * cell (day, route, metric) has no sample of `visitor` yet, notes the
+   * visitor and adds 1 to the value's bucket; later samples of the same
+   * visitor in a cell are dropped. Only while `day` is not closed, under
+   * the day-close marker lock; returns `false` when it is closed and
+   * nothing was written.
    */
   insertVitals(sample: VitalsSample): Promise<boolean>;
-  /** Web Vitals histograms and visitor counts of one metric, closed days only. */
+  /** Web Vitals histogram rows of one metric, closed days only. */
   readVitals(
     app: string,
     fromDay: string,
     toDay: string,
     metric: string,
-  ): Promise<VitalsRows>;
+  ): Promise<VitalsRow[]>;
   /**
    * @internal Narrow database access for the jobs. Only `rollup` and
    * `retention` may call it: its deletes skip the watermark and day-close
@@ -77,9 +79,12 @@ export interface VitalsSample {
   values: { metric: string; bucket: number }[];
 }
 
-export interface VitalsRows {
-  buckets: { day: string; route: string; bucket: number; samples: number }[];
-  visitors: { day: string; route: string; visitors: number }[];
+/** One bucket of a day's histogram; a cell's samples are its visitors. */
+export interface VitalsRow {
+  day: string;
+  route: string;
+  bucket: number;
+  samples: number;
 }
 
 /** Dimension columns of a rollup row; `''` means none. */
@@ -194,19 +199,12 @@ function vitalsParams(
   return [app, metric, fromDay, toDay, META_DAY_CLOSE_LAST];
 }
 
-function vitalsRows(buckets: Raw[], visitors: Raw[]): VitalsRows {
+function vitalsRow(r: Raw): VitalsRow {
   return {
-    buckets: buckets.map((r) => ({
-      day: String(r.day),
-      route: String(r.route),
-      bucket: num(r.bucket),
-      samples: num(r.samples),
-    })),
-    visitors: visitors.map((r) => ({
-      day: String(r.day),
-      route: String(r.route),
-      visitors: num(r.visitors),
-    })),
+    day: String(r.day),
+    route: String(r.route),
+    bucket: num(r.bucket),
+    samples: num(r.samples),
   };
 }
 
@@ -244,10 +242,8 @@ function sqls(prefix: string) {
     // salt, so a closed day's histogram never changes.
     dayClosed: `SELECT 1 AS closed FROM ${prefix}meta WHERE name = ? AND value >= ?`,
     insertSeen: `INSERT INTO ${prefix}vitals_seen (day, app, route, metric, visitor) VALUES (?, ?, ?, ?, ?) ON CONFLICT (day, app, route, metric, visitor) DO NOTHING`,
-    bumpVisitors: `INSERT INTO ${prefix}vitals_visitors (app, day, route, metric, visitors) VALUES (?, ?, ?, ?, 1) ON CONFLICT (app, day, route, metric) DO UPDATE SET visitors = ${prefix}vitals_visitors.visitors + 1`,
     bumpSamples: `INSERT INTO ${prefix}vitals (app, day, route, metric, bucket, samples) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (app, day, route, metric, bucket) DO UPDATE SET samples = ${prefix}vitals.samples + 1`,
     readVitals: `SELECT day, route, bucket, samples FROM ${prefix}vitals WHERE app = ? AND metric = ? AND day >= ? AND day <= ? AND day <= (SELECT value FROM ${prefix}meta WHERE name = ?)`,
-    readVitalsVisitors: `SELECT day, route, visitors FROM ${prefix}vitals_visitors WHERE app = ? AND metric = ? AND day >= ? AND day <= ? AND day <= (SELECT value FROM ${prefix}meta WHERE name = ?)`,
   };
 }
 
@@ -338,11 +334,9 @@ export function syncStore(
         if (db.get(q.dayClosed, [META_DAY_CLOSE_LAST, v.day]) !== undefined)
           return false;
         for (const { metric, bucket } of v.values) {
-          const cell = [v.app, v.day, v.route, metric];
           const seen = [v.day, v.app, v.route, metric, v.visitor];
           if (db.run(q.insertSeen, seen).changes > 0)
-            db.run(q.bumpVisitors, cell);
-          db.run(q.bumpSamples, [...cell, bucket]);
+            db.run(q.bumpSamples, [v.app, v.day, v.route, metric, bucket]);
         }
         return true;
       });
@@ -350,12 +344,7 @@ export function syncStore(
     },
     readVitals(app, fromDay, toDay, metric) {
       const params = vitalsParams(app, metric, fromDay, toDay);
-      return Promise.resolve(
-        vitalsRows(
-          db.all<Raw>(q.readVitals, params),
-          db.all<Raw>(q.readVitalsVisitors, params),
-        ),
-      );
+      return Promise.resolve(db.all<Raw>(q.readVitals, params).map(vitalsRow));
     },
   };
 }
@@ -417,21 +406,22 @@ export function asyncStore(
         const closed = [META_DAY_CLOSE_LAST, v.day];
         if ((await tx.get(q.dayClosed, closed)) !== undefined) return false;
         for (const { metric, bucket } of v.values) {
-          const cell = [v.app, v.day, v.route, metric];
           const seen = [v.day, v.app, v.route, metric, v.visitor];
           if ((await tx.run(q.insertSeen, seen)).changes > 0)
-            await tx.run(q.bumpVisitors, cell);
-          await tx.run(q.bumpSamples, [...cell, bucket]);
+            await tx.run(q.bumpSamples, [
+              v.app,
+              v.day,
+              v.route,
+              metric,
+              bucket,
+            ]);
         }
         return true;
       });
     },
     async readVitals(app, fromDay, toDay, metric) {
       const params = vitalsParams(app, metric, fromDay, toDay);
-      return vitalsRows(
-        await db.all<Raw>(q.readVitals, params),
-        await db.all<Raw>(q.readVitalsVisitors, params),
-      );
+      return (await db.all<Raw>(q.readVitals, params)).map(vitalsRow);
     },
   };
 }

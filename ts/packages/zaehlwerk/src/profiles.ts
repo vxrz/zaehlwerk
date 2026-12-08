@@ -27,8 +27,14 @@ export interface Profile {
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
   /** May the host declare event names with no person behind them. */
   events_without_person: { allowed: boolean };
-  /** Collector rules; `web_vitals`: may the host accept Web Vitals samples. */
-  collector: { routes_required: boolean; web_vitals: boolean };
+  /**
+   * Collector rules; `web_vitals`: may the host accept Web Vitals samples,
+   * and the floor for k in their answers (decision 0018).
+   */
+  collector: {
+    routes_required: boolean;
+    web_vitals: { allowed: boolean; min_k: number };
+  };
   query: { suppressed_rows: SuppressedRows };
 }
 
@@ -136,6 +142,8 @@ function profile(v: unknown, p: string): Profile {
     `${p}.events_without_person`,
   );
   const collector = obj(o.collector, `${p}.collector`);
+  const vitals = obj(collector.web_vitals, `${p}.collector.web_vitals`);
+  only(vitals, ['allowed', 'min_k'], `${p}.collector.web_vitals`);
   const query = obj(o.query, `${p}.query`);
   const rawRetention = o.raw_retention;
   const out: Profile = {
@@ -192,7 +200,10 @@ function profile(v: unknown, p: string): Profile {
         collector.routes_required,
         `${p}.collector.routes_required`,
       ),
-      web_vitals: bool(collector.web_vitals, `${p}.collector.web_vitals`),
+      web_vitals: {
+        allowed: bool(vitals.allowed, `${p}.collector.web_vitals.allowed`),
+        min_k: int(vitals.min_k, `${p}.collector.web_vitals.min_k`),
+      },
     },
     query: {
       suppressed_rows: oneOf(
@@ -238,6 +249,8 @@ function consistent(out: Profile, o: Obj, p: string): void {
   if (out.k.min < 1) fail(`${p}.k.min`, 'at least 1');
   if (out.k.default < out.k.min)
     fail(`${p}.k.default`, `at least k.min (${String(out.k.min)})`);
+  if (out.collector.web_vitals.min_k < 2)
+    fail(`${p}.collector.web_vitals.min_k`, 'at least 2');
   if (out.raw_retention !== 'day_close' && out.raw_retention < 1)
     fail(`${p}.raw_retention`, 'at least 1 day, or day_close');
   if (!out.rollups.day.enabled)
@@ -348,10 +361,23 @@ export function customProfile(
     rest,
     path,
   );
+  const out = profile(merged, path);
+  // The vitals floor may only be raised: over the profile it extends, or
+  // over every built-in profile without one (decision 0018).
+  const floor = Math.max(
+    ...(ext === undefined ? PROFILE_IDS : [ext]).map(
+      (b) => builtIn[b].collector.web_vitals.min_k,
+    ),
+  );
+  if (out.collector.web_vitals.min_k < floor)
+    fail(
+      `${path}.collector.web_vitals.min_k`,
+      `at least ${String(floor)}, the floor of ${ext ?? 'the built-in profiles'}`,
+    );
   return {
     id,
     ...(ext === undefined ? {} : { extends: ext }),
-    profile: profile(merged, path),
+    profile: out,
   };
 }
 

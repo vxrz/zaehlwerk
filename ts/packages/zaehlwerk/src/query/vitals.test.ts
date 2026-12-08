@@ -105,13 +105,20 @@ async function samples(
 }
 
 const product = profiles.product;
-const ask = (store: Store, question: Question, profile: Profile = product) =>
+const ask = (
+  store: Store,
+  question: Question,
+  profile: Profile = product,
+  extra: { k?: number; vitals?: boolean } = {},
+) =>
   createQuery({
     profileId: 'product',
     profile,
     app: APP,
     store,
+    vitals: true,
     now: () => 0,
+    ...extra,
   }).ask('admin-1', question);
 const lcp = (extra: Partial<Question> = {}): Question => ({
   metrics: ['lcp_p75'],
@@ -158,9 +165,9 @@ describe('Web Vitals buckets', () => {
 });
 
 describe('Web Vitals questions', () => {
-  const refused = (q: unknown, profile: Profile = product) => {
+  const refused = (q: unknown, profile: Profile = product, on = true) => {
     try {
-      planVitals(q as Question, profile);
+      planVitals(q as Question, profile, on);
     } catch (e) {
       return (e as { code: string }).code;
     }
@@ -171,6 +178,10 @@ describe('Web Vitals questions', () => {
     expect(refused(lcp(), profiles['internal-betrvg'])).toBe(
       'not_allowed_by_profile',
     );
+  });
+
+  it('are refused while collector.vitals is off, as /meta lists them', () => {
+    expect(refused(lcp(), product, false)).toBe('not_allowed_by_profile');
   });
 
   it('ask one vitals metric, per route, by day or the period', () => {
@@ -195,7 +206,7 @@ describe('Web Vitals questions', () => {
 });
 
 describe.each(dialects)('Web Vitals storage (%s)', (_name, open) => {
-  it('counts samples per bucket and each visitor once per cell', async () => {
+  it('counts the first sample of each visitor per cell only', async () => {
     const db = await open();
     const v = (visitor: string, value: number) =>
       db.store.insertVitals({
@@ -211,20 +222,18 @@ describe.each(dialects)('Web Vitals storage (%s)', (_name, open) => {
     expect(await v('a', 1200)).toBe(true);
     expect(await v('a', 1300)).toBe(true);
     expect(await v('b', 3100)).toBe(true);
+    expect(await v('a', 9000)).toBe(true);
     // Nothing is answered before day close.
-    expect(await db.store.readVitals(APP, D1, D1, 'lcp')).toEqual({
-      buckets: [],
-      visitors: [],
-    });
+    expect(await db.store.readVitals(APP, D1, D1, 'lcp')).toEqual([]);
     await db.close(D1);
     const read = await db.store.readVitals(APP, D1, D1, 'lcp');
-    expect(read.buckets.sort((a, b) => a.bucket - b.bucket)).toEqual([
-      { day: D1, route: ROUTE, bucket: 1500, samples: 2 },
+    // a's later samples (1300 and 9000) are dropped: one per visitor.
+    expect(read.sort((a, b) => a.bucket - b.bucket)).toEqual([
+      { day: D1, route: ROUTE, bucket: 1500, samples: 1 },
       { day: D1, route: ROUTE, bucket: 3500, samples: 1 },
     ]);
-    expect(read.visitors).toEqual([{ day: D1, route: ROUTE, visitors: 2 }]);
-    expect((await db.store.readVitals(APP, D1, D1, 'cls')).visitors).toEqual([
-      { day: D1, route: ROUTE, visitors: 2 },
+    expect(await db.store.readVitals(APP, D1, D1, 'cls')).toEqual([
+      { day: D1, route: ROUTE, bucket: 50, samples: 2 },
     ]);
   });
 
@@ -262,17 +271,16 @@ describe.each(dialects)('Web Vitals storage (%s)', (_name, open) => {
     expect(await db.count('vitals_seen')).toBe(0);
     await db.store.jobs.deleteRollupDayBefore(D2, APP);
     expect(await db.count('vitals')).toBe(1);
-    expect(await db.count('vitals_visitors')).toBe(1);
   });
 });
 
 describe('Web Vitals answers', () => {
-  it('need k samples from k visitors per day-cell', async () => {
+  it('need samples from k visitors per day-cell, one per visitor', async () => {
     const db = await sqliteDb();
     await samples(db.store, D1, ROUTE, 'a', 4, 1200);
     await samples(db.store, D1, ROUTE, 'b', 1, 7000);
     await samples(db.store, D1, '/audit', 'c', 4, 900);
-    // One visitor, six samples: k samples but one visitor.
+    // One visitor reloading six times counts once.
     for (let i = 0; i < 6; i++)
       await samples(db.store, D1, '/settings', 'same', 1, 400);
     await db.close(D1);
@@ -287,6 +295,24 @@ describe('Web Vitals answers', () => {
       { cell: { route: '/settings' }, reason: 'below_k' },
     ]);
     expect(answer.partial).toEqual([]);
+  });
+
+  it('use the profile floor min_k where k is lower', async () => {
+    const db = await sqliteDb();
+    await samples(db.store, D1, ROUTE, 'a', 4, 1200);
+    await samples(db.store, D1, '/audit', 'c', 5, 900);
+    await db.close(D1);
+    const site = profiles['public-site'];
+    const answer = (await ask(db.store, lcp(), site, { k: 1 })) as Answer;
+    expect(answer.k).toBe(5);
+    expect(answer.rows).toEqual([
+      { route: '/audit', lcp_p75: 1000 },
+      { route: ROUTE, lcp_p75: null },
+    ]);
+    // A higher k still wins.
+    const high = (await ask(db.store, lcp(), product, { k: 6 })) as Answer;
+    expect(high.k).toBe(6);
+    expect(high.rows.every((r) => r.lcp_p75 === null)).toBe(true);
   });
 
   it('leave out days below k and list the row as partial', async () => {

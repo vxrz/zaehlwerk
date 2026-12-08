@@ -29,7 +29,6 @@ const TABLES = [
   'access_log',
   'meta',
   'vitals',
-  'vitals_visitors',
   'vitals_seen',
 ];
 

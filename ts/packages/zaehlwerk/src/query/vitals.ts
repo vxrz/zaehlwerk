@@ -60,12 +60,25 @@ export interface VitalsPlan {
 const invalid = (detail: string) =>
   new QueryRefusal('invalid_question', detail);
 
-/** Validates a Web Vitals question (spec "Web Vitals", "Questions"). */
-export function planVitals(q: Question, profile: Profile): VitalsPlan {
-  if (!profile.collector.web_vitals)
+/**
+ * Validates a Web Vitals question (spec "Web Vitals", "Questions"). `on`
+ * is whether the host turned them on (`collector.vitals`), as `/meta`
+ * lists the metrics.
+ */
+export function planVitals(
+  q: Question,
+  profile: Profile,
+  on: boolean,
+): VitalsPlan {
+  if (!profile.collector.web_vitals.allowed)
     throw new QueryRefusal(
       'not_allowed_by_profile',
       'the profile collects no Web Vitals',
+    );
+  if (!on)
+    throw new QueryRefusal(
+      'not_allowed_by_profile',
+      'Web Vitals are not collected (collector.vitals is off)',
     );
   const metrics = [...new Set(q.metrics)];
   const metric = metrics[0] as VitalsMetric;
@@ -115,8 +128,8 @@ export function planVitals(q: Question, profile: Profile): VitalsPlan {
 type Body = Omit<Answer, 'profile' | 'suppressed_rows'>;
 
 interface DayCell {
+  /** One per visitor (decision 0018), so also the cell's visitors. */
   samples: number;
-  visitors: number;
   buckets: Map<number, number>;
 }
 
@@ -136,7 +149,8 @@ export function p75(buckets: ReadonlyMap<number, number>): number | null {
 
 /**
  * Answers a Web Vitals question from closed days: a day-cell counts with
- * at least k samples from at least k visitors; rows add up counted days.
+ * samples from at least `k` visitors, where `k` is already max(k, min_k);
+ * rows add up counted days.
  */
 export async function answerVitals(
   p: VitalsPlan,
@@ -148,25 +162,16 @@ export async function answerVitals(
   const to = p.days[p.days.length - 1] ?? '';
   const read = await store.readVitals(app, from, to, p.name);
   const cells = new Map<string, DayCell>();
-  const cellOf = (day: string, route: string): DayCell | undefined => {
-    if (p.route !== undefined && route !== p.route) return undefined;
-    const key = `${day}\u0000${route}`;
-    let c = cells.get(key);
-    if (c === undefined) {
-      c = { samples: 0, visitors: 0, buckets: new Map() };
-      cells.set(key, c);
-    }
-    return c;
-  };
-  for (const r of read.buckets) {
-    const c = cellOf(r.day, r.route);
-    if (c === undefined) continue;
+  for (const r of read) {
+    if (p.route !== undefined && r.route !== p.route) continue;
+    const key = `${r.day}\u0000${r.route}`;
+    const c = cells.get(key) ?? {
+      samples: 0,
+      buckets: new Map<number, number>(),
+    };
+    cells.set(key, c);
     c.samples += r.samples;
     c.buckets.set(r.bucket, (c.buckets.get(r.bucket) ?? 0) + r.samples);
-  }
-  for (const r of read.visitors) {
-    const c = cellOf(r.day, r.route);
-    if (c !== undefined) c.visitors += r.visitors;
   }
 
   const rows = new Map<
@@ -186,7 +191,7 @@ export async function answerVitals(
 
   const body: Body = { k, rows: [], suppressed: [], partial: [] };
   for (const { cell, days } of rows.values()) {
-    const counted = days.filter((c) => c.samples >= k && c.visitors >= k);
+    const counted = days.filter((c) => c.samples >= k);
     const values: CellValues = { ...cell };
     if (counted.length === 0) {
       body.suppressed.push({ cell, reason: 'below_k' });

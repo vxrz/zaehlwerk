@@ -66,7 +66,7 @@ export interface CollectorConfig {
   rateLimitPerAddress?: number;
   /**
    * Accept Web Vitals samples from `zaehlwerk/vitals` (decision 0018); only
-   * where the profile has `collector.web_vitals`. Default false.
+   * where the profile has `collector.web_vitals.allowed`. Default false.
    */
   vitals?: boolean;
 }
@@ -436,7 +436,7 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
   if (c.vitals !== undefined) {
     if (typeof c.vitals !== 'boolean')
       throw new ZaehlwerkConfigError('collector.vitals', 'must be a boolean');
-    if (c.vitals && !profile.collector.web_vitals)
+    if (c.vitals && !profile.collector.web_vitals.allowed)
       throw new ZaehlwerkConfigError(
         'collector.vitals',
         'this profile does not allow Web Vitals samples',
