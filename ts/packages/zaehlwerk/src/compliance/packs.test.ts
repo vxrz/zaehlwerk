@@ -51,6 +51,21 @@ describe('legal packs', () => {
         { id: 'privacy-policy', locales: ['en', 'de'] },
         { id: 'works-agreement-annex', locales: ['en', 'de'] },
       ],
+      at: [
+        { id: 'record-of-processing', locales: ['en', 'de'] },
+        { id: 'privacy-policy', locales: ['en', 'de'] },
+        { id: 'works-agreement-annex', locales: ['en', 'de'] },
+      ],
+      fr: [{ id: 'audience-measurement-check', locales: ['fr', 'en'] }],
+      uk: [
+        { id: 'record-of-processing', locales: ['en'] },
+        { id: 'privacy-policy', locales: ['en'] },
+      ],
+      ch: [
+        { id: 'record-of-processing', locales: ['en', 'de'] },
+        { id: 'privacy-policy', locales: ['en', 'de'] },
+      ],
+      'us-ca': [{ id: 'privacy-policy', locales: ['en'] }],
     });
     expect(Object.isFrozen(COMPLIANCE_PACKS)).toBe(true);
     expect(Object.isFrozen(COMPLIANCE_PACKS.de[0])).toBe(true);
@@ -157,12 +172,16 @@ describe('legal packs', () => {
       expect(md).toMatch(
         locale === 'en'
           ? /the legal assessment stays with the (parties|operator)/
-          : /Die rechtliche Bewertung bleibt bei(m Betreiber| den Parteien)/,
+          : locale === 'fr'
+            ? /l'appréciation juridique reste à l'exploitant/
+            : /Die rechtliche Bewertung bleibt bei(m Betreiber| den Parteien)/,
       );
       expect(md).toMatch(
         locale === 'en'
           ? /to be filled in by the operator/
-          : /vom Betreiber zu ergänzen/,
+          : locale === 'fr'
+            ? /à compléter par l'exploitant/
+            : /vom Betreiber zu ergänzen/,
       );
       expect(md).not.toMatch(
         /Art\. 6|legitimate interest is|berechtigte Interesse ist/,
@@ -262,7 +281,7 @@ describe('legal packs', () => {
     [
       'a document without a pack',
       { document: 'privacy-policy' },
-      /pack must be one of eu, de when document is given/,
+      /pack must be one of eu, de, at, fr, uk, ch, us-ca when document is given/,
     ],
     [
       'a document the pack does not have',
@@ -297,12 +316,12 @@ describe('legal packs', () => {
   });
 
   it('throws a TypeError for an unknown locale without a pack, as 0.2 did', () => {
-    expect(() =>
-      renderCompliance(steward(), { locale: 'fr' as ComplianceLocale }),
-    ).toThrow(TypeError);
+    expect(() => renderCompliance(steward(), { locale: 'fr' })).toThrow(
+      TypeError,
+    );
     expect(() =>
       renderCompliance(steward(), {
-        locale: 'fr' as ComplianceLocale,
+        locale: 'fr',
         pack: 'eu',
         document: 'privacy-policy',
       }),
