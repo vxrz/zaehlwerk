@@ -319,9 +319,13 @@ your handler or an inner middleware; the function given to
 `http.ServeMux` sets, run through `RouteFromPattern`. A request with no
 template is not recorded. `RouteFromPattern` writes `GET /orders/{id}` as
 `/orders/:id`, `/files/{path...}` and the subtree `/files/` as
-`/files/*`, `/{$}` as `/`, and drops the method and host; chi's
-`{id:[0-9]+}` is `:id` too. A pattern that is only `/` gives `/*`, which
+`/files/*`, `/{$}` as `/` and `/a/{$}` as `/a/` (a template the
+collector accepts, and not `/a`), and drops the method and host. A
+ServeMux pattern that is only `/` is a subtree and gives `/*`, which
 `Record` does not record, like any route that is only a catch-all.
+`RouteFromChi` is the conversion for chi, which matches exactly: `/` stays
+`/`, `/files/` stays `/files/`, `{id}` and `{id:[0-9]+}` become `:id`
+(the expression may contain `/` and braces) and a last `*` stays.
 
 **chi.** chi is plain `net/http`; the core imports no router. Use the
 middleware as the first `Use`, so that chi's route context is the one
@@ -330,13 +334,15 @@ your template is read from:
 ```go
 r := chi.NewRouter()
 r.Use(z.Middleware(zaehlwerk.WithRoute(func(r *http.Request) string {
-    return zaehlwerk.RouteFromPattern(chi.RouteContext(r.Context()).RoutePattern())
+    return zaehlwerk.RouteFromChi(chi.RouteContext(r.Context()).RoutePattern())
 })))
 ```
 
-chi writes `/files/*` and `/orders/{id}`, which `RouteFromPattern`
-turns into `/files/*` and `/orders/:id`. A chi route registered with a
-trailing slash (`/files/`) is read as a subtree, `/files/*`.
+chi writes `/files/*` and `/orders/{id}`, which `RouteFromChi` turns into
+`/files/*` and `/orders/:id`; the home route `/` stays `/`, so the home
+page is counted. (chi itself drops the trailing slash of a route, so it
+reports `/files/` as `/files`.) `RouteFromChi` is tested with chi's
+patterns as strings, as the module does not depend on chi.
 
 **echo.** echo keeps its route in its own context, so an echo middleware
 names it with `SetRoute`:

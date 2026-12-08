@@ -33,7 +33,6 @@ func TestRouteFromPattern(t *testing.T) {
 		"/orders/{id}/":            "/orders/:id/*",
 		"/":                        "/*",
 		"/{name}":                  "/:name",
-		"/orders/{id:[0-9]+}":      "/orders/:id",
 		"/files/*":                 "/files/*",
 		"GET /a/b/c":               "/a/b/c",
 	}
@@ -41,6 +40,60 @@ func TestRouteFromPattern(t *testing.T) {
 		if got := RouteFromPattern(in); got != want {
 			t.Errorf("RouteFromPattern(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A ServeMux "/a/{$}" matches only "/a/": the template keeps the slash,
+// and the collector's route rule (spec "Collector") accepts it.
+func TestRouteFromPatternKeepsTheTrailingSlashOfDollar(t *testing.T) {
+	got := RouteFromPattern("/a/{$}")
+	if got != "/a/" || !IsRouteTemplate(got) {
+		t.Fatalf("got %q (template: %v)", got, IsRouteTemplate(got))
+	}
+}
+
+// chi patterns as RoutePattern() writes them, as literals: the module
+// does not depend on chi.
+func TestRouteFromChi(t *testing.T) {
+	cases := map[string]string{
+		"":                        "",
+		"/":                       "/",
+		"/orders":                 "/orders",
+		"/files/":                 "/files/",
+		"/orders/{id}":            "/orders/:id",
+		"/orders/{id}/runs/{run}": "/orders/:id/runs/:run",
+		"/api/runs/{n:[0-9]+}":    "/api/runs/:n",
+		"/x/{rest:[a-z/]+}/end":   "/x/:rest/end",
+		"/x/{id:[0-9]{3}}/y":      "/x/:id/y",
+		"/files/*":                "/files/*",
+		"/*":                      "/*",
+		"/api/orders/{id}/*":      "/api/orders/:id/*",
+		"/x/{ id : [0-9]+ }":      "/x/:id",
+	}
+	for in, want := range cases {
+		got := RouteFromChi(in)
+		if got != want {
+			t.Errorf("RouteFromChi(%q) = %q, want %q", in, got, want)
+		}
+		if got != "" && got != "/*" && !IsRouteTemplate(got) {
+			t.Errorf("%q is no route template", got)
+		}
+	}
+}
+
+func TestMiddlewareRecordsAChiHomePage(t *testing.T) {
+	db := openSQLite(t)
+	t.Cleanup(db.Close)
+	z := newZ(t, db, Config{Profile: "product", App: "x", Jobs: "manual"})
+	app := z.Middleware(WithRoute(func(*http.Request) string { return RouteFromChi("/") }))(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+		}))
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "203.0.113.7:1"
+	app.ServeHTTP(httptest.NewRecorder(), req)
+	if got := views(t, db); !equalStrings(got, []string{"/"}) {
+		t.Fatalf("views %v", got)
 	}
 }
 
@@ -200,7 +253,7 @@ func TestMiddlewareRouteSources(t *testing.T) {
 		db := openSQLite(t)
 		t.Cleanup(db.Close)
 		a := newAdapterApp(t, db, nil, WithRoute(func(*http.Request) string {
-			return RouteFromPattern("/chi/{id:[0-9]+}/*")
+			return RouteFromChi("/chi/{id:[0-9]+}/*")
 		}))
 		a.get("/orders/5")
 		if got := views(t, db); !equalStrings(got, []string{"/chi/:id/*"}) {

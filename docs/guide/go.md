@@ -129,14 +129,16 @@ middleware where chi keeps the pattern. Make it the first `Use`:
 ```go
 r := chi.NewRouter()
 r.Use(z.Middleware(zaehlwerk.WithRoute(func(r *http.Request) string {
-    return zaehlwerk.RouteFromPattern(chi.RouteContext(r.Context()).RoutePattern())
+    return zaehlwerk.RouteFromChi(chi.RouteContext(r.Context()).RoutePattern())
 })))
 r.Get("/orders/{id}", orderHandler)
 ```
 
 `/orders/{id}` is `/orders/:id`, `/api/runs/{n:[0-9]+}` (also under
-`r.Route`) is `/api/runs/:n`, and `/files/*` stays `/files/*`. A chi
-route written with a trailing slash is recorded as a subtree.
+`r.Route`) is `/api/runs/:n`, `/files/*` stays `/files/*`, and the home
+route `/` stays `/`, so the home page is counted. Use `RouteFromChi`, not
+`RouteFromPattern`: chi matches exactly, while a ServeMux pattern ending in
+`/` is a subtree.
 
 ### echo
 

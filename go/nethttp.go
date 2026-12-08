@@ -21,7 +21,7 @@ type MiddlewareOption func(*middleware)
 // called after the host's handler has answered, with the request that
 // handler saw, and returns the template with :name parameters
 // ("/orders/:id"), or "" for a request that matched no route. Use
-// RouteFromPattern for a pattern written with {name}.
+// RouteFromPattern for a ServeMux pattern and RouteFromChi for a chi one.
 func WithRoute(route func(r *http.Request) string) MiddlewareOption {
 	return func(m *middleware) { m.route = route }
 }
@@ -137,10 +137,12 @@ func (h *httpHandler) mounted(path string) bool {
 // RouteFromPattern turns an http.ServeMux pattern, as http.Request.Pattern
 // has it, into the spec's route template: the method and host are dropped,
 // {name} becomes :name, {name...} and a trailing slash (a subtree) become
-// *, and {$} becomes the path it ends. "GET /orders/{id}" is "/orders/:id",
-// "/files/{path...}" and "/files/" are "/files/*", "/{$}" is "/". chi's
-// {id:[0-9]+} is :id too, and its trailing * stays. It returns "" for ""
-// and for a pattern with no path.
+// *, and {$} becomes the path it ends, with its trailing slash: "/a/{$}"
+// is "/a/", a template the collector's rules accept (spec "Collector")
+// and not the same as "/a". "GET /orders/{id}" is "/orders/:id",
+// "/files/{path...}" and "/files/" are "/files/*", "/{$}" is "/". It
+// returns "" for "" and for a pattern with no path. For a chi pattern use
+// RouteFromChi: the two routers differ on "/" and on a trailing slash.
 //
 // A pattern that is only a subtree ("/") gives "/*", which Record does not
 // record, as for any route that is only a catch-all.
@@ -166,9 +168,6 @@ func RouteFromPattern(pattern string) string {
 				segments[n] = "*"
 				continue
 			}
-			if c := strings.IndexByte(name, ':'); c >= 0 {
-				name = name[:c]
-			}
 			segments[n] = ":" + name
 		}
 	}
@@ -177,6 +176,35 @@ func RouteFromPattern(pattern string) string {
 		return "/"
 	}
 	return out
+}
+
+// RouteFromChi turns a chi route pattern, as chi.RouteContext(ctx).
+// RoutePattern() has it, into the spec's route template. chi matches a
+// pattern exactly, so "/" is "/" (the home page) and a trailing slash stays
+// ("/files/" is "/files/"). {name} and {name:regexp} become :name; the
+// regular expression may contain "/" and braces. A last segment * stays *
+// ("/files/*" is "/files/*"). It returns "" for "".
+func RouteFromChi(pattern string) string {
+	var out strings.Builder
+	depth, start := 0, 0 // start is the index of the outermost {
+	for i := 0; i < len(pattern); i++ {
+		switch c := pattern[i]; {
+		case c == '{':
+			if depth == 0 {
+				start = i
+			}
+			depth++
+		case c == '}' && depth > 0:
+			depth--
+			if depth == 0 {
+				name, _, _ := strings.Cut(pattern[start+1:i], ":")
+				out.WriteString(":" + strings.TrimSpace(name))
+			}
+		case depth == 0:
+			out.WriteByte(c)
+		}
+	}
+	return out.String()
 }
 
 // statusWriter keeps what Record needs of the response: the status and
