@@ -1,8 +1,7 @@
 """The store: migrations, day salts and raw events (spec "Storage").
 
 The SQL is the same for both dialects; the dialect picks the schema (the
-migrations). The jobs' statements are in `jobs.py`; reads of rollups and the
-access log arrive with the query layer.
+migrations). The jobs' statements are in `jobs.py`.
 """
 
 from __future__ import annotations
@@ -11,6 +10,7 @@ import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from .._resources import asset, asset_names
 from ..db import Dialect, Executor, Migration, migrate, validate_prefix
@@ -20,6 +20,7 @@ from .jobs import JobStorage
 
 __all__ = [
     "META_DAY_CLOSE_LAST",
+    "AccessRow",
     "Store",
     "StoreSalts",
     "load_migrations",
@@ -42,6 +43,32 @@ def load_migrations(dialect: Dialect) -> list[Migration]:
     ]
 
 
+_DIMS = "kind, name, props, referrer_host, country, device"
+
+
+@dataclass(frozen=True)
+class AccessRow:
+    """One access-log entry: the question's shape as JSON text."""
+
+    at: int
+    app: str
+    actor: str
+    action: str
+    question: str
+    outcome: str
+
+
+def _dims(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "kind": str(r["kind"]),
+        "name": str(r["name"]),
+        "props": str(r["props"]),
+        "referrer_host": str(r["referrer_host"]),
+        "country": str(r["country"]),
+        "device": str(r["device"]),
+    }
+
+
 def _now_ms() -> int:
     return time.time_ns() // 1_000_000
 
@@ -53,6 +80,9 @@ class _Sql:
     lock_marker: str
     insert_salt: str
     insert_event: str
+    read_day: str
+    read_hour: str
+    insert_access: str
 
     @staticmethod
     def of(prefix: str) -> _Sql:
@@ -77,6 +107,18 @@ class _Sql:
                 f"INSERT INTO {prefix}events "
                 "(ts, app, kind, name, props, visitor, referrer_host, country, device) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            ),
+            read_day=(
+                f"SELECT day, {_DIMS}, events, visitors FROM {prefix}rollup_day "
+                "WHERE app = ? AND grouping = ? AND day >= ? AND day <= ?"
+            ),
+            read_hour=(
+                f"SELECT bucket, {_DIMS}, events FROM {prefix}rollup_hour "
+                "WHERE app = ? AND bucket >= ? AND bucket < ?"
+            ),
+            insert_access=(
+                f"INSERT INTO {prefix}access_log "
+                "(at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)"
             ),
         )
 
@@ -148,4 +190,37 @@ class Store:
                 row.country,
                 row.device,
             ],
+        )
+
+    def read_rollup_day(
+        self, app: str, from_day: str, to_day: str, grouping: str
+    ) -> list[dict[str, Any]]:
+        """Daily rollup rows of one grouping, days inclusive: `day`, the
+        dimension columns (`''` for none), `events` and `visitors` (None
+        where the profile counts no visitors)."""
+        rows = self._db.all(self._sql.read_day, [app, grouping, from_day, to_day])
+        return [
+            {
+                "day": str(r["day"]),
+                **_dims(r),
+                "events": int(r["events"]),
+                "visitors": None if r["visitors"] is None else int(r["visitors"]),
+            }
+            for r in rows
+        ]
+
+    def read_rollup_hour(
+        self, app: str, from_ms: int, to_ms: int
+    ) -> list[dict[str, Any]]:
+        """Hourly rollup rows with `from_ms <= bucket < to_ms`."""
+        rows = self._db.all(self._sql.read_hour, [app, from_ms, to_ms])
+        return [
+            {"bucket": int(r["bucket"]), **_dims(r), "events": int(r["events"])}
+            for r in rows
+        ]
+
+    def insert_access(self, row: AccessRow) -> None:
+        self._db.run(
+            self._sql.insert_access,
+            [row.at, row.app, row.actor, row.action, row.question, row.outcome],
         )

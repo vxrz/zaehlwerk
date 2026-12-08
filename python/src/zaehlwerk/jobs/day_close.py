@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -11,6 +10,7 @@ from typing import Any
 
 from ..ingest.props import js_number, props_json
 from ..profiles import Profile
+from ..query.module import is_module_member, module_of
 from ..store import Store
 from ..store.jobs import DayGroup, DayPurge, DayRollupRow
 from .keys import META_DAY_CLOSE_LAST, ROLLUP_GRACE_MS
@@ -29,7 +29,6 @@ DAY_MS = 86_400_000
 #: The most dimensions one grouping holds.
 MAX_GROUPED = 4
 _MIN_SAFE = -(2**53 - 1)
-_MODULE = re.compile(r"module\.\d+", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -51,23 +50,6 @@ def _day_start(day: str) -> int:
 
 def _bytes(s: str) -> bytes:
     return s.encode("utf-8", "surrogatepass")
-
-
-def is_module_member(m: str) -> bool:
-    return _MODULE.fullmatch(m) is not None
-
-
-def module_of(route: str, depth: int) -> str:
-    """The module of a route template: its first `depth` static segments."""
-    taken: list[str] = []
-    path = route[1:] if route.startswith("/") else route
-    for segment in path.split("/"):
-        if len(taken) >= depth:
-            break
-        if segment == "" or segment.startswith((":", "*")):
-            break
-        taken.append(segment)
-    return "/" + "/".join(taken)
 
 
 def purge_of(profile: Profile) -> DayPurge:

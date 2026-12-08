@@ -105,6 +105,8 @@ class ResolvedConfig:
     on_warning: Callable[..., Any] | None
     now: Callable[..., Any] | None
     dashboard: Mapping[str, Any] = field(default_factory=dict)
+    #: Called with every access-log entry before the question is answered.
+    on_access: Callable[..., Any] | None = None
     #: Route segments that form a module (`modules.depth`).
     modules_depth: int = 1
 
@@ -442,6 +444,7 @@ def resolve_config(input_: object, *, database_required: bool = True) -> Resolve
         access_log=access_log,
         trust_proxy=trust_proxy,
         on_warning=cfg.get("onWarning"),
+        on_access=cfg.get("onAccess"),
         now=cfg.get("now"),
         dashboard=dashboard,
         modules_depth=modules_depth,

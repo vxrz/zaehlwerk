@@ -1,9 +1,8 @@
 """The core: configuration, store and ingestion behind one object.
 
-Port of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`: ingestion and the
-jobs. The query layer and the HTTP handler follow in later tasks, so
-`Zaehlwerk` has no `ask` or `handler` yet; `ask` will call the overdue check
-(`_begin`) like `record` and `track` do.
+Port of `ts/packages/zaehlwerk/src/core/zaehlwerk.ts`: ingestion, the jobs
+and the query layer. The HTTP handler follows in a later task, so
+`Zaehlwerk` has no `handler` yet.
 """
 
 from __future__ import annotations
@@ -29,6 +28,7 @@ from .ingest import (
     ingest,
 )
 from .jobs import JobRunner, JobStatus, RunReport
+from .query import Answer, Query, QueryConfig, Refusal
 from .request import (
     RecordInput,
     RequestContext,
@@ -139,6 +139,22 @@ class Zaehlwerk:
             modules_depth=cfg.modules_depth,
             retention_overrides=cfg.retention,
             jobs=cfg.jobs,
+        )
+        self._query = Query(
+            QueryConfig(
+                profile_id=cfg.profile_id,
+                profile=cfg.profile,
+                app=cfg.app,
+                store=self._store,
+                k=cfg.k,
+                props=cfg.props,
+                events_without_person=cfg.events_without_person,
+                country=cfg.country is not None,
+                module_depth=cfg.modules_depth,
+                access_log=cfg.access_log,
+                on_access=cfg.on_access,
+                now=self._now,
+            )
         )
         self._store.migrate()
         self._runner.start()
@@ -293,6 +309,15 @@ class Zaehlwerk:
         )
         if row != "day_closed":
             self._insert(row)
+
+    def ask(self, actor: str, question: Mapping[str, Any]) -> Answer | Refusal:
+        """Answers one question for `actor` with the profile's rules applied
+        (spec "Query layer and API"), or refuses it with
+        `{"error": ..., "detail": ...}`. The question is written to the access
+        log and handed to `onAccess` first; if either fails, the error
+        propagates and nothing is answered."""
+        self._begin()
+        return self._query.ask(actor, question)
 
     @contextmanager
     def with_request(self, request: RequestContext) -> Iterator[None]:
