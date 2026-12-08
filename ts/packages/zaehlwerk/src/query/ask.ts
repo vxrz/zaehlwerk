@@ -588,6 +588,8 @@ interface FunnelPlan {
   days: string[];
   /** Every goal of any funnel, with the plan of its filter question. */
   goals: Map<string, Plan>;
+  /** The day's total visitors: the set of no goals (decision 0020). */
+  total: Plan;
 }
 
 const FUNNEL_METRICS: readonly string[] = [
@@ -659,6 +661,10 @@ function planFunnel(
     perDay: granularity === 'day',
     days: base.days,
     goals: goalPlans,
+    total: plan(
+      { metrics: ['visitors'], period: q.period, granularity: 'day' },
+      rules,
+    ),
   };
 }
 
@@ -730,8 +736,10 @@ async function stepCounts(
 
 /**
  * Suppression of every goal set on each day (spec "Goals and funnels"):
- * the goals' own day-cells and the steps of every funnel, each step being
- * the set of its goal ids and those of the steps before it.
+ * the day's total, the goals' own day-cells and the steps of every funnel,
+ * each step being the set of its goal ids and those of the steps before
+ * it. Sets of no visitor are passed too: they are shown as absent, so the
+ * reader knows them.
  */
 async function hiddenSets(
   f: FunnelPlan,
@@ -741,30 +749,30 @@ async function hiddenSets(
   config: QueryConfig,
 ): Promise<Map<string, Map<string, SuppressionReason>>> {
   const ids = [...f.goals.keys()];
-  const states = await Promise.all(
-    [...f.goals.values()].map((p) => goalStates(p, k, app, config)),
+  const [totals, ...states] = await Promise.all(
+    [f.total, ...f.goals.values()].map((p) => goalStates(p, k, app, config)),
   );
   const days = new Set<string>();
   for (const perDay of counts.values())
     for (const day of perDay.keys()) days.add(day);
   const out = new Map<string, Map<string, SuppressionReason>>();
   for (const day of days) {
-    const sets: GoalSet[] = [];
+    const sets: GoalSet[] = [
+      { ids: [], visitors: totals?.get(day)?.visitors ?? 0 },
+    ];
     ids.forEach((id, i) => {
       const g = states[i]?.get(day);
-      if (g !== undefined)
-        sets.push({
-          ids: [id],
-          visitors: g.visitors,
-          ...(g.hidden === undefined ? {} : { hidden: g.hidden }),
-        });
+      sets.push({
+        ids: [id],
+        visitors: g?.visitors ?? 0,
+        ...(g?.hidden === undefined ? {} : { hidden: g.hidden }),
+      });
     });
     for (const funnel of f.funnels) {
       const c = counts.get(funnel.id)?.get(day) ?? [];
-      c.forEach((visitors, i) => {
-        if (visitors > 0)
-          sets.push({ ids: funnel.steps.slice(0, i + 1), visitors });
-      });
+      funnel.steps.forEach((_, i) =>
+        sets.push({ ids: funnel.steps.slice(0, i + 1), visitors: c[i] ?? 0 }),
+      );
     }
     out.set(day, suppressSets(sets, k));
   }

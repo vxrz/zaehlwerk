@@ -238,24 +238,24 @@ describe('goals and funnels: configuration', () => {
   });
 });
 
-describe('goals and funnels: the documented three-way limit', () => {
-  it('lets a reader derive "a only" below k from four shown numbers', async () => {
-    // This pins the residual risk that decision 0015 and the spec's
-    // "Goals and funnels" state: the gap rule compares two sets at a
-    // time, so a - (a and b) - (a and c) + (a, b and c) is not checked.
-    // If a stricter rule closes it, this test fails and the docs must
-    // change with it.
+describe('goals and funnels: regions of three or more numbers', () => {
+  it('hides a step rather than let a reader derive "a only" below k', async () => {
+    // Decision 0020: a - (a and b) - (a and c) + (a, b and c) is a block
+    // of four shown numbers. Here it is 2, so the last of them is hidden.
     const { zw } = make({
-      events: ['a', 'b', 'c'],
+      events: ['a', 'b', 'c', 'x'],
       goals: { a: { event: 'a' }, b: { event: 'b' }, c: { event: 'c' } },
       funnels: { abc: ['a', 'b', 'c'], ac: ['a', 'c'] },
     });
-    // 10 people do a, b and c; 5 a and b; 5 a and c; 2 only a.
+    // 10 people do a, b and c; 5 a and b; 5 a and c; 2 only a; and 40
+    // others something else, so the day total tells nothing more.
     const groups: [number, string[]][] = [
       [10, ['a', 'b', 'c']],
       [5, ['a', 'b']],
       [5, ['a', 'c']],
       [2, ['a']],
+      [20, ['b', 'c', 'x']],
+      [20, ['x']],
     ];
     let person = 0;
     for (const [n, names] of groups)
@@ -271,16 +271,16 @@ describe('goals and funnels: the documented three-way limit', () => {
         funnel,
         metrics: ['visitors'],
         period: DAY,
-      })) as unknown as { rows: { step: string; visitors: number | null }[] };
-    const abc = (await step('abc')).rows.map((r) => r.visitors ?? -1);
-    const ac = (await step('ac')).rows.map((r) => r.visitors ?? -1);
-    expect(abc).toEqual([22, 15, 10]);
-    expect(ac).toEqual([22, 15]);
-    const [a = 0, ab = 0, abcCount = 0] = abc;
-    const aOnly = a - ab - (ac[1] ?? 0) + abcCount;
-    expect(aOnly).toBe(2);
-    expect(aOnly).toBeGreaterThanOrEqual(1);
-    expect(aOnly).toBeLessThan(5);
+      })) as unknown as {
+        rows: { step: string; visitors: number | null }[];
+        suppressed: { cell: { step: string }; reason: string }[];
+      };
+    const abc = await step('abc');
+    expect(abc.rows.map((r) => r.visitors)).toEqual([22, 15, null]);
+    expect(abc.suppressed).toEqual([
+      { cell: { step: 'c' }, reason: 'complementary' },
+    ]);
+    expect((await step('ac')).rows.map((r) => r.visitors)).toEqual([22, 15]);
   });
 });
 
