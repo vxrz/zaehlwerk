@@ -4,6 +4,7 @@ import { MAX_GROUPED } from '../query/plan.js';
 import type { Member } from '../query/plan.js';
 import { compareBytes } from '../query/suppress.js';
 import type { Store } from '../store/index.js';
+import { UTM_PROPS_KEY, canonicalProps } from '../store/jobs-storage.js';
 import type {
   DayGroup,
   DayPurge,
@@ -26,6 +27,11 @@ export interface DayCloseOptions {
   props?: Record<string, readonly string[]>;
   /** Route segments that form a module; default 1 (decision 0008). */
   modules?: { depth: number };
+  /**
+   * Whether the host records the UTM source (`utmSource`); its groupings
+   * are written only then, and only where the profile allows it.
+   */
+  utmSource?: boolean;
 }
 
 export interface DayCloseReport {
@@ -81,6 +87,7 @@ function valueOf(
   depth: number,
 ) {
   if (isModuleMember(m)) return moduleOf(g.name, depth);
+  if (m === 'utm_source') return g.utm_source ?? '';
   if (m.startsWith('prop.'))
     return Object.hasOwn(props, m.slice(5)) ? propValue(props[m.slice(5)]) : '';
   return g[m as 'country' | 'device' | 'kind' | 'name' | 'referrer_host'];
@@ -140,11 +147,13 @@ export function buildDayRows(
         const v = valueOf(g, m, props, moduleDepth);
         if (m.startsWith('prop.')) {
           if (v !== '') propOut[m.slice(5)] = v;
+        } else if (m === 'utm_source') {
+          // No column of its own: kept in props (decision 0014).
+          if (v !== '') propOut[UTM_PROPS_KEY] = v;
         } else if (isModuleMember(m)) row.name = v;
         else row[m as 'country'] = v;
       }
-      // Members are sorted, so prop keys are already in canonical order.
-      if (Object.keys(propOut).length > 0) row.props = JSON.stringify(propOut);
+      row.props = canonicalProps(propOut);
       const key = JSON.stringify([
         row.app,
         grouping,
@@ -171,9 +180,14 @@ export function buildDayRows(
 }
 
 /** The base members the profile allows, before prop keys. */
-function baseMembers(profile: Profile, moduleDepth: number): Member[] {
+function baseMembers(
+  profile: Profile,
+  moduleDepth: number,
+  utmSource: boolean,
+): Member[] {
   const m: Member[] = ['device', 'kind', moduleMember(moduleDepth), 'name'];
   if (profile.referrer_host) m.push('referrer_host');
+  if (profile.utm_source && utmSource) m.push('utm_source');
   if (profile.country.allowed) m.push('country');
   return m;
 }
@@ -202,7 +216,7 @@ export async function dayClose(
   const jobs = store.jobs;
   const purge = purgeOf(profile);
   const depth = opts.modules?.depth ?? 1;
-  const base = baseMembers(profile, depth);
+  const base = baseMembers(profile, depth, opts.utmSource === true);
   const propKeys = new Set(Object.values(opts.props ?? {}).flat());
   const hashed = profile.visitor.identity.length > 0;
   const build = (groups: DayGroup[]) =>

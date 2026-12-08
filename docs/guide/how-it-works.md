@@ -46,9 +46,7 @@ carries none of them.
 | Referrer | Reduced to the lowercase host, no port, path or query. Kept only for `view` events and only if the profile keeps referrers. |
 | Country | Looked up from the IP address, only if the profile allows it **and** the host enabled it and supplied a lookup function. Off by default. |
 | Time | Truncated to the start of the hour or day, depending on the profile. |
-
-`utm_source` appears in the profiles but nothing reads or stores it yet:
-the event model has no field for it (open question in the spec).
+| UTM source | Only where the profile allows it **and** the host turned on `utmSource`, and only for views: the `utm_source` parameter of the page URL, lower-cased and kept only as a short code (`a-z`, `0-9`, `.`, `_`, `-`, at most 64 characters), optionally only from an allow-list. The URL and its other parameters are never stored. Off by default (decision 0014). |
 
 ## The visitor hash and the daily salt
 
@@ -359,6 +357,6 @@ answer. Refused questions are recorded too.
   hash for it. The profile promises (hash deleted at day close, no
   linking across days, raw retention) hold for every day `dayClose()`
   has closed.
-- `utm_source` is not stored; the access log has no retention job. Of
+- The access log has no retention job. Of
   the generated documents, only the works-agreement annex is built
   (`renderCompliance`).

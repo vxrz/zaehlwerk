@@ -304,6 +304,12 @@ are formatted for the locale; the examples use English. Symbols:
 
 - **Sources:** a ranked bar table of referrer hosts, with "Direct or
   unknown" as its own row. It is hidden under `internal-betrvg`.
+  Where meta lists the `utm_source` dimension (the host turned on
+  `utmSource`, decision 0014), a second bar table ranks the campaign
+  sources the same way, with "No campaign" for views without one; it is
+  left out when it has no rows. Each table shows the too-many note on
+  its own when its question would group by too many members, and the
+  card is ready when either table has something to show.
 - **Devices:** desktop, mobile and tablet.
   - They are shown as one tall segmented bar with shares and a legend,
     plus a table of views, visitor-days and change.
@@ -701,6 +707,8 @@ so "1 day" and "2 days" are both correct.
 | visitor_days | Visitor-days | Personentage |
 | pages | Pages | Seiten |
 | sources | Sources | Herkunft |
+| campaign_sources | Campaign sources | Kampagnenquellen |
+| no_campaign | No campaign | Keine Kampagne |
 | devices | Devices | Geräte |
 | unused | Unused | Ungenutzt |
 | access_log | Access log | Zugriffsprotokoll |

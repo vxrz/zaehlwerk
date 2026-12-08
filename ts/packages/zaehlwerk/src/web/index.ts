@@ -63,6 +63,7 @@ export function withZaehlwerk<A extends unknown[] = []>(
       const done = zw
         .record({
           method: request.method,
+          url: request.url,
           route: options.route(request, ...args) ?? null,
           status: response.status,
           contentType: response.headers.get('content-type'),

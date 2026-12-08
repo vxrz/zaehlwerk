@@ -347,6 +347,103 @@ describe('Sources', () => {
     expect(bodyText(el)).toContain('Direkt oder unbekannt');
     expect(bodyText(el)).toContain('Summe');
   });
+
+  const campaigns = (): Api53 => ({
+    meta: {
+      ...META53,
+      k: 5,
+      dimensions: [...META53.dimensions, 'utm_source'],
+    },
+    stats: (dims) => {
+      if (dims[0] !== 'utm_source')
+        return api().stats?.(dims, new URL('x:')) ?? answer([]);
+      return answer(
+        [
+          { utm_source: '', events: 3100 },
+          { utm_source: 'newsletter', events: 880 },
+          { utm_source: 'partner', events: null },
+        ],
+        [{ cell: { utm_source: 'partner' }, reason: 'below_k' }],
+      );
+    },
+  });
+
+  it('adds a table of campaign sources where the host records them', async () => {
+    const el = await mount(campaigns(), 'sources');
+    const tables = deep(root(el), 'zw-bar-table');
+    expect(tables).toHaveLength(2);
+    const text = bodyText(el);
+    expect(text).toContain('Campaign sources');
+    expect(text).toContain('No campaign');
+    expect(text).toContain('newsletter');
+    expect(text).toContain('880');
+    await expectNoAxeViolations(el);
+    const de = await mount(campaigns(), 'sources', { locale: 'de' });
+    expect(bodyText(de)).toContain('Kampagnenquellen');
+    expect(bodyText(de)).toContain('Keine Kampagne');
+  });
+
+  it('shows the too-many note for the campaign table when only it is too wide', async () => {
+    const f = fakeApi53(campaigns());
+    const el = document.createElement('zaehlwerk-dashboard');
+    el.now = () => NOW;
+    el.fetch = f;
+    // Hosts: referrer_host + kind + device + country = 4 members; campaigns
+    // add utm_source to the filtered referrer_host: 5.
+    const filters = {
+      device: 'mobile',
+      country: 'DE',
+      referrer_host: 'news.example',
+    };
+    startAt(el, { section: 'sources', filters });
+    document.body.append(el);
+    mounted.push(el);
+    await vi.waitFor(() => {
+      expect(el.load.status).toBe('ready');
+    });
+    el.setView({ section: 'sources', filters });
+    await ready(el);
+    expect(deep(root(el), 'zw-bar-table')).toHaveLength(1);
+    expect(bodyText(el)).toContain('cannot combine that many filters');
+    const asked = f.calls.filter((c) => c.includes('/stats'));
+    expect(asked.some((c) => c.includes('dimension=utm_source'))).toBe(false);
+    expect(asked.some((c) => c.includes('dimension=referrer_host'))).toBe(true);
+  });
+
+  it('is ready when only the campaign table has rows', async () => {
+    const base = campaigns();
+    const el = await mount(
+      {
+        ...base,
+        stats: (dims, url) =>
+          dims[0] === 'referrer_host'
+            ? answer([])
+            : (base.stats?.(dims, url) ?? answer([])),
+      },
+      'sources',
+    );
+    const card = one<HTMLElement & { state: string }>(root(el), 'zw-card');
+    expect(card?.state).toBe('ready');
+    expect(deep(root(el), 'zw-bar-table')).toHaveLength(1);
+    expect(bodyText(el)).toContain('Campaign sources');
+  });
+
+  it('asks nothing by utm_source where meta does not list it', async () => {
+    const asked: string[][] = [];
+    const base = api();
+    await mount(
+      {
+        ...base,
+        stats: (dims, url) => {
+          asked.push(dims);
+          return base.stats?.(dims, url) ?? answer([]);
+        },
+      },
+      'sources',
+    );
+    expect(asked.flat()).not.toContain('utm_source');
+    expect(asked.flat()).toContain('referrer_host');
+  });
 });
 
 describe('Devices', () => {

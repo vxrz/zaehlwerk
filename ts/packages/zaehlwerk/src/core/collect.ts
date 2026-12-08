@@ -70,10 +70,18 @@ export function isAllowedRoute(
   return routes.includes(route);
 }
 
-/** The beacon body `{ route, referrer? }`, or a rejection. */
-export function parseBeacon(
-  text: string,
-): { route: string; referrer?: string } | CollectRejection {
+/** What the collector reads from a beacon. */
+export interface Beacon {
+  route: string;
+  referrer?: string;
+  /** As sent; normalised at ingestion, kept only where `utmSource` is on. */
+  utm_source?: string;
+}
+
+const BEACON_KEYS = new Set(['route', 'referrer', 'utm_source']);
+
+/** The beacon body `{ route, referrer?, utm_source? }`, or a rejection. */
+export function parseBeacon(text: string): Beacon | CollectRejection {
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -84,13 +92,16 @@ export function parseBeacon(
     return 'malformed';
   const b = body as Record<string, unknown>;
   for (const key of Object.keys(b))
-    if (key !== 'route' && key !== 'referrer') return 'malformed';
+    if (!BEACON_KEYS.has(key)) return 'malformed';
   if (typeof b.route !== 'string') return 'malformed';
-  if (b.referrer !== undefined && b.referrer !== null) {
-    if (typeof b.referrer !== 'string') return 'malformed';
-    return { route: b.route, referrer: b.referrer };
+  const out: Beacon = { route: b.route };
+  for (const key of ['referrer', 'utm_source'] as const) {
+    const v = b[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'string') return 'malformed';
+    out[key] = v;
   }
-  return { route: b.route };
+  return out;
 }
 
 /**
@@ -207,11 +218,7 @@ export function ownHosts(request: Request, trustProxy: boolean): string[] {
 export interface CollectorDeps<C> {
   config: CollectorConfig;
   /** Records a validated beacon view like a server view. */
-  record(
-    beacon: { route: string; referrer?: string },
-    request: Request,
-    ctx: C,
-  ): Promise<unknown>;
+  record(beacon: Beacon, request: Request, ctx: C): Promise<unknown>;
   /** Counts a dropped beacon in meta, without its content. */
   reject(reason: CollectRejection): Promise<void>;
   /** The client address the rate limit is keyed on. */

@@ -3,6 +3,7 @@ import { visitorHash } from './hash.js';
 import { filterProps } from './props.js';
 import { referrerHost } from './referrer.js';
 import { truncateTs } from './time.js';
+import { keptUtmSource } from './utm.js';
 import type {
   EventRow,
   IngestContext,
@@ -76,6 +77,12 @@ export async function ingest(
       profile.referrer_host && input.kind === 'view'
         ? referrerHost(input.referrer)
         : null,
+    // Only views, only where the host turned it on (decision 0014).
+    ...(profile.utm_source &&
+    ctx.utmSource !== undefined &&
+    input.kind === 'view'
+      ? { utm_source: keptUtmSource(input.utmSource, ctx.utmSource.allow) }
+      : {}),
     country,
     device: classifyDevice(userAgent),
   };

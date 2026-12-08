@@ -1,0 +1,35 @@
+id: Z19
+title: Under internal-betrvg the UTM source cannot be turned on, is never stored, and is not a dimension
+profiles: [internal-betrvg]
+config: { app: steward }
+defaults:
+  ip: 203.0.113.19
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0
+steps:
+  - configure: { utmSource: true }
+    expect: { error: invalid_config, setting: utmSource }
+  - configure: { utmSource: { allow: [newsletter] } }
+    expect: { error: invalid_config, setting: utmSource }
+  - configure: { utmSource: false }
+    expect: { started: true }
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes?utm_source=newsletter", route: "/processes" }
+    as_users: { prefix: z19-b, count: 6 }
+  - expect:
+      tables:
+        zw_events:
+          - { kind: view, name: "/processes", utm_source: null }
+          - { kind: view, name: "/processes", utm_source: null }
+          - { kind: view, name: "/processes", utm_source: null }
+          - { kind: view, name: "/processes", utm_source: null }
+          - { kind: view, name: "/processes", utm_source: null }
+          - { kind: view, name: "/processes", utm_source: null }
+  - scan:
+      forbid: [newsletter, "utm_source="]
+  - query:
+      actor: z19-admin
+      question:
+        metrics: [events]
+        dimensions: [utm_source]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }

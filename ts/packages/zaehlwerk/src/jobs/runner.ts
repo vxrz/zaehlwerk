@@ -59,6 +59,10 @@ export interface JobsContext {
   profile: Profile;
   props?: Record<string, readonly string[]>;
   retention?: RetentionOverrides;
+  /** The module depth, passed to day close. */
+  modules?: { depth: number };
+  /** Whether the host records the UTM source (decision 0014). */
+  utmSource?: boolean;
   /** The runner's `onWarning`; never throws. */
   warn: (warning: ZwWarning) => void;
 }
@@ -81,6 +85,8 @@ export interface JobRunnerOptions {
   props?: Record<string, readonly string[]>;
   /** The module depth, passed to day close. */
   modules?: { depth: number };
+  /** Whether the host records the UTM source; day close writes its groupings. */
+  utmSource?: boolean;
   /** Passed to retention. */
   retention?: RetentionOverrides;
   /**
@@ -137,6 +143,8 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     profile,
     props: opts.props,
     retention: opts.retention,
+    modules: opts.modules,
+    ...(opts.utmSource === true ? { utmSource: true } : {}),
     warn: (w) => {
       warn(w);
     },
@@ -194,7 +202,9 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
     if (handOver !== undefined) return handOver(now);
     const errors: unknown[] = [];
     const r = await settle(
-      leased(LEASE_ROLLUP, now, () => rollup(store, { now, profile })),
+      leased(LEASE_ROLLUP, now, () =>
+        rollup(store, { now, profile, utmSource: opts.utmSource }),
+      ),
       errors,
     );
     const d = await settle(
@@ -204,6 +214,7 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
           profile,
           props: opts.props,
           modules: opts.modules,
+          utmSource: opts.utmSource,
         }),
       ),
       errors,

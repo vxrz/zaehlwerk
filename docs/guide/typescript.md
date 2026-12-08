@@ -101,6 +101,7 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
     headers: req.headers, // Headers or a Node-style record
     remoteAddress: req.socket.remoteAddress,
     request: req, // handed to identify()
+    url: req.url, // optional: read only for utm_source, never kept
   });
   // { recorded: true } or { recorded: false, reason: 'not_a_view' | 'no_route' | 'catch_all' | 'excluded' | 'bot' | 'day_closed' }
   ```
@@ -109,6 +110,23 @@ await zw.ready; // migrations ran, the job runner started (jobs: 'auto')
   a 2xx and, with the default `views: 'html'`, an HTML response. A route
   that is only a catch-all is not recorded; `/docs/:rest*` is recorded
   as `/docs/*`. Known bots and HTTP libraries are skipped.
+- **Campaign source.** With `utmSource: true` (off by default, refused
+  under `internal-betrvg`), a view keeps the `utm_source` parameter of
+  its URL: the adapters pass `url` to `record()`, and the beacon sends
+  the page's parameter. It is trimmed and lower-cased, white space
+  becomes `-`, and only a short code of `a-z`, `0-9`, `.`, `_`, `-`
+  (1 to 64 characters) is kept; anything else, such as an email address,
+  is dropped. The URL and every other parameter are never stored.
+  `utmSource: { allow: ['newsletter', 'partner'] }` keeps only those
+  values. A value made for one recipient (`mail-to-jane-doe`) would
+  count that person, so free values need k of at least 5: below that
+  (`public-site` has k 1 by default) `utmSource: true` is refused with
+  setting `utmSource.allow`, and the host lists its values instead.
+  The compliance description and annex list the allowed values. `track()` never records a source. Queries then offer the
+  dimension `utm_source`, with k as for any other (decision 0014).
+  Prop keys that start with `$zw.` are reserved for the library and
+  refused. Turned off later, old rollup rows keep the source in their
+  props but are no longer asked for.
 - **Custom events.** `zw.track(name, props)` inside
   `zw.withRequest(ctx, fn)` uses that request for the visitor, as does
   `zw.track(name, props, { request: ctx })`; without one the event has
@@ -310,6 +328,9 @@ user agent, no user id, no path, time cut to the day.
 
 To enable the country, pass `country: { enabled: true, lookup: (ip) => 'DE' }`
 in the context. It has an effect only where the profile allows it.
+Likewise `utmSource: {}` (or `{ allow: new Set(['newsletter']) }`) in
+the context keeps a view's `utmSource` input, normalised, as
+`utm_source`; `createZaehlwerk` sets it from the `utmSource` setting.
 
 ## Ask questions
 
@@ -395,7 +416,7 @@ Asked under `product` (`suppressed_rows: show`), the same question gives:
 | Field | Meaning |
 |---|---|
 | `metrics` | One or more of `events`, `visitors`, `visitor_days`. `visitors` needs one-day buckets |
-| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
+| `dimensions` | Up to two of `kind` (`view` or `event`), `name`, `route`, `module`, `referrer_host`, `utm_source` (where `utmSource` is on), `country`, `device`, `prop.<key>` (key on the allow-list). `module` is the route's leading segments at `modules.depth` (default 1: `/processes/:id/runs` is `/processes`), counted and checked for k on its own; it cannot be combined with `route`, `name` or `kind` |
 | `filters` | Dimension to a list with exactly one value |
 | `period` | `{ from, to }`, inclusive UTC dates `YYYY-MM-DD` |
 | `granularity` | Optional `day` or `hour`. Without it, one row per cell over the whole period |
@@ -424,7 +445,7 @@ await query.ask('admin-1', {
 
 | Code | When |
 |---|---|
-| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
+| `not_allowed_by_profile` | A dimension or granularity the profile does not allow: `referrer_host`, `utm_source` or `country` where not collected, hour buckets under `internal-betrvg`, a prop not on the allow-list |
 | `invalid_question` | An unknown metric or dimension, more than two dimensions, more than four grouped dimensions once filters are counted, a filter without exactly one value, a bad period, `route` together with `kind` (route already means kind `view`), `visitors` over several days without day granularity, hour buckets with a metric other than `events` |
 
 ### Access log and onAccess
@@ -730,7 +751,9 @@ query or a fragment, or is not on `collector.routes`; it stores nothing
 of them and counts them in meta as `collector_rejected`. The page's own
 `Referer` header is never read; the beacon sends only the origin of an
 external referrer, and only where the profile keeps referrers is its
-host stored. Other origins need `collector.origins` (CORS). Limits:
+host stored. When the page URL has a `utm_source` parameter, the beacon
+sends that one value, as it is; the collector keeps it only under
+`utmSource`, normalised as for server views. Other origins need `collector.origins` (CORS). Limits:
 `bodyLimit` (1024 bytes) and `rateLimit` (60 per client address and
 minute, per process). See the spec, "Collector", for every status code.
 

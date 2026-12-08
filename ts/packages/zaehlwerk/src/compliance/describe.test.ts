@@ -153,6 +153,27 @@ describe('describeConfiguration', () => {
     expect(d.events.other_names).toBe('recorded_without_props');
   });
 
+  it('shows the UTM source as recorded only when the host turns it on (Z19)', () => {
+    const off = describeConfiguration({ profile: 'product' });
+    const no = describeConfiguration({ profile: 'product', utmSource: false });
+    const on = describeConfiguration({ profile: 'product', utmSource: true });
+    const listed = describeConfiguration({
+      profile: 'product',
+      utmSource: { allow: ['newsletter'] },
+    });
+    expect(off.fields.utm_source).toBe(false);
+    expect(off.never_recorded).toContain('utm_source');
+    // Off is the configuration it was before decision 0014: same bytes.
+    expect(no.fingerprint).toBe(off.fingerprint);
+    expect(on.fields.utm_source).toBe(true);
+    expect(on.never_recorded).not.toContain('utm_source');
+    expect(on.fingerprint).not.toBe(off.fingerprint);
+    expect(listed.fields.utm_source).toBe(true);
+    expect(() =>
+      describeConfiguration({ profile: 'internal-betrvg', utmSource: true }),
+    ).toThrow(ZaehlwerkConfigError);
+  });
+
   it('uses user ids only when the host identifies users', () => {
     expect(
       describeConfiguration({ profile: 'product' }).visitor.identity,

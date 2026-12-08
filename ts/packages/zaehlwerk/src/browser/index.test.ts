@@ -10,10 +10,14 @@ async function load(env: {
   referrer?: string;
   gpc?: boolean;
   beacon?: boolean;
+  search?: string;
 }) {
   const sent: { url: string; data: string }[] = [];
   const fetched: { url: string; init: RequestInit }[] = [];
-  vi.stubGlobal('location', { origin: 'https://app.example' });
+  vi.stubGlobal('location', {
+    origin: 'https://app.example',
+    search: env.search ?? '',
+  });
   vi.stubGlobal('document', { referrer: env.referrer ?? '' });
   vi.stubGlobal('navigator', {
     globalPrivacyControl: env.gpc,
@@ -82,6 +86,25 @@ describe('pageview', () => {
   it('ignores a referrer that is not a URL', async () => {
     const { pageview, sent } = await load({ referrer: 'not a url' });
     expect(pageview('/a')).toBe(true);
+    expect(sent[0]?.data).toBe('{"route":"/a"}');
+  });
+
+  it("sends the page URL's utm_source as it is, and nothing else of the query", async () => {
+    const { pageview, sent } = await load({
+      search:
+        '?id=4711&utm_source=News%20Letter&utm_source=second&utm_medium=mail',
+    });
+    pageview('/a');
+    pageview('/b');
+    expect(sent.map((s) => s.data)).toEqual([
+      '{"route":"/a","utm_source":"News Letter"}',
+      '{"route":"/b","utm_source":"News Letter"}',
+    ]);
+  });
+
+  it('sends no utm_source when the URL has none', async () => {
+    const { pageview, sent } = await load({ search: '?utm_medium=mail' });
+    pageview('/a');
     expect(sent[0]?.data).toBe('{"route":"/a"}');
   });
 

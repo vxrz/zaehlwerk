@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`, or custom profiles written as in the configuration (`{ id, for, extends?, ...fields }`, spec "Custom profiles"). The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them), `utm_source` (`true` or `{ allow: [...] }`: records the UTM source of views, as the setting `utmSource`) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -72,7 +72,7 @@ from the given identity.
   user_id: u-anna-3c1f
 ```
 
-**`collect`**: the browser beacon posts `{ route, referrer }` to
+**`collect`**: the browser beacon posts `{ route, referrer, utm_source }` to
 `<basePath>/collect`, from the page's own origin unless `origin` is given.
 A test may add `at` to the beacon, which a real beacon never sends, to show
 that the collector refuses a time from the browser.
@@ -123,7 +123,8 @@ one row per combination of dimension values over the whole period.
 Dimensions: `kind` (`view` or `event`), `name` (the name of any event,
 including views), `route` (the name of `view` events only; a question
 cannot have both `route` and `kind`, as a dimension or a filter, and
-gets `invalid_question`), `referrer_host`, `country`, `device`,
+gets `invalid_question`), `referrer_host`, `utm_source` (where the
+host records it), `country`, `device`,
 and `prop.<key>` for a key on the props allow-list, such as
 `prop.trigger`. A question the format allows but the profile does not
 is refused with `not_allowed_by_profile`; a malformed one (an unknown

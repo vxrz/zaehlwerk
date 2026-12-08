@@ -92,6 +92,27 @@ describe('zaehlwerk/express', () => {
     expect(await events()).toEqual(['view /processes/:id']);
   });
 
+  it('hands the original URL to the core, also under a nested router', async () => {
+    const { zw, events, base } = setup(
+      (app) => {
+        const api = express.Router();
+        api.get('/processes/:id', html());
+        app.use('/app', api);
+      },
+      { utmSource: true },
+    );
+    const urls: (string | undefined)[] = [];
+    const record = zw.record.bind(zw);
+    zw.record = (input) => {
+      urls.push(input.url);
+      return record(input);
+    };
+    const b = await base();
+    await get(`${b}/app/processes/7?utm_source=Newsletter`);
+    expect(await events()).toEqual(['view /app/processes/:id']);
+    expect(urls).toEqual(['/app/processes/7?utm_source=Newsletter']);
+  });
+
   it('puts the mount path of nested routers into the template', async () => {
     const { events, base } = setup((app) => {
       const inner = express.Router();
