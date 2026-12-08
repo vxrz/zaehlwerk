@@ -6,6 +6,7 @@ import { ZaehlwerkConfigError } from '../core/config.js';
 import {
   ROLLUP_GRACE_MS,
   dayClose,
+  lastClosedSunday,
   mustBeClosed,
   retention,
   rollup,
@@ -63,6 +64,7 @@ export interface JobInput {
 export const WORKFLOW_ROLLUP = 'zw.rollup';
 export const WORKFLOW_DAY_CLOSE = 'zw.day-close';
 export const WORKFLOW_RETENTION = 'zw.retention';
+export const WORKFLOW_DIGEST = 'zw.digest';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -72,6 +74,11 @@ export const rollupKey = (now: number): string =>
 export const dayCloseKey = (now: number): string => `day/${mustBeClosed(now)}`;
 export const retentionKey = (now: number): string =>
   `day/${iso(now).slice(0, 10)}`;
+/**
+ * The digest's key: the Sunday that ends the latest closed week, which
+ * only the day close marker knows, so the caller reads it.
+ */
+export const digestKey = (sunday: string): string => `week/${sunday}`;
 
 /** Policy `retry`; jobs are idempotent, so a repeat is always safe. */
 const RETRY = {
@@ -148,6 +155,9 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
         retention(store, { now, profile, retention: ctx.retention }),
       );
 
+      const { digest } = ctx;
+      if (digest !== undefined) register(WORKFLOW_DIGEST, (now) => digest(now));
+
       /**
        * Starts the run for `key`. Laufzettel returns the existing run for a
        * key whatever its status, so a run that failed for good would block
@@ -177,24 +187,37 @@ export function laufzettel(lz: LaufzettelLike): JobsDriver {
         return { ran: false, reason: 'queued', runId };
       };
       return async (now): Promise<RunReport> => {
-        // Start all three, as `runJobs` does; the first failure is thrown
+        // The digest is due for the latest week day close has closed; with
+        // no Sunday closed yet there is nothing to start.
+        const sunday =
+          digest === undefined ? undefined : await lastClosedSunday(store);
+        // Start all, as `runJobs` does; the first failure is thrown
         // after the others were tried.
         const results = await Promise.allSettled([
           queue(WORKFLOW_ROLLUP, rollupKey(now), now),
           queue(WORKFLOW_DAY_CLOSE, dayCloseKey(now), now),
           queue(WORKFLOW_RETENTION, retentionKey(now), now),
+          ...(sunday === undefined
+            ? []
+            : [queue(WORKFLOW_DIGEST, digestKey(sunday), now)]),
         ]);
         // Whatever was started should not wait for the next poll.
         lz.wake?.();
         const failed = results.find((r) => r.status === 'rejected');
         if (failed !== undefined) throw failed.reason;
-        const [rollupRun, dayCloseRun, retentionRun] = results.map(
+        const [rollupRun, dayCloseRun, retentionRun, digestRun] = results.map(
           (r) => (r as PromiseFulfilledResult<JobResult<never>>).value,
-        ) as [JobResult<never>, JobResult<never>, JobResult<never>];
+        ) as [
+          JobResult<never>,
+          JobResult<never>,
+          JobResult<never>,
+          JobResult<never> | undefined,
+        ];
         return {
           rollup: rollupRun,
           dayClose: dayCloseRun,
           retention: retentionRun,
+          ...(digestRun === undefined ? {} : { digest: digestRun }),
         };
       };
     },

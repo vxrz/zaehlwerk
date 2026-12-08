@@ -18,3 +18,9 @@ export const META_DAY_CLOSE_LAST = 'job/day_close/last';
 export function scopedKey(key: string, app: string | undefined): string {
   return app === undefined ? key : `${key}/${app}`;
 }
+
+/**
+ * `{{prefix}}meta` key the weekly digest writes: the Sunday (`YYYY-MM-DD`)
+ * that ends the last week handed to `digest.weekly`.
+ */
+export const META_DIGEST_LAST = 'job/digest/last';

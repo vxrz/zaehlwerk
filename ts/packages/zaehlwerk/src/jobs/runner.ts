@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { Profile } from '../profiles.js';
 import type { Store } from '../store/index.js';
 import { dayClose } from './day-close.js';
+import { digest } from './digest.js';
+import type { DigestReport } from './digest.js';
 import type { DayCloseReport } from './day-close.js';
+import type { DigestWeek } from '../digest/types.js';
 import { META_DAY_CLOSE_LAST, ROLLUP_GRACE_MS } from './keys.js';
 import { retention } from './retention.js';
 import type { RetentionOverrides, RetentionReport } from './retention.js';
@@ -23,18 +26,20 @@ export const OVERDUE_AFTER_MS = 2 * HOUR_MS;
 export const LEASE_ROLLUP = 'lease/rollup';
 export const LEASE_DAY_CLOSE = 'lease/day_close';
 export const LEASE_RETENTION = 'lease/retention';
+export const LEASE_DIGEST = 'lease/digest';
 
 /** What `onWarning` receives. */
 export interface ZwWarning {
   code:
     | 'day_close_overdue'
     | 'job_failed'
+    | 'digest_failed'
     | 'forwarded_for_ignored'
     | 'record_failed';
   message: string;
   /** `day_close_overdue`: the last closed day, or null if none. */
   last_day_close?: string | null;
-  /** `job_failed`, `record_failed`: what was thrown. */
+  /** `job_failed`, `digest_failed`, `record_failed`: what was thrown. */
   error?: unknown;
 }
 
@@ -51,6 +56,8 @@ export interface RunReport {
   rollup: JobResult<RollupReport>;
   dayClose: JobResult<DayCloseReport>;
   retention: JobResult<RetentionReport>;
+  /** Only with the `digest` setting. */
+  digest?: JobResult<DigestReport>;
 }
 
 /** What a `JobsDriver` gets to run the jobs with. */
@@ -59,6 +66,12 @@ export interface JobsContext {
   profile: Profile;
   props?: Record<string, readonly string[]>;
   retention?: RetentionOverrides;
+  /**
+   * The weekly digest job, only with the `digest` setting: it hands the
+   * latest closed week out once (marker `job/digest/last`) and needs the
+   * caller to make that exclusive, by lease or by idempotency key.
+   */
+  digest?: (now: number) => Promise<DigestReport>;
   /** The runner's `onWarning`; never throws. */
   warn: (warning: ZwWarning) => void;
 }
@@ -83,6 +96,8 @@ export interface JobRunnerOptions {
   modules?: { depth: number };
   /** Passed to retention. */
   retention?: RetentionOverrides;
+  /** Builds and hands out one week's digest; set with the `digest` setting. */
+  digest?: (week: DigestWeek) => Promise<() => Promise<void>>;
   /**
    * `'auto'` (default) runs a timer; `'manual'` leaves `runJobs()` to the
    * host; a `JobsDriver` hands the jobs to a workflow engine, on a timer.
@@ -101,7 +116,8 @@ export interface JobStatus {
 
 export interface JobRunner {
   /**
-   * Runs rollup, day close and retention in this order, each under its own
+   * Runs rollup, day close, retention and, with `digest`, the weekly digest
+   * in this order, each under its own
    * lease. A job that throws releases its lease and the following jobs
    * still run; the returned promise then rejects with the first error.
    */
@@ -132,11 +148,28 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
   const { store, profile } = opts;
   const driver = typeof opts.jobs === 'object' ? opts.jobs : undefined;
   const mode = typeof opts.jobs === 'string' ? opts.jobs : 'auto';
+  const prepare = opts.digest;
+  const digestJob =
+    prepare === undefined
+      ? undefined
+      : (now: number) =>
+          digest(store, {
+            now,
+            prepare,
+            failed: (error, week, stage) => {
+              warn({
+                code: 'digest_failed',
+                message: `Zählwerk: the weekly digest for ${week.week} failed ${stage === 'build' ? 'while it was built and is tried again at the next run' : 'in weekly and is not retried'}: ${error instanceof Error ? error.message : String(error)}`,
+                error,
+              });
+            },
+          });
   const handOver = driver?.bind({
     store,
     profile,
     props: opts.props,
     retention: opts.retention,
+    digest: digestJob,
     warn: (w) => {
       warn(w);
     },
@@ -214,8 +247,20 @@ export function createJobRunner(opts: JobRunnerOptions): JobRunner {
       ),
       errors,
     );
+    const g =
+      digestJob === undefined
+        ? undefined
+        : await settle(
+            leased(LEASE_DIGEST, now, () => digestJob(now)),
+            errors,
+          );
     if (errors.length > 0) throw errors[0];
-    return { rollup: r, dayClose: d, retention: t };
+    return {
+      rollup: r,
+      dayClose: d,
+      retention: t,
+      ...(g === undefined ? {} : { digest: g }),
+    };
   }
 
   async function status(): Promise<JobStatus> {
