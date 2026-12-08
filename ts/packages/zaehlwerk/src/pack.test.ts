@@ -27,6 +27,9 @@ import * as fastify from 'zaehlwerk/fastify';
 import { zaehlwerkExpress } from 'zaehlwerk/express';
 import { zaehlwerkKoa } from 'zaehlwerk/koa';
 import { zaehlwerkNest } from 'zaehlwerk/nest';
+import { zaehlwerkSvelteKit } from 'zaehlwerk/sveltekit';
+import { zaehlwerkNuxt } from 'zaehlwerk/nuxt';
+import { zaehlwerkAstro } from 'zaehlwerk/astro';
 import { laufzettel } from 'zaehlwerk/laufzettel';
 import * as next from 'zaehlwerk/next';
 import { zaehlwerkNode } from 'zaehlwerk/node';
@@ -79,6 +82,13 @@ const viaWeb = (await wrapped(new Request('http://localhost/zw/api/v1/meta'))).s
 const nodeApi = Object.keys(zaehlwerkNode(zw));
 const expressApi = typeof zaehlwerkExpress(zw);
 const koaApi = [typeof zaehlwerkKoa(zw), typeof zaehlwerkNest];
+// SvelteKit, Nuxt and Astro are only imported as types: the entries load
+// without the frameworks, and the adapters build from the core alone.
+const metaFrameworks = [
+  typeof zaehlwerkSvelteKit(zw),
+  typeof zaehlwerkNuxt(zw).handler,
+  typeof zaehlwerkAstro(zw),
+];
 // The Laufzettel entry loads without Laufzettel installed.
 const lzDriver = typeof laufzettel({ workflow() {}, start() {} }).bind;
 
@@ -97,6 +107,7 @@ console.log(JSON.stringify({
   nodeApi,
   expressApi,
   koaApi,
+  metaFrameworks,
   honoEntry,
   lzDriver,
   reactRouter,
@@ -151,6 +162,10 @@ describe('packed package', () => {
     expect(paths).toContain('dist/koa/index.d.ts');
     expect(paths).toContain('dist/nest/index.js');
     expect(paths).toContain('dist/nest/index.d.ts');
+    for (const entry of ['sveltekit', 'nuxt', 'astro']) {
+      expect(paths).toContain(`dist/${entry}/index.js`);
+      expect(paths).toContain(`dist/${entry}/index.d.ts`);
+    }
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
@@ -201,6 +216,7 @@ describe('packed package', () => {
       nodeApi: string[];
       expressApi: string;
       koaApi: string[];
+      metaFrameworks: string[];
       honoEntry: string;
       lzDriver: string;
       main: string;
@@ -236,6 +252,14 @@ describe('packed package', () => {
     // Koa, Nest and Express are only imported as types; Hono's route helper is a peer.
     expect(result.expressApi).toBe('function');
     expect(result.koaApi).toEqual(['function', 'function']);
+    expect(result.metaFrameworks).toEqual(['function', 'function', 'function']);
+    expect(shipped).toMatchObject({
+      peerDependenciesMeta: {
+        '@sveltejs/kit': { optional: true },
+        nuxt: { optional: true },
+        astro: { optional: true },
+      },
+    });
     expect(result.honoEntry).toBe('ERR_MODULE_NOT_FOUND');
     expect(result.lzDriver).toBe('function');
     expect(result.reactRouter).toBe('ERR_MODULE_NOT_FOUND');
