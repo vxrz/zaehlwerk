@@ -645,7 +645,7 @@ func TestNoInputReachesAHeaderUnencoded(t *testing.T) {
 		h.z.Handler().ServeHTTP(w, r)
 		wantStatus(t, "redirect", w, 308)
 		loc := w.Header().Get("Location")
-		if strings.ContainsAny(loc, "\r\n \"<>'") || loc != "/zw/?a=b%0D%0ASet-Cookie:%20x=1&c=%22d%22%20%3Ce%3E%27f%27%23g%20%C3%A9" {
+		if strings.ContainsAny(loc, "\r\n \"<>'") || loc != "/zw/?a=bSet-Cookie:%20x=1&c=%22d%22%20%3Ce%3E%27f%27%23g%20%C3%A9" {
 			t.Errorf("Location %q", loc)
 		}
 		for k, v := range w.Header() {

@@ -128,11 +128,15 @@ func unhex(c byte) byte {
 
 // queryEncode percent-encodes a query as the URL standard's parser
 // writes it: control characters, space, ", #, <, >, ' and everything
-// outside ASCII; existing escapes stay.
+// outside ASCII; existing escapes stay. Tab, CR and LF are dropped, as
+// the URL standard does.
 func queryEncode(raw string) string {
 	var b strings.Builder
 	for i := 0; i < len(raw); i++ {
 		c := raw[i]
+		if c == '\t' || c == '\r' || c == '\n' {
+			continue
+		}
 		if c <= 0x20 || c >= 0x7F || c == '"' || c == '#' || c == '<' || c == '>' || c == '\'' {
 			b.WriteString("%" + string("0123456789ABCDEF"[c>>4]) + string("0123456789ABCDEF"[c&15]))
 			continue
