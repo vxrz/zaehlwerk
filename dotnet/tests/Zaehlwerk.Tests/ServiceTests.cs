@@ -19,6 +19,8 @@ public class ServiceTests
             App = "steward",
             Database = db.Options,
             Now = () => Noon,
+            // These tests read the connection themselves; a background catch-up would share it.
+            Jobs = JobsMode.Manual,
             Identify = profile == "public-site" ? null : r => r as string,
         };
         tweak?.Invoke(o);
