@@ -14,6 +14,9 @@
     "koa",
     "nestjs",
     "nextjs",
+    "sveltekit",
+    "nuxt",
+    "astro",
     "betrvg",
     "gdpr"
   ],
@@ -92,6 +95,18 @@
       "types": "./dist/nest/index.d.ts",
       "default": "./dist/nest/index.js"
     },
+    "./sveltekit": {
+      "types": "./dist/sveltekit/index.d.ts",
+      "default": "./dist/sveltekit/index.js"
+    },
+    "./nuxt": {
+      "types": "./dist/nuxt/index.d.ts",
+      "default": "./dist/nuxt/index.js"
+    },
+    "./astro": {
+      "types": "./dist/astro/index.d.ts",
+      "default": "./dist/astro/index.js"
+    },
     "./browser": {
       "types": "./dist/browser/index.d.ts",
       "default": "./dist/browser/index.js"
@@ -102,18 +117,27 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",
+    "@sveltejs/kit": "^3.0.0",
+    "astro": "^7.0.0",
     "express": "^5.0.0",
     "fastify": "^5.0.0",
     "hono": "^4.9.0",
     "koa": "^3.0.0",
     "laufzettel": ">=0.0.0",
     "next": ">=14.0.0",
+    "nuxt": "^4.0.0",
     "pg": "^8.0.0",
     "react": ">=18.0.0",
     "react-router": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@nestjs/common": {
+      "optional": true
+    },
+    "@sveltejs/kit": {
+      "optional": true
+    },
+    "astro": {
       "optional": true
     },
     "express": {
@@ -132,6 +156,9 @@
       "optional": true
     },
     "next": {
+      "optional": true
+    },
+    "nuxt": {
       "optional": true
     },
     "pg": {
