@@ -85,6 +85,10 @@
     "./browser": {
       "types": "./dist/browser/index.d.ts",
       "default": "./dist/browser/index.js"
+    },
+    "./vitals": {
+      "types": "./dist/vitals/index.d.ts",
+      "default": "./dist/vitals/index.js"
     }
   },
   "bin": {

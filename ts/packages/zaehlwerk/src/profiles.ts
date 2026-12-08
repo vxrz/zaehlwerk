@@ -27,7 +27,8 @@ export interface Profile {
   access_log: { enabled: boolean; required: boolean; exportable: boolean };
   /** May the host declare event names with no person behind them. */
   events_without_person: { allowed: boolean };
-  collector: { routes_required: boolean };
+  /** Collector rules; `web_vitals`: may the host accept Web Vitals samples. */
+  collector: { routes_required: boolean; web_vitals: boolean };
   query: { suppressed_rows: SuppressedRows };
 }
 
@@ -191,6 +192,7 @@ function profile(v: unknown, p: string): Profile {
         collector.routes_required,
         `${p}.collector.routes_required`,
       ),
+      web_vitals: bool(collector.web_vitals, `${p}.collector.web_vitals`),
     },
     query: {
       suppressed_rows: oneOf(
@@ -211,7 +213,7 @@ const NESTED: Record<string, readonly string[]> = {
   k: ['default', 'min'],
   access_log: ['enabled', 'required', 'exportable'],
   events_without_person: ['allowed'],
-  collector: ['routes_required'],
+  collector: ['routes_required', 'web_vitals'],
   query: ['suppressed_rows'],
 };
 

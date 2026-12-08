@@ -71,7 +71,7 @@ export interface Scenario {
     k?: number;
     jobs?: 'auto' | 'manual';
     views?: 'html' | 'all' | 'none';
-    collector?: { routes?: string[]; origins?: string[] };
+    collector?: { routes?: string[]; origins?: string[]; vitals?: boolean };
     props?: Record<string, string[]>;
     modules?: { depth: number };
     events_without_person?: string[];
@@ -97,7 +97,13 @@ export interface Step {
     prefetch?: boolean;
   };
   track?: { name: string; props?: Record<string, unknown> };
-  collect?: { route: string; referrer?: string; at?: string; origin?: string };
+  collect?: {
+    route: string;
+    referrer?: string;
+    at?: string;
+    origin?: string;
+    vitals?: unknown;
+  };
   run?: 'rollup' | 'day-close' | 'retention';
   query?: { actor: string; question: Question };
   scan?: { forbid: string[] };
@@ -762,7 +768,12 @@ async function collectStep(st: Step, env: Env): Promise<void> {
     if (w.ua !== undefined) headers['user-agent'] = w.ua;
     const req = new Request(`${ORIGIN}${env.zw.basePath}/collect`, {
       method: 'POST',
-      body: JSON.stringify({ route: c.route, referrer: c.referrer, at: c.at }),
+      body: JSON.stringify({
+        route: c.route,
+        referrer: c.referrer,
+        at: c.at,
+        vitals: c.vitals,
+      }),
       headers,
     });
     const res = await env.zw.handler(req, {
@@ -911,6 +922,9 @@ function baseConfig(
       ...(c.collector.origins === undefined
         ? {}
         : { origins: c.collector.origins }),
+      ...(c.collector.vitals === undefined
+        ? {}
+        : { vitals: c.collector.vitals }),
     };
   // Only profiles that identify by user id accept the callback (Z12).
   const rules =

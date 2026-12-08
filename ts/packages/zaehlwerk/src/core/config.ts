@@ -64,6 +64,11 @@ export interface CollectorConfig {
   ) => string | null | undefined | Promise<string | null | undefined>;
   /** Requests per address and minute when `rateLimitKey` is used; default 10 x `rateLimit`. */
   rateLimitPerAddress?: number;
+  /**
+   * Accept Web Vitals samples from `zaehlwerk/vitals` (decision 0018); only
+   * where the profile has `collector.web_vitals`. Default false.
+   */
+  vitals?: boolean;
 }
 
 /** The host's database: a driver object or a custom executor. */
@@ -389,6 +394,7 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
         'rateLimit',
         'rateLimitKey',
         'rateLimitPerAddress',
+        'vitals',
       ].includes(key)
     )
       throw new ZaehlwerkConfigError(`collector.${key}`, 'is not a setting');
@@ -426,6 +432,16 @@ function collector(v: unknown, profile: Profile): false | CollectorConfig {
         'must be a function',
       );
     out.rateLimitKey = c.rateLimitKey as CollectorConfig['rateLimitKey'];
+  }
+  if (c.vitals !== undefined) {
+    if (typeof c.vitals !== 'boolean')
+      throw new ZaehlwerkConfigError('collector.vitals', 'must be a boolean');
+    if (c.vitals && !profile.collector.web_vitals)
+      throw new ZaehlwerkConfigError(
+        'collector.vitals',
+        'this profile does not allow Web Vitals samples',
+      );
+    if (c.vitals) out.vitals = true;
   }
   if (out.bodyLimit !== undefined && out.bodyLimit > COLLECT_MAX_BODY_LIMIT)
     throw new ZaehlwerkConfigError(

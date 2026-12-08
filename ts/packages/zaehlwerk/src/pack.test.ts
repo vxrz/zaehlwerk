@@ -145,6 +145,8 @@ describe('packed package', () => {
     expect(paths).toContain('dist/hono/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
+    expect(paths).toContain('dist/vitals/index.js');
+    expect(paths).toContain('dist/vitals/index.d.ts');
     expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
     expect(paths).toContain('spec/profiles.json');
     expect(paths).not.toContain('spec/profiles.yaml');
@@ -156,6 +158,8 @@ describe('packed package', () => {
     expect(paths).toContain(
       'spec/schema/postgres/0002_zw_access_log_outcome.sql',
     );
+    expect(paths).toContain('spec/schema/sqlite/0006_zw_vitals.sql');
+    expect(paths).toContain('spec/schema/postgres/0006_zw_vitals.sql');
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
     // The npm page and the licence come with every release.
@@ -258,7 +262,11 @@ describe('packed package', () => {
     expect(shipped).toMatchObject({
       bin: { 'zaehlwerk-next-manifest': './dist/next/cli.js' },
     });
-    const all = ['0001_zw_init', '0002_zw_access_log_outcome'];
+    const all = [
+      '0001_zw_init',
+      '0002_zw_access_log_outcome',
+      '0006_zw_vitals',
+    ];
     expect(result.migrated).toEqual(all);
     expect(result.migrations).toEqual(all);
     expect(result.dashboard).toEqual([200, 200, true]);

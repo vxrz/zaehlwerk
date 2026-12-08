@@ -67,6 +67,18 @@ describe('a custom profile', () => {
         collector: true,
       }),
     ).toBeUndefined();
+    expect(
+      refused({ collector: { routes: ['/processes'], vitals: true } }),
+    ).toBe('collector.vitals');
+    expect(
+      refused({
+        profile: {
+          ...SMALL_TEAM,
+          collector: { routes_required: true, web_vitals: true },
+        },
+        collector: { routes: ['/processes'], vitals: true },
+      }),
+    ).toBeUndefined();
   });
 
   it('is a floor that settings cannot go below', () => {

@@ -70,10 +70,42 @@ export function isAllowedRoute(
   return routes.includes(route);
 }
 
-/** The beacon body `{ route, referrer? }`, or a rejection. */
+/** Web Vitals values (decision 0018): ms for LCP and INP, CLS in thousandths. */
+export interface VitalsValues {
+  lcp?: number;
+  inp?: number;
+  cls?: number;
+}
+
+/** A parsed beacon: a view, or with `vitals` a Web Vitals sample. */
+export interface Beacon {
+  route: string;
+  referrer?: string;
+  vitals?: VitalsValues;
+}
+
+const VITALS_MAX = 2_147_483_647;
+
+function parseVitals(v: unknown): VitalsValues | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return;
+  const out: VitalsValues = {};
+  for (const [key, value] of Object.entries(v)) {
+    if (key !== 'lcp' && key !== 'inp' && key !== 'cls') return;
+    if (!Number.isInteger(value) || (value as number) < 0) return;
+    if ((value as number) > VITALS_MAX) return;
+    out[key] = value as number;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The beacon body `{ route, referrer? }`, or with `vitals` allowed also
+ * `{ route, vitals }`; else a rejection.
+ */
 export function parseBeacon(
   text: string,
-): { route: string; referrer?: string } | CollectRejection {
+  vitals = false,
+): Beacon | CollectRejection {
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -84,8 +116,14 @@ export function parseBeacon(
     return 'malformed';
   const b = body as Record<string, unknown>;
   for (const key of Object.keys(b))
-    if (key !== 'route' && key !== 'referrer') return 'malformed';
+    if (key !== 'route' && key !== 'referrer' && (key !== 'vitals' || !vitals))
+      return 'malformed';
   if (typeof b.route !== 'string') return 'malformed';
+  if (b.vitals !== undefined) {
+    const values = parseVitals(b.vitals);
+    if (values === undefined || b.referrer !== undefined) return 'malformed';
+    return { route: b.route, vitals: values };
+  }
   if (b.referrer !== undefined && b.referrer !== null) {
     if (typeof b.referrer !== 'string') return 'malformed';
     return { route: b.route, referrer: b.referrer };
@@ -223,6 +261,15 @@ export interface CollectorDeps<C> {
   ): string | null | undefined | Promise<string | null | undefined>;
   /** Whether `X-Forwarded-Host` may name the page's own host. */
   trustProxy: boolean;
+  /**
+   * Records a validated Web Vitals sample; only with `collector.vitals`.
+   * Without it a beacon with `vitals` is malformed.
+   */
+  vitals?(
+    beacon: { route: string; vitals: VitalsValues },
+    request: Request,
+    ctx: C,
+  ): Promise<unknown>;
   /** Reports a failure to `onWarning` (`record_failed`). */
   fail(error: unknown): void;
   now(): number;
@@ -315,7 +362,7 @@ export function createCollector<C>(deps: CollectorDeps<C>) {
     if (text === undefined)
       return reply(413, { error: 'payload_too_large' }, cors);
 
-    const beacon = parseBeacon(text);
+    const beacon = parseBeacon(text, deps.vitals !== undefined);
     try {
       const reason: CollectRejection | undefined =
         typeof beacon === 'string'
@@ -330,7 +377,13 @@ export function createCollector<C>(deps: CollectorDeps<C>) {
         await deps.reject(reason ?? 'malformed');
         return reply(400, { error: 'invalid_beacon', reason }, cors);
       }
-      await deps.record(beacon, request, ctx);
+      if (beacon.vitals !== undefined && deps.vitals !== undefined)
+        await deps.vitals(
+          { route: beacon.route, vitals: beacon.vitals },
+          request,
+          ctx,
+        );
+      else await deps.record(beacon, request, ctx);
       return reply(204, undefined, cors);
     } catch (error) {
       deps.fail(error);
