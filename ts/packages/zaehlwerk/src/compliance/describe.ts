@@ -37,8 +37,12 @@ export interface ComplianceDescription {
       routes: string[] | HostRule | 'any' | null;
       routes_required: boolean;
       origins: string[];
-      /** Present when Web Vitals samples are accepted (decision 0018). */
-      web_vitals?: true;
+      /**
+       * Present when Web Vitals samples are accepted (decision 0018): `k`
+       * is the smallest number of visitors per day behind a vitals value,
+       * max(k, the profile's `collector.web_vitals.min_k`).
+       */
+      web_vitals?: { k: number };
     };
   };
   fields: {
@@ -177,7 +181,11 @@ export function describeConfiguration(
         routes_required: p.collector.routes_required,
         origins: c.collector === false ? [] : sorted(c.collector.origins ?? []),
         ...(c.collector !== false && c.collector.vitals === true
-          ? { web_vitals: true as const }
+          ? {
+              web_vitals: {
+                k: Math.max(c.k, p.collector.web_vitals.min_k),
+              },
+            }
           : {}),
       },
     },

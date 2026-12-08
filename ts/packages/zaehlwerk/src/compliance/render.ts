@@ -101,11 +101,11 @@ const EN: Words = {
     d.page_views.collector.enabled
       ? `Page views from the browser: on, ${d.page_views.collector.routes === 'host_rule' ? 'for routes the application accepts' : d.page_views.collector.routes === 'any' ? 'for any route template' : (d.page_views.collector.routes ?? []).length === 0 ? 'for no route' : `only for these routes: ${list(d.page_views.collector.routes ?? [])}`}.`
       : 'Page views from the browser: off.',
-    ...(d.page_views.collector.web_vitals === true
-      ? [
-          "Web Vitals (loading time, response to input, layout shifts): one sample per page view from the browser, kept only as counts per route, day and value range; who sent a sample is deleted with the day's salt, and a value is shown only for days with at least k samples from k visitors.",
-        ]
-      : []),
+    ...(d.page_views.collector.web_vitals === undefined
+      ? []
+      : [
+          `Web Vitals (loading time, response to input, layout shifts): one sample per page load from the browser, at most one per person, route and day, kept only as counts per route, day and value range; who sent a sample is deleted with the day's salt, and a value is shown only for days with samples from at least ${String(d.page_views.collector.web_vitals.k)} people.`,
+        ]),
   ],
   events: (d) => [
     ...(d.events.declared.length === 0
@@ -264,11 +264,11 @@ const DE: Words = {
     d.page_views.collector.enabled
       ? `Seitenaufrufe aus dem Browser: an, ${d.page_views.collector.routes === 'host_rule' ? 'für Routen, die die Anwendung zulässt' : d.page_views.collector.routes === 'any' ? 'für jede Routenvorlage' : (d.page_views.collector.routes ?? []).length === 0 ? 'für keine Route' : `nur für diese Routen: ${list(d.page_views.collector.routes ?? [])}`}.`
       : 'Seitenaufrufe aus dem Browser: aus.',
-    ...(d.page_views.collector.web_vitals === true
-      ? [
-          'Web Vitals (Ladezeit, Reaktion auf Eingaben, Layoutverschiebungen): ein Messwert je Seitenaufruf aus dem Browser, nur als Anzahl je Route, Tag und Wertebereich gespeichert; wer einen Messwert gesendet hat, wird mit dem Salt des Tages gelöscht, und ein Wert wird nur für Tage mit mindestens k Messwerten von k Besuchern gezeigt.',
-        ]
-      : []),
+    ...(d.page_views.collector.web_vitals === undefined
+      ? []
+      : [
+          `Web Vitals (Ladezeit, Reaktion auf Eingaben, Layoutverschiebungen): ein Messwert je Laden einer Seite aus dem Browser, höchstens einer je Person, Route und Tag, nur als Anzahl je Route, Tag und Wertebereich gespeichert; wer einen Messwert gesendet hat, wird mit dem Salt des Tages gelöscht, und ein Wert wird nur für Tage mit Messwerten von mindestens ${String(d.page_views.collector.web_vitals.k)} Personen gezeigt.`,
+        ]),
   ],
   events: (d) => [
     ...(d.events.declared.length === 0
