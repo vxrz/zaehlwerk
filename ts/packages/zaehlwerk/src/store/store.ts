@@ -199,7 +199,12 @@ function sqls(prefix: string, dialect: Dialect) {
   };
 }
 
-/** The access-log read: conditions and parameters, `?` placeholders only. */
+/**
+ * The access-log read: conditions and parameters as `?` placeholders. The
+ * limit is checked and written as an integer literal: how a driver binds a
+ * number for `LIMIT ?` differs (older `mysql2` sends a DOUBLE, which MySQL
+ * 8.0.22 and later refuse there).
+ */
 function readAccessSql(
   prefix: string,
   app: string,
@@ -221,9 +226,10 @@ function readAccessSql(
     where.push('outcome = ?');
     params.push(filter.outcome);
   }
-  params.push(limit);
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new RangeError('readAccess: limit must be a non-negative integer');
   return {
-    sql: `SELECT id, at, app, actor, action, question, outcome FROM ${prefix}access_log WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`,
+    sql: `SELECT id, at, app, actor, action, question, outcome FROM ${prefix}access_log WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ${String(limit)}`,
     params,
   };
 }

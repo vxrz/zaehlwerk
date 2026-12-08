@@ -335,6 +335,16 @@ describe.each(backends)('store on %s', (_label, backend, skip) => {
       expect(meta).toHaveLength(1);
     });
 
+    it('refuses an access-log limit that is not a non-negative integer', async () => {
+      const store = backend.fresh().open();
+      await store.migrate();
+      for (const limit of [1.5, -1, Number.NaN, 2 ** 53])
+        await expect(
+          Promise.resolve().then(() => store.readAccess('a', limit)),
+        ).rejects.toThrow(RangeError);
+      await expect(store.readAccess('a', 0)).resolves.toEqual([]);
+    });
+
     it('writes the access-log outcome, reads old rows as null and filters exactly', async () => {
       const h = backend.fresh();
       const store = h.open();
