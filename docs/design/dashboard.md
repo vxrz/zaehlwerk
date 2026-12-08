@@ -819,7 +819,8 @@ at the end of the filter row opens a dialog.
 - **Where.** Only in the reader's own `localStorage`, under the key
   `zaehlwerk:views:v1:<api>`. The `api` attribute (so the `basePath` or
   app) is part of the key, so two embeds with different backends do not
-  see each other's views. Views belong to one browser: they are not
+  see each other's views. Two dashboards on one origin with the same
+  `api` do share their views, since they use the same key. Views belong to one browser: they are not
   shared between readers, not synced between browsers and not stored on
   any server. The dialog says so.
 - **Limits and validation.** At most 20 views; a name is 1 to 60
