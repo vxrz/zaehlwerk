@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`, or custom profiles written as in the configuration (`{ id, for, extends?, ...fields }`, spec "Custom profiles"). The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them), `goals` and `funnels` (as the settings of the same names) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -128,6 +128,12 @@ and `prop.<key>` for a key on the props allow-list, such as
 `prop.trigger`. A question the format allows but the profile does not
 is refused with `not_allowed_by_profile`; a malformed one (an unknown
 metric, three dimensions) with `invalid_question`.
+
+With `goals` configured, `goal` is a dimension and a filter too, and
+answers each goal as the filter question it stands for. A funnel
+question names a configured `funnel` instead of dimensions and asks for
+`visitors`, `visitor_days` and `conversion`; its rows hold `step` (the
+step's goal id) in the funnel's order (spec "Goals and funnels").
 
 **`expect`** (as a step of its own): compare stored tables.
 

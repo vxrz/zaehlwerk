@@ -1,0 +1,134 @@
+id: Z22
+title: A same-day funnel counts its steps at day close and hides a step whose drop-off is below k; goals answer as their filter question
+profiles: [product]
+config:
+  app: shop
+  props: { plan.paid: [plan] }
+  goals:
+    pricing: { route: "/pricing" }
+    trial: { event: trial.started }
+    paid: { event: plan.paid, prop: { plan: pro } }
+  funnels:
+    checkout: [pricing, trial, paid]
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z22-ua-5e1b
+steps:
+  # Day 1: 20 people see /pricing; 14 of them start a trial; 12 of those
+  # pay for pro. Steps 20, 14, 12: the last drop-off is 2, below k.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z22-u, count: 20 }
+  - at: "2026-12-01T10:00:00Z"
+    track: { name: trial.started }
+    as_users: { prefix: z22-u, count: 14 }
+  - at: "2026-12-01T11:00:00Z"
+    track: { name: plan.paid, props: { plan: pro } }
+    as_users: { prefix: z22-u, count: 12 }
+  # Day 2: /about (2 people) is below k, so the breakdown also hides
+  # /pricing (6), the smallest other cell. 7 people start a trial, 5 of
+  # whom saw /pricing.
+  - at: "2026-12-02T09:00:00Z"
+    view: { path: "/pricing", route: "/pricing" }
+    as_users: { prefix: z22-u, count: 6 }
+  - view: { path: "/home", route: "/home" }
+    as_users: { prefix: z22-h, count: 9 }
+  - view: { path: "/about", route: "/about" }
+    as_users: { prefix: z22-b, count: 2 }
+  - at: "2026-12-02T10:00:00Z"
+    track: { name: trial.started }
+    as_users: { prefix: z22-u, count: 5 }
+  - track: { name: trial.started }
+    as_users: { prefix: z22-t, count: 2 }
+  - at: "2026-12-03T00:05:00Z"
+    run: rollup
+  - run: day-close
+  # Day 1: paying differs from starting a trial by 2 people, so that
+  # step is hidden; 20 and 14 differ by 6 and are shown.
+  - query:
+      actor: z22-admin
+      question:
+        funnel: checkout
+        metrics: [visitors, conversion]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { step: pricing, visitors: 20, conversion: 1 }
+          - { step: trial, visitors: 14, conversion: 0.7 }
+          - { step: paid, visitors: null, conversion: null }
+        suppressed:
+          - { cell: { step: paid }, reason: complementary }
+        partial: []
+  # Day 2: step 1 is the /pricing cell the breakdown hides, so it is
+  # hidden too. Step 2 (5) differs from the trial goal (7, shown) by 2
+  # and is hidden as well. No one paid, so that step has no row.
+  - query:
+      actor: z22-admin
+      question:
+        funnel: checkout
+        metrics: [visitors, visitor_days, conversion]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+        granularity: day
+    expect:
+      answer:
+        rows:
+          - { bucket: "2026-12-01T00:00:00Z", step: pricing, visitors: 20, visitor_days: 20, conversion: 1 }
+          - { bucket: "2026-12-01T00:00:00Z", step: trial, visitors: 14, visitor_days: 14, conversion: 0.7 }
+          - { bucket: "2026-12-01T00:00:00Z", step: paid, visitors: null, visitor_days: null, conversion: null }
+          - { bucket: "2026-12-02T00:00:00Z", step: pricing, visitors: null, visitor_days: null, conversion: null }
+          - { bucket: "2026-12-02T00:00:00Z", step: trial, visitors: null, visitor_days: null, conversion: null }
+        suppressed:
+          - { cell: { bucket: "2026-12-01T00:00:00Z", step: paid }, reason: complementary }
+          - { cell: { bucket: "2026-12-02T00:00:00Z", step: pricing }, reason: complementary }
+          - { cell: { bucket: "2026-12-02T00:00:00Z", step: trial }, reason: complementary }
+        partial: []
+  # Both days in one bucket add up only the days on which a step is shown.
+  - query:
+      actor: z22-admin
+      question:
+        funnel: checkout
+        metrics: [visitor_days, conversion]
+        period: { from: "2026-12-01", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { step: pricing, visitor_days: 20, conversion: 1 }
+          - { step: trial, visitor_days: 14, conversion: 0.7 }
+          - { step: paid, visitor_days: null, conversion: null }
+        suppressed:
+          - { cell: { step: paid }, reason: complementary }
+        partial:
+          - { cell: { step: pricing } }
+          - { cell: { step: trial } }
+  # A goal answers exactly as its filter question: /pricing is hidden on
+  # day 2 as in the route breakdown, and plan.paid has no cell that day.
+  - query:
+      actor: z22-admin
+      question:
+        metrics: [events, visitors]
+        dimensions: [goal]
+        period: { from: "2026-12-02", to: "2026-12-02" }
+    expect:
+      answer:
+        rows:
+          - { goal: pricing, events: null, visitors: null }
+          - { goal: trial, events: 7, visitors: 7 }
+        suppressed:
+          - { cell: { goal: pricing }, reason: complementary }
+        partial: []
+  - query:
+      actor: z22-admin
+      question:
+        funnel: checkout
+        metrics: [events]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }
+  - query:
+      actor: z22-admin
+      question:
+        funnel: checkout
+        metrics: [visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+        granularity: hour
+    expect: { error: invalid_question }
