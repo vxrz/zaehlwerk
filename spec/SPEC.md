@@ -43,12 +43,15 @@ An event is a named, timestamped fact about how the product was used, recorded o
 | `props` | JSON | Only allow-listed keys with low-cardinality values; anything else is dropped at ingestion |
 | `visitor` | text | Daily-salted hash, or absent, depending on the profile |
 | `referrer_host` | text | Host only, no path; only where the profile allows it |
+| `utm_source` | text | Campaign source of a view, normalised (see "UTM source"); only where the profile allows it and the host turned it on |
 | `country` | text | ISO code from a local database lookup; off by default |
 | `device` | text | `desktop`, `mobile` or `tablet`; no browser versions |
 
 **Visitor hash.** `visitor = sha256(daily_salt ‖ app ‖ identity)`, truncated to 16 bytes. The identity is the IP address and user agent, or the host's user id where the profile allows it. Byte layout, so every SDK computes the same value: the 32 salt bytes, then UTF-8 `app`, a zero byte, and the identity as UTF-8 `u:<user id>` or `a:<ip>` + zero byte + `<user agent>`; the first 16 bytes of the digest are stored as 32 lowercase hex characters. The salt is random, lives only for the current UTC day and is deleted at day close, so the same person cannot be linked across days, not even by the operator.
 
 **Events with no person behind them.** A host may declare event names that no person causes, such as a scheduled run or an incoming webhook, in `eventsWithoutPerson`, where the profile allows it (`events_without_person.allowed`). `track()` records such an event without a visitor and without reading the request at all: no IP address, user agent or `identify`, so also no country; its props are allow-listed as for any event. A row made only of these events counts no person, so the query layer shows it without the minimum of k (see "Day-cells"), and the compliance description lists the names.
+
+**UTM source.** Where the profile's `utm_source` is `true` and the host sets `utmSource` (decision 0014), a view keeps the campaign source of its URL. Server views read the first `utm_source` query parameter of the URL the adapter passes to `record`; beacon views take the beacon's `utm_source` field; `track()` never records one. The value is trimmed, lower-cased and runs of white space become `-`; the result is kept only if it matches `^[a-z0-9._-]{1,64}$` and, with `utmSource: { allow }`, is one of the listed values (normalised the same way). Otherwise the view is recorded without a source. Only the normalised value is stored, never the URL or the query string. In `rollup_hour` and `rollup_day` the source is stored in `props` as the key `$utm_source` of the canonical JSON (spec/schema/README.md), so the rollup keys stay as they are; `$` keys are therefore reserved and refused in the `props` setting.
 
 ## Privacy profiles and legal framing
 
@@ -96,7 +99,7 @@ A host picks one profile per app; the profile fixes what is collected, how long 
 - **Contents** (field names as in the description; values follow `spec/profiles.yaml` where the field exists there):
   - `profile`: `id`, `for`, for a custom profile `custom: true` and `extends` (when given), and that a setting which would weaken it is refused at start-up. The annex names a custom profile with its `for` text as given and says that the operator defined it.
   - `page_views`: always the route template, never the path or query string; server views (`views`: `html`, `all`, `none` or `host_rule`), excluded routes, bots excluded, and the collector (`enabled`; `routes`: the list, `host_rule`, or `any` when it is on without one; `routes_required`; `origins`).
-  - `fields`: what one stored event holds: time at the profile's resolution, kind and name, allow-listed props, the visitor hash, referrer host, country and device class, each `true` or `false` for this configuration. UTM source is `false` until an SDK records it, whatever the profile allows.
+  - `fields`: what one stored event holds: time at the profile's resolution, kind and name, allow-listed props, the visitor hash, referrer host, country and device class, each `true` or `false` for this configuration. UTM source is `true` only where the host turned on `utmSource` (decision 0014).
   - `visitor`: the identity sources in effect (`user_id` only with `identify`), the daily-salted hash, `hash_kept`, that the salt is deleted at day close, and that nothing is stored on the device.
   - `events`: the declared names (`events` and the keys of `props`) and, per event, the allowed property keys. Other event names are recorded without properties (`other_names`), and keys not allowed are dropped at ingestion (`other_props`). `without_person`: the names in `eventsWithoutPerson` (also listed among the declared names), recorded without a visitor and counted without the minimum of k; the key is present only when the list is not empty.
   - `retention`: raw events (days or `day_close`), each rollup's months or `false`, the access log (`host`: Zählwerk never deletes it), and how jobs run (`auto`, `manual`, `host_driver`).
@@ -116,7 +119,7 @@ Raw events are short-lived; what stays are hourly and daily aggregates, computed
 | --- | --- | --- |
 | `zw_events` | Raw events after ingestion rules | Per profile: 30 days, or until day close |
 | `zw_salt` | The current day's salt | Deleted at day close |
-| `zw_rollup_hour` | Counts per hour by name, route, referrer host, country, device | Not in `internal-betrvg`; configurable, default 13 months |
+| `zw_rollup_hour` | Counts per hour by name, route, referrer host, country, device and, where recorded, UTM source | Not in `internal-betrvg`; configurable, default 13 months |
 | `zw_rollup_day` | The same per day, plus distinct visitors of that day | Configurable, default 25 months |
 | `zw_access_log` | Who asked which question, when, and with which outcome | Per host policy |
 
@@ -148,7 +151,7 @@ SQLite is the default store and PostgreSQL the shared one, both through Zählwer
 
 Every reader (dashboard, API, MCP server, exports) goes through one query function, and the profile's rules are applied there, so no consumer can ask for more than the profile allows.
 
-**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`kind`, `name`, `route`, `module`, `referrer_host`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
+**A question** names metrics (`events`, `visitors`, `visitor_days`), at most two dimensions (`kind`, `name`, `route`, `module`, `referrer_host`, `utm_source`, `country`, `device`, or a whitelisted prop), filters, a period and a granularity.
 
 **Rules applied to every answer**
 
@@ -183,7 +186,7 @@ Every reader (dashboard, API, MCP server, exports) goes through one query functi
 | `GET /zw/api/v1/meta` | `view` | Active profile, allowed metrics, dimensions and granularities, k, retention, last day close and whether it is overdue, the caller's rights, whether the access log is on and exportable, and the known routes and event names |
 | `GET /zw/api/v1/stats?metrics=events,visitors&dimension=route&period=30d&granularity=day` | `view` | Series or breakdown with suppression markers |
 | `GET /zw/api/v1/access-log` | `audit` or `admin` | The access log, for admins and for the works council's review |
-| `POST /zw/collect` | none | Page views from the browser beacon: `{ route, referrer }`; public, off by default, validated as described under SDK integration |
+| `POST /zw/collect` | none | Page views from the browser beacon: `{ route, referrer, utm_source }`; public, off by default, validated as described under SDK integration |
 
 Rights come from the host through `authorize(request, action)` with the actions `view`, `admin` and `audit`; the default denies. Authorization is checked before anything is read or validated: denied is `403 { "error": "forbidden" }`, and an `authorize` that throws or rejects is `500 { "error": "internal" }` without detail.
 
@@ -259,18 +262,19 @@ A page must be counted either by the server or by the beacon, not both, or it co
 
 **Separate frontend and backend.** For example, a Next.js frontend with a Fastify backend: Zählwerk runs in the backend next to the database, and the backend's API routes go through the Fastify adapter. The frontend renders `<Pageview />` from `zaehlwerk/next`, and Next rewrites `<basePath>/*` to the backend, so the collector, API and dashboard are same-origin and need no CORS. The dashboard is the backend's `<basePath>/`, or is embedded in a frontend admin page as `<zaehlwerk-dashboard api="<basePath>/api/v1">`. `<Pageview endpoint>` names the collector when `basePath` is not the default `/zw`.
 
-**Collector.** `POST <basePath>/collect` takes `{ route, referrer }` from the beacon. Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
+**Collector.** `POST <basePath>/collect` takes `{ route, referrer, utm_source }` from the beacon (`referrer` and `utm_source` optional). Anyone who can load a page sends to it, so it is public (not behind `authorize`), off by default, and trusts nothing it receives:
 
 - `route` must look like a route template: it starts with `/`, has at most 200 characters and 16 segments, writes parameters only as `:name`, and contains no query, fragment, `@` or `%`, and no segment that looks like a value (only digits, a UUID, 16 or more hex digits, an email address). Anything else is dropped before it is stored and counted in meta as `collector_rejected`, without its content. These checks cannot catch every identifier (a user name as a segment, such as `/u/jdoe`, looks like a template), so `collector.routes` is recommended for every profile.
 - `collector.routes`, a list of templates or a function, accepts only known routes. Under `internal-betrvg` (`collector.routes_required` in `spec/profiles.yaml`) the collector can be turned on only with this allow-list, because raw events keep the route until day close and no identifier may reach the database.
 - `routes.exclude` applies to beacon views as to server views.
 - `referrer` is reduced to its host, and only where the profile keeps referrers; under `internal-betrvg` it is dropped unread.
+- `utm_source` must be a string or `null` (anything else is malformed); it is normalised as described under "UTM source" and kept only where `utmSource` is on, else dropped unread.
 - Body limit (1 kB), a rate limit per client IP within each process (see "Rate-limit key" below; behind a reverse proxy without `trustProxy`, all clients share the proxy's IP and therefore one limit), same-origin unless a CORS allow-list is set, and bot filtering as configured. Same-origin means `Sec-Fetch-Site: same-origin`, or, where a browser does not send it, an `Origin` whose host is the request's host (its URL, the `Host` header, or `X-Forwarded-Host` behind a trusted proxy); requests without either header are not from a browser and pass. The rate limit keeps client addresses in memory only, for at most a minute and at most 10,000 at once (the oldest gives way); they are never stored. The host must pass the connection's address (`ctx.remoteAddress`): without it, and without a trusted `X-Forwarded-For`, all clients share one limit.
 - **Rate-limit key.** Behind an office NAT all clients share one address and one bucket. `collector.rateLimitKey(request, ctx)` (same `request` as `identify`; may be async) returns a host-chosen string, for example a session id. When it returns a non-empty string, the request counts in the bucket of that key (limit `rateLimit`) and in the address bucket with the higher limit `rateLimitPerAddress`, default 10 times `rateLimit`; the key bucket is checked first and a request it refuses (`429`) is not counted in the address bucket, so one noisy key cannot use up the address ceiling for others; a request the key bucket allows is refused (`429`) when the address bucket is exhausted. A client can rotate its key, so the address ceiling still bounds one abusive client. A key longer than 256 characters counts as no key, and so does a throwing `rateLimitKey` (silently, no warning). When the callback is not set, or the key is `undefined`, `null`, `""` or too long, the request counts only in the address bucket with `rateLimit`, as before. The key is held in memory like an address (at most a minute; the bound of 10,000 at once holds for each bucket map, the address map and the key map); it is never stored, never part of the visitor identity and never logged or passed to `onWarning`. The callback runs for every beacon before the limit is checked, so it must be cheap and must not do I/O per request (read the key from the request, for example a signed cookie or header). A `rateLimitKey` that is not a function and a `rateLimitPerAddress` that is not a positive integer are refused at startup.
 - The page's own `Referer` header is the raw URL of the page and is never read; only the beacon's `referrer` field counts.
-- The beacon carries no time, and a body with any field other than `route` and `referrer` is malformed: the collector dates every view by the clock (`now`).
+- The beacon carries no time, and a body with any field other than `route`, `referrer` and `utm_source` is malformed: the collector dates every view by the clock (`now`).
 - Answers, in this order: `405` (`Allow: POST`, plus `OPTIONS` with an allow-list) for another method; `403 forbidden_origin` for a browser request from another origin not on `collector.origins` (an allowed origin gets `Access-Control-Allow-Origin` and preflight answers); `429 rate_limited` with `Retry-After`; `415` for a body that is not `text/plain` or `application/json`; `413` above the body limit; `400 { "error": "invalid_beacon", "reason" }` for a dropped beacon (`malformed`, `invalid_route`, `unknown_route`; counted); `204` otherwise, including beacons not recorded by the view rules (excluded, catch-all, bot; not counted); `500` and `onWarning` (`record_failed`) when recording fails.
-- `zaehlwerk/browser` exports `pageview(route, { endpoint?, respectGpc? })`: it sends `{ route, referrer }` with `sendBeacon` (falling back to `fetch` with `keepalive`), the referrer only on the first view of a page load, only when it is another origin, and only its origin; it stores nothing on the device and, with `respectGpc`, sends nothing while `navigator.globalPrivacyControl` is set. Under 1 kB.
+- `zaehlwerk/browser` exports `pageview(route, { endpoint?, respectGpc? })`: it sends `{ route, referrer, utm_source }` with `sendBeacon` (falling back to `fetch` with `keepalive`), the referrer only on the first view of a page load, only when it is another origin, and only its origin, and `utm_source` only when the page's URL has that query parameter (its first value, as it is; the collector normalises it); it stores nothing on the device and, with `respectGpc`, sends nothing while `navigator.globalPrivacyControl` is set. Under 1 kB.
 
 **React Router.** `<Pageview />` from `zaehlwerk/react-router` (React 18 or later and React Router 7 or 8, both optional peer dependencies of this entry point only; the main entry and `zaehlwerk/browser` never import them). Render it once inside the router; it renders nothing and calls `pageview()` from `zaehlwerk/browser`, so the beacon, the referrer rule and `respectGpc` are the same. Props: `routes`, `route`, `endpoint` (default `/zw/collect`, set it when `basePath` is not `/zw`), `respectGpc`.
 
@@ -286,7 +290,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 **Core.** `createZaehlwerk(config)` returns:
 
 - `ready`: a promise that resolves once migrations ran and, with `jobs: 'auto'`, the job runner started; every other function waits for it.
-- `record(request)`: the one entry for server views. The adapter passes `{ method, route, status, contentType, headers, remoteAddress, request }`, where `route` is the matched template with `:name` parameters or `null`, `headers` are the request's headers and `request` is the framework's own request, handed to `identify`. An adapter that records a request after the fact may pass `at` (integer milliseconds UTC); it defaults to the clock (`now`). `record` applies the rules below and resolves to `{ recorded: true }` or `{ recorded: false, reason }` with `reason` one of `not_a_view`, `no_route`, `catch_all`, `excluded`, `bot`, `day_closed` (see "Closed days").
+- `record(request)`: the one entry for server views. The adapter passes `{ method, url, route, status, contentType, headers, remoteAddress, request }`, where `url` is the request's URL (absolute, or path and query; read only for its `utm_source` parameter and never kept), `route` is the matched template with `:name` parameters or `null`, `headers` are the request's headers and `request` is the framework's own request, handed to `identify`. An adapter that records a request after the fact may pass `at` (integer milliseconds UTC); it defaults to the clock (`now`). `record` applies the rules below and resolves to `{ recorded: true }` or `{ recorded: false, reason }` with `reason` one of `not_a_view`, `no_route`, `catch_all`, `excluded`, `bot`, `day_closed` (see "Closed days").
 - `track(name, props?, { request? })`: a custom event. Without `request` it uses the request of the surrounding `withRequest`, and without either the event has no visitor. A name in `eventsWithoutPerson` never reads a request and never has a visitor.
 - `basePath` and `warn(warning)`: the validated base path, and a way for an adapter to pass a warning to the configured `onWarning` (it never throws).
 - `withRequest(request, fn)`: runs `fn` with `request` (`headers`, `remoteAddress`, `request`) as the current request, through `AsyncLocalStorage`; adapters wrap each request in it.
@@ -306,7 +310,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `maxPeriodDays` | `366` | Longest period the HTTP API answers for, in days; a positive integer |
 | `k` | profile default | At least the profile's minimum |
 | `retention` | profile defaults | Raw events and rollups; never longer than the profile allows |
-| `props` | none | Allow-listed prop keys per event name |
+| `props` | none | Allow-listed prop keys per event name; a key starting with `$` is refused (reserved, decision 0014) |
 | `events` | none | Further known event names, listed in meta so the dashboard can show names that were never used |
 | `eventsWithoutPerson` | none | Event names no person causes (scheduled runs, webhooks); recorded without a visitor and counted without the minimum of k. Refused where the profile's `events_without_person.allowed` is `false`, and for a name starting with `/` (a route) |
 | `modules` | `{ depth: 1 }` | Leading route segments that form a module (`module` dimension); 1 to 8 |
@@ -315,6 +319,7 @@ A page must be counted either by the server or by the beacon, not both, or it co
 | `bots` | `'exclude'` | Known bots and crawlers are not counted; `'separate'` counts them apart (planned; refused at startup until then) |
 | `identify` | none | `(request) => userId`; refused at startup under `public-site`, which uses no user ids |
 | `country` | off | A local lookup function, where the profile allows country |
+| `utmSource` | `false` | `true` or `{ allow: [...] }` records the campaign source of views (see "UTM source"); refused where the profile's `utm_source` is `false`. `allow` lists the only values kept, normalised the same way |
 | `trustProxy` | `false` | Number of proxy hops, or a list of proxy addresses, to read the client IP from `X-Forwarded-For`: of the header's addresses followed by the connection's, the client is the one that many hops from the end, or the last one not in the list; if the header arrives while this is off, `onWarning` is called once (`forwarded_for_ignored`) |
 | `collector` | off | `true` or `{ routes, origins, bodyLimit, rateLimit, rateLimitKey, rateLimitPerAddress }` (`bodyLimit` 1 to 65,536 bytes, default 1,024; `rateLimit` per minute, default 60; `rateLimitKey` a function; `rateLimitPerAddress` a positive integer, default 10 times `rateLimit`); under `internal-betrvg` only with `routes` |
 | `jobs` | `'auto'` | `'auto'`, `'manual'` or `laufzettel(lz)` |
@@ -420,7 +425,7 @@ Steward gets analytics in M1, Python dashboards follow in M2. Gates are test res
 - [ ] k = 5 as the floor for `internal-betrvg`, or 10 for small teams? Deferred (#1): the floor stays 5 and `spec/profiles.yaml` lets a host raise k, so a works agreement can require 10 without a spec change; whether 10 should be the default is still open.
 - [x] Where does `internal-betrvg` hold the day's visitor hashes until day close? Decided: in the database, on the raw events, deleted with them and the salt at day close. Memory only would count a person twice after a restart or with several processes, which weakens k.
 - [x] Which k rule applies to a cell that spans several days? Decided (#5): every day on its own; see "Day-cells" under the query layer.
-- [ ] The profiles keep the UTM source, but the event model has no field for it.
+- [x] The profiles keep the UTM source, but the event model has no field for it. Decided (#112, decision 0014): an opt-in view field `utm_source` (`utmSource`), normalised and bounded, stored in rollups under the reserved props key `$utm_source`.
 - [x] Browser script in M1 for single-page apps such as Steward, or server-side only until M3? Decided (#23): in M1, limited to the cookieless beacon (decision 0005).
 - [x] Name and home of the shared adapter package? Decided (#23): none for now. Zählwerk defines executor interfaces with the same shape as Laufzettel's, so either library's executors work in the other (decision 0004).
 - [ ] Should `product` allow same-day funnels, using the daily hash across steps?

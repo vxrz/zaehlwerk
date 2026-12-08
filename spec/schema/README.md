@@ -15,7 +15,8 @@ from Laufzettel's) and record themselves in `{{prefix}}meta` as
 Migrations are additive and each is applied once, in name order, in one
 transaction, so a statement such as `ALTER TABLE ... ADD COLUMN` needs no
 guard: `0002_zw_access_log_outcome` adds the nullable `access_log.outcome`
-column and leaves existing rows at `NULL`.
+column and leaves existing rows at `NULL`, and `0003_zw_events_utm_source`
+adds the nullable `events.utm_source` column the same way.
 
 Conventions: times are integer milliseconds UTC (`INTEGER` in SQLite,
 `BIGINT` in Postgres); JSON is `TEXT`; no `CHECK` constraints and no
@@ -27,7 +28,7 @@ Names below omit the prefix.
 
 | Table | Holds |
 |---|---|
-| `events` | One row per raw event: `ts`, `app`, `kind`, `name`, `props` (JSON or `NULL`), `visitor`, `referrer_host`, `country` (all nullable), `device`. Index on `(app, ts)` |
+| `events` | One row per raw event: `ts`, `app`, `kind`, `name`, `props` (JSON or `NULL`), `visitor`, `referrer_host`, `country` (all nullable), `device` and, from migration `0003_zw_events_utm_source`, `utm_source` (nullable). Index on `(app, ts)` |
 | `salt` | One 32-byte salt per UTC day (`day` is `YYYY-MM-DD`) |
 | `rollup_hour` | Event counts per `app`, hour `bucket` (ms, start of hour) and dimensions |
 | `rollup_day` | Event counts and distinct `visitors` per `app`, `day` and dimensions |
@@ -38,12 +39,15 @@ Rollup dimensions (`kind`, `name`, `props`, `referrer_host`, `country`,
 `device`) are `NOT NULL DEFAULT ''`: an empty string means "none", so
 the dimensions form the primary key and rollups can be written as
 upserts. `props` holds canonical JSON (keys sorted) of the allow-listed
-props, or `''`.
+props, or `''`. The UTM source has no column of its own in the rollups
+(decision 0014): where an event has one, `props` also holds it as the
+key `$utm_source` (a `$` key is never a host's prop), in `rollup_hour`
+always and in `rollup_day` for groupings with the member `utm_source`.
 
 `rollup_day.grouping` names the dimensions a row groups by, sorted in
 byte order and joined with `,` (for example `device,kind,name`); `''` is the day's
 total. Possible members: `country`, `device`, `kind`, `module.<depth>`,
-`name`, `referrer_host` and `prop.<key>`. `module.<depth>` (for example
+`name`, `referrer_host`, `utm_source` and `prop.<key>`. `module.<depth>` (for example
 `module.1`) only appears with `kind` (its rows are views, `kind` =
 `view`) and never with `name`; its value, the route's module at that
 depth, is stored in the `name` column (decision 0008). Columns outside the grouping hold
