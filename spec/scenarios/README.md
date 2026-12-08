@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`, or custom profiles written as in the configuration (`{ id, for, extends?, ...fields }`, spec "Custom profiles"). The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`, `vitals`), `modules` (`depth`; default 1), `events_without_person` (event names with no person behind them) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -75,7 +75,9 @@ from the given identity.
 **`collect`**: the browser beacon posts `{ route, referrer }` to
 `<basePath>/collect`, from the page's own origin unless `origin` is given.
 A test may add `at` to the beacon, which a real beacon never sends, to show
-that the collector refuses a time from the browser.
+that the collector refuses a time from the browser. With `vitals` instead
+of `referrer` the step posts a Web Vitals sample, `{ route, vitals: { lcp,
+inp, cls } }` (spec, "Web Vitals"); a test may send malformed values.
 
 ```yaml
 - collect: { route: "/processes/:id", referrer: "https://example.org/a" }
@@ -114,7 +116,8 @@ others act on the clock's current time as the spec describes.
   expect: { answer: { ... } }   # or { error: not_allowed_by_profile }
 ```
 
-A question has `metrics` (`events`, `visitors`, `visitor_days`), up to
+A question has `metrics` (`events`, `visitors`, `visitor_days`, or one
+of the Web Vitals metrics `lcp_p75`, `inp_p75`, `cls_p75` on its own), up to
 two `dimensions`, optional `filters` (dimension to a list holding one value), a
 `period` with inclusive `from` and `to` dates, and an optional
 `granularity` (`hour` or `day`). Without `granularity` the answer has

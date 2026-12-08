@@ -1,0 +1,155 @@
+id: Z25
+title: Web Vitals samples are kept only as daily histograms per route, and a p75 needs k samples and k visitors per day
+profiles: [product]
+config:
+  app: steward
+  collector: { routes: ["/processes/:id", "/audit", "/settings"], vitals: true }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z25-ua-41c7
+steps:
+  # Values are integers: ms for LCP and INP, thousandths for CLS. Anything
+  # else is dropped before storage.
+  - at: "2026-12-01T09:00:00Z"
+    collect: { route: "/processes/:id", vitals: { lcp: 1200.5 } }
+    user_id: u-z25-ida-7d02
+    ip: 203.0.113.25
+    expect: { rejected: malformed }
+  - collect: { route: "/processes/:id", vitals: {} }
+    user_id: u-z25-ida-7d02
+    ip: 203.0.113.25
+    expect: { rejected: malformed }
+  - collect: { route: "/processes/4711", vitals: { lcp: 1200 } }
+    user_id: u-z25-ida-7d02
+    ip: 203.0.113.25
+    expect: { rejected: invalid_route }
+  # Six visitors and seven samples on one route: four in the 1500 bucket,
+  # one in 2500 (a reload), one in 3500 and one in 8000.
+  - collect: { route: "/processes/:id", vitals: { lcp: 1200, inp: 80, cls: 30 } }
+    as_users: { prefix: z25-a, count: 4 }
+  - collect: { route: "/processes/:id", vitals: { lcp: 3100 } }
+    user_id: u-z25-ida-7d02
+    ip: 203.0.113.25
+  - collect: { route: "/processes/:id", vitals: { lcp: 2200 } }
+    user_id: u-z25-ida-7d02
+    ip: 203.0.113.25
+  - collect: { route: "/processes/:id", vitals: { lcp: 7000 } }
+    user_id: u-z25-jan-93be
+    ip: 203.0.113.26
+  # Three visitors: fewer than k samples.
+  - collect: { route: "/audit", vitals: { lcp: 900 } }
+    as_users: { prefix: z25-b, count: 3 }
+  # One visitor reloading six times: k samples, but fewer than k visitors.
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  - collect: { route: "/settings", vitals: { lcp: 400 } }
+    user_id: u-z25-kai-0f5d
+    ip: 203.0.113.27
+  # Only a day that is closed is answered.
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { answer: { rows: [] } }
+  # A sample is not a view.
+  - expect:
+      meta: { collector_rejected: 3 }
+      tables:
+        zw_events: []
+        zw_vitals_visitors:
+          - { day: "2026-12-01", route: "/processes/:id", metric: lcp, visitors: 6 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: inp, visitors: 4 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: cls, visitors: 4 }
+          - { day: "2026-12-01", route: "/audit", metric: lcp, visitors: 3 }
+          - { day: "2026-12-01", route: "/settings", metric: lcp, visitors: 1 }
+  - at: "2026-12-02T00:30:00Z"
+    run: day-close
+  # The day close deletes who sent a sample, with the day's salt.
+  - expect:
+      tables:
+        zw_vitals_seen: []
+        zw_vitals:
+          - { day: "2026-12-01", route: "/processes/:id", metric: lcp, bucket: 1500, samples: 4 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: lcp, bucket: 2500, samples: 1 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: lcp, bucket: 3500, samples: 1 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: lcp, bucket: 8000, samples: 1 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: inp, bucket: 100, samples: 4 }
+          - { day: "2026-12-01", route: "/processes/:id", metric: cls, bucket: 50, samples: 4 }
+          - { day: "2026-12-01", route: "/audit", metric: lcp, bucket: 1000, samples: 3 }
+          - { day: "2026-12-01", route: "/settings", metric: lcp, bucket: 500, samples: 6 }
+  # p75 is the upper bound of the bucket holding the sample at rank
+  # ceil(3n/4): rank 6 of 7 lies in the 3500 bucket.
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { route: "/processes/:id", lcp_p75: 3500 }
+          - { route: "/audit", lcp_p75: null }
+          - { route: "/settings", lcp_p75: null }
+        suppressed:
+          - { cell: { route: "/audit" }, reason: below_k }
+          - { cell: { route: "/settings" }, reason: below_k }
+  - query:
+      actor: admin-1
+      question:
+        metrics: [inp_p75]
+        filters: { route: ["/processes/:id"] }
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows: [{ inp_p75: null }]
+        suppressed: [{ cell: {}, reason: below_k }]
+  # One vitals metric per question, per route only, by day or the period.
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75, events]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75]
+        dimensions: [device]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: invalid_question }
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+        granularity: hour
+    expect: { error: invalid_question }
+  - scan:
+      forbid:
+        - u-z25-ida-7d02
+        - u-z25-jan-93be
+        - u-z25-kai-0f5d
+        - z25-a01
+        - z25-b01
+        - 203.0.113.25
+        - 198.51.100.1
+        - Z25-ua-41c7
+        - /processes/4711

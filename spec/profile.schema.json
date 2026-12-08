@@ -97,8 +97,11 @@
     "collector": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["routes_required"],
-      "properties": { "routes_required": { "type": "boolean" } }
+      "required": ["routes_required", "web_vitals"],
+      "properties": {
+        "routes_required": { "type": "boolean" },
+        "web_vitals": { "type": "boolean" }
+      }
     },
     "query": {
       "type": "object",

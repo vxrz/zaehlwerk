@@ -41,6 +41,10 @@
 #                     access-log export is offered (works council review).
 #   collector         routes_required: the page-view collector can be
 #                     turned on only with its allow-list of routes.
+#                     web_vitals: may the host turn on Web Vitals samples
+#                     (collector.vitals; daily histograms per route, the
+#                     p75 answered with k on samples and on visitors;
+#                     decision 0018).
 #   events_without_person
 #                     allowed: may the host declare event names that have
 #                     no person behind them (scheduled runs, webhooks).
@@ -72,7 +76,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: false, required: false, exportable: false }
     events_without_person: { allowed: true }
-    collector: { routes_required: false }
+    collector: { routes_required: false, web_vitals: true }
     query: { suppressed_rows: show }
 
   product:
@@ -95,7 +99,7 @@ profiles:
     per_person_views: false
     access_log: { enabled: true, required: true, exportable: false }
     events_without_person: { allowed: true }
-    collector: { routes_required: false }
+    collector: { routes_required: false, web_vitals: true }
     query: { suppressed_rows: show }
 
   internal-betrvg:
@@ -123,7 +127,10 @@ profiles:
     # The names are listed in the compliance description and the annex,
     # so the works council sees each event that k does not cover.
     events_without_person: { allowed: true }
-    collector: { routes_required: true }
+    # A Web Vitals sample comes from an employee's browser on a route,
+    # with the daily hash until day close: whether that is acceptable is
+    # for the works agreement, so a custom profile may allow it.
+    collector: { routes_required: true, web_vitals: false }
     # A row's existence would tell that someone used the page or event
     # that day; under a works agreement that is itself a disclosure.
     query: { suppressed_rows: hide }

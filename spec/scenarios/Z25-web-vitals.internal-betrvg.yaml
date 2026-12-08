@@ -1,0 +1,31 @@
+id: Z25
+title: Under internal-betrvg the collector takes no Web Vitals samples and the query layer answers no vitals question
+profiles: [internal-betrvg]
+config:
+  app: steward
+  collector: { routes: ["/processes/:id"] }
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z25-ua-b8e3
+steps:
+  - configure: { collector: { routes: ["/processes/:id"], vitals: true } }
+    expect: { error: invalid_config, setting: collector.vitals }
+  # With vitals off, a beacon that carries a sample is malformed.
+  - at: "2026-12-01T09:00:00Z"
+    collect: { route: "/processes/:id", vitals: { lcp: 1200 } }
+    user_id: u-z25-lea-2a6c
+    ip: 203.0.113.28
+    expect: { rejected: malformed }
+  - expect:
+      meta: { collector_rejected: 1 }
+      tables:
+        zw_events: []
+        zw_vitals: []
+        zw_vitals_seen: []
+        zw_vitals_visitors: []
+  - query:
+      actor: admin-1
+      question:
+        metrics: [lcp_p75]
+        dimensions: [route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }

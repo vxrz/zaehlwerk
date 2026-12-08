@@ -39,7 +39,8 @@
           "additionalProperties": false,
           "properties": {
             "routes": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
-            "origins": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+            "origins": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+            "vitals": { "type": "boolean" }
           }
         },
         "events_without_person": {
@@ -195,7 +196,8 @@
             "route": { "type": "string" },
             "referrer": { "type": "string" },
             "at": { "type": "string" },
-            "origin": { "type": "string" }
+            "origin": { "type": "string" },
+            "vitals": { "type": "object", "description": "A Web Vitals sample (decision 0018): lcp, inp, cls; a test may send malformed values" }
           }
         },
         "expect": {
@@ -259,7 +261,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["events", "visitors", "visitor_days"] }
+          "items": { "enum": ["events", "visitors", "visitor_days", "lcp_p75", "inp_p75", "cls_p75"] }
         },
         "dimensions": {
           "type": "array",
