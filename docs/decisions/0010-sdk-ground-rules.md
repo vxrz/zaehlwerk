@@ -107,3 +107,17 @@ before it is called done.
   documentation shows it.
 - Releasing Go needs one scripted step: commit the assets off-branch and
   tag that commit. GO6 writes it.
+
+## Amendments
+
+- **Amended 2026-12-08 (#145): where the Go adapters live.** The Names
+  rule above says framework adapters are subpackages, for example
+  `go/chi`. The `net/http` adapter is in the root package instead
+  (`Middleware`, `RouteFromPattern`, `RouteFromChi`, `SetRoute`,
+  `WithRoute`), and chi and echo use it. Why: it needs no dependency, so
+  a subpackage would only add an import path; chi and echo are `net/http`
+  routers that the module can serve without importing them, because the
+  host passes the route in. An adapter that would need a third-party
+  router goes into its own nested module, so that the core module never
+  requires a framework. The scripted release step is
+  `scripts/go-release.sh`.
