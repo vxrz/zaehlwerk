@@ -1,0 +1,73 @@
+id: Z23
+title: A custom profile on internal-betrvg with hour resolution that allows entry pages counts them at day close before the hashes are deleted, and leaves hidden entry routes out
+profiles:
+  # internal-betrvg refuses entry pages and stores times per day; a works
+  # agreement can allow them, with hour resolution.
+  - id: works-agreement
+    for: Internal tools whose works agreement covers entry pages
+    extends: internal-betrvg
+    time_resolution: hour
+    entry_pages: { allowed: true }
+config:
+  app: steward
+  entry_pages: true
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z23-ua-7f2a
+steps:
+  # As in Z23-entry-pages.product: /a's entry cell (10) is 3 below its
+  # route's visitors (13), /b (3) is below k, and 7 people view two
+  # routes within their first hour.
+  - at: "2026-12-01T09:10:00Z"
+    view: { path: "/a", route: "/a" }
+    as_users: { prefix: z23-a, count: 10 }
+  - at: "2026-12-01T09:20:00Z"
+    view: { path: "/b", route: "/b" }
+    as_users: { prefix: z23-b, count: 3 }
+  - at: "2026-12-01T10:20:00Z"
+    view: { path: "/a", route: "/a" }
+    as_users: { prefix: z23-b, count: 3 }
+  - at: "2026-12-01T09:30:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-c, count: 8 }
+  - at: "2026-12-01T11:30:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-c, count: 8 }
+  - at: "2026-12-01T09:40:00Z"
+    view: { path: "/d", route: "/d" }
+    as_users: { prefix: z23-d, count: 7 }
+  - at: "2026-12-01T09:50:00Z"
+    view: { path: "/c", route: "/c" }
+    as_users: { prefix: z23-d, count: 7 }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  # The raw events with their hashes, and the salt, are gone.
+  - expect:
+      tables:
+        zw_events: []
+        zw_salt: []
+  - query:
+      actor: z23-council
+      question:
+        metrics: [visitors]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        suppressed_rows: hide
+        k: 5
+        rows:
+          - { entry_route: "", visitors: 7 }
+          - { entry_route: /c, visitors: 8 }
+        suppressed: []
+        partial: []
+  - query:
+      actor: z23-council
+      question:
+        metrics: [single_page_visitors, single_page_share]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { single_page_visitors: 10, single_page_share: 0.3571 }
+        suppressed: []
+        partial: []

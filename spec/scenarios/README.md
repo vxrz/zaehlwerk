@@ -30,7 +30,7 @@ this file explains it.
 | `id` | Scenario id, for example `Z05` |
 | `title` | One line |
 | `profiles` | Profile ids from `profiles.yaml`, or custom profiles written as in the configuration (`{ id, for, extends?, ...fields }`, spec "Custom profiles"). The scenario runs once per profile on an empty database, and every expectation must hold for each |
-| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events` (declared event names), `events_without_person` (event names with no person behind them), `goals` and `funnels` (as the settings of the same names) |
+| `config` | Host configuration: `app` (default `test`), `props` (allow-list: event name to keys), `k` (override, must respect the profile's `min`), `jobs` (`auto` or `manual`; default `auto`), `views` (`html`, `all` or `none`; default `html`), `collector` (turns the collector on: `routes`, `origins`), `modules` (`depth`; default 1), `events` (declared event names), `events_without_person` (event names with no person behind them), `goals` and `funnels` (as the settings of the same names), `entry_pages` (the setting `entryPages`) |
 | `defaults` | Values for steps that do not set them: `ip`, `user_agent` |
 | `steps` | What happens, in order |
 
@@ -134,6 +134,12 @@ answers each goal as the filter question it stands for. A funnel
 question names a configured `funnel` instead of dimensions and asks for
 `visitors`, `visitor_days` and `conversion`; its rows hold `step` (the
 step's goal id) in the funnel's order (spec "Goals and funnels").
+
+With `entry_pages` configured, `entry_route` is a dimension of its own
+(rows hold the entry route, or `''` when the first hour held several
+routes), and `single_page_visitors` and `single_page_share` are metrics
+of a question without dimensions (spec "Entry pages and single-page
+visitors").
 
 **`expect`** (as a step of its own): compare stored tables.
 

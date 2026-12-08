@@ -1,0 +1,31 @@
+id: Z23
+title: Under internal-betrvg, entry pages are refused at startup and in questions
+profiles: [internal-betrvg]
+config:
+  app: steward
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z23-ua-e512
+steps:
+  # Linking an employee's views within a day is for a works agreement to
+  # allow, through a custom profile with hour resolution
+  # (Z23-entry-pages-custom).
+  - configure: { entryPages: true }
+    expect: { error: invalid_config, setting: entryPages }
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/processes", route: "/processes" }
+    as_users: { prefix: z23-s, count: 7 }
+  - at: "2026-12-02T00:05:00Z"
+    run: day-close
+  - query:
+      actor: z23-council
+      question:
+        metrics: [visitors]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }
+  - query:
+      actor: z23-council
+      question:
+        metrics: [single_page_visitors]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }

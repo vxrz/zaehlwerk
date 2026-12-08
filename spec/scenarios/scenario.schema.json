@@ -89,7 +89,8 @@
           "maxProperties": 20,
           "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
           "additionalProperties": { "type": "array", "minItems": 2, "maxItems": 6, "uniqueItems": true, "items": { "type": "string" } }
-        }
+        },
+        "entry_pages": { "type": "boolean" }
       }
     },
     "defaults": {

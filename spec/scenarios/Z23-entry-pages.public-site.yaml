@@ -1,0 +1,49 @@
+id: Z23
+title: Under public-site, entry pages start only with k raised to the profile's entry_pages.min_k; single-page visitors 1 to k - 1 below the visitors with a view are hidden
+profiles: [public-site]
+config:
+  app: site
+  k: 5
+  entry_pages: true
+defaults:
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) ZwConformance/1.0 Z23-ua-0b7e
+steps:
+  # With the profile's default k of 1, startup stops.
+  - configure: { k: 1 }
+    expect: { error: invalid_config, setting: entryPages }
+  # 12 visitors enter at /home; 3 of them view /about an hour later.
+  - at: "2026-12-01T09:00:00Z"
+    view: { path: "/home", route: "/home" }
+    as_users: { prefix: z23-h, count: 12 }
+  - at: "2026-12-01T10:00:00Z"
+    view: { path: "/about", route: "/about" }
+    as_users: { prefix: z23-h, count: 3 }
+  - at: "2026-12-02T00:05:00Z"
+    run: rollup
+  - run: day-close
+  - query:
+      actor: z23-owner
+      question:
+        metrics: [visitors]
+        dimensions: [entry_route]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        k: 5
+        rows:
+          - { entry_route: /home, visitors: 12 }
+        suppressed: []
+        partial: []
+  # 9 single-page visitors would be 3 below the 12 visitors with a view.
+  - query:
+      actor: z23-owner
+      question:
+        metrics: [single_page_visitors, single_page_share]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect:
+      answer:
+        rows:
+          - { single_page_visitors: null, single_page_share: null }
+        suppressed:
+          - { cell: {}, reason: complementary }
+        partial: []

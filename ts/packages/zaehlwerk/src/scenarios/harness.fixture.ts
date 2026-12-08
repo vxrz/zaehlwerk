@@ -64,6 +64,7 @@ const CONFIG_KEYS = [
   'events_without_person',
   'goals',
   'funnels',
+  'entry_pages',
 ];
 
 export interface Scenario {
@@ -82,6 +83,7 @@ export interface Scenario {
     events_without_person?: string[];
     goals?: Record<string, Goal>;
     funnels?: Record<string, string[]>;
+    entry_pages?: boolean;
   };
   defaults?: { ip?: string; user_agent?: string };
   steps: Step[];
@@ -915,6 +917,7 @@ function baseConfig(
     base.eventsWithoutPerson = c.events_without_person;
   if (c.goals !== undefined) base.goals = c.goals;
   if (c.funnels !== undefined) base.funnels = c.funnels;
+  if (c.entry_pages !== undefined) base.entryPages = c.entry_pages;
   if (c.collector !== undefined)
     base.collector = {
       routes: c.collector.routes,
