@@ -1,7 +1,9 @@
 import type { Profile, SuppressedRows } from '../profiles.js';
 import type { Store } from '../store/store.js';
 
-export type Metric = 'events' | 'visitors' | 'visitor_days';
+/** Web Vitals 75th percentiles per route (decision 0018), asked on their own. */
+export type VitalsMetric = 'lcp_p75' | 'inp_p75' | 'cls_p75';
+export type Metric = 'events' | 'visitors' | 'visitor_days' | VitalsMetric;
 export type Granularity = 'hour' | 'day';
 
 /**
@@ -68,6 +70,8 @@ export interface QueryConfig {
   props?: Record<string, string[]>;
   /** Event names with no person behind them, counted without k. */
   eventsWithoutPerson?: readonly string[];
+  /** Whether the host turned on Web Vitals (`collector.vitals`). */
+  vitals?: boolean;
   /** Whether the host enabled the country lookup (if the profile allows it). */
   country?: boolean;
   /** Route segments that form a module (`module` dimension); default 1. */

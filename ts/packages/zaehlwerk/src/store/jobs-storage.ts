@@ -72,13 +72,18 @@ export interface JobStorage {
   /** Moves a numeric meta value forward only (`max`). */
   advanceMeta(name: string, value: number, now: number): Promise<void>;
   deleteRollupHourBefore(ms: number, app?: string): Promise<number>;
+  /**
+   * Deletes daily rollups before `day`, and the Web Vitals histograms with
+   * them; returns the number of `rollup_day` rows deleted.
+   */
   deleteRollupDayBefore(day: string, app?: string): Promise<number>;
   deleteEventsBefore(ms: number, app?: string): Promise<number>;
   /**
    * In one transaction: claims `day` by moving the meta value `marker`
    * forward to it, reads the day's raw events grouped by dimensions and
    * visitor, upserts the rows `build` makes from them into `rollup_day`,
-   * deletes the salts of `day` and earlier and purges as `purge` says up to
+   * deletes the salts and Web Vitals visitor hashes of `day` and earlier
+   * and purges as `purge` says up to
    * the end of `day`. Returns the number of rows written, or `null` when
    * `marker` is already at or after `day` (closed by another run; nothing
    * is done).
@@ -93,7 +98,8 @@ export interface JobStorage {
   /** Moves a `YYYY-MM-DD` meta value forward only. */
   advanceDay(name: string, day: string, now: number): Promise<void>;
   /**
-   * Deletes the salts of `day` and earlier and purges as `purge` says up to
+   * Deletes the salts and Web Vitals visitor hashes of `day` and earlier
+   * and purges as `purge` says up to
    * the end of `day`: late arrivals for days already closed.
    */
   purgeThrough(
@@ -206,6 +212,10 @@ function sqls(prefix: string) {
     claimDay: `UPDATE ${prefix}meta SET value = ?, updated_at = ? WHERE name = ? AND (value IS NULL OR value < ?)`,
     advanceDay: `INSERT INTO ${prefix}meta (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = CASE WHEN ${prefix}meta.value IS NULL OR ${prefix}meta.value < excluded.value THEN excluded.value ELSE ${prefix}meta.value END, updated_at = excluded.updated_at`,
     deleteSalts: `DELETE FROM ${prefix}salt WHERE day <= ?`,
+    // Who sent a Web Vitals sample goes with the salt (decision 0018).
+    deleteSeen: `DELETE FROM ${prefix}vitals_seen WHERE day <= ?`,
+    deleteVitals: (app?: string) =>
+      `DELETE FROM ${prefix}vitals WHERE day < ?${appClause(app)}`,
     // Only a free (NULL) or expired lease is taken over; `changes` is 0 else.
     acquireLease: `INSERT INTO ${prefix}meta (name, value, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, updated_at = excluded.updated_at WHERE ${prefix}meta.expires_at IS NULL OR ${prefix}meta.expires_at <= ?`,
     releaseLease: `UPDATE ${prefix}meta SET expires_at = NULL, updated_at = ? WHERE name = ? AND value = ?`,
@@ -314,10 +324,11 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
       Promise.resolve(
         db.run(q.deleteHour(app), [ms, ...appParam(app)]).changes,
       ),
-    deleteRollupDayBefore: (day, app) =>
-      Promise.resolve(
-        db.run(q.deleteDay(app), [day, ...appParam(app)]).changes,
-      ),
+    deleteRollupDayBefore(day, app) {
+      const params = [day, ...appParam(app)];
+      db.run(q.deleteVitals(app), params);
+      return Promise.resolve(db.run(q.deleteDay(app), params).changes);
+    },
     deleteEventsBefore: (ms, app) =>
       Promise.resolve(
         db.run(q.deleteEvents(app), [ms, ...appParam(app)]).changes,
@@ -333,6 +344,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
           const rows = build(groups.map(dayGroup));
           for (const r of rows) db.run(q.upsertDay, dayParams(day, r));
           db.run(q.deleteSalts, [day]);
+          db.run(q.deleteSeen, [day]);
           const sql = purgeSql(q, purge);
           if (sql !== null) db.run(sql, [end]);
           return rows.length;
@@ -345,6 +357,7 @@ export function syncJobs(db: SyncExecutor, prefix: string): JobStorage {
     },
     purgeThrough(day, purge) {
       const salts = db.run(q.deleteSalts, [day]).changes;
+      db.run(q.deleteSeen, [day]);
       const sql = purgeSql(q, purge);
       const events = sql === null ? 0 : db.run(sql, [dayEnd(day)]).changes;
       return Promise.resolve({ salts, events });
@@ -396,7 +409,9 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
       return (await db.run(q.deleteHour(app), [ms, ...appParam(app)])).changes;
     },
     async deleteRollupDayBefore(day, app) {
-      return (await db.run(q.deleteDay(app), [day, ...appParam(app)])).changes;
+      const params = [day, ...appParam(app)];
+      await db.run(q.deleteVitals(app), params);
+      return (await db.run(q.deleteDay(app), params)).changes;
     },
     async deleteEventsBefore(ms, app) {
       return (await db.run(q.deleteEvents(app), [ms, ...appParam(app)]))
@@ -412,6 +427,7 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
         const rows = build(groups.map(dayGroup));
         for (const r of rows) await tx.run(q.upsertDay, dayParams(day, r));
         await tx.run(q.deleteSalts, [day]);
+        await tx.run(q.deleteSeen, [day]);
         const sql = purgeSql(q, purge);
         if (sql !== null) await tx.run(sql, [end]);
         return rows.length;
@@ -422,6 +438,7 @@ export function asyncJobs(db: AsyncExecutor, prefix: string): JobStorage {
     },
     async purgeThrough(day, purge) {
       const salts = (await db.run(q.deleteSalts, [day])).changes;
+      await db.run(q.deleteSeen, [day]);
       const sql = purgeSql(q, purge);
       const events =
         sql === null ? 0 : (await db.run(sql, [dayEnd(day)])).changes;

@@ -100,6 +100,28 @@ describe('route validation', () => {
       expect(parseBeacon(bad), bad).toBe('malformed');
   });
 
+  it('parses { route, vitals } only when Web Vitals are on', () => {
+    const sample = '{"route":"/a","vitals":{"lcp":1200,"inp":0,"cls":30}}';
+    expect(parseBeacon(sample)).toBe('malformed');
+    expect(parseBeacon(sample, true)).toEqual({
+      route: '/a',
+      vitals: { lcp: 1200, inp: 0, cls: 30 },
+    });
+    expect(parseBeacon('{"route":"/a"}', true)).toEqual({ route: '/a' });
+    for (const bad of [
+      '{"route":"/a","vitals":{}}',
+      '{"route":"/a","vitals":null}',
+      '{"route":"/a","vitals":[1]}',
+      '{"route":"/a","vitals":{"lcp":1.5}}',
+      '{"route":"/a","vitals":{"lcp":-1}}',
+      '{"route":"/a","vitals":{"lcp":"1200"}}',
+      '{"route":"/a","vitals":{"lcp":2147483648}}',
+      '{"route":"/a","vitals":{"fcp":800}}',
+      '{"route":"/a","vitals":{"lcp":1200},"referrer":"https://x.example"}',
+    ])
+      expect(parseBeacon(bad, true), bad).toBe('malformed');
+  });
+
   it('keeps at most maxKeys windows, the oldest giving way', () => {
     const l = createRateLimiter(1, 2);
     expect(l.take('a', 0)).toBeUndefined();
@@ -361,6 +383,56 @@ describe.each(backends)('collector on %s', (_label, backend, skip) => {
       expect((await zw.handler(bot, ctx())).status).toBe(204);
       expect(await all('SELECT name FROM zw_events')).toEqual([]);
       expect((await meta(zw)).collector_rejected).toBe(0);
+    });
+
+    it('records a Web Vitals sample as histogram counts, once per visitor, never as a view', async () => {
+      const { zw, all } = make({
+        collector: { vitals: true },
+        routes: { exclude: ['/health'] },
+      });
+      const sample = (route: string, headers: Record<string, string> = {}) =>
+        zw.handler(
+          beacon({ route, vitals: { lcp: 1200, cls: 30 } }, {}, headers),
+          ctx(),
+        );
+      expect((await sample('/processes/:id')).status).toBe(204);
+      // A reload by the same visitor: answered 204, not counted again.
+      expect((await sample('/processes/:id')).status).toBe(204);
+      // Excluded routes, catch-alls and bots: answered 204, not recorded.
+      expect((await sample('/health')).status).toBe(204);
+      expect((await sample('/*')).status).toBe(204);
+      expect(
+        (await sample('/a', { 'user-agent': 'Googlebot/2.1' })).status,
+      ).toBe(204);
+      expect(await all('SELECT name FROM zw_events')).toEqual([]);
+      const rows = await all(
+        'SELECT route, metric, bucket, samples FROM zw_vitals ORDER BY metric',
+      );
+      expect(
+        rows.map((r) => ({
+          ...r,
+          bucket: Number(r.bucket),
+          samples: Number(r.samples),
+        })),
+      ).toEqual([
+        { route: '/processes/:id', metric: 'cls', bucket: 50, samples: 1 },
+        { route: '/processes/:id', metric: 'lcp', bucket: 1500, samples: 1 },
+      ]);
+      const seen = await all('SELECT visitor FROM zw_vitals_seen');
+      expect(seen).toHaveLength(2);
+      expect(seen.every((r) => /^[0-9a-f]{32}$/.test(String(r.visitor)))).toBe(
+        true,
+      );
+    });
+
+    it('treats a sample as malformed while Web Vitals are off', async () => {
+      const { zw, all } = make();
+      const res = await zw.handler(
+        beacon({ route: '/processes/:id', vitals: { lcp: 1200 } }),
+        ctx(),
+      );
+      expect(res.status).toBe(400);
+      expect(await all('SELECT route FROM zw_vitals')).toEqual([]);
     });
 
     it('accepts the same origin, refuses others unless allow-listed (CORS)', async () => {
@@ -673,5 +745,19 @@ describe('zaehlwerk/browser', () => {
       .replace(/\s+/g, ' ');
     expect(statSync(file).size).toBeGreaterThan(0);
     expect(Buffer.byteLength(text)).toBeLessThan(1024);
+  });
+});
+
+describe('zaehlwerk/vitals', () => {
+  it('stays under 1.5 kB without comments and indentation', () => {
+    const file = new URL('../../dist/vitals/index.js', import.meta.url);
+    const text = readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+      .replace(/\s+/g, ' ');
+    expect(statSync(file).size).toBeGreaterThan(0);
+    expect(text).not.toMatch(
+      /\bimport\b|localStorage|sessionStorage|indexedDB|cookie/,
+    );
+    expect(Buffer.byteLength(text)).toBeLessThan(1536);
   });
 });

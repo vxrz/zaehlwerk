@@ -3,14 +3,18 @@ import { toExecutor } from '../db/index.js';
 import type { AsyncExecutor, SyncExecutor } from '../db/types.js';
 import { DayClosedError, ingest } from '../ingest/index.js';
 import type { EventRow, TrackInput, ViewInput } from '../ingest/index.js';
+import { visitorHash } from '../ingest/hash.js';
+import { utcDay } from '../ingest/time.js';
 import { createJobRunner } from '../jobs/index.js';
 import type { RunReport, ZwWarning } from '../jobs/index.js';
 import { createQuery } from '../query/index.js';
+import { bucketOf } from '../query/vitals.js';
 import type { Answer, Question, Refusal } from '../query/types.js';
 import { asyncStore, syncStore } from '../store/index.js';
 import type { Dialect, Store } from '../store/index.js';
 import { ZaehlwerkConfigError, resolveConfig } from './config.js';
 import { createCollector } from './collect.js';
+import type { VitalsValues } from './collect.js';
 import { createHandler } from './http.js';
 import type { HandlerContext } from './http.js';
 import type {
@@ -146,6 +150,7 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
     props: cfg.props,
     eventsWithoutPerson: cfg.eventsWithoutPerson,
     country: cfg.country !== undefined,
+    vitals: cfg.collector !== false && cfg.collector.vitals === true,
     modules: cfg.modules,
     accessLog: cfg.accessLog,
     onAccess: cfg.onAccess,
@@ -258,6 +263,49 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
       : { recorded: false, reason: 'no_route' };
   }
 
+  /**
+   * A Web Vitals sample (decision 0018): the route rules of a view, then
+   * one histogram write for the day of the server clock. Not recorded
+   * without a visitor hash or once the day is closed.
+   */
+  async function vitals(
+    template: string,
+    values: VitalsValues,
+    ctx: RequestContext,
+  ): Promise<void> {
+    const route = recordedRoute(template);
+    if (route === null || isExcluded(route, cfg.exclude)) return;
+    if (isBot(header(ctx.headers, 'user-agent'))) return;
+    const at = now();
+    let visitor: string | null;
+    try {
+      visitor = await visitorHash(
+        profile.visitor.identity,
+        await identity(ctx),
+        app,
+        at,
+        store.salts,
+      );
+    } catch (error) {
+      if (error instanceof DayClosedError) return;
+      throw error;
+    }
+    if (visitor === null) return;
+    const buckets = (['lcp', 'inp', 'cls'] as const).flatMap((metric) => {
+      const value = values[metric];
+      return value === undefined
+        ? []
+        : [{ metric, bucket: bucketOf(metric, value) }];
+    });
+    await store.insertVitals({
+      day: utcDay(at),
+      app,
+      route,
+      visitor,
+      values: buckets,
+    });
+  }
+
   const rejectedKey = `collector_rejected/${app}`;
   const rateLimitKey =
     cfg.collector === false ? undefined : cfg.collector.rateLimitKey;
@@ -279,6 +327,16 @@ export function createZaehlwerk(config: ZaehlwerkConfig): Zaehlwerk {
               { method: 'GET', status: 200, referrer: beacon.referrer },
               now(),
             ),
+          ...(cfg.collector.vitals === true
+            ? {
+                vitals: (beacon, request, ctx) =>
+                  vitals(beacon.route, beacon.vitals, {
+                    headers: request.headers,
+                    remoteAddress: ctx.remoteAddress,
+                    request: ctx.request ?? request,
+                  }),
+              }
+            : {}),
           reject: () => store.jobs.bumpMeta(rejectedKey, 1, now()),
           client: (request, ctx) =>
             clientIp(

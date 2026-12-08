@@ -226,7 +226,16 @@ export function createHandler(deps: HttpDeps) {
     return json({
       profile: cfg.profileId,
       app: cfg.app,
-      metrics: ['events', 'visitors', 'visitor_days'],
+      metrics: [
+        'events',
+        'visitors',
+        'visitor_days',
+        // Web Vitals (decision 0018): only where the profile allows them
+        // and the host turned them on.
+        ...(cfg.collector !== false && cfg.collector.vitals === true
+          ? ['lcp_p75', 'inp_p75', 'cls_p75']
+          : []),
+      ],
       dimensions: query.dimensions,
       modules: cfg.modules,
       granularities: hour ? ['day', 'hour'] : ['day'],

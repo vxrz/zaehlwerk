@@ -80,6 +80,21 @@ describe('resolveConfig', () => {
     expect(c.k).toBe(10);
   });
 
+  it('turns Web Vitals on only where the profile allows them', () => {
+    const on = resolveConfig({
+      profile: 'product',
+      database,
+      collector: { vitals: true },
+    });
+    expect(on.collector).toEqual({ vitals: true });
+    const off = resolveConfig({
+      profile: 'internal-betrvg',
+      database,
+      collector: { routes: ['/processes'], vitals: false },
+    });
+    expect(off.collector).toEqual({ routes: ['/processes'] });
+  });
+
   const cases: [ProfileId, Record<string, unknown>, string][] = [
     ['internal-betrvg', { k: 4 }, 'k'],
     ['product', { k: 0 }, 'k'],
@@ -138,6 +153,12 @@ describe('resolveConfig', () => {
     ],
     ['product', { collector: { bodyLimit: -1 } }, 'collector.bodyLimit'],
     ['product', { collector: { bodyLimit: 65_537 } }, 'collector.bodyLimit'],
+    ['product', { collector: { vitals: 'yes' } }, 'collector.vitals'],
+    [
+      'internal-betrvg',
+      { collector: { routes: ['/processes'], vitals: true } },
+      'collector.vitals',
+    ],
     ['product', { modules: 2 }, 'modules.depth'],
     ['product', { routes: ['/health'] }, 'routes'],
     ['product', { views: 'pages' }, 'views'],

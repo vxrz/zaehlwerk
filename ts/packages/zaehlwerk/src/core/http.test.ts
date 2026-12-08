@@ -213,6 +213,28 @@ describe.each(backends)('HTTP API on %s', (_label, mkDb, skip) => {
       });
     });
 
+    it('meta lists the Web Vitals metrics only when they are on', async () => {
+      const metrics = async (extra: Partial<ZaehlwerkConfig>) =>
+        (
+          (await json(
+            await make('product', undefined, extra).zw.handler(get('/meta')),
+          )) as { metrics: string[] }
+        ).metrics;
+      expect(await metrics({ collector: true })).toEqual([
+        'events',
+        'visitors',
+        'visitor_days',
+      ]);
+      expect(await metrics({ collector: { vitals: true } })).toEqual([
+        'events',
+        'visitors',
+        'visitor_days',
+        'lcp_p75',
+        'inp_p75',
+        'cls_p75',
+      ]);
+    });
+
     it('stats maps parameters onto a question and answers through ask', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(T('2026-12-03T10:00:00Z'));

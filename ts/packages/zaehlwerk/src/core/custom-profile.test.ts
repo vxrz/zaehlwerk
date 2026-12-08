@@ -67,6 +67,37 @@ describe('a custom profile', () => {
         collector: true,
       }),
     ).toBeUndefined();
+    expect(
+      refused({ collector: { routes: ['/processes'], vitals: true } }),
+    ).toBe('collector.vitals');
+    expect(
+      refused({
+        profile: {
+          ...SMALL_TEAM,
+          collector: {
+            routes_required: true,
+            web_vitals: { allowed: true, min_k: 5 },
+          },
+        },
+        collector: { routes: ['/processes'], vitals: true },
+      }),
+    ).toBeUndefined();
+  });
+
+  it('may raise the Web Vitals floor min_k, not lower it', () => {
+    const vitals = (min_k: number) =>
+      refused({
+        profile: {
+          ...SMALL_TEAM,
+          collector: {
+            routes_required: true,
+            web_vitals: { allowed: true, min_k },
+          },
+        },
+        collector: { routes: ['/processes'], vitals: true },
+      });
+    expect(vitals(8)).toBeUndefined();
+    expect(vitals(3)).toBe('profile.collector.web_vitals.min_k');
   });
 
   it('is a floor that settings cannot go below', () => {

@@ -97,8 +97,19 @@
     "collector": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["routes_required"],
-      "properties": { "routes_required": { "type": "boolean" } }
+      "required": ["routes_required", "web_vitals"],
+      "properties": {
+        "routes_required": { "type": "boolean" },
+        "web_vitals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allowed", "min_k"],
+          "properties": {
+            "allowed": { "type": "boolean" },
+            "min_k": { "type": "integer", "minimum": 2 }
+          }
+        }
+      }
     },
     "query": {
       "type": "object",

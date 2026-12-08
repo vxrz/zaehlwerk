@@ -143,6 +143,31 @@ describe('describeConfiguration', () => {
     expect(any.page_views.collector.routes).toBe('any');
   });
 
+  it('names Web Vitals only when they are on', () => {
+    const plain = describeConfiguration({
+      profile: 'product',
+      collector: true,
+    });
+    expect(plain.page_views.collector).not.toHaveProperty('web_vitals');
+    const on = describeConfiguration({
+      profile: 'product',
+      collector: { vitals: true },
+    });
+    // product has k 5 and min_k 5; public-site has k 1, raised to 5.
+    expect(on.page_views.collector.web_vitals).toEqual({ k: 5 });
+    const site = describeConfiguration({
+      profile: 'public-site',
+      collector: { vitals: true },
+    });
+    expect(site.page_views.collector.web_vitals).toEqual({ k: 5 });
+    const raised = describeConfiguration({
+      profile: 'product',
+      k: 8,
+      collector: { vitals: true },
+    });
+    expect(raised.page_views.collector.web_vitals).toEqual({ k: 8 });
+  });
+
   it('declares the events named in props, and records other names without props', () => {
     const d = describeConfiguration({
       profile: 'product',
