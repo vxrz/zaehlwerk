@@ -89,7 +89,8 @@ type Answer struct {
 
 // AccessEntry is what the access log records of a question: its shape,
 // never its answer. Action is "stats"; Outcome is "answered" or the
-// refusal code.
+// refusal code. Question is a copy: changing it does not change the
+// question Ask answers.
 type AccessEntry struct {
 	At       int64
 	App      string
@@ -107,10 +108,11 @@ var ErrNoActor = errors.New("zaehlwerk: actor must be a non-empty string")
 // Ask answers one question for actor, through the query layer every
 // consumer uses (spec "Query layer and API"): the profile's rules, k and
 // complementary suppression. A question the profile or the format does
-// not allow returns a *Refusal as the error. The question is written to
-// the access log (when it is on) and handed to Config.OnAccess before it
-// is answered, refused ones too; if either fails, that error is returned
-// and nothing is answered.
+// not allow returns a *Refusal as the error, and a nil *Answer. The
+// question is written to the access log (when it is on) and handed to
+// Config.OnAccess before it is answered, refused ones too; if either
+// fails, that error is returned and nothing is answered. A panic in
+// OnAccess is not recovered. Ask is safe for concurrent use.
 func (z *Zaehlwerk) Ask(ctx context.Context, actor string, q Question) (*Answer, error) {
 	if err := z.begin(); err != nil {
 		return nil, err
@@ -171,15 +173,15 @@ func (z *Zaehlwerk) depth() int {
 }
 
 func (z *Zaehlwerk) recordAccess(ctx context.Context, actor string, q Question, outcome string) error {
-	e := AccessEntry{At: z.now(), App: z.r.app, Actor: actor, Action: "stats", Question: q, Outcome: outcome}
+	e := AccessEntry{At: z.now(), App: z.r.app, Actor: actor, Action: "stats", Question: q.clone(), Outcome: outcome}
 	if z.r.accessLog {
-		shape, err := jsJSON(q, false)
+		shape, err := q.MarshalJSON()
 		if err != nil {
 			return err
 		}
 		if _, err := z.store.db.Exec(ctx,
 			"INSERT INTO "+z.store.prefix+"access_log (at, app, actor, action, question, outcome) VALUES (?, ?, ?, ?, ?, ?)",
-			e.At, e.App, e.Actor, e.Action, shape, e.Outcome); err != nil {
+			e.At, e.App, e.Actor, e.Action, string(shape), e.Outcome); err != nil {
 			return err
 		}
 	}

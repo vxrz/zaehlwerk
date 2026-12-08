@@ -13,6 +13,17 @@ import (
 // and API"). Metrics are "events", "visitors" and "visitor_days";
 // dimensions are "kind", "name", "route", "module", "referrer_host",
 // "country", "device" and "prop.<key>" for an allow-listed prop.
+//
+// A Question decoded from JSON (UnmarshalJSON) is read as TypeScript
+// reads the same text: its filters are checked in the order JavaScript
+// lists the object's keys (array indexes such as "7" first, ascending,
+// then the rest as written), values of the wrong type are refused with
+// the same refusal, and the access log records the question as asked.
+// A Question built in Go has no key order: its filters are checked in
+// byte order of the dimension (array indexes first), and the access log
+// records the fields that are set, leaving out nil lists and maps and
+// an empty Granularity. Changing a decoded Question's fields makes it
+// one built in Go.
 type Question struct {
 	Metrics    []string `json:"metrics"`
 	Dimensions []string `json:"dimensions,omitempty"`
@@ -22,6 +33,9 @@ type Question struct {
 	Period Period `json:"period"`
 	// Granularity is "", "hour" or "day".
 	Granularity string `json:"granularity,omitempty"`
+
+	// asked is set by UnmarshalJSON (see question.go).
+	asked *askedQuestion
 }
 
 // Period is an inclusive range of UTC days, YYYY-MM-DD.
@@ -144,18 +158,6 @@ func checkDimension(dim string, r planRules) *Refusal {
 	return nil
 }
 
-func dedup(list []string) []string {
-	seen := map[string]bool{}
-	out := []string{}
-	for _, s := range list {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func dayList(from, to string) ([]string, *Refusal) {
 	start, err1 := time.Parse("2006-01-02", from)
 	end, err2 := time.Parse("2006-01-02", to)
@@ -173,27 +175,42 @@ func dayList(from, to string) ([]string, *Refusal) {
 // the order the TypeScript SDK checks them, so the same question gets the
 // same refusal.
 func plan(q Question, r planRules) (*queryPlan, *Refusal) {
-	if len(q.Metrics) == 0 {
+	v := q.view()
+	if v.notObject {
+		return nil, invalid("a question must be an object")
+	}
+	if len(v.metrics) == 0 {
 		return nil, invalid("metrics must be a non-empty list")
 	}
-	metrics := dedup(q.Metrics)
-	for _, m := range metrics {
-		if m != "events" && m != "visitors" && m != "visitor_days" {
-			return nil, invalid("unknown metric " + jsString(m))
+	var metrics []string
+	for _, m := range dedupValues(v.metrics) {
+		if !m.isString || (m.s != "events" && m.s != "visitors" && m.s != "visitor_days") {
+			return nil, invalid("unknown metric " + m.describe())
 		}
+		metrics = append(metrics, m.s)
 	}
-	dimensions := dedup(q.Dimensions)
-	for _, d := range dimensions {
-		if ref := checkDimension(d, r); ref != nil {
+	if v.dimsNotList {
+		return nil, invalid("dimensions must be a list")
+	}
+	var dimensions []string
+	for _, d := range dedupValues(v.dims) {
+		if !d.isString {
+			return nil, invalid("a dimension must be a string")
+		}
+		if ref := checkDimension(d.s, r); ref != nil {
 			return nil, ref
 		}
+		dimensions = append(dimensions, d.s)
 	}
 	if len(dimensions) > 2 {
 		return nil, invalid("at most two dimensions")
 	}
-	g := q.Granularity
-	if g != "" && g != "hour" && g != "day" {
-		return nil, invalid("granularity must be hour or day")
+	g := ""
+	if v.granularity != nil {
+		if !v.granularity.isString || (v.granularity.s != "hour" && v.granularity.s != "day") {
+			return nil, invalid("granularity must be hour or day")
+		}
+		g = v.granularity.s
 	}
 	if g == "hour" {
 		if r.profile.TimeResolution != "hour" || !r.profile.Rollups.Hour.Enabled {
@@ -205,10 +222,10 @@ func plan(q Question, r planRules) (*queryPlan, *Refusal) {
 			}
 		}
 	}
-	if !dayPattern.MatchString(q.Period.From) || !dayPattern.MatchString(q.Period.To) {
+	if !dayPattern.MatchString(v.from) || !dayPattern.MatchString(v.to) {
 		return nil, invalid("period needs from and to as YYYY-MM-DD")
 	}
-	days, ref := dayList(q.Period.From, q.Period.To)
+	days, ref := dayList(v.from, v.to)
 	if ref != nil {
 		return nil, ref
 	}
@@ -235,19 +252,17 @@ func plan(q Question, r planRules) (*queryPlan, *Refusal) {
 	if contains(dimensions, "route") || contains(dimensions, "module") {
 		p.scope["kind"] = "view"
 	}
-	// A map has no order: filters are checked in byte order of their
-	// dimension, so which refusal a question with several bad filters
-	// gets is stable.
-	fdims := make([]string, 0, len(q.Filters))
-	for d := range q.Filters {
-		fdims = append(fdims, d)
+	if v.filtersNotObject {
+		return nil, invalid("filters must map dimensions to values")
 	}
-	sort.Strings(fdims)
-	for _, dim := range fdims {
+	// Filters are checked in JavaScript object order of the question
+	// (see Question), so which refusal a question with several bad
+	// filters gets is the one TypeScript gives.
+	for _, dim := range v.filterOrder {
 		if ref := checkDimension(dim, r); ref != nil {
 			return nil, ref
 		}
-		values := q.Filters[dim]
+		values := v.filters[dim]
 		if len(values) != 1 {
 			return nil, invalid(fmt.Sprintf("filter %s must hold exactly one value", dim))
 		}
@@ -271,7 +286,7 @@ func plan(q Question, r planRules) (*queryPlan, *Refusal) {
 		}
 	}
 	has := func(d string) bool {
-		_, f := q.Filters[d]
+		_, f := v.filters[d]
 		return contains(dimensions, d) || f
 	}
 	if has("route") && has("kind") {
@@ -291,6 +306,24 @@ func plan(q Question, r planRules) (*queryPlan, *Refusal) {
 		p.columns = append(p.columns, columnOf(d, depth))
 	}
 	return p, nil
+}
+
+// dedupValues keeps the first of equal values, as a JavaScript Set does
+// for strings, numbers, booleans and null.
+func dedupValues(list []jsValue) []jsValue {
+	seen := map[string]bool{}
+	var out []jsValue
+	for _, x := range list {
+		key := "t" + x.text
+		if x.isString {
+			key = "s" + x.s
+		}
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // indexOf is the position of s in list, or -1.

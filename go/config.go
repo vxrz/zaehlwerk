@@ -149,7 +149,9 @@ type Config struct {
 	AccessLog *bool
 	// OnAccess receives every question Ask is given, refused ones too,
 	// before it is answered, whether or not the access log is on; an
-	// error stops the question and Ask returns it.
+	// error stops the question and Ask returns it, and a panic is not
+	// recovered. Ask calls it from the caller's goroutine, so it must be
+	// safe for concurrent use.
 	OnAccess func(ctx context.Context, e AccessEntry) error
 	// Now is the host's clock in integer ms UTC, for demo and test
 	// instances.
