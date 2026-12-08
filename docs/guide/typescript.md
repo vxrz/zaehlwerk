@@ -1326,7 +1326,7 @@ draws the frame (#50): the header with the profile badge, day-close
 status, overdue banner and explanation dialog; the period menu, custom range
 and compare toggle; the sections as a tablist (a `select` below 600 px of the
 component's own width), limited to what meta and the person's rights allow;
-and the states for loading, error with retry, no rights and a new install.
+and the states for loading, error with retry, "unavailable" (a `503`, asked again with a button), no rights and a new install.
 It reads `api`, `locale` (`de`, `en`, `fr`, `es`, `it` or `nl`), `theme` (`auto`, `light`, `dark`),
 `heading`, `no-heading`, `sections`, `period`, `funnel` and `sync-url`, is
 styled through `--zw-*` custom properties and the parts `header`, `profile`,
@@ -1335,7 +1335,7 @@ styled through `--zw-*` custom properties and the parts `header`, `profile`,
 are Overview, Pages, Events (#52), Sources, Devices, Countries, Unused and
 Access log (#53), built from shared cards, tiles, tables and charts (#51).
 A filter row ("+ Filter") narrows every section except Unused and the
-access log. Every number shown is one the API returned; hidden numbers read
+access log. The period menu's first preset is Today (`period="today"`): the day so far from the API's `partial_day` answers, with a status line that says through when it is counted and when it was read, and a refresh button (also every 5 minutes, never within a minute of the last read). Its visitors read "after day end", and it has no trend and no comparison. Under a profile that answers whole days only (`internal-betrvg`), and in the first hour of a day, Today says it has no numbers yet. Every number shown is one the API returned; hidden numbers read
 "< k", never 0.
 
 A host page with its own title sets `no-heading`: the component then draws

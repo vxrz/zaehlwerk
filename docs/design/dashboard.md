@@ -401,6 +401,51 @@ This answers Steward's question "which features are never used".
   (50 000 entries) with an error, and each page it fetches is itself an
   access-log read and is logged.
 
+### Today
+
+"Today" is the first preset of the period menu. It is the one period that
+ends today, so it is read before day close (decision 0013, spec "The day
+so far"). It is a view of the screens that follow the period (Overview,
+Pages, Events, Sources, Devices, Countries); Unused and the access log
+ignore it (Unused keeps its own 90 days).
+
+```text
+Today ▾   ☐ Compare with the previous day   + Filter        Dec 3, 2026 · Days in UTC
+Today so far: counted through 10:00 AM UTC. Read at 10:07 AM UTC.   [ Refresh ]
+┌ Views ──────────┐ ┌ Events ─────────┐ ┌ Visitors ───────────────┐
+│ 1,420           │ │ 3,880           │ │ after day end ⓘ         │
+└─────────────────┘ └─────────────────┘ └─────────────────────────┘
+```
+
+- **So far.** A status line under the filter row says through when the
+  day is counted (`today_through` from meta, a whole hour under an hourly
+  profile) and when it was read. The numbers are partial and grow.
+- **Events only.** The API withholds the people of a day that is not over
+  (`partial_day`). A visitor number of today is a hidden number like any
+  other: "after day end" with the ⓘ, which opens the one explanation,
+  and under `hide`, where the answer lists nothing, the same words. It is
+  never read as 0, and never as "fewer than k". The explanation gets one
+  more paragraph while the period is today.
+- **No trend.** One partial day has no line to draw, so the Overview has
+  no trend card and the questions for it are not asked. The change
+  against a previous period is off: part of a day is not set against a
+  whole one ("Not available: today is not a whole day yet.").
+- **Refresh.** A button reads everything again (meta, then every card's
+  questions, with the previous numbers kept on screen meanwhile), and the
+  view reads again by itself every 5 minutes while it is on screen and the
+  page is visible. Neither happens within a minute of the last read: the
+  button is disabled with the note "Refresh is possible once a minute."
+- **Before today has numbers.** While the last whole bucket the server
+  reads through still lies before today (the first hour of a day, and the
+  whole day under a profile that answers whole days only, such as
+  `internal-betrvg`), the screens are replaced by one note, and nothing is
+  asked, so no 0 is shown that the API did not give: "Today has no numbers
+  yet. They appear after the first full hour has been read, from 01:05
+  AM UTC." or "This profile shows whole days only, so today has no numbers. A
+  day appears once it has ended."
+- **Custom range.** It still stops at yesterday: Today is only the
+  preset.
+
 ## States
 
 | State | When | What the person sees |
@@ -411,15 +456,18 @@ This answers Steward's question "which features are never used".
 | Empty, period | Closed days exist, but the answer has no cells at all in the period | "No views in this period." Plus a button to the last period with data |
 | Empty, `hide` | `suppressed_rows` is `hide` and the answer has no rows (no use, or fewer than k people everywhere) | "No groups with at least 5 people in this period." One state for "Empty, period" and "All hidden", which cannot be told apart. Never "No views", no explanation link |
 | All hidden | The answer has cells, but all of them are suppressed | "All numbers in this period are hidden: fewer than 5 people on each day." Plus the explanation link. Never "No views" |
-| Today | The period includes the current day | The current day is not in the chart, and a footnote says "Today appears after day close" |
+| Today | The period is Today | The status line, the refresh button and the numbers of the day so far; see "Today" above |
+| Today, no numbers yet | `today_through` still lies before today | One note instead of the screens: "Today has no numbers yet…" or, for a whole-days profile, "…shows whole days only…". No question is asked |
 | Suppressed, `below_k` | Fewer than k people on a day | `< 5` in secondary ink, the hatch in charts, and an ⓘ that explains |
 | Suppressed, `complementary` | Hidden so another hidden value cannot be worked out | "hidden" in secondary ink, the hatch, and an ⓘ that explains |
 | Left out, `hide` | `suppressed_rows` is `hide` and a day or row has no entry | A gap in the line, no hatch, no `0`; a table has no row. Where a number is shown for it, "–" with the text "none, or fewer than 5 people". Its change reads "–". The card says "Groups and days with fewer than 5 people are left out." once. Rows carry no partial mark, and no segmented bar is drawn for devices |
+| Suppressed, `partial_day` | A visitor number of the day so far | "after day end" in secondary ink, the hatch, and an ⓘ that explains. Its events are shown. Under `hide` the answer lists nothing; a kept row with no visitors on that day reads the same |
 | Partial | Some days of a multi-day cell were hidden | The value with a ◐ mark and the text "2 of 30 days hidden in this number". Its change reads "–" |
 | Refused | `not_allowed_by_profile` or `invalid_question`, for example from an old link | An inline message in the card, such as "This profile does not answer questions by hour", and a button that resets to the nearest allowed question |
 | Day close overdue | Meta reports `day_close_overdue` | A banner under the header with a warning icon and text: "Day close is overdue. Last run: 1 Dec, 00:14 UTC." With `admin`, a link to the jobs docs. The header's status chip reads "⚠ Day close overdue" |
 | No rights | The API answers 401 or 403 | "You do not have access to analytics." Nothing else is rendered |
-| Error | A network or server error | "Could not load the numbers." A retry button; the rest of the dashboard stays usable |
+| Unavailable | The API answers 503 `unavailable`: day close kept moving while the question read (decision 0013) | "The numbers could not be read just now. Please try again in a moment." A retry button in the card, which asks again; the rest of the dashboard stays usable |
+| Error | A network error or any other server error | "Could not load the numbers." A retry button; the rest of the dashboard stays usable |
 
 The explanation behind every ⓘ and behind the profile badge is one
 panel, opened as a dialog:
@@ -431,8 +479,11 @@ panel, opened as a dialog:
 > total. Numbers are counted per day, and people are not recognised from
 > one day to the next, so "visitor-days" adds up each day's people.
 > Totals include the hidden numbers. What this profile collects: … (from
-> meta). What it never collects: names, IP addresses, the full addresses
-> of pages.
+> meta). While the period is Today: Today is counted up to the last full
+> hour and keeps growing, so its numbers are partial. Visitors are not
+> shown for today: two readings an hour apart would show how many new
+> people came in that hour. They appear once the day has ended. What it
+> never collects: names, IP addresses, the full addresses of pages.
 
 ## Charts and tables
 
@@ -474,7 +525,8 @@ Four forms cover every screen. The job the data has to do picks the form:
   partial; otherwise it reads "–".
 - **Missing data:** where the previous period lies beyond the retention of
   the rollups, or has no closed days, the comparison is turned off with
-  the note "No data for the previous period".
+  the note "No data for the previous period". It is off for Today too
+  ("Not available: today is not a whole day yet.").
 
 **Interaction**
 - **Line charts:** a crosshair snaps to the nearest day. One tooltip lists
@@ -726,7 +778,11 @@ native speaker's review before release. Messages use ICU plural rules, so
 | change_missing | No number for one period: none, or too few people | Für einen Zeitraum fehlt die Zahl: keine oder zu wenige Personen |
 | all_hidden | All numbers in this period are hidden: fewer than {k} people on each day. | Alle Zahlen in diesem Zeitraum sind ausgeblendet: weniger als {k} Personen an jedem Tag. |
 | utc_days | Days in UTC | Tage in UTC |
-| today_later | Today appears after day close. | Heute erscheint nach dem Tagesabschluss. |
+| period_today | Today | Heute |
+| partial_day | after day end | nach Tagesende |
+| today_status | Today so far: counted through {through} UTC. Read at {read} UTC. | Heute bisher: gezählt bis {through} UTC. Gelesen um {read} UTC. |
+| refresh | Refresh | Aktualisieren |
+| unavailable_now | The numbers could not be read just now. Please try again in a moment. | Die Zahlen konnten gerade nicht gelesen werden. Bitte versuchen Sie es gleich noch einmal. |
 | empty_install | No numbers yet. They appear after the first day close, shortly after midnight UTC. | Noch keine Zahlen. Sie erscheinen nach dem ersten Tagesabschluss, kurz nach Mitternacht UTC. |
 | empty_period | No views in this period. | Keine Aufrufe in diesem Zeitraum. |
 | refused_hour | This profile does not answer questions by hour. | Dieses Profil beantwortet keine Fragen nach Stunden. |
@@ -782,12 +838,12 @@ host and are never translated.
 | `heading` | "Analytics" | Title in the header |
 | `no-heading` | off | Draw no title, for a host page that has its own. The component's landmark is named from the host's `aria-labelledby` (the text of the elements it names) or `aria-label`, else the localised default ("Analytics", "Analyse"). The standalone page keeps its `dashboard.title` |
 | `sections` | everything the profile, the data and the rights allow | Order and choice of `overview`, `pages`, `events`, `sources`, `devices`, `countries`, `unused`, `access-log`; a section that is not allowed is left out even if listed |
-| `period` | `30d` | Initial period: `7d`, `30d`, `90d`, `month`, `last-month` |
+| `period` | `30d` | Initial period: `today`, `7d`, `30d`, `90d`, `month`, `last-month` |
 | `funnel` | none | Ordered event names for the funnel view |
 | `sync-url` | off when embedded, on when standalone | Keep the view in the URL fragment |
 
-**Period menu.** Presets as rows: Last 7 days, Last 30 days, Last 90 days,
-This month, Last month. A "Custom range…" row opens a dialog with two
+**Period menu.** Presets as rows: Today, Last 7 days, Last 30 days, Last 90
+days, This month, Last month. A "Custom range…" row opens a dialog with two
 native date inputs, limited to the days the rollups keep. The menu
 footer says "Days in UTC".
 
@@ -839,7 +895,9 @@ come from configuration and nothing is stored, module grouping is the
   loaded files.
 - **Requests:** one per card and period, so two for a card with
   comparison. They run in parallel and are cached per question for the
-  lifetime of the page. Meta is fetched once.
+  life of a client. Meta is fetched once per client. The client lives as
+  long as the page, except that Today's refresh replaces it, so the next
+  read is new (never more often than once a minute).
 - **Charts:** the largest is a daily series over 25 months, about 760
   points, times two series. They are drawn as SVG paths, so no canvas is
   needed.
