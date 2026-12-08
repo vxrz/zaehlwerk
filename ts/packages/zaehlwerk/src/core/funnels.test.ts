@@ -271,9 +271,9 @@ describe('goals and funnels: the documented three-way limit', () => {
         funnel,
         metrics: ['visitors'],
         period: DAY,
-      })) as { rows: { step: string; visitors: number | null }[] };
-    const abc = (await step('abc')).rows.map((r) => r.visitors);
-    const ac = (await step('ac')).rows.map((r) => r.visitors);
+      })) as unknown as { rows: { step: string; visitors: number | null }[] };
+    const abc = (await step('abc')).rows.map((r) => r.visitors ?? -1);
+    const ac = (await step('ac')).rows.map((r) => r.visitors ?? -1);
     expect(abc).toEqual([22, 15, 10]);
     expect(ac).toEqual([22, 15]);
     const [a = 0, ab = 0, abcCount = 0] = abc;
