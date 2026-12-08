@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { resolveConfig } from '../core/config.js';
-import type { DatabaseInput, ZaehlwerkConfig } from '../core/config.js';
+import type {
+  DatabaseInput,
+  ResolvedConfig,
+  ZaehlwerkConfig,
+} from '../core/config.js';
 import type {
   HashKept,
   IdentitySource,
@@ -131,10 +135,16 @@ export function canonicalJson(value: unknown): string {
 export function describeConfiguration(
   config: DescribableConfig,
 ): ComplianceDescription {
-  const c = resolveConfig({
-    ...config,
-    database: config.database ?? NO_DATABASE,
-  });
+  return describeResolved(
+    resolveConfig({
+      ...config,
+      database: config.database ?? NO_DATABASE,
+    }),
+  );
+}
+
+/** The description of a configuration that was already validated. */
+export function describeResolved(c: ResolvedConfig): ComplianceDescription {
   const p = c.profile;
   const country = p.country.allowed && c.country !== undefined;
   const referrer = p.referrer_host;

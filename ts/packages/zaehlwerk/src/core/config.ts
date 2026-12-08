@@ -16,6 +16,11 @@ import {
 import type { CustomProfile, Profile, ProfileId } from '../profiles.js';
 import type { AccessEntry } from '../query/types.js';
 import { COLLECT_MAX_BODY_LIMIT } from './collect.js';
+import {
+  operatorProblem,
+  PRIVACY_LOCALES,
+} from '../compliance/privacy-page.js';
+import type { PrivacyLocale } from '../compliance/privacy-page.js';
 import type { HandlerContext } from './http.js';
 
 /** Request headers as a `Headers` object or a Node-style record. */
@@ -114,6 +119,12 @@ export interface ZaehlwerkConfig {
     locale?: 'de' | 'en';
     theme?: Record<string, string>;
   };
+  /**
+   * The privacy page at `<basePath>/privacy` (off by default): `true`, or
+   * `locale` (default `en`) and what the operator states about itself.
+   */
+  privacy?:
+    boolean | { locale?: PrivacyLocale; controller?: string; contact?: string };
 }
 
 /**
@@ -147,6 +158,7 @@ export const CONFIG_SETTINGS = [
   'onWarning',
   'now',
   'dashboard',
+  'privacy',
 ] as const satisfies readonly (keyof ZaehlwerkConfig)[];
 
 /** Startup refused: `setting` names the offending setting. */
@@ -251,6 +263,8 @@ export interface ResolvedConfig {
   /** The host's clock, or undefined for the system clock. */
   now: ZaehlwerkConfig['now'];
   dashboard: NonNullable<ZaehlwerkConfig['dashboard']>;
+  privacy:
+    false | { locale: PrivacyLocale; controller?: string; contact?: string };
 }
 
 type Raw = Record<string, unknown>;
@@ -289,6 +303,30 @@ function oneOf<T extends string>(
       `must be one of ${allowed.map((a) => `'${a}'`).join(', ')}`,
     );
   return v as T;
+}
+
+function privacy(v: unknown): ResolvedConfig['privacy'] {
+  if (v === undefined || v === false) return false;
+  if (v === true) return { locale: 'en' };
+  if (!isObject(v))
+    throw new ZaehlwerkConfigError(
+      'privacy',
+      'must be true, false or an object',
+    );
+  for (const key of Object.keys(v))
+    if (!['locale', 'controller', 'contact'].includes(key))
+      throw new ZaehlwerkConfigError(`privacy.${key}`, 'is not a setting');
+  const locale = oneOf(v.locale, 'privacy.locale', PRIVACY_LOCALES, 'en');
+  const operator = {
+    ...(v.controller === undefined
+      ? {}
+      : { controller: v.controller as string }),
+    ...(v.contact === undefined ? {} : { contact: v.contact as string }),
+  };
+  const problem = operatorProblem(operator);
+  if (problem !== undefined)
+    throw new ZaehlwerkConfigError(`privacy.${problem.field}`, problem.detail);
+  return { locale, ...operator };
 }
 
 function driverOf(v: object): JobsDriver {
@@ -668,5 +706,6 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       }),
     now: input.now as ZaehlwerkConfig['now'],
     dashboard,
+    privacy: privacy(input.privacy),
   };
 }
