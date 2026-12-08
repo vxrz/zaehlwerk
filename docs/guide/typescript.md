@@ -1498,7 +1498,9 @@ const record = renderCompliance(description, {
   recorded and leaves the fingerprint alone.
 - `COMPLIANCE_PACKS` lists each pack's documents and their locales. An
   unknown pack or document, a locale a document is not written in, or
-  only one of `pack` and `document` throws a `RangeError`.
+  only one of `pack` and `document` throws a `RangeError` that names
+  the accepted values. An unknown locale without a pack throws a
+  `TypeError`, as in 0.2.
 
 ## Planned
 

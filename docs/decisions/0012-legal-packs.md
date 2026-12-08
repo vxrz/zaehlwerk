@@ -52,7 +52,8 @@ output must not change.
   works-agreement annex, so the 0.2 call keeps its output. An unknown
   pack, a document the pack does not have, a locale the document is not
   written in, or only one of `pack` and `document` is refused with an
-  error that names what the pack offers. `COMPLIANCE_PACKS` lists the
+  error that names the accepted values; an unknown locale without a
+  pack throws the `TypeError` it threw in 0.2. `COMPLIANCE_PACKS` lists the
   packs, their documents and locales, so a host can render all of them.
 - **Ports.** The headings and the facts of each document are the spec;
   the wording may differ between SDKs, as for the annex. A port that
@@ -80,8 +81,12 @@ legal advice; sources were checked on 2026-12-08.
   server-side reach measurement outside § 25 while the EDPB reads
   Art. 5(3) more broadly. BetrVG § 87(1) No. 6: co-determination for
   technical devices objectively suitable to monitor behaviour or
-  performance; software counts, intent does not, and group-level data
-  can count where the pressure reaches individuals (BAG 1 ABR 6/94).
+  performance. Suitability suffices, intent does not matter (BAG,
+  14 September 1984, 1 ABR 23/82; confirmed by BAG, 16 July 2024,
+  1 ABR 16/23, on a headset system). Software run on a computer is such
+  a device, and performance data of a group can count where the
+  monitoring pressure reaches its members (BAG, 26 July 1994,
+  1 ABR 6/94).
 - **Austria.** ArbVG § 96(1) No. 3: control measures and technical
   systems that affect human dignity need a works agreement, and the
   works council's consent cannot be replaced by the arbitration body
@@ -113,6 +118,32 @@ legal advice; sources were checked on 2026-12-08.
   valid opt-out (11 CCR § 7025). Zählwerk discloses nothing to third
   parties, and #109 lets it honour GPC on the server; a pack document
   would state both and leave the assessment to the operator.
+
+**Known issue** (#187). For a custom profile that keeps raw events
+for days but deletes their hashes at day close, the annex says the
+single events keep their visitor hash for those days. The new documents
+state it correctly; the annex keeps its 0.2 text so that it stays byte
+for byte, until #187 corrects it in every SDK.
+
+### Sources
+The legal sources the research above rests on; the full list with
+links is in the pull request for #107.
+- Regulation (EU) 2016/679 (GDPR), Art. 6(1)(f), 13, 30 and 32(1).
+- Directive 2002/58/EC (ePrivacy Directive), Art. 5(3); EDPB
+  Guidelines 2/2023 on the technical scope of Art. 5(3), version 2.0
+  (7 October 2024).
+- TDDDG § 25; DSK guidance for providers of digital services
+  (Orientierungshilfe Digitale Dienste).
+- BetrVG § 87(1) No. 6; BAG, 14 September 1984, 1 ABR 23/82; BAG,
+  26 July 1994, 1 ABR 6/94; BAG, 16 July 2024, 1 ABR 16/23.
+- ArbVG § 96(1) No. 3 and § 96a; AVRAG § 10.
+- CNIL guidance on audience measurement exempt from consent, and its
+  self-assessment for audience measurement tools.
+- UK GDPR Art. 30; PECR reg. 6 as amended by the Data (Use and Access)
+  Act 2025; ICO guidance on storage and access technologies.
+- Federal Act on Data Protection (revFADP), Art. 12 and 19.
+- CCPA as amended by the CPRA; its regulations 11 CCR § 7011 and
+  § 7025.
 
 ## Alternatives considered
 - **A function per document** (`renderRecordOfProcessing`, …): the
