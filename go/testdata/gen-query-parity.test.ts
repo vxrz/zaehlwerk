@@ -15,6 +15,9 @@ const NOW = T("2026-12-03T01:00:00Z");
 const PROPS = {
   "report.exported": ["format", "pages", "flag"],
   "search.run": ["scope"],
+  // Non-ASCII keys; "\u{1F600}" sorts before "\uFFEE" in UTF-16 order
+  // and after it in byte order.
+  "auswahl.geändert": ["größe", "\u{1F600}", "\uFFEE"],
 };
 const NO_PERSON = ["nightly.sync"];
 
@@ -139,13 +142,58 @@ function events(): Ev[] {
       }
     }
   }
+  // Non-ASCII names, props and referrers, including a pair of rows that
+  // tie on every count and differ only in an astral against a BMP value.
+  const r2 = rng(7);
+  for (const day of ["2026-12-01", "2026-12-02"]) {
+    const at = (h: number, i: number) => T(`${day}T${h}:00:00Z`) + i * 1000;
+    for (let i = 0; i < 8; i++) {
+      const visitor = `w${1 + Math.floor(r2() * 6)}`;
+      out.push([
+        at(10 + (i % 3), i),
+        "view",
+        "/übersicht",
+        null,
+        visitor,
+        i % 2 ? "bücher.example" : "\u{1F600}.example",
+        "DE",
+        "desktop",
+      ]);
+    }
+    for (const [i, route] of ["/\u{1F600}", "/\uFFEE"].entries())
+      out.push([
+        at(12, 20 + i),
+        "view",
+        route,
+        null,
+        "w9",
+        null,
+        "AT",
+        "mobile",
+      ]);
+    for (let i = 0; i < 6; i++) {
+      const props: Record<string, string> = {
+        größe: i % 3 ? "groß" : "klein",
+      };
+      props[i % 2 ? "\u{1F600}" : "\uFFEE"] = i % 2 ? "ja" : "\u{1F600}";
+      out.push([
+        at(14, 30 + i),
+        "event",
+        "auswahl.geändert",
+        JSON.stringify(props),
+        `w${1 + (i % 5)}`,
+        null,
+        "DE",
+        "desktop",
+      ]);
+    }
+  }
   return out;
 }
 
 const D1 = { from: "2026-12-01", to: "2026-12-01" };
 const D2 = { from: "2026-12-01", to: "2026-12-02" };
 
-/** Filter keys are written in byte order (Go checks them in that order). */
 const QUESTIONS: unknown[] = [
   { metrics: ["events", "visitors"], period: D1 },
   { metrics: ["events", "visitor_days"], period: D2 },
@@ -300,6 +348,58 @@ const QUESTIONS: unknown[] = [
     filters: { country: ["DE"], referrer_host: ["news.example"] },
     period: D1,
   },
+  // Filters are checked in JavaScript object order: integer-like keys
+  // first, ascending, then the others as written.
+  { metrics: ["events"], filters: { zzz: ["x"], country: ["DE"] }, period: D1 },
+  { metrics: ["events"], filters: { country: ["DE"], zzz: ["x"] }, period: D1 },
+  {
+    metrics: ["events"],
+    dimensions: ["device"],
+    filters: { route: ["/processes"], device: ["mobile"] },
+    period: D2,
+  },
+  {
+    metrics: ["events"],
+    filters: { "prop.x": ["a"], "4294967295": ["b"], "10": ["c"], "9": ["d"] },
+    period: D1,
+  },
+  // Values of the wrong type.
+  { metrics: ["events", 5], period: D1 },
+  { metrics: "events", period: D1 },
+  { metrics: ["events"], dimensions: "route", period: D1 },
+  { metrics: ["events"], dimensions: [5], period: D1 },
+  { metrics: ["events"], dimensions: null, filters: null, period: D1 },
+  { metrics: ["events"], dimensions: [], filters: {}, period: D1 },
+  { metrics: ["events"], filters: [], period: D1 },
+  { metrics: ["events"], filters: { route: "/" }, period: D1 },
+  { metrics: ["events"], filters: { route: [1] }, period: D1 },
+  { metrics: ["events"], period: { from: 1, to: "2026-12-01" } },
+  { metrics: ["events"], period: D1, granularity: null },
+  { metrics: ["events"], period: D1, granularity: "" },
+  { metrics: ["events"], period: D1, granularity: 1.5 },
+  [],
+  "events",
+  // Non-ASCII names, props and referrers.
+  { metrics: ["events", "visitor_days"], dimensions: ["route"], period: D2 },
+  {
+    metrics: ["events", "visitors"],
+    dimensions: ["referrer_host"],
+    filters: { route: ["/übersicht"] },
+    period: D1,
+  },
+  {
+    metrics: ["events"],
+    dimensions: ["prop.\u{1F600}"],
+    filters: { name: ["auswahl.geändert"] },
+    period: D1,
+  },
+  {
+    metrics: ["events", "visitor_days"],
+    dimensions: ["prop.größe", "prop.\uFFEE"],
+    filters: { name: ["auswahl.geändert"] },
+    period: D2,
+  },
+  { metrics: ["events"], dimensions: ["prop.nope"], period: D1 },
 ];
 
 const CASES = [
@@ -332,68 +432,72 @@ const CASES = [
 // small; the Go test then prints its own answer to compare by hand.
 const FULL_UP_TO = 700;
 
-it.skipIf(!process.env.ZW_QUERY_FIXTURE)("writes the fixture", async () => {
-  const evs = events();
-  const cases: unknown[] = [];
-  for (const c of CASES) {
-    const db = new DatabaseSync(":memory:");
-    const zw = createZaehlwerk({
-      profile: c.profile,
-      database: db,
-      app: "steward",
-      jobs: "manual",
-      k: c.k,
-      props: PROPS,
-      modules: { depth: c.depth },
-      eventsWithoutPerson: NO_PERSON,
-      country: c.country ? () => "DE" : undefined,
-      now: () => NOW,
-      onWarning: () => undefined,
-    } as never);
-    await zw.ready;
-    const insert = db.prepare(
-      "INSERT INTO zw_events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    );
-    for (const [ts, kind, name, props, visitor, ref, country, device] of evs)
-      insert.run(
-        ts,
-        "steward",
-        kind,
-        name,
-        props,
-        visitor,
-        ref,
-        country,
-        device,
+it.skipIf(!process.env.ZW_QUERY_FIXTURE)(
+  "writes the fixture",
+  async () => {
+    const evs = events();
+    const cases: unknown[] = [];
+    for (const c of CASES) {
+      const db = new DatabaseSync(":memory:");
+      const zw = createZaehlwerk({
+        profile: c.profile,
+        database: db,
+        app: "steward",
+        jobs: "manual",
+        k: c.k,
+        props: PROPS,
+        modules: { depth: c.depth },
+        eventsWithoutPerson: NO_PERSON,
+        country: c.country ? () => "DE" : undefined,
+        now: () => NOW,
+        onWarning: () => undefined,
+      } as never);
+      await zw.ready;
+      const insert = db.prepare(
+        "INSERT INTO zw_events (ts, app, kind, name, props, visitor, referrer_host, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       );
-    await zw.runJobs(NOW);
-    const answers: unknown[] = [];
-    for (const q of QUESTIONS) {
-      const text = JSON.stringify(await zw.ask("admin-1", q as never));
-      answers.push(
-        text.length <= FULL_UP_TO
-          ? text
-          : {
-              bytes: Buffer.byteLength(text),
-              sha256: createHash("sha256").update(text).digest("hex"),
-            },
-      );
+      for (const [ts, kind, name, props, visitor, ref, country, device] of evs)
+        insert.run(
+          ts,
+          "steward",
+          kind,
+          name,
+          props,
+          visitor,
+          ref,
+          country,
+          device,
+        );
+      await zw.runJobs(NOW);
+      const answers: unknown[] = [];
+      for (const q of QUESTIONS) {
+        const text = JSON.stringify(await zw.ask("admin-1", q as never));
+        answers.push(
+          text.length <= FULL_UP_TO
+            ? text
+            : {
+                bytes: Buffer.byteLength(text),
+                sha256: createHash("sha256").update(text).digest("hex"),
+              },
+        );
+      }
+      const log = db
+        .prepare(
+          "SELECT at, app, actor, action, question, outcome FROM zw_access_log ORDER BY id",
+        )
+        .all()
+        .map((r) => Object.values(r).join("\u001f"));
+      await zw.close();
+      cases.push({
+        ...c,
+        answers,
+        access_log: createHash("sha256").update(log.join("\n")).digest("hex"),
+      });
     }
-    const log = db
-      .prepare(
-        "SELECT at, app, actor, action, question, outcome FROM zw_access_log ORDER BY id",
-      )
-      .all()
-      .map((r) => Object.values(r).join("\u001f"));
-    await zw.close();
-    cases.push({
-      ...c,
-      answers,
-      access_log: createHash("sha256").update(log.join("\n")).digest("hex"),
-    });
-  }
-  writeFileSync(
-    process.env.ZW_QUERY_FIXTURE ?? "",
-    `${JSON.stringify({ now: NOW, props: PROPS, events_without_person: NO_PERSON, events: evs, questions: QUESTIONS, cases })}\n`,
-  );
-});
+    writeFileSync(
+      process.env.ZW_QUERY_FIXTURE ?? "",
+      `${JSON.stringify({ now: NOW, props: PROPS, events_without_person: NO_PERSON, events: evs, questions: QUESTIONS, cases })}\n`,
+    );
+  },
+  60_000,
+);
