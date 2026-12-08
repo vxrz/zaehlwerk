@@ -79,6 +79,11 @@ func toInt64(v any) int64 {
 
 // canonicalProps is the stored props as JSON with the top-level keys
 // sorted (UTF-16 order, as Array.prototype.sort), or "" for none.
+//
+// Go deliberately differs from today's TypeScript output for integer-like
+// keys: a JavaScript object lists them first in numeric order, so
+// TypeScript writes {"9":..,"10":..,"b":..}, while the spec's sort gives
+// {"10":..,"9":..,"b":..}. TypeScript is the outlier (issue #185).
 func canonicalProps(raw any) string {
 	s := asString(raw)
 	if s == "" {

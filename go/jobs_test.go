@@ -459,3 +459,17 @@ func TestRetentionRules(t *testing.T) {
 		}
 	})
 }
+
+// Keys are sorted in UTF-16 order, as the spec says. TypeScript differs for
+// integer-like keys today (issue #185); Go does not follow it.
+func TestCanonicalPropsSortsKeysInUTF16Order(t *testing.T) {
+	// U+1F600 (surrogates D83D DE00) sorts before U+FFFF in UTF-16 order.
+	got := canonicalProps("{\"b\":1,\"9\":\"x\",\"10\":true,\"\uffff\":3,\"\U0001F600\":2}")
+	want := "{\"10\":true,\"9\":\"x\",\"b\":1,\"\U0001F600\":2,\"\uffff\":3}"
+	if got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	if canonicalProps(`{}`) != "" || canonicalProps(`[1]`) != "" {
+		t.Error("an empty or non-object value is no props")
+	}
+}
