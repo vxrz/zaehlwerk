@@ -1,0 +1,17 @@
+id: Z24
+title: Under internal-betrvg, numeric props stop startup and sums are refused
+profiles: [internal-betrvg]
+config:
+  app: steward
+  collector: { routes: ["/processes"] }
+steps:
+  - configure:
+      numericProps:
+        export.created: { rows: { unit: rows, min: 0, max: 100000 } }
+    expect: { error: invalid_config, setting: numericProps }
+  - query:
+      actor: z24-admin
+      question:
+        metrics: ["sum:rows"]
+        period: { from: "2026-12-01", to: "2026-12-01" }
+    expect: { error: not_allowed_by_profile }
