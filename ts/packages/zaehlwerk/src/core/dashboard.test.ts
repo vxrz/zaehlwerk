@@ -37,8 +37,9 @@ function make(extra: Partial<ZaehlwerkConfig> = {}) {
 const get = (url: string, init?: RequestInit) =>
   new Request(`http://localhost${url}`, init);
 
+// What the dashboard package built; the core serves it from its embedded copy.
 const BUNDLE = readFileSync(
-  new URL('../../dashboard/zaehlwerk-dashboard.js', import.meta.url),
+  new URL('../../../dashboard/dist/zaehlwerk-dashboard.js', import.meta.url),
   'utf8',
 );
 
@@ -213,11 +214,10 @@ describe('dashboard without a built bundle', () => {
       profile: 'product',
       database: new DatabaseSync(':memory:'),
     });
-    const missing = new URL('./no-such-bundle.js', import.meta.url);
-    const dashboard = createDashboard(cfg, missing);
-    const res = dashboard.serve('script', get('/zw/dashboard.js'));
+    const dashboard = createDashboard(cfg, () => Promise.resolve(undefined));
+    const res = await dashboard.serve('script', get('/zw/dashboard.js'));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'dashboard_missing' });
-    expect(dashboard.serve('page', get('/zw/')).status).toBe(200);
+    expect((await dashboard.serve('page', get('/zw/'))).status).toBe(200);
   });
 });

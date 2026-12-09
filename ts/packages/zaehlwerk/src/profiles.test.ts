@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { profilesDocument } from './generated/profiles.js';
 import {
   PROFILE_FIELDS,
   ProfileError,
@@ -19,7 +22,7 @@ function readRepoYaml(): unknown {
 }
 
 describe('parseProfiles', () => {
-  it('loads the real profiles from the shipped spec/profiles.json', () => {
+  it('loads the real profiles embedded from spec/profiles.yaml', () => {
     const p = loadProfiles();
     expect(Object.keys(p)).toEqual([
       'public-site',
@@ -53,18 +56,12 @@ describe('parseProfiles', () => {
     );
   });
 
-  it('keeps spec/profiles.json identical to spec/profiles.yaml', () => {
-    const built: unknown = JSON.parse(
-      readFileSync(new URL('../spec/profiles.json', import.meta.url), 'utf8'),
-    );
-    expect(built).toEqual(readRepoYaml());
+  it('embeds exactly spec/profiles.yaml', () => {
+    expect(profilesDocument).toEqual(readRepoYaml());
   });
 
   it('accepts the JSON text of the document', () => {
-    const json = readFileSync(
-      new URL('../spec/profiles.json', import.meta.url),
-      'utf8',
-    );
+    const json = JSON.stringify(readRepoYaml());
     expect(parseProfiles(json)).toEqual(loadProfiles());
   });
 
@@ -75,10 +72,14 @@ describe('parseProfiles', () => {
   });
 
   it('loads an explicit JSON path', () => {
-    const built = fileURLToPath(
-      new URL('../spec/profiles.json', import.meta.url),
-    );
-    expect(loadProfiles(built)).toEqual(loadProfiles());
+    const dir = mkdtempSync(join(tmpdir(), 'zw-profiles-'));
+    try {
+      const file = join(dir, 'profiles.json');
+      writeFileSync(file, JSON.stringify(readRepoYaml()));
+      expect(loadProfiles(file)).toEqual(loadProfiles());
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a YAML path with a clear message', () => {

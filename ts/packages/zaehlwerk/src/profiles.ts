@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { profilesDocument } from './generated/profiles.js';
 
 export type ProfileId = 'public-site' | 'product' | 'internal-betrvg';
 export type IdentitySource = 'user_id' | 'ip_ua';
@@ -377,18 +378,19 @@ export function parseProfiles(input: unknown): Record<ProfileId, Profile> {
 }
 
 /**
- * Reads and validates `profiles.json`. By default it reads the copy inside
- * the package (`<package>/spec/profiles.json`, generated from the repository's
- * `spec/profiles.yaml` at build time), which resolves the same from `src/`
- * and from `dist/`. A given path must be a JSON file: a `.yaml` or `.yml` path
- * is refused, because the runtime does not parse YAML.
+ * Validates the built-in profiles, or those in the JSON file at `path`. The
+ * built-in ones are embedded in the package at build time from the
+ * repository's `spec/profiles.yaml` (`scripts/generate.js`), so nothing is
+ * read from disk and the package can be bundled. A given path must be a JSON
+ * file: a `.yaml` or `.yml` path is refused, because the runtime does not
+ * parse YAML.
  */
 export function loadProfiles(path?: string): Record<ProfileId, Profile> {
   if (path !== undefined && /\.ya?ml$/i.test(path)) {
     throw new Error(
-      `profiles: ${path} is YAML; the runtime reads JSON only. Convert it to JSON first (the build writes spec/profiles.json from spec/profiles.yaml).`,
+      `profiles: ${path} is YAML; the runtime reads JSON only. Convert it to JSON first.`,
     );
   }
-  const file = path ?? new URL('../spec/profiles.json', import.meta.url);
-  return parseProfiles(readFileSync(file, 'utf8'));
+  if (path === undefined) return parseProfiles(profilesDocument);
+  return parseProfiles(readFileSync(path, 'utf8'));
 }

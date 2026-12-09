@@ -1,20 +1,17 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import type { Migration } from '../db/migrate.js';
+import { migrationsByDialect } from '../generated/migrations.js';
 
 export type Dialect = 'sqlite' | 'postgres';
 
 /**
- * Reads `schema/<dialect>/*.sql` from the copy inside the package
- * (`<package>/spec/`, made from the repository's `spec/` at build time),
- * which resolves the same from `src/` and from `dist/`.
+ * The migrations of `dialect`, in file order. They are embedded in the
+ * package at build time from the repository's `spec/schema/<dialect>/*.sql`
+ * (`scripts/generate.js`), so nothing is read from disk and the package can
+ * be bundled into one file.
  */
 export function loadMigrations(dialect: Dialect): Migration[] {
-  const dir = new URL(`../../spec/schema/${dialect}/`, import.meta.url);
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => ({
-      name: f.slice(0, -'.sql'.length),
-      sql: readFileSync(new URL(f, dir), 'utf8'),
-    }));
+  const found = migrationsByDialect[dialect];
+  if (found === undefined)
+    throw new Error(`migrations: no schema for dialect ${dialect}`);
+  return found.map((m) => ({ name: m.name, sql: m.sql }));
 }
