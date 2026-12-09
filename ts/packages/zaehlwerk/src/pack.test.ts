@@ -145,17 +145,13 @@ describe('packed package', () => {
     expect(paths).toContain('dist/hono/index.d.ts');
     expect(paths).toContain('dist/browser/index.js');
     expect(paths).toContain('dist/browser/index.d.ts');
-    expect(paths).toContain('dashboard/zaehlwerk-dashboard.js');
-    expect(paths).toContain('spec/profiles.json');
-    expect(paths).not.toContain('spec/profiles.yaml');
-    expect(paths).toContain('spec/schema/sqlite/0001_zw_init.sql');
-    expect(paths).toContain('spec/schema/postgres/0001_zw_init.sql');
-    expect(paths).toContain(
-      'spec/schema/sqlite/0002_zw_access_log_outcome.sql',
-    );
-    expect(paths).toContain(
-      'spec/schema/postgres/0002_zw_access_log_outcome.sql',
-    );
+    // The spec files and the dashboard script are embedded in dist/generated
+    // (decision: bundle-safe package); the tarball has no spec/ or dashboard/.
+    expect(paths).toContain('dist/generated/profiles.js');
+    expect(paths).toContain('dist/generated/migrations-sqlite.js');
+    expect(paths).toContain('dist/generated/migrations-postgres.js');
+    expect(paths).toContain('dist/generated/dashboard-script.js');
+    expect(paths.filter((p) => /^(spec|dashboard)\//.test(p))).toEqual([]);
     expect(paths.filter((p) => /\.test\./.test(p))).toEqual([]);
     expect(paths.filter((p) => p.startsWith('src/'))).toEqual([]);
     // The npm page and the licence come with every release.
@@ -264,8 +260,7 @@ describe('packed package', () => {
     expect(result.dashboard).toEqual([200, 200, true]);
     expect(result.stored).toBe(1);
     expect(result.rows).toEqual([{ route: '/home', events: 9 }]);
-    expect(
-      readFileSync(join(nm, 'zaehlwerk', 'spec', 'profiles.json'), 'utf8'),
-    ).toContain('internal-betrvg');
+    expect(existsSync(join(nm, 'zaehlwerk', 'spec'))).toBe(false);
+    expect(existsSync(join(nm, 'zaehlwerk', 'dashboard'))).toBe(false);
   }, 60_000);
 });

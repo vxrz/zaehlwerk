@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       'packages/zaehlwerk/dashboard/**',
+      'packages/zaehlwerk/src/generated/**',
     ],
   },
   eslint.configs.recommended,

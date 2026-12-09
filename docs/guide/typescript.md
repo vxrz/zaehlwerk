@@ -51,16 +51,34 @@ PostgreSQL connection string to run the PostgreSQL tests as well.
 `npm test` (and so `make check`) builds the package first. To build it
 alone, run `npm run build -w zaehlwerk` in `ts/`. That writes
 `ts/packages/zaehlwerk/dist/` (ESM and `.d.ts`, for every entry point),
-builds the dashboard bundle into the package, and writes `ts/packages/zaehlwerk/spec/profiles.json`
-(`spec/profiles.yaml` parsed to JSON) and copies the SQL migrations from
-`spec/` into the same folder. `spec/` stays
-the single source; the copy is not committed. `npm pack` in the package
-folder makes a tarball that holds `dist/` and that copy, and
-`loadProfiles()` and the migrations read their own copy, so the installed
-package does not need the checkout. A test installs the tarball into a
-temporary project and runs migrate, ingest and a query. The package has no
-runtime dependencies and no YAML parser at run time: `yaml` is a
-build-time and test dependency only.
+builds the dashboard bundle and generates `ts/packages/zaehlwerk/src/generated/`
+from `spec/` (profiles, the SQL migrations of every dialect, the dashboard
+script) before compiling it into `dist/`. `spec/` stays the single source; the
+generated modules are not committed. `lint`, `typecheck` and `test` generate
+them first, so a fresh clone needs no extra step. `npm pack` in the package
+folder makes a tarball that holds `dist/` only: the profiles, the migrations
+and the dashboard script are inside it as modules, so the installed package
+does not need the checkout and reads none of its own files. A test installs
+the tarball into a temporary project and runs migrate, ingest and a query. The
+package has no runtime dependencies and no YAML parser at run time: `yaml` is
+a build-time and test dependency only.
+
+### Bundling
+
+Because the package reads none of its own files at run time, you can bundle it
+with your application into one file, for example for a Node single executable
+application:
+
+```sh
+npx esbuild server.ts --bundle --platform=node --format=esm \
+  --outfile=dist/server.mjs
+```
+
+Keep optional peers you use (for example `pg`) external, or bundle them as
+you would any other driver (`--external:pg`). The dashboard script is a module
+of its own that is loaded only when `<basePath>/dashboard.js` is first served.
+A test bundles the built package with esbuild and runs it from a directory
+with no `spec/` or `dashboard/` beside it.
 
 ## Set up with createZaehlwerk
 
@@ -262,7 +280,7 @@ single process that does not care about restarts).
 ```ts
 import { ingest, loadProfiles } from 'zaehlwerk';
 
-const profiles = loadProfiles();               // reads spec/profiles.json
+const profiles = loadProfiles();               // the built-in profiles
 const profile = profiles['internal-betrvg'];
 const props = { 'process.run_started': ['trigger'] };   // allow-list per event
 
@@ -462,9 +480,10 @@ is below the profile's minimum.
 
 ## Profiles
 
-`loadProfiles(path?)` reads and validates `spec/profiles.json` and returns
+`loadProfiles(path?)` validates the profiles and returns
 `{ 'public-site': ..., product: ..., 'internal-betrvg': ... }`. Without a
-path it reads the copy of the file shipped inside the package. The runtime
+path it uses the built-in profiles, embedded in the package from
+`spec/profiles.yaml`; with a path it reads that JSON file. The runtime
 reads JSON only: a `.yaml` path throws, and `parseProfiles` takes the parsed
 object or its JSON text. The values are
 compared in [How it works](how-it-works.md#the-three-profiles).
@@ -783,7 +802,7 @@ before `build`.
 
 The same handler serves the dashboard: `<basePath>/` is the page,
 `<basePath>/dashboard.js` the prebuilt `<zaehlwerk-dashboard>` bundle
-that ships in the package, and `<basePath>` redirects to `<basePath>/`
+embedded in the package, and `<basePath>` redirects to `<basePath>/`
 (308). The page and the script are public and hold no data. The data is
 fetched from the API, which asks `authorize`, so a person without `view`
 sees "No rights". Title, language and theme come from the configuration:

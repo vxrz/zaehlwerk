@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import type { ResolvedConfig } from './config.js';
 
 /**
@@ -15,33 +14,32 @@ interface Asset {
   etag: string;
 }
 
-/** `<package>/dashboard/`, copied from `ts/packages/dashboard` at build time. */
-const BUNDLE = new URL(
-  '../../dashboard/zaehlwerk-dashboard.js',
-  import.meta.url,
-);
-
-const bundles = new Map<string, Asset>();
-
 /**
- * The bundle, read once per process (on the first request for it), or
- * `undefined` when the package was not built (a source checkout).
+ * Loads the dashboard script. It is embedded in the package at build time
+ * (`scripts/generate.js`) in a module of its own, imported only when the
+ * script is first served: a host that never serves the dashboard does not
+ * parse it, and a bundler can still inline it. `undefined` when the package
+ * was built without the dashboard (a source checkout).
  */
-function script(file: URL): Asset | undefined {
-  let found = bundles.get(file.href);
-  if (found === undefined) {
-    let body: string;
-    try {
-      body = readFileSync(file, 'utf8');
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      throw e;
-    }
-    found = asset(body, 'text/javascript; charset=utf-8');
-    bundles.set(file.href, found);
-  }
-  return found;
+export type LoadScript = () => Promise<string | undefined>;
+
+/** The script, loaded once (on the first request for it). */
+function cached(load: LoadScript): () => Promise<Asset | undefined> {
+  let found: Promise<Asset | undefined> | undefined;
+  return () => {
+    found ??= load().then((body) =>
+      body === undefined
+        ? undefined
+        : asset(body, 'text/javascript; charset=utf-8'),
+    );
+    return found;
+  };
 }
+
+/** Shared by every instance in the process. */
+const embeddedScript = cached(
+  async () => (await import('../generated/dashboard-script.js')).script,
+);
 
 function asset(body: string, type: string): Asset {
   const hash = createHash('sha256').update(body).digest('base64url');
@@ -135,7 +133,8 @@ function serveAsset(request: Request, file: Asset): Response {
  * The dashboard's paths for this configuration, and how to answer them.
  * The handler applies the method and `close()` rules before `serve`.
  */
-export function createDashboard(cfg: ResolvedConfig, bundle: URL = BUNDLE) {
+export function createDashboard(cfg: ResolvedConfig, load?: LoadScript) {
+  const script = load === undefined ? embeddedScript : cached(load);
   const prefix = cfg.basePath === '/' ? '' : cfg.basePath;
   const theme =
     cfg.dashboard.theme !== undefined &&
@@ -150,7 +149,10 @@ export function createDashboard(cfg: ResolvedConfig, bundle: URL = BUNDLE) {
   if (theme !== undefined) paths.set(`${prefix}/theme.css`, 'theme');
   if (prefix !== '') paths.set(prefix, 'redirect');
 
-  function serve(file: DashboardFile, request: Request): Response {
+  async function serve(
+    file: DashboardFile,
+    request: Request,
+  ): Promise<Response> {
     switch (file) {
       case 'page':
         return new Response(page, {
@@ -163,7 +165,7 @@ export function createDashboard(cfg: ResolvedConfig, bundle: URL = BUNDLE) {
           },
         });
       case 'script': {
-        const file = script(bundle);
+        const file = await script();
         if (file !== undefined) return serveAsset(request, file);
         return new Response(JSON.stringify({ error: 'dashboard_missing' }), {
           status: 500,

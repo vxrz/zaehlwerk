@@ -2,5 +2,5 @@ node_modules
 dist
 coverage
 package-lock.json
-packages/*/spec
-packages/zaehlwerk/dashboard
+packages/zaehlwerk/src/generated
+packages/zaehlwerk/src/.generated-*

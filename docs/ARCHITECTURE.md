@@ -34,6 +34,15 @@ visitor hash, truncated time) →
 `zw_events` → hourly and daily rollup jobs → `zw_rollup_*` → query layer
 (profile rules, k-anonymity, access log) → API, dashboard, MCP.
 
+How the spec files reach the package (TypeScript): `spec/` stays the single
+source. `ts/packages/zaehlwerk/scripts/generate.js` turns `spec/profiles.yaml`,
+every `spec/schema/<dialect>/*.sql` (found by listing the directories) and the
+built dashboard script into modules under `src/generated/`. They are build
+output, ignored by git, and compiled into `dist/` with the rest. At run time
+the package reads none of its own files, so a host can bundle it into one
+file. The dashboard script is its own module, imported only when it is first
+served.
+
 ## Boundaries
 - Nothing reads `zw_*` tables except the query layer and the jobs.
 - IP address and user agent never leave the ingestion function.

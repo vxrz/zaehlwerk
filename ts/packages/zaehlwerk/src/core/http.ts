@@ -338,7 +338,7 @@ export function createHandler(deps: HttpDeps) {
         if (request.method !== 'GET')
           return json({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
         if (deps.isClosed()) return json({ error: 'unavailable' }, 503);
-        return dashboard.serve(file, request);
+        return await dashboard.serve(file, request);
       }
       const endpoint = paths.get(path);
       if (endpoint === undefined) return json({ error: 'not_found' }, 404);
